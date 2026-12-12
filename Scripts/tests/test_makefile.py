@@ -119,15 +119,16 @@ class Flags(Sandbox):
     def test_the_mac_build_stays_away_from_the_real_app(self) -> None:
         self.make("build-mac", PEAR_WORKER="w1")
         self.assertIn("ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-w1", self.recorded())
+        self.assertIn("ORCHARD_URL_SCHEME=orchard-smoke-w1", self.recorded())
         self.assertIn("CODE_SIGN_IDENTITY=-", self.recorded())
 
     def test_verify_never_starts_a_simulator(self) -> None:
-        self.stub("xcrun")
-        for target in ("build", "build-mac", "test"):
-            self.assertEqual(self.make(target).returncode, 0)
-        self.assertIn("xcodebuild", self.recorded())
-        self.assertNotIn("simctl", self.recorded())
-        self.assertNotIn(" test ", self.recorded().replace("swift test ", ""))
+        commands = self.make("--dry-run", "verify").stdout
+        builds = [line for line in commands.splitlines() if "xcodebuild" in line]
+        self.assertEqual(len(builds), 2)
+        for line in builds:
+            self.assertIn(" build -destination 'generic/", line)
+        self.assertNotIn("simctl", commands)
 
     def test_host_tests_run_one_at_a_time(self) -> None:
         self.make("test-host")

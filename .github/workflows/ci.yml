@@ -59,16 +59,20 @@ jobs:
             .build/xcode/SourcePackages
           key: spm-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
+      - name: Download the Swift packages
+        if: steps.packages.outputs.cache-hit != 'true'
+        run: make resolve
+      - name: Save the Swift packages
+        # A saved key never changes, so save only a complete download. Saved before
+        # the builds, so a failed build does not lose it.
+        if: steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: *package-paths
+          key: ${{ steps.packages.outputs.cache-primary-key }}
       - name: Build for iOS
         run: make build
       - name: Build for Mac Catalyst
         run: make build-mac
       - name: Host tests
         run: make test-host
-      - name: Save the Swift packages
-        # Also after a failure, so the next run does not download them again.
-        if: ${{ !cancelled() && steps.packages.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
-        with:
-          path: *package-paths
-          key: ${{ steps.packages.outputs.cache-primary-key }}

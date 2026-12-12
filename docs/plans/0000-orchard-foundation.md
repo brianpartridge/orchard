@@ -514,7 +514,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Notes:**
   - Types: `WorktreeManager`, `WorkerRequest`, `WorkerEnvironment`, `RunRecord`, `RunStore`, `Supervisor`, `ModelPolicy`. The contract is in *pear: how a worker starts* and *pear: leases*.
   - Write a run record to a temporary name, then rename it.
-  - Worker names are `1` and `2` for the implementers, then `review`, `critic`, `shepherd`, `plan` and `design`. Each name has its own simulator.
+  - Worker names are `1` and `2` for the implementers, then `review`, `critic`, `shepherd`, `plan` and `design`.
   - Record one real refusal for the fixture: run `claude -p --model fable --output-format stream-json --verbose "hi"` while Fable has no credits. A refusal is an error result before any tool use.
   - `mkdir -p` the folders `.build` and `OrchardKit/.build` in each worktree, then run `tmutil addexclusion` on them. The command needs an existing folder.
   - Write `state/gitconfig` and `state/gh/` only if they are missing.
@@ -1043,7 +1043,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 | 3 | Under 60 seconds, under 1 second for each test, under 10 minutes for CI | 19 |
 | 3 | String Catalogs, labels, the largest text size | 3, 24 and each screen ticket |
 | 3 | Mac touches from `DesignSystem` | 24, 26. Extra windows: Later |
-| 3 | Mac build and launch test on every PR | 2 |
+| 3 | Mac build on every PR | 2 |
 | 3 | Launch under 500 ms, applet open under 150 ms | *Milestone exit*, by hand. A test: Later |
 | 4 | Counter: data, behaviour, screens, links | 34 to 38 |
 | 4 | Quotes: source and selection | 39, 41 |
@@ -1067,7 +1067,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 | 6 | The worker sandbox and the three checks | 8 |
 | 6 | pear-robot's token, its git identity and a clean environment | 6 |
 | 6 | Guard hook, deny rules, `pear-trash` | Done |
-| 6 | Simulators named `pear-<worker>`. Build folders left out of Time Machine | 1, 6 |
+| 6 | No simulator is ever erased or deleted. Build folders left out of Time Machine | 1, 6 |
 | 8 | The scaffold | Done, repaired by 1, 8, 18 and 19 |
 | 9 | Phase 4 steps | *Brian's prerequisites*, *Start by hand, then hand over*, *Milestone exit* |
 | 10 | The table of gaps | Each gap is in a row above |

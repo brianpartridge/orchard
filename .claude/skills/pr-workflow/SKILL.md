@@ -20,7 +20,7 @@ description: Branches, commits, make verify, the PR template, labels and require
 ## Opening the PR
 
 - Draft, from `.github/pull_request_template.md`, titled like the ticket, with `Closes #<issue>`.
-- Fill every section: what changed, why, how it was tested (test names), data safety, screenshots for UI.
+- Fill every section: what changed, why, how it was tested (test names), data safety, what changes on screen.
 - Add `pear:needs-self-review`. `pear` runs the PR reviewer (the critic or Copilot) once self-review passes.
 
 ## Labels

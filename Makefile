@@ -34,11 +34,11 @@ endif
 # because macOS's make 3.81 ignores .SHELLFLAGS.
 XCODEBUILD = set -o pipefail; xcodebuild -workspace $(WORKSPACE) -scheme $(SCHEME) -derivedDataPath $(DERIVED_DATA) -quiet $(XCODE_FLAGS) $(XCODE_PACKAGE_FLAGS) ARCHS=arm64
 # The Mac app runs on this machine only, so it needs no certificate. Its own
-# bundle id keeps this build away from the real app's data.
+# bundle id and URL scheme keep this build away from the real app's data and links.
 MAC_SETTINGS := CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-  ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-$(PEAR_WORKER)
+  ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-$(PEAR_WORKER) ORCHARD_URL_SCHEME=orchard-smoke-$(PEAR_WORKER)
 
-.PHONY: verify format format-check lint build build-mac test test-host install-pear
+.PHONY: verify format format-check lint resolve build build-mac test test-host install-pear
 
 verify: format-check lint build build-mac test
 
@@ -55,6 +55,11 @@ lint:
 	Scripts/check-fixtures.sh
 	python3 Scripts/tests/test_guard.py
 	python3 Scripts/tests/test_makefile.py
+
+# Downloads the packages for SwiftPM and for Xcode, so CI can save them.
+resolve:
+	swift package resolve --package-path $(PACKAGE) $(SWIFTPM_FLAGS)
+	$(XCODEBUILD) -resolvePackageDependencies $(BEAUTIFY)
 
 # Compiles the iOS app for the simulator. No simulator starts.
 build:
