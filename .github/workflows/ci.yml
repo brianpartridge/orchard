@@ -33,12 +33,15 @@ jobs:
   # here: on this runner that took 5 to 12 minutes for seconds of tests.
   test:
     runs-on: xcode-27
-    # A normal run takes about 3 minutes. Find the cause before you raise this.
-    timeout-minutes: 10
+    # The budget is 10 minutes, and a normal run takes about 7. A run with empty
+    # caches takes almost 10: after a package or Xcode change, and on the first
+    # run on main after that. Find the cause before you raise this.
+    timeout-minutes: 15
     env:
       # Nobody can answer a trust prompt here. Brian approves every change to
       # Package.resolved, so the macros and plugins are already reviewed.
-      XCODE_FLAGS: -skipMacroValidation -skipPackagePluginValidation
+      # Xcode reuses compiled code from the compilation cache below.
+      XCODE_FLAGS: -skipMacroValidation -skipPackagePluginValidation COMPILATION_CACHE_ENABLE_CACHING=YES
     steps:
       - uses: actions/checkout@v5
       - name: Select the Xcode in .xcode-version
@@ -49,16 +52,10 @@ jobs:
         id: packages
         uses: actions/cache/restore@v6
         with:
-          # The first path is SwiftPM's own cache, with the prebuilt swift-syntax.
-          path: &package-paths |
-            ~/Library/Caches/org.swift.swiftpm
-            OrchardKit/.build/artifacts
-            OrchardKit/.build/checkouts
-            OrchardKit/.build/repositories
-            OrchardKit/.build/workspace-state.json
-            .build/xcode/SourcePackages
-          key: spm-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-
+          # SwiftPM and Xcode share this cache. It has the prebuilt swift-syntax.
+          path: &package-paths ~/Library/Caches/org.swift.swiftpm
+          key: packages-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
+          restore-keys: packages-${{ runner.os }}-
       - name: Download the Swift packages
         if: steps.packages.outputs.cache-hit != 'true'
         run: make resolve
@@ -70,9 +67,21 @@ jobs:
         with:
           path: *package-paths
           key: ${{ steps.packages.outputs.cache-primary-key }}
+      - name: Restore the compilation cache
+        id: compilation
+        uses: actions/cache/restore@v6
+        with:
+          path: &compilation-path .build/xcode/CompilationCache.noindex
+          key: compilation-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
       - name: Build for iOS
         run: make build
       - name: Build for Mac Catalyst
         run: make build-mac
+      - name: Save the compilation cache
+        if: steps.compilation.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: *compilation-path
+          key: ${{ steps.compilation.outputs.cache-primary-key }}
       - name: Host tests
         run: make test-host

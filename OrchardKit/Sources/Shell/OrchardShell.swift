@@ -1,3 +1,4 @@
+import ComposableArchitecture
 import SwiftUI
 
 /// Everything the app target needs: it makes one shell and shows its root view.
@@ -6,9 +7,15 @@ import SwiftUI
 /// time belongs in `init`.
 @MainActor
 public struct OrchardShell {
-  public init() {}
+  private let store: StoreOf<AppFeature>
+
+  public init() {
+    store = Store(initialState: AppFeature.State()) {
+      AppFeature()
+    }
+  }
 
   public var rootView: some View {
-    LauncherView()
+    AppView(store: store)
   }
 }

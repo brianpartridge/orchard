@@ -33,7 +33,7 @@ Never weaken or delete these; they guard data and isolation for every applet:
 
 - The whole host suite runs in under 60 seconds.
 - Any single test over 1 second is too slow; find the real clock, sleep, or oversized fixture.
-- A CI run stays under 10 minutes; the job stops there. Find the cause before you raise the limit.
+- A CI run stays under 10 minutes; the job stops at 15. A normal run takes about 7. A run with empty caches takes almost 10: after a package or Xcode change, and on the first `main` run after that. Find the cause when a run gets slower; do not raise the limit.
 
 ## On hold
 
