@@ -16,6 +16,7 @@ Brian made these decisions on 2026-12-12.
 3. **Xcode is 27.2.** Ticket 1 carries the `.xcode-version` change.
 4. **The code-owner gate is on.** A PR that changes a code-owned path needs Brian's approval.
 5. **pear may remove a merged ticket's worktree.** It uses plain `git worktree remove`, only when the PR merged and the worktree is clean and pushed. Git itself refuses when a file is changed or untracked. pear must check the merge and the push itself.
+6. **A push removes earlier approvals.** "Dismiss stale pull request approvals when new commits are pushed" is on in the `main` ruleset. So Brian approves a code-owned PR after its last push.
 
 ## Approach
 
@@ -207,7 +208,7 @@ Brian can change any of these in review.
 
 ## Open questions
 
-1. **May an approval survive a later push?** `dismiss_stale_reviews_on_push` is off. After Brian approves a code-owned change, an agent could push more changes to the same path and merge them. **Recommended:** turn on "Dismiss stale pull request approvals when new commits are pushed".
+None.
 
 ## Brian's prerequisites
 
@@ -219,7 +220,6 @@ Brian can change any of these in review.
 - [ ] Add `platform` and `pear` to the Project's Applet field. Today it has `counter`, `quotes` and `shell`.
 - [ ] Run `pfw install --tool claude`. The installed skills are from May 2026 and have no TCA 1.x build settings. If the new ones do, ticket 3 follows them.
 - [ ] Run `automationmodetool enable-automationmode-without-authentication` once. This Mac asks for a password when a UI test starts. GitHub's runner already has this setting.
-- [ ] Answer open question 1.
 
 **Before the designer runs:**
 
