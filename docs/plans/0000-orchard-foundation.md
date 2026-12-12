@@ -15,6 +15,7 @@ Brian made these decisions on 2026-12-12.
 2. **Pear comes first.** The order is the app skeleton, then the dispatcher, then everything else.
 3. **Xcode is 27.2.** Ticket 1 carries the `.xcode-version` change.
 4. **The code-owner gate is on.** A PR that changes a code-owned path needs Brian's approval.
+5. **pear may remove a merged ticket's worktree.** It uses plain `git worktree remove`, only when the PR merged and the worktree is clean and pushed. Git itself refuses when a file is changed or untracked. pear must check the merge and the push itself.
 
 ## Approach
 
@@ -207,7 +208,6 @@ Brian can change any of these in review.
 ## Open questions
 
 1. **May an approval survive a later push?** `dismiss_stale_reviews_on_push` is off. After Brian approves a code-owned change, an agent could push more changes to the same path and merge them. **Recommended:** turn on "Dismiss stale pull request approvals when new commits are pushed".
-2. **May pear remove a merged ticket's worktree?** Each one holds several GB of build products, and the rule is "move aside, never delete". **Recommended:** yes, with plain `git worktree remove`, only when the PR merged and the worktree is clean and pushed. Git itself refuses when a file is changed or untracked. pear must check the merge and the push itself. Ticket 9 waits for this answer.
 
 ## Brian's prerequisites
 
@@ -529,7 +529,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
   - [ ] After a PR merges, the next tick removes its clean worktree and its review worktree.
   - [ ] A worktree with a changed, untracked or unpushed file stays, and `pear status` names it.
 - **Test plan:** `RetirementTests` with real `git`: `removesACleanMergedWorktree()`, `keepsAWorktreeWithUntrackedFiles()`, `keepsAWorktreeWithUnpushedCommits()`, `keepsAnOpenTicketsWorktree()`.
-- **Notes:** Needs Brian's yes on open question 2. Use `git worktree remove` with no force flag. Never remove the branch. Logs and run records stay.
+- **Notes:** Brian approved this. See decision 5. Use `git worktree remove` with no force flag. Never remove the branch. Logs and run records stay.
 
 ### 10. pear: stuck detection and salvage
 
@@ -1081,7 +1081,6 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - Create one epic, "Milestone 0: Orchard foundation", and 52 sub-issues in this order. Add the blockers after all issues exist, because tickets 16 and 17 wait for 18.
 - Tickets 41, 42, 50, 51 and 52 start in Design. The others start in Ready. pear waits for the blockers itself.
 - Assign tickets 1 to 8, 14 and 43 to Brian. pear skips a ticket with an assignee.
-- Add `needs:brian` to ticket 9 if open question 2 has no answer yet.
 - Use `--body-file` for every body. The guard hook blocks a `gh` command that has the text `approved:` in it.
 - Link each ticket to its section of this plan and to the parts of *Approach* that it names.
 
