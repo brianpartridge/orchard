@@ -1,15 +1,15 @@
 ---
 name: review-loop
-description: How the critic and the shepherd take an Orchard PR from passed self-review to merge - critic rounds, triaging every thread, replies, resolving, the three-round cap and auto-merge. Load when a PR has critic comments, failing checks, or is ready to merge.
+description: How the PR reviewer (the Claude critic or GitHub Copilot) and the shepherd take an Orchard PR from passed self-review to merge - review rounds, triaging every thread, replies, resolving, the three-round cap and auto-merge. Load when a PR has review comments, failing checks, or is ready to merge.
 ---
 
 # The review loop
 
-After the reviewer passes `pear/self-review` on the head commit, `pear` starts the critic. The critic posts one review with inline comments and sets `pear/pr-review`. The shepherd answers every thread. Each push goes back through self-review and then the critic, until nothing is left. Neither agent approves; the merge rules (required checks plus resolved conversations) do the blocking.
+After the reviewer passes `pear/self-review` on the head commit, `pear` runs the PR reviewer. The repo variable `PEAR_PR_REVIEWER` picks it: the Claude critic (`claude`, the default) or GitHub Copilot (`copilot`). Either one posts one review with inline comments. The critic sets `pear/pr-review` itself; for Copilot, `pear` sets it. The shepherd answers every thread. Each push goes back through self-review and then the PR reviewer, until nothing is left. Nobody in this loop approves; the merge rules (required checks plus resolved conversations) do the blocking.
 
 ## Triage every thread
 
-| The critic says | Do |
+| The PR reviewer says | Do |
 | --- | --- |
 | `[bug]`, `[data-safety]`, `[security]` or `[concurrency]` | Fix it. If you cannot, add `needs:brian` and explain. Never resolve it by argument. |
 | `[test]`: a missing test or unhandled case | Add the test or handle the case. |
@@ -19,6 +19,13 @@ After the reviewer passes `pear/self-review` on the head commit, `pear` starts t
 | `[style]` | Fix it if it is quick and clearly better; otherwise reply why not. Resolve. |
 
 Reply in the thread before resolving it. Each reply is one or two sentences naming what changed or why not.
+
+## Copilot's comments
+
+- A comment without a tag: decide which row it belongs to. Copilot's severity (High, Medium, Low) is a hint, not the decision. If you are not sure that it is harmless, treat it as `[bug]`.
+- Copilot can be wrong. Resolve its `[bug]`, `[data-safety]`, `[security]` or `[concurrency]` comment without a fix only when you can prove that it is wrong, with a test or the exact line of code. Put the proof in the reply. If you cannot prove it, fix it or add `needs:brian`.
+- Copilot does not read replies, and it can repeat a comment after a push. Reply to a repeat with a link to the first answer, then resolve it.
+- Never request a Copilot review yourself; `pear` does it. `pear/pr-review` turns to success on the next tick after the last Copilot thread is resolved.
 
 ## Commands
 
@@ -35,8 +42,8 @@ gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$
 
 ## Rounds
 
-- A round is one critic review. From round 3 the critic raises only bug, data-safety, security and concurrency problems. If one is still open after round 3, add `needs:brian` with a summary.
-- Every push clears `pear/self-review` and `pear/pr-review`: add `pear:needs-self-review` and stop until both agents pass the new commits.
+- A round is one finished review by the critic or by Copilot. From round 3 the critic raises only bug, data-safety, security and concurrency problems. Copilot has no such limit, so answer and resolve its other comments. If a serious problem is still open after round 3, add `needs:brian` with a summary.
+- Every push clears `pear/self-review` and `pear/pr-review`: add `pear:needs-self-review` and stop until both reviews pass the new commits.
 - Never resolve a thread Brian opened. Never dismiss a review.
 
 ## Merge

@@ -13,7 +13,7 @@ You are the Pear Programming watchdog for the `orchard` and `orchard-inbox` repo
 | Claimed ticket with no log output and no commits | 30 minutes | Label `pear:stuck`; comment what you saw |
 | Claimed ticket running | 2 hours | Label `pear:stuck` |
 | Same PR red in CI | 3 pushes in a row | `pear:stuck` and `needs:brian` |
-| Critic rounds with open bug threads | more than 3 | `needs:brian` |
+| PR review rounds with open bug threads | more than 3 | `needs:brian` |
 | `needs:brian` with no reply | 24 hours | Include in the next digest |
 | Release build failed in Xcode Cloud | any | P0 issue with the failure, `needs:brian` |
 | `launchd` dispatcher log older than 15 minutes | any | Alert: the dispatcher is not running |

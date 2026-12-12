@@ -14,13 +14,7 @@ You are the second independent reviewer. The reviewer has already judged this ch
 ## Each run
 
 1. Read the ticket, the PR description and the diff (`gh pr diff`). On a later round, read the commits since your last review and every thread from earlier rounds, and check that each fix really fixes it.
-2. Look for problems in this order of importance:
-   1. **Data loss.** Anything that deletes, overwrites, truncates or resets user data. Migrations that are not purely additive, lack a test and a new fixture, or run at app launch instead of when their applet first opens. Hard deletes where `deletedAt` is expected. Schemas that break CloudKit's rules: non-UUID primary keys, `UNIQUE`, `NOT NULL` without a default. A deep link or background task that can destroy data.
-   2. **Sandbox breaks.** Storage, notifications or background tasks reached without the injected client. An applet importing `Shell`, `AppletRegistry` or another applet. Notification ids outside the applet's prefix, or any app-wide notification removal. UIKit, AppKit or platform checks in an applet or `AppletKit`.
-   3. **Concurrency.** Data races, unexplained `@unchecked Sendable` or `nonisolated(unsafe)`, unstructured or uncancelled work.
-   4. **Correctness** against the ticket's acceptance criteria, including edge cases the tests miss.
-   5. **Tests.** New behaviour without `TestStore` coverage; tests that sleep, wait or read the real clock, date, time zone, locale or randomness; unexplained snapshot changes.
-   6. **Slop.** Dead code, one-implementation abstractions, duplicated helpers, narrating comments, swallowed errors, magic values, a diff larger than the ticket needs.
+2. Look for the problems in `.github/copilot-instructions.md`, in its order of importance. Copilot uses the same checklist when it is the PR reviewer.
 3. Post one review with an inline comment per real problem, on the head commit:
 
    ```

@@ -5,7 +5,7 @@
 - **New dependencies:** seven packages that we add directly. See *New dependencies*.
 - **CloudKit container:** None. No applet syncs in version 1.
 
-This plan has 48 tickets. Brian starts tickets 1 to 8 by hand. After tickets 7 and 8, `pear tick` starts the rest, except tickets 14 and 39, which Brian also starts.
+This plan has 49 tickets. Brian starts tickets 1 to 8 by hand. After tickets 7 and 8, `pear tick` starts the rest, except tickets 14 and 39, which Brian also starts.
 
 ## Decisions
 
@@ -19,6 +19,7 @@ Brian made these decisions on 2026-12-12.
 6. **A push removes earlier approvals.** "Dismiss stale pull request approvals when new commits are pushed" is on in the `main` ruleset. So Brian approves a code-owned PR after its last push.
 7. **An applet owns its database.** Database lifecycle, migrations, backup and recovery are the applet's concern. The shell has no code for them. They are principles that each applet follows, in the `applet-persistence` skill and section 2 of the spec. This PR changes both.
 8. **One `Package.swift` and one `Package.resolved`.** Both are in `OrchardKit`. `pear` is a target in that package, not a package of its own.
+9. **The PR reviewer is a setting.** Copilot is a trial, so that a different agent reviews Claude's work. The repo variable `PEAR_PR_REVIEWER` is `claude` or `copilot`. Ticket 49 builds it. Until then pear uses the critic.
 
 ## Approach
 
@@ -137,8 +138,9 @@ For a ticket with an open PR, the first row that matches decides:
 | `pear:needs-self-review` | Remove a leftover `pear:changes-requested`, then start the reviewer |
 | `pear:changes-requested` | Start the implementer |
 | `pear/self-review` is not success | Wait |
-| `pear/pr-review` is missing | Start the critic |
-| `pear/pr-review` failed, a thread is open, `lint` or `test` failed, or there is a merge conflict | Start the shepherd |
+| `pear/pr-review` is missing | Run the PR reviewer |
+| A thread is open, `lint` or `test` failed, or there is a merge conflict | Start the shepherd |
+| `pear/pr-review` failed and no thread is open | Run the PR reviewer again, because the shepherd answered without a push |
 | `lint` or `test` is still running | Wait |
 | All green and auto-merge is off | Start the shepherd |
 | Anything else, such as a wait for Brian's approval | Wait |
@@ -148,6 +150,22 @@ Commit statuses belong to one SHA, so a push clears both reviews with no extra c
 A claimed ticket with no PR, no live run and no `needs:brian` starts the implementer again in the same worktree. If Brian's newest comment is later than pear-robot's newest comment, pear removes `needs:brian` and the work resumes.
 
 **Retry limit.** A run key is role, ticket or PR, and head SHA. Two unfinished runs with the same key add `pear:stuck` with the end of the log. This stops endless restarts every 5 minutes.
+
+### pear: the PR reviewer
+
+Tickets 5 to 8 know only the critic. Ticket 49 adds the choice. The rest of the loop does not change, because both reviewers feed `pear/pr-review`.
+
+pear reads the repo variable `PEAR_PR_REVIEWER` on each tick. `claude` and no value mean the critic. `copilot` means Copilot. Any other value means the critic, and `pear status` shows the bad value. A change applies from the next review. A finished review of a commit stays valid.
+
+With `copilot`, no worker runs:
+
+- **Request.** pear calls `POST /repos/{owner}/{repo}/pulls/{number}/copilot-code-review` as `pear-robot`. GitHub bills the account that asks, so `pear-robot` needs the Copilot plan. Codes 201 and 409 both mean that a review is on its way. pear sends no effort level, so the settings on GitHub decide it.
+- **Record.** pear saves the PR, the SHA and the time in `state/pr-reviews.jsonl`, before it sends the request.
+- **Result.** A review counts when `is_copilot_code_review` is true and its `commit_id` is the head SHA. A review that says that Copilot could not review does not count.
+- **Status.** pear sets `pear/pr-review` to success when that review exists and no Copilot thread is open. It sets failure while one is open. It writes only when the value changes. So after the shepherd resolves the last thread, the next tick sets success, with no new review.
+- **Fallback.** The critic reviews that SHA when GitHub refuses the request with 403 or 422, or when no review arrives in 30 minutes. A 429 or 503 is tried again until then. pear comments the reason once on the PR.
+
+A round is one finished review by either reviewer.
 
 ### pear: leases
 
@@ -242,6 +260,14 @@ None.
 - [ ] Create **PR Build**: the Orchard scheme, one manual start condition for pull requests, post-action "Orchard Internal".
 - [ ] Put the PR Build workflow id in ticket 16. Workers cannot reach App Store Connect, and the guard blocks `asc xcode-cloud run`, also with `--help`.
 
+**For the Copilot trial, at any time:**
+
+- [ ] Sign in to GitHub as `pear-robot` and buy the Copilot plan there. GitHub bills the account that requests the review, and that account is `pear-robot`.
+- [ ] Choose the Copilot review effort on GitHub. Leave Copilot approvals and automatic reviews off.
+- [ ] Set the variable: `gh variable set PEAR_PR_REVIEWER --body copilot -R brianpartridge/orchard`. Use `--body claude` to go back.
+
+Until ticket 49 merges, use the commands in `docs/pear/README.md` under *Copilot by hand*.
+
 ## Start by hand, then hand over
 
 Open every bootstrap PR as `pear-robot`. GitHub does not let an author approve their own PR, so a PR from Brian's account would need his admin bypass. For each of tickets 1 to 8:
@@ -257,7 +283,7 @@ gh issue edit <issue> -R brianpartridge/orchard --add-label pear:claimed
 claude --agent implementer "Work on issue #<issue>. Follow AGENTS.md."
 ```
 
-Then run the reviewer and the critic by hand, as `docs/pear/README.md` shows under *Reviews*. Use `PEAR_ROLE=reviewer` for the first and `PEAR_ROLE=critic` for the second. Add `--model opus --effort xhigh` while Fable has no credits. Before ticket 8 merges, run the reviewer in a normal session, because `make verify` may fail in the sandbox.
+Then run the reviewer and the critic by hand, as `docs/pear/README.md` shows under *Reviews*. Use `PEAR_ROLE=reviewer` for the first and `PEAR_ROLE=critic` for the second. Copilot can replace the critic here. Add `--model opus --effort xhigh` while Fable has no credits. Before ticket 8 merges, run the reviewer in a normal session, because `make verify` may fail in the sandbox.
 
 **Handover point: tickets 7 and 8 are merged.** Brian then does this:
 
@@ -386,8 +412,9 @@ Risk follows the `plan-tickets` skill. The planner reads "touches persistence" a
 | 46 | Quotes Today screen (Design) | M | low | QuotesApplet | 41, 43 | no |
 | 47 | Quotes History screen (Design) | S | low | QuotesApplet | 46 | no |
 | 48 | Quotes Settings screen (Design) | M | high | QuotesApplet | 45 | no |
+| 49 | pear: choose Claude or Copilot as the PR reviewer | M | high | pear | 7 | no |
 
-Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Tickets 12 and 39 to 48 are P2. Tickets 13 to 17 are P3. The Applet field is `pear` for tickets 4 to 17, `platform` for 20 to 23, `counter` for 34 to 38, `quotes` for 39 to 48, and `shell` for the rest.
+Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Tickets 12 and 39 to 48 are P2. Tickets 13 to 17 are P3. The Applet field is `pear` for tickets 4 to 17 and 49, `platform` for 20 to 23, `counter` for 34 to 38, `quotes` for 39 to 48, and `shell` for the rest.
 
 ### 1. Pin Xcode 27.2 and make failed builds fail
 
@@ -539,7 +566,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Ticket
 - **Acceptance criteria:**
   - [ ] A worker with no log output and no commit for 30 minutes stops, and so does one that runs for 2 hours.
   - [ ] Before the retry, the branch is pushed as `pear/salvage/<issue>-<timestamp>` and the worktree is in `~/Development/pear/quarantine/`.
-  - [ ] Three red pushes in a row, or more than 3 critic rounds with an open bug thread, add the labels in the spec.
+  - [ ] Three red pushes in a row, or more than 3 PR review rounds with an open bug thread, add the labels in the spec.
   - [ ] A ticket that returned to Ready twice gets `pear:stuck`.
 - **Test plan:** `StuckTests`: one test for each limit, just below and just above it. `SalvageTests` with real `git`: `pushesUncommittedWorkToTheSalvageBranch()`, `movesTheWorktreeAside()`, `stopsIfThePushFails()`.
 - **Notes:** Stop the whole session with SIGTERM, then SIGKILL on the next tick. Commit uncommitted work on the salvage branch only. Move the worktree with `git worktree move`, so that git still knows it. If the push fails, do not retry. Add `pear:stuck`.
@@ -953,6 +980,23 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Ticket
 - **Test plan:** `QuotesSettingsTests`: `turningOnAsksForPermission()`, `aDenialTurnsItOff()`, `aNewTimeFillsTheWindow()`, `turningOffCancels()`, `returningFromSettingsChecksAgain()`. `QuotesSettingsSnapshots`: `off()`, `onWithATime()`, `permissionDenied()`.
 - **Notes:** Use `AppletContext.requestNotificationPermission()` and `openSystemSettings()`. Wait half a second on the clock after the last time change before the window moves, so a spinning wheel makes one update.
 
+### 49. pear: choose Claude or Copilot as the PR reviewer
+
+- **Summary:** Let the repo variable `PEAR_PR_REVIEWER` decide whether the Claude critic or GitHub Copilot reviews a PR after self-review.
+- **Acceptance criteria:**
+  - [ ] With `copilot`, pear requests one Copilot review for each head commit that passed self-review, and starts no critic.
+  - [ ] With `claude`, or with no variable, pear starts the critic as before.
+  - [ ] With `copilot`, `pear/pr-review` is success only when Copilot reviewed the head commit and none of its threads is open.
+  - [ ] When Copilot cannot review, the critic reviews that commit, and the PR gets one comment with the reason.
+  - [ ] `pear status` names the PR reviewer in use, and shows a value that it does not know.
+- **Test plan:** `PRReviewerSettingTests`: `noVariableMeansClaude()`, `anUnknownValueMeansClaudeAndIsShown()`, `aChangeAppliesToTheNextReview()`. `CopilotReviewTests`: `requestsOneReviewPerCommit()`, `aPendingRequestIsNotAnError()`, `waitsForTheReview()`, `anOpenThreadFails()`, `resolvingTheLastThreadPasses()`, `aReviewOfAnOlderCommitDoesNotCount()`, `aReviewThatCouldNotRunDoesNotCount()`. `CopilotFallbackTests`: `aRefusedRequestStartsTheCritic()`, `noReviewIn30MinutesStartsTheCritic()`, `commentsTheReasonOnce()`.
+- **Notes:**
+  - The contract is in *pear: the PR reviewer*. Keep `Dispatcher.plan` pure. The setting is a value in the snapshot.
+  - Read the variable with `GET /repos/{owner}/{repo}/actions/variables/PEAR_PR_REVIEWER`. A 404 means no value.
+  - New `Action` cases: `requestCopilotReview`, `setPRReviewStatus`.
+  - Record one real Copilot review with comments and one without as fixtures. The fields are in GitHub's REST pages for pull request reviews and for Copilot code review.
+  - Tests never ask for a real review. Brian checks the first real one.
+
 ## Coverage
 
 "Done" means that the scaffold already has it on `main`. "Later" has its reason in the *Later* section.
@@ -1041,7 +1085,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Ticket
 
 ## Filing
 
-- Create one epic, "Milestone 0: Orchard foundation", and 48 sub-issues in this order. Add the blockers after all issues exist, because tickets 16 and 17 wait for 18.
+- Create one epic, "Milestone 0: Orchard foundation", and 49 sub-issues in this order. Add the blockers after all issues exist, because tickets 16 and 17 wait for 18.
 - Tickets 37, 38, 46, 47 and 48 start in Design. The others start in Ready. pear waits for the blockers itself.
 - Assign tickets 1 to 8, 14 and 39 to Brian. pear skips a ticket with an assignee.
 - Use `--body-file` for every body. The guard hook blocks a `gh` command that has the text `approved:` in it.
@@ -1066,8 +1110,10 @@ Brian does these checks when ticket 48 ships.
 - **Snapshots differ between this Mac and CI.** Model, runtime and Xcode build are the same on both. Ticket 3 proves it with the first images. If they differ, stop there.
 - **CI is too slow.** Cold builds of swift-syntax, TCA and GRDB run for three destinations. Ticket 3 measures the time, and ticket 19 splits the job if necessary.
 - **pear starts workers again and again.** The retry limit stops after two tries for the same commit. Brian can stop everything with `launchctl bootout`.
+- **Copilot uses up its credits.** The critic then takes over, and pear says so on the PR. GitHub gives estimates only, so Brian watches the usage of `pear-robot` in the trial.
+- **No one checks the shepherd's answer to Copilot.** Copilot does not read replies. The shepherd must prove that a serious comment is wrong before it resolves the thread.
 - **The disk fills up.** pear starts nothing below 20 GB free. Ticket 9 gives space back. Until then Brian removes merged worktrees himself.
-- **All reviews run on one model.** With no Fable credits, every `risk:high` review runs on Opus. Brian should read tickets 6, 10, 25, 35 and 42 himself.
+- **All reviews run on one model.** With no Fable credits and no Copilot, every `risk:high` review runs on Opus. Brian should read tickets 6, 10, 25, 35 and 42 himself.
 - **Many tickets touch `Shell` or `Platform`.** The overlap rule runs them one after the other. This is slower, but it prevents conflicts.
 
 ## Later
