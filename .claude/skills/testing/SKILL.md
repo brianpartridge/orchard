@@ -33,7 +33,7 @@ Never weaken or delete these; they guard data and isolation for every applet:
 
 - The whole host suite runs in under 60 seconds.
 - Any single test over 1 second is too slow; find the real clock, sleep, or oversized fixture.
-- A normal CI run takes about 5 minutes. The first run after a package change takes about 10, because it fills the caches. Find the cause when a run gets slower; do not raise the limit.
+- A normal CI run takes about 7 minutes. The first run after a package change takes about 10, because it fills the caches. Find the cause when a run gets slower; do not raise the limit.
 
 ## On hold
 

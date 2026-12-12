@@ -33,7 +33,7 @@ jobs:
   # here: on this runner that took 5 to 12 minutes for seconds of tests.
   test:
     runs-on: xcode-27
-    # A normal run takes about 5 minutes. The first run after a package change
+    # A normal run takes about 7 minutes. The first run after a package change
     # takes about 10, because it fills both caches. Find the cause before you
     # raise this.
     timeout-minutes: 15
