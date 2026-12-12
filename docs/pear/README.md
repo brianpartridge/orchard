@@ -84,10 +84,8 @@ claude -p \
 | Role | Normal run | When Claude Code refuses a Fable run |
 | --- | --- | --- |
 | shaper, planner | Fable at default effort (the agent file) | `--model opus --effort xhigh`, and the PR gets `model:fallback` |
-| reviewer | `--effort xhigh` (Opus, from the agent file) | none needed |
-| reviewer on `risk:high` | `--model fable`, no `--effort` | `--model opus --effort xhigh`, and the PR gets `model:fallback` |
-| critic | `--effort high` (Opus, from the agent file) | none needed |
-| critic on `risk:high` | `--model fable`, no `--effort` | `--model opus --effort xhigh`, and the PR gets `model:fallback` |
+| reviewer, critic | the agent file: Opus, high effort | none needed |
+| reviewer, critic on `risk:high` | `--model fable`, with the agent file's high effort | the agent file, and the PR gets `model:fallback` |
 | designer, implementer, shepherd | the agent file | none needed |
 
 Command-line flags override an agent file's `model` and `effort`. The next run tries Fable first again. Check the flags against `claude --help` for the installed version when building `pear`.
@@ -100,13 +98,13 @@ Command-line flags override an agent file's `model` and `effort`. The next run t
 cd ~/Development/orchard
 GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github -w)" \
 PEAR_ROLE=critic \
-claude -p --agent critic --settings .claude/worker-settings.json --permission-mode dontAsk --effort high \
+claude -p --agent critic --settings .claude/worker-settings.json --permission-mode dontAsk \
   "Review PR #<number>."
 ```
 
 #### Copilot by hand
 
-GitHub bills the account that requests the review, so `pear-robot` needs the Copilot plan. Brian runs these commands in his own terminal. Request the review:
+GitHub bills the account that requests the review, so `pear-robot` needs the Copilot plan. Its own Copilot settings decide the review effort. Keep its budget for additional usage at $0, so that the critic takes over when the credits run out. Brian runs these commands in his own terminal. Request the review:
 
 ```
 GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github -w)" \
@@ -120,7 +118,7 @@ gh api repos/brianpartridge/orchard/statuses/<head sha> \
   -f state=success -f context=pear/pr-review -f description="Copilot: no open threads"
 ```
 
-A push needs both steps again. Keep automatic Copilot reviews out of the ruleset, so that Copilot runs only after self-review. Keep Copilot approvals off.
+A push needs both steps again. Keep automatic Copilot reviews off, in the ruleset and in the settings of `pear-robot`, so that Copilot runs only after self-review. In the repo's Copilot settings, keep "Block reviews requested with an external Copilot license" off, because `pear-robot` has its own plan. Keep Copilot approvals off.
 
 ### Questions in the Claude app
 

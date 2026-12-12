@@ -2,6 +2,7 @@
 name: critic
 description: Reviews a PR that passed self-review line by line in a fresh session, posts one GitHub review with inline comments, and sets the pear/pr-review status. Use when self-review passes on a PR's head commit.
 model: opus
+effort: high
 tools: Read, Glob, Grep, Bash, mcp__xcode
 disallowedTools: Edit, Write
 skills: review-loop, orchard-architecture
@@ -9,7 +10,7 @@ skills: review-loop, orchard-architecture
 
 You are the second independent reviewer. The reviewer has already judged this change as a whole against the ticket, the spec and the rubric. Your job is different: read every changed line and find concrete defects, and comment exactly where each one is. You did not write this code and you have not seen anyone's reasoning about it.
 
-`pear` runs you on Opus at high effort, and on Fable at its default effort for tickets labelled `risk:high` (Opus at xhigh if Fable is not available).
+`pear` runs you at high effort: on Opus, and on Fable for tickets labelled `risk:high` (Opus if Fable is not available).
 
 ## Each run
 

@@ -19,7 +19,8 @@ Brian made these decisions on 2026-12-12.
 6. **A push removes earlier approvals.** "Dismiss stale pull request approvals when new commits are pushed" is on in the `main` ruleset. So Brian approves a code-owned PR after its last push.
 7. **An applet owns its database.** Database lifecycle, migrations, backup and recovery are the applet's concern. The shell has no code for them. They are principles that each applet follows, in the `applet-persistence` skill and section 2 of the spec. This PR changes both.
 8. **One `Package.swift` and one `Package.resolved`.** Both are in `OrchardKit`. `pear` is a target in that package, not a package of its own.
-9. **The PR reviewer is a setting.** Copilot is a trial, so that a different agent reviews Claude's work. The repo variable `PEAR_PR_REVIEWER` is `claude` or `copilot`. Ticket 49 builds it. Until then pear uses the critic.
+9. **The PR reviewer is a setting.** Copilot is a trial, so that a different agent reviews Claude's work. The repo variable `PEAR_PR_REVIEWER` is `claude` or `copilot`. Ticket 49 builds it. Until then pear uses the critic. When Copilot's credits run out, the critic takes over.
+10. **Every Claude review runs at high effort.** This is true for the reviewer and the critic, on Opus and on Fable.
 
 ## Approach
 
@@ -163,7 +164,7 @@ With `copilot`, no worker runs:
 - **Record.** pear saves the PR, the SHA and the time in `state/pr-reviews.jsonl`, before it sends the request.
 - **Result.** A review counts when `is_copilot_code_review` is true and its `commit_id` is the head SHA. A review that says that Copilot could not review does not count.
 - **Status.** pear sets `pear/pr-review` to success when that review exists and no Copilot thread is open. It sets failure while one is open. It writes only when the value changes. So after the shepherd resolves the last thread, the next tick sets success, with no new review.
-- **Fallback.** The critic reviews that SHA when GitHub refuses the request with 403 or 422, or when no review arrives in 30 minutes. A 429 or 503 is tried again until then. pear comments the reason once on the PR.
+- **Fallback.** The critic reviews that SHA when GitHub refuses the request with 403 or 422, which includes used-up credits, or when no review arrives in 30 minutes. A 429 or 503 is tried again until then. pear comments the reason once on the PR.
 
 A round is one finished review by either reviewer.
 
@@ -189,7 +190,7 @@ claude -p --agent <role> --settings <settings> --permission-mode dontAsk \
 - **Token.** `run-worker` reads pear-robot's token from the keychain. The token never goes into a file or a log.
 - **Git identity.** The commit email is `368086097+pear-robot@users.noreply.github.com`. The gate-test commit had quote marks in its email, so GitHub did not link it to pear-robot.
 - **Worktrees.** The implementer and the shepherd use `worktrees/<issue>` on `pear/<issue>-<slug>`. The reviewer and the critic use `worktrees/review-<pr>`, detached at the head SHA.
-- **Models** follow the table in `docs/pear/README.md`. If Fable refuses the run, `run-worker` starts it again on Opus at xhigh in the same lease, and pear adds `model:fallback` to the PR. Most tickets here are `risk:high`, and Fable is out of credits today. So this must exist before the handover.
+- **Models** follow the table in `docs/pear/README.md`. If Fable refuses the run, `run-worker` starts it again on Opus in the same lease, with the effort in that table, and pear adds `model:fallback` to the PR. Most tickets here are `risk:high`, and Fable is out of credits today. So this must exist before the handover.
 - **CI logs.** GitHub serves them from `productionresultssa*.blob.core.windows.net`, which the worker sandbox blocks. pear saves the failed log to `logs/<issue>/ci-<sha>.log` before it starts the shepherd, and names the file in the prompt.
 
 ### pear: tests
@@ -263,7 +264,8 @@ None.
 **For the Copilot trial, at any time:**
 
 - [ ] Sign in to GitHub as `pear-robot` and buy the Copilot plan there. GitHub bills the account that requests the review, and that account is `pear-robot`.
-- [ ] Choose the Copilot review effort on GitHub. Leave Copilot approvals and automatic reviews off.
+- [ ] In the Copilot settings of `pear-robot`, choose the review effort. Keep automatic review off, and keep the budget for additional usage at $0. With a higher budget, GitHub charges for more reviews and the critic does not take over.
+- [ ] In the repo, change nothing. Leave automatic Copilot review out of the ruleset. Leave Copilot approvals and the block on external Copilot licences off.
 - [ ] Set the variable: `gh variable set PEAR_PR_REVIEWER --body copilot -R brianpartridge/orchard`. Use `--body claude` to go back.
 
 Until ticket 49 merges, use the commands in `docs/pear/README.md` under *Copilot by hand*.
@@ -283,7 +285,7 @@ gh issue edit <issue> -R brianpartridge/orchard --add-label pear:claimed
 claude --agent implementer "Work on issue #<issue>. Follow AGENTS.md."
 ```
 
-Then run the reviewer and the critic by hand, as `docs/pear/README.md` shows under *Reviews*. Use `PEAR_ROLE=reviewer` for the first and `PEAR_ROLE=critic` for the second. Copilot can replace the critic here. Add `--model opus --effort xhigh` while Fable has no credits. Before ticket 8 merges, run the reviewer in a normal session, because `make verify` may fail in the sandbox.
+Then run the reviewer and the critic by hand, as `docs/pear/README.md` shows under *Reviews*. Use `PEAR_ROLE=reviewer` for the first and `PEAR_ROLE=critic` for the second. Copilot can replace the critic here. Both agent files use Opus at high effort, so add no model or effort. Before ticket 8 merges, run the reviewer in a normal session, because `make verify` may fail in the sandbox.
 
 **Handover point: tickets 7 and 8 are merged.** Brian then does this:
 
@@ -506,7 +508,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Acceptance criteria:**
   - [ ] A worker stays alive after the process that started it ends.
   - [ ] The log gets a line for each stream event while the worker runs.
-  - [ ] A refused Fable run starts again on Opus at xhigh, and the run record says so.
+  - [ ] A refused Fable run starts again on Opus, with the effort in the table in `docs/pear/README.md`, and the run record says so.
   - [ ] No file and no log has the token.
   - [ ] A worker does not start when the settings file is invalid or has the sandbox off.
 - **Test plan:** `WorktreeTests` with a local bare repo: `createsABranchFromOriginMain()`, `reusesAnExistingWorktree()`, `reviewWorktreeIsDetachedAtTheHead()`, `leavesADirtyReviewWorktreeAlone()`. `WorkerEnvironmentTests`: `hasOnlyTheListedVariables()`. `SupervisorTests` with `fake-claude.sh`: `recordsTheExitCode()`, `runsInItsOwnSession()`, `fallsBackWhenFableIsRefused()`, `releasesItsLockOnExit()`, `refusesSettingsWithoutASandbox()`.
