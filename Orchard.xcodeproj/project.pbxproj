@@ -1,0 +1,207 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0C4A2D000000000000000011 /* Shell in Frameworks */ = {isa = PBXBuildFile; productRef = 0C4A2D000000000000000012 /* Shell */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0C4A2D000000000000000006 /* Orchard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Orchard.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0C4A2D00000000000000001F /* Orchard.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = Orchard.xctestplan; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		0C4A2D000000000000000008 /* Exceptions for "App" folder in "Orchard" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Config/Generated.xcconfig,
+				Config/Shared.xcconfig,
+				Info.plist,
+			);
+			target = 0C4A2D000000000000000009 /* Orchard */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		0C4A2D000000000000000004 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				0C4A2D000000000000000008 /* Exceptions for "App" folder in "Orchard" target */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0C4A2D00000000000000000C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0C4A2D000000000000000011 /* Shell in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0C4A2D000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				0C4A2D000000000000000004 /* App */,
+				0C4A2D00000000000000001F /* Orchard.xctestplan */,
+				0C4A2D000000000000000003 /* Products */,
+			);
+			indentWidth = 2;
+			sourceTree = "<group>";
+			tabWidth = 2;
+		};
+		0C4A2D000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0C4A2D000000000000000006 /* Orchard.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0C4A2D000000000000000009 /* Orchard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0C4A2D000000000000000018 /* Build configuration list for PBXNativeTarget "Orchard" */;
+			buildPhases = (
+				0C4A2D00000000000000000B /* Sources */,
+				0C4A2D00000000000000000C /* Frameworks */,
+				0C4A2D00000000000000000D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0C4A2D000000000000000004 /* App */,
+			);
+			name = Orchard;
+			packageProductDependencies = (
+				0C4A2D000000000000000012 /* Shell */,
+			);
+			productName = Orchard;
+			productReference = 0C4A2D000000000000000006 /* Orchard.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0C4A2D000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = 0C4A2D000000000000000015 /* Build configuration list for PBXProject "Orchard" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 0C4A2D000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 0C4A2D000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0C4A2D000000000000000009 /* Orchard */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0C4A2D00000000000000000D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0C4A2D00000000000000000B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0C4A2D000000000000000016 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 0C4A2D000000000000000004 /* App */;
+			baseConfigurationReferenceRelativePath = Config/Shared.xcconfig;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		0C4A2D000000000000000017 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 0C4A2D000000000000000004 /* App */;
+			baseConfigurationReferenceRelativePath = Config/Shared.xcconfig;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		0C4A2D000000000000000019 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		0C4A2D00000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0C4A2D000000000000000015 /* Build configuration list for PBXProject "Orchard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0C4A2D000000000000000016 /* Debug */,
+				0C4A2D000000000000000017 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0C4A2D000000000000000018 /* Build configuration list for PBXNativeTarget "Orchard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0C4A2D000000000000000019 /* Debug */,
+				0C4A2D00000000000000001A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0C4A2D000000000000000012 /* Shell */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Shell;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 0C4A2D000000000000000001 /* Project object */;
+}

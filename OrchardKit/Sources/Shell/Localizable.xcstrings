@@ -1,0 +1,13 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "No applets yet" : {
+      "comment" : "Launcher message when no applet is installed."
+    },
+    "Orchard" : {
+      "comment" : "The name of the app.",
+      "shouldTranslate" : false
+    }
+  },
+  "version" : "1.0"
+}

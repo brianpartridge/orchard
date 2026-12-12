@@ -20,7 +20,7 @@ Orchard is one SwiftUI app for iOS 27 that hosts small, sandboxed applets. Pear 
 | Orchestration | A `pear` CLI run by launchd every 5 minutes starts Claude Code workers in git worktrees; Claude Desktop scheduled tasks run the watchdog and digest | Parallel and reliable; Desktop adds run history and phone alerts |
 | Review | Two reviews: a Claude reviewer judges the whole change, then a PR reviewer reviews every push line by line. The PR reviewer is the Claude critic or GitHub Copilot, set by the repo variable `PEAR_PR_REVIEWER` | Two independent reviewers before merge, and the second can be a different model family from the author |
 | Release | Merge to `main` → Xcode Cloud archive → TestFlight internal group | 25 compute hours a month come with the developer membership |
-| Wireframes | Figma for new applets and large flows; SwiftUI snapshot images for small UI changes | Agents can write to Figma only on a paid plan |
+| Wireframes | Figma for new applets and large flows; none for small UI changes | Agents can write to Figma only on a paid plan |
 | Tool versions | mise pins every command-line tool (asc, gh, jq, xcbeautify) in the repo's mise.toml; .xcode-version pins Xcode | The Mac mini, the agents and CI run identical versions |
 | App Store Connect | Agents drive it with the asc CLI: builds, TestFlight groups and testers, feedback, crashes, Xcode Cloud status, signing | Scriptable, so nothing after setup needs the web UI |
 | Run status | pear writes status.json every tick; a read-only page on the Mac mini, on the home network; a Pear applet later | Live and private, with no commit churn in the public repo |
@@ -205,7 +205,7 @@ Arrows point from a module to what it may import; the Shell reaches applets only
 
 - **TCA 1.x, latest release,** with the `ComposableArchitecture2Deprecations` package trait on, so new code avoids APIs that 2.0 removes. Features use `@Reducer`, `@ObservableState` and stores scoped per screen.
 - **Effects** use `.run` with structured concurrency and explicit cancellation ids. No Combine, no `DispatchQueue`, no `Task.detached`, no `Timer`.
-- **Every outside-world value is a dependency:** clocks, `date`, `uuid`, `calendar`, `timeZone`, `locale`, storage, notifications, network. Each client has a live value, an unimplemented test value and a preview value.
+- **Every outside-world value is a dependency:** clocks, `date`, `uuid`, `calendar`, `timeZone`, `locale`, storage, notifications, network. Each client has a live value and an unimplemented test value.
 - **Navigation** uses TCA's tree-based (`@Presents`) and stack-based (`StackState`) tools. **Persistence** uses SQLiteData (`@Table`, `@FetchAll`, migrations). **Routing** uses swift-url-routing.
 - `@unchecked Sendable` and `nonisolated(unsafe)` need a comment explaining why they are safe, and the reviewer checks every one.
 
@@ -213,9 +213,9 @@ Arrows point from a module to what it may import; the Shell reaches applets only
 
 - **Swift Testing** (`@Test`, `#expect`) for all new tests. Reducers are tested with an exhaustive `TestStore`.
 - **No waiting.** No `sleep`, no `Task.sleep`, no expectation timeouts, no polling. Time moves only through `TestClock` or `ImmediateClock`; dates, ids and time zones come from dependency overrides.
-- **Fast by construction.** Logic targets also build for macOS, so `swift test` runs on the Mac host with no simulator. Views and snapshot tests run once per PR in an iOS 27 simulator.
-- **Budgets:** the host unit suite finishes in under 60 seconds; any single test over 1 second fails the speed check; a whole PR CI run stays under 15 minutes.
-- **Snapshots** (swift-snapshot-testing) run on one pinned simulator model and runtime, identical on CI and the Mac mini, in light, dark and one accessibility text size.
+- **Fast by construction.** Logic targets also build for macOS, so `swift test` runs on the Mac host with no simulator. CI compiles the iOS and Mac Catalyst apps, but no test starts the app or a simulator.
+- **Budgets:** the host unit suite finishes in under 60 seconds; any single test over 1 second fails the speed check; a whole PR CI run stays under 10 minutes.
+- **Snapshot tests are on hold,** because they slow each iteration. **There are no SwiftUI previews,** because nobody opens them. Neither comes back unless Brian asks.
 - **Required per change:** reducer tests for new behavior, a migration test for each schema change, and a round-trip test for each new route.
 
 ### Code rules
@@ -233,7 +233,7 @@ Applets are written once for iPhone, iPad and Mac. Platform differences live in 
 - **Views are SwiftUI only** and adapt to available width and size class, not to the device. Mac touches such as menu commands, keyboard shortcuts, extra windows and pointer hover come from `DesignSystem` modifiers.
 - **`#if targetEnvironment(macCatalyst)`** is allowed only in `DesignSystem`, `Platform` and `Shell`; lint enforces it.
 - **An applet that needs something the Mac lacks** leaves `.mac` out of its manifest's `platforms`, and the launcher hides it there. HomeKit, for example, reaches the Mac only through Catalyst, which keeps such applets possible.
-- **CI builds the Mac Catalyst destination on every PR** and runs a launch smoke test on it. Snapshot tests stay on the pinned iOS simulator.
+- **CI builds the Mac Catalyst destination on every PR**, next to the iOS build.
 
 ### What "no slop" means in review
 
@@ -243,7 +243,7 @@ The reviewer agent rejects a PR for any of these, so they read as concrete rules
 - Comments that narrate what the code does instead of why.
 - A new helper that duplicates an existing one, or a second way of doing something `AppletKit` already does.
 - `catch` blocks that swallow errors, or `try?` that hides a failure the user should see.
-- Tests that only assert on mocks, tests that cannot fail, or snapshot updates nobody explains.
+- Tests that only assert on mocks, or tests that cannot fail.
 - Magic numbers and strings without a name, or names that drift from the spec's vocabulary.
 - A diff larger than the ticket asks for.
 
@@ -259,7 +259,7 @@ A list of named counters, each with a decrement button, its value and an increme
 - **Screens:** the list (empty state with an Add button); an add-or-rename sheet; Recently Deleted with Restore.
 - **Behaviour:** add, rename, reorder by drag, increment, decrement, delete (soft), restore. Counts may go negative. The buttons disable at `Int.max` and `Int.min` rather than overflowing.
 - **Deep links:** `orchard://counter`, `orchard://counter/new?title=Coffee`, `orchard://counter/<id>`, `orchard://counter/<id>/increment`, `orchard://counter/<id>/decrement`. An unknown id opens the list with the banner.
-- **Done when:** reducer tests cover every action; the migration test opens the v1 fixture; every route round-trips; snapshots cover empty, three counters, dark mode and the largest text size; data survives an app relaunch on device.
+- **Done when:** reducer tests cover every action; the migration test opens the v1 fixture; every route round-trips; data survives an app relaunch on device.
 
 ### Quote of the Day (`quotes`)
 
@@ -329,7 +329,7 @@ A ticket becomes Ready only when all of these hold:
 - Every "blocked by" issue is closed.
 - It has acceptance criteria, a test plan, the modules it touches, and a size of S or M. Anything larger is split.
 
-Design is needed for a new applet, a new flow of two or more screens, or a planner visual score of 3 or more out of 5. A small UI change gets the `ui:small` label instead: the implementer posts before-and-after snapshot images in the PR, and nobody waits on them.
+Design is needed for a new applet, a new flow of two or more screens, or a planner visual score of 3 or more out of 5. A small UI change gets the `ui:small` label instead: the PR says what changes on screen, and nobody waits on it.
 
 ### Review and merge
 
@@ -448,13 +448,13 @@ What it shows:
 ### Guardrails on the Mac mini
 
 1. **Brian's own macOS account runs everything for now:** Claude Desktop, the launchd agent and every worker, with Claude Desktop allowed into `~/Development` only. A separate `pear` user would be a stronger wall; moving to one later changes no paths.
-2. **Workers run inside Claude Code's sandbox,** turned on in `.claude/worker-settings.json` with `failIfUnavailable` so it never quietly runs without it. macOS Seatbelt lets their commands write only to `~/Development` and Xcode's caches. It blocks reading personal folders such as Documents, Desktop, Mail, `~/.ssh` and `~/.config/gh`. Deny rules put the same limits on the Read and Edit tools, which the sandbox does not cover. If `xcodebuild test` cannot run sandboxed, only `make test` is exempted, and the guard hook still applies.
+2. **Workers run inside Claude Code's sandbox,** turned on in `.claude/worker-settings.json` with `failIfUnavailable` so it never quietly runs without it. macOS Seatbelt lets their commands write only to `~/Development` and Xcode's caches. It blocks reading personal folders such as Documents, Desktop, Mail, `~/.ssh` and `~/.config/gh`. Deny rules put the same limits on the Read and Edit tools, which the sandbox does not cover. If a build cannot run sandboxed, only its `make` target is exempted, and the guard hook still applies.
 3. **Workers act on GitHub only as `pear-robot`.** `pear` reads pear-robot's token from Brian's keychain and starts workers with `GH_TOKEN`, a pear-robot git config in `GIT_CONFIG_GLOBAL`, and `GIT_CONFIG_NOSYSTEM=1`. So `gh` and `git push` never pick up Brian's own login, which is an admin on the repo. The guard hook also blocks `security find-*` and `security dump-keychain`.
 4. **Workers run in `dontAsk` permission mode** with an allowlist: unlisted tools are refused without a prompt. `.claude/worker-settings.json` also stops them editing their own rules or the migration fixtures, and turns off `bypassPermissions`.
 5. **A PreToolUse hook** (`.claude/hooks/guard-bash.py`, with its own tests) blocks destructive commands whatever the permission mode: `rm`, `git reset --hard`, `git clean`, `git restore` and `git checkout --` of uncommitted work, every force push, branch and tag deletion, `git stash drop` and `clear`, forced worktree removal, `simctl erase` and `delete`, `defaults delete`, `security delete-*`, `tmutil delete`, `diskutil erase*`, SQL `DROP`, `TRUNCATE` and `DELETE FROM`, `mv` or `cp` without `-n`, and `>` redirects onto files git cannot restore. It also stops agents adding `approved:*` labels or approving PRs.
 6. **`Scripts/pear-trash <path>`** is the only way to remove a file. It moves it to `~/Development/pear/quarantine/<timestamp>/` and records where it came from.
 7. **Agents cannot loosen their own rules.** `.claude/`, `.github/`, `AGENTS.md` and `Scripts/` are code-owned by Brian.
-8. **Simulators:** tests use simulators named `pear-<worker>`; agents never erase or delete simulators.
+8. **Simulators:** tests use none; agents never erase or delete one.
 9. **Time Machine** backs up Brian's home folder, including `~/Development/pear/quarantine`, to the Synology NAS, with DerivedData and CoreSimulator excluded.
 10. **`pear-robot` has Write access, not Admin,** so it cannot change rulesets, bypass checks or delete the repo.
 
@@ -473,11 +473,11 @@ New spending comes to one Figma seat and the $99 Apple Developer membership; cod
 | Claude plan | Every agent run | Existing plan | Fable can bill usage credits; set a monthly cap |
 | Figma Professional, one Full seat | Agent-written wireframes | Paid seat; see figma.com/pricing | Writing to the canvas is free in beta, usage-based later; Starter allows only 20 agent calls a month |
 | Point-Free membership | The pfw skills | Existing membership | Licensed: installed per machine, never committed to the public repo |
-| Point-Free libraries | TCA, Dependencies, Sharing, SQLiteData, URL Routing, Snapshot Testing, Custom Dump, Clocks | Free (MIT) |  |
+| Point-Free libraries | TCA, Dependencies, Sharing, SQLiteData, URL Routing, Custom Dump, Clocks | Free (MIT) |  |
 | `asc` (App Store Connect CLI) | Every App Store Connect task: builds, TestFlight groups and testers, feedback, crashes, Xcode Cloud status, signing | Free (MIT) | Pinned in `mise.toml`; `asc auth login` keeps the API key in the keychain |
 | mise | Pins every command-line tool for the Mac mini and CI | Free (MIT) | mise.toml in the repo; jdx/mise-action installs the same versions in CI |
 | CloudKit | Opt-in iCloud sync per applet, through SQLiteData | Included with the developer membership | Synced data counts against the user's own iCloud storage; one container per syncing applet |
-| Xcode MCP bridge | Xcode's build, test and preview tools for Claude | Included with Xcode | `xcrun mcpbridge` |
+| Xcode MCP bridge | Xcode's build and test tools for Claude | Included with Xcode | `xcrun mcpbridge` |
 | Claude Code and Claude Desktop | Workers and cockpit | Included with the Claude plan |  |
 | Homebrew | Installs mise and the pfw CLI | Free | `gh`, `jq` and `xcbeautify` come from mise |
 | Synology NAS with Time Machine | Mac mini backups | Already owned |  |
@@ -503,7 +503,7 @@ Instructions are split three ways. `AGENTS.md` holds what is always true. Agent 
 | `.claude/skills/applet-persistence` | Sandbox clients, and the principles each applet follows for its own database, migrations, backups and fixtures |
 | `.claude/skills/deep-links` | Route design, parse and print, the no-destructive-links rule |
 | `.claude/skills/notifications` | Budgets, identifier prefixes, rolling windows, permission UX |
-| `.claude/skills/testing` | Swift Testing and TestStore patterns, clocks, snapshots, speed budget |
+| `.claude/skills/testing` | Swift Testing and TestStore patterns, clocks, speed budget |
 | `.claude/skills/write-spec` | Shaping questions and the spec template |
 | `.claude/skills/plan-tickets` | Ticket format, sizing, blockers, design score |
 | `.claude/skills/figma-wireframes` | Low-fidelity frames through Figma's MCP server |
@@ -686,7 +686,6 @@ The original brief left 15 gaps that would have caused data loss, surprise cost 
 | Desktop scheduled tasks skip overlapping runs | The worker pool stalls | launchd plus CLI workers; Desktop only for alerts |
 | Headless Fable runs bill without a prompt | Surprise spend | Usage-credit cap; Opus fallback |
 | Parallel tickets edit `Package.swift` and the registry | Merge conflicts | Dispatcher avoids module overlap; 2 implementers |
-| Snapshot images differ between machines | Flaky CI | Pinned Xcode, runtime and device |
 | "Orchard" is probably taken on the App Store | The app record cannot be created | Store-unique name; home-screen name stays Orchard |
 | A power cut stops the Mac mini | The factory stops silently | Missing digest is the alarm; consider a UPS |
 | Public repos accept fork PRs | Untrusted code runs in CI | Approval for outside contributors; never a self-hosted runner on a public repo |

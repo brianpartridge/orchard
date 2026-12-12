@@ -28,7 +28,7 @@ body:
     id: tests
     attributes:
       label: Test plan
-      description: The tests to write (reducer, migration, route, snapshot).
+      description: The tests to write (reducer, migration, route).
     validations:
       required: true
   - type: input

@@ -15,7 +15,7 @@ Wireframes answer "is this the right flow?" They are not visual design. Keep the
 
 ## How to draw
 
-- One frame per screen state, at the iPhone size that matches the pinned simulator model.
+- One frame per screen state, at the iPhone 17 Pro size.
 - Greys only, the system font, SF Symbol names written as labels, real-looking sample content in Brian's vocabulary.
 - For each screen draw the states that matter: empty, typical, long content, error, and permission denied when relevant. Add one frame at the largest accessibility text size for the main screen, and one at a Mac window size when the applet runs on the Mac.
 - Lay frames left to right in flow order. Number them and connect them with arrows labelled with the user action.

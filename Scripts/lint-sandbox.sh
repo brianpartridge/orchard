@@ -77,6 +77,9 @@ check 'removeItem\(' "Never delete files; move them to quarantine through Platfo
 check '[^A-Za-z_]UNIQUE([^A-Za-z_]|$)' "No UNIQUE constraints; CloudKit cannot enforce them across devices" "$sources"
 check 'AUTOINCREMENT|INTEGER[[:space:]]+PRIMARY[[:space:]]+KEY' "Primary keys are UUIDs, never auto-incrementing integers" "$sources"
 
+# Nobody opens previews, so they are only code to maintain.
+check '#Preview|PreviewProvider|previewValue' "No SwiftUI previews" "$sources" "$tests" "$root/App"
+
 # Structured concurrency and logging.
 check '^import Combine' "No Combine; use structured concurrency" "$sources" "$tests"
 check 'DispatchQueue|Task\.detached|Timer\.' "No DispatchQueue, Task.detached or Timer; use structured concurrency and clocks" "$sources"

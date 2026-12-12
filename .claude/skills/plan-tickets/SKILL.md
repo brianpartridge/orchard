@@ -26,7 +26,7 @@ Each ticket's blockers are only the tickets it truly depends on, so independent 
 ## Labels and fields
 
 - `risk:high` for anything touching persistence, migrations, sync, `Platform`, `AppletKit`, `Shell`, notifications or background tasks. The reviewer runs on Fable for these.
-- `ui:small` for a UI change that does not need wireframes; the PR carries before-and-after snapshots.
+- `ui:small` for a UI change that does not need wireframes; the PR says what changes on screen. Never plan UI tests, snapshot tests or previews.
 - Project fields: Status, Priority (P0 to P3), Size (S, M), Risk, Applet.
 
 ## Design needed?

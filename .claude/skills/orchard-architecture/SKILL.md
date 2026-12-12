@@ -49,7 +49,7 @@ Orchard is one target for iPhone, iPad and Mac Catalyst ("Optimize Interface for
 - Views are SwiftUI only and adapt to available width and size class, not to the device. Mac touches come from `DesignSystem` modifiers.
 - `#if targetEnvironment(macCatalyst)`, `os(...)` checks and UIKit or AppKit imports are allowed only in `DesignSystem`, `Platform` and `Shell`; lint enforces it.
 - An applet that needs something the Mac lacks leaves `.mac` out of `platforms`, and the launcher hides it there.
-- `make build-mac` and `make test-mac` build the Catalyst app and run its launch smoke test; CI runs both on every PR.
+- `make build` and `make build-mac` compile the app for iOS and Mac Catalyst; CI runs both on every PR. Nothing launches the app in a test.
 
 ## TCA 1 conventions
 
@@ -58,7 +58,8 @@ Follow the pfw ComposableArchitecture skill for APIs and for the build settings 
 - One `@Reducer` per screen, with `@ObservableState` state. Views send only view actions (`@ViewAction(for:)`); children talk to parents through `delegate` actions.
 - Presentation with `@Presents` and `.ifLet`; stacks with `StackState` and `.forEach`.
 - Effects are `.run` closures with structured concurrency and a `CancelID` enum when they can be cancelled or restarted. No Combine.
-- Every outside-world value is a `@Dependency`: clocks, `date`, `uuid`, `calendar`, `timeZone`, `locale`, storage, notifications. Clients use `@DependencyClient` with live, test and preview values.
+- Every outside-world value is a `@Dependency`: clocks, `date`, `uuid`, `calendar`, `timeZone`, `locale`, storage, notifications. Clients use `@DependencyClient` with live and test values.
+- No SwiftUI previews: no `#Preview`, `PreviewProvider` or `previewValue`. Nobody opens them, and lint rejects them.
 - Views hold no logic. If a view computes something, it belongs in state or a reducer.
 - The package enables TCA's `ComposableArchitecture2Deprecations` trait, so new code avoids APIs that 2.0 removes. Do not silence those warnings.
 
