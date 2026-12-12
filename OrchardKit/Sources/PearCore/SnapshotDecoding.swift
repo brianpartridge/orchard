@@ -7,14 +7,13 @@ extension Snapshot {
     decoder.dateDecodingStrategy = .iso8601
     let repository = try decoder.decode(Response.self, from: graphQLResponse).data.repository
 
-    let issues = repository.issues.nodes.filter { $0.labels.names.contains("ticket") }
-    tickets = issues.map { Ticket($0, projectNumber: projectNumber) }
+    tickets = repository.issues.nodes.filter(\.isTicket).map { Ticket($0, projectNumber: projectNumber) }
     pullRequests = repository.pullRequests.nodes.map { PullRequest($0, repo: repository.nameWithOwner) }
 
     truncated = []
     if repository.issues.hasMore { truncated.append("open issues") }
     if repository.pullRequests.hasMore { truncated.append("open PRs") }
-    for issue in issues { truncated += issue.truncated.map { "\($0) of #\(issue.number)" } }
+    for issue in repository.issues.nodes { truncated += issue.truncated.map { "\($0) of #\(issue.number)" } }
     for pullRequest in repository.pullRequests.nodes {
       truncated += pullRequest.truncated.map { "\($0) of #\(pullRequest.number)" }
     }
@@ -22,8 +21,13 @@ extension Snapshot {
 }
 
 extension Response.Issue {
+  fileprivate var isTicket: Bool { labels.names.contains("ticket") }
+
+  /// The label `ticket` can be one that GitHub cut off, so the labels count for
+  /// every issue. The other lists count only for a ticket.
   fileprivate var truncated: [String] {
-    [
+    guard isTicket else { return labels.hasMore ? ["labels"] : [] }
+    return [
       ("labels", labels.hasMore),
       ("epic labels", parent?.labels.hasMore ?? false),
       ("blockers", blockedBy.hasMore),
@@ -39,6 +43,7 @@ extension Response.PullRequest {
       ("labels", labels.hasMore),
       ("closing issues", closingIssuesReferences.hasMore),
       ("review threads", reviewThreads.hasMore),
+      ("label events", timelineItems.hasMore),
       ("checks", commits.nodes.last?.commit.statusCheckRollup?.contexts.hasMore ?? false),
     ]
     .filter(\.1).map(\.0)
@@ -134,12 +139,16 @@ private struct Response: Decodable {
   }
 
   struct Connection<Node: Decodable>: Decodable {
-    struct PageInfo: Decodable { var hasNextPage: Bool }
+    /// A list asks for the page after it, or the page before it.
+    struct PageInfo: Decodable {
+      var hasNextPage: Bool?
+      var hasPreviousPage: Bool?
+    }
 
     var pageInfo: PageInfo?
     var nodes: [Node]
 
-    var hasMore: Bool { pageInfo?.hasNextPage ?? false }
+    var hasMore: Bool { pageInfo?.hasNextPage ?? pageInfo?.hasPreviousPage ?? false }
   }
 
   struct Account: Decodable { var login: String }

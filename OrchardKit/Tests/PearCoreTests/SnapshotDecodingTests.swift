@@ -148,6 +148,15 @@ import Testing
     )
   }
 
+  @Test func saysWhenGitHubHasOlderLabelEvents() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""hasPreviousPage":false"#,
+      with: #""hasPreviousPage":true"#
+    )
+
+    #expect(snapshot.truncated == ["label events of #62", "label events of #64"])
+  }
+
   @Test func saysWhenGitHubHasMore() throws {
     let snapshot = try recordedSnapshot(
       replacing: #""hasNextPage":false"#,
@@ -157,6 +166,7 @@ import Testing
     #expect(
       snapshot.truncated == [
         "open issues", "open PRs",
+        "labels of #7",
         "labels of #11", "epic labels of #11", "blockers of #11", "Projects of #11",
         "labels of #12", "epic labels of #12", "blockers of #12", "Projects of #12",
         "labels of #62", "closing issues of #62", "review threads of #62", "checks of #62",
