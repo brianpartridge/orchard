@@ -14,7 +14,11 @@ if [ ! -f "$package/Package.swift" ]; then
   exit 0
 fi
 
-violations="$(cd "$package" && swift package dump-package | jq -r '
+# A pear worker already runs in a sandbox, and macOS does not allow a second one.
+swiftpm_flags=()
+if [ "${PEAR_OUTER_SANDBOX:-}" = "1" ]; then swiftpm_flags+=(--disable-sandbox); fi
+
+violations="$(swift package --package-path "$package" ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} dump-package | jq -r '
   .targets[]
   | select(.type == "regular")
   | .name as $target
