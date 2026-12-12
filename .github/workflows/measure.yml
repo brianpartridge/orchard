@@ -1,0 +1,72 @@
+# Temporary: finds out why the iOS tests are slow. Removed before this PR merges.
+name: measure
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [plain, posters, slim]
+        run: [1, 2]
+    env:
+      SLIM: >-
+        email.maild remindd calaccessd eventkitsyncd homed homeeventsd healthd fitnesscoachingd fitnessintelligenced
+        sleepd weatherd financed gamed passd navd findmy.findmylocated ScreenTimeAgent ScreenTimeSettingsAgent
+        UsageTrackingAgent FamilyControlsAgent familycircled assistantd assistant_cdmd siri.context.service siriactionsd
+        siriinferenced siriknowledged sirittsd corespeechd voicebankingd intelligencecontextd intelligenceflowd
+        generativeexperiencesd modelcatalogd modelmanagerd textunderstandingd suggestd spotlightknowledged.updater
+        searchd parsecd mediaanalysisd photoanalysisd assetsd medialibraryd itunescloudd amsengagementd amsaccountsd
+        ap.adprivacyd ap.promotedcontentd appleaccountd cloudd sociallayerd peopled avatarsd nanoregistryd
+        nanoregistrylaunchd nanoprefsyncd.2 NPKCompanionAgent companionappd brook.brookcompaniond bulletindistributord
+        appconduitd addressbooksyncd icloudmailagent dataaccess.dataaccessd SafariBookmarksSyncAgent
+        WebBookmarks.webbookmarksd Safari.passwordbreachd chronod liveactivitiesd carkitd wcd rapportd sharingd
+        replicatord biomesyncd triald routined mobileassetd jetpackassetd managedassetsd PosterBoard
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
+      - uses: jdx/mise-action@v5
+      - run: make build
+      - name: First start
+        run: |
+          make simulator PEAR_WORKER=ci
+          udid="$(xcrun simctl list devices "iOS 27.2" | grep '^ *pear-ci (' | grep -oE '[0-9A-F-]{36}')"
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          time xcrun simctl boot "$udid"
+          case "${{ matrix.variant }}" in
+            plain) services="" ;;
+            posters) services="PosterBoard" ;;
+            slim) services="$SLIM" ;;
+          esac
+          if [ -n "$services" ]; then
+            time xcrun simctl spawn "$udid" /bin/sh -c '
+              for s in "$@"; do
+                launchctl disable "user/foreground/com.apple.$s"
+                launchctl bootout "user/foreground/com.apple.$s"
+              done' sh $services 2>&1 | tail -3 || true
+          fi
+          time xcrun simctl bootstatus "$udid" | tail -1
+          uptime; sysctl vm.swapusage
+          ps -axo rss,comm | grep -cE 'RuntimeRoot|SimulatorRuntime'
+      - name: Tests
+        run: |
+          time xcodebuild test-without-building -workspace Orchard.xcworkspace -scheme Orchard \
+            -testPlan Orchard -derivedDataPath .build/xcode \
+            -destination "platform=iOS Simulator,id=$UDID" 2>&1 | grep -E 'passed|failed|SUCCEEDED|FAILED|elapsed' | tail -20
+      - name: After
+        if: ${{ !cancelled() }}
+        run: |
+          uptime; sysctl vm.swapusage
+          ps -axo rss,comm | grep -cE 'RuntimeRoot|SimulatorRuntime'
+          top -l 2 -n 8 -o mem -s 2 -stats command,cpu,time,mem | tail -9
