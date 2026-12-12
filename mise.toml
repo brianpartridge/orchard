@@ -1,0 +1,16 @@
+# Command-line tools for the Mac mini, the agents and CI.
+#
+# mise.lock records the exact version, download URL and checksum each request
+# resolved to; commit it next to this file. `mise install` then installs those
+# versions everywhere. Bump with `mise lock --bump` in a PR Brian reviews.
+# Xcode itself is pinned in .xcode-version.
+
+[tools]
+gh = "latest"
+jq = "latest"
+xcbeautify = "latest"
+# asc, the App Store Connect CLI (MIT): https://github.com/rorkai/App-Store-Connect-CLI
+"github:rorkai/App-Store-Connect-CLI" = "latest"
+
+[settings]
+lockfile = true

@@ -1,0 +1,96 @@
+#!/bin/bash
+# Fails when code reaches storage outside Platform, or uses patterns Orchard
+# bans (see AGENTS.md "Non-negotiables"). Prints file:line for every hit.
+
+set -uo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+sources="$root/OrchardKit/Sources"
+tests="$root/OrchardKit/Tests"
+
+if [ ! -d "$sources" ]; then
+  echo "lint-sandbox: no OrchardKit/Sources yet; skipping"
+  exit 0
+fi
+
+failures=0
+
+check() {
+  local pattern="$1" why="$2"
+  shift 2
+  local hits
+  hits="$(grep -rnE --include='*.swift' "$pattern" "$@" 2>/dev/null || true)"
+  if [ -n "$hits" ]; then
+    echo "x $why"
+    echo "$hits" | sed "s|$root/|    |"
+    failures=$((failures + 1))
+  fi
+}
+
+# Every module except the named ones.
+modules_except() {
+  local directory name keep
+  for directory in "$sources"/*; do
+    [ -d "$directory" ] || continue
+    name="$(basename "$directory")"
+    keep=1
+    for excluded in "$@"; do
+      [ "$name" = "$excluded" ] && keep=0
+    done
+    [ "$keep" -eq 1 ] && echo "$directory"
+  done
+}
+
+outside_platform=()
+while IFS= read -r directory; do outside_platform+=("$directory"); done < <(modules_except Platform)
+
+if [ "${#outside_platform[@]}" -gt 0 ]; then
+  check 'UserDefaults(\.standard|\(suiteName)' "Only Platform touches UserDefaults; use the injected KeyValueStore or @Shared(.appStorage)" "${outside_platform[@]}"
+  check 'NSUbiquitousKeyValueStore' "Only Platform touches iCloud key-value storage; use the scoped KeyValueStore" "${outside_platform[@]}"
+  check 'FileManager\.default' "Only Platform resolves directories; use AppletFileSystem" "${outside_platform[@]}"
+  check 'SecItem(Add|Update|CopyMatching|Delete)' "Only Platform touches the keychain; use KeychainClient" "${outside_platform[@]}"
+  check 'UNUserNotificationCenter' "Only Platform talks to UNUserNotificationCenter; use NotificationClient" "${outside_platform[@]}"
+  check '(DatabaseQueue|DatabasePool)\(' "Only Platform opens databases; use the injected defaultDatabase" "${outside_platform[@]}"
+  check 'SyncEngine\(' "Only Platform creates sync engines; declare .cloudSync in the manifest" "${outside_platform[@]}"
+  check 'BGTaskScheduler' "Only Platform registers background tasks" "${outside_platform[@]}"
+fi
+
+# Platform differences live in DesignSystem, Platform and Shell only.
+platform_neutral=()
+while IFS= read -r directory; do platform_neutral+=("$directory"); done < <(modules_except DesignSystem Platform Shell)
+if [ "${#platform_neutral[@]}" -gt 0 ]; then
+  check 'targetEnvironment\(macCatalyst\)|os\((iOS|macOS)\)' "Platform checks belong in DesignSystem, Platform or Shell; applets are platform-agnostic" "${platform_neutral[@]}"
+  check '^import (UIKit|AppKit)' "Applets and AppletKit are SwiftUI only; UIKit and AppKit stay in DesignSystem, Platform and Shell" "${platform_neutral[@]}"
+fi
+
+# Notifications: no app-wide removal, not even in Platform or Shell.
+check 'removeAllPendingNotificationRequests|removeAllDeliveredNotifications' "Never remove every notification; cancel this applet's own ids with NotificationClient.cancelAll()" "$sources"
+
+# Data safety.
+check 'eraseDatabaseOnSchemaChange' "Never erase databases, not even in DEBUG" "$sources"
+check 'DROP[[:space:]]+(TABLE|INDEX|VIEW|TRIGGER)|ALTER[[:space:]]+TABLE.*DROP' "Migrations only add" "$sources"
+check 'DELETE[[:space:]]+FROM' "Deletes are soft: set deletedAt" "$sources"
+if [ -d "$sources/Applets" ]; then
+  check '\.delete\(\)' "Deletes are soft: set deletedAt" "$sources/Applets"
+fi
+check 'removeItem\(' "Never delete files; move them to quarantine through Platform" "$sources"
+
+# CloudKit-ready schemas: UUID primary keys, no UNIQUE constraints.
+check '[^A-Za-z_]UNIQUE([^A-Za-z_]|$)' "No UNIQUE constraints; CloudKit cannot enforce them across devices" "$sources"
+check 'AUTOINCREMENT|INTEGER[[:space:]]+PRIMARY[[:space:]]+KEY' "Primary keys are UUIDs, never auto-incrementing integers" "$sources"
+
+# Structured concurrency and logging.
+check '^import Combine' "No Combine; use structured concurrency" "$sources" "$tests"
+check 'DispatchQueue|Task\.detached|Timer\.' "No DispatchQueue, Task.detached or Timer; use structured concurrency and clocks" "$sources"
+check '(^|[^A-Za-z.])print\(' "No print; use the scoped os.Logger" "$sources"
+
+if [ -d "$tests" ]; then
+  check 'Task\.sleep|(^|[^A-Za-z.])sleep\(|usleep\(' "Tests never sleep; advance a TestClock" "$tests"
+  check 'XCTestExpectation|wait\(for:|fulfillment\(of:' "Tests never wait on expectations" "$tests"
+fi
+
+if [ "$failures" -gt 0 ]; then
+  echo "lint-sandbox: $failures rule(s) broken"
+  exit 1
+fi
+echo "lint-sandbox: clean"
