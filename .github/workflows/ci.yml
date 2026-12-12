@@ -42,9 +42,6 @@ jobs:
         run: sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
       - name: Install the tools in mise.lock
         uses: jdx/mise-action@v5
-      - name: Start the simulator
-        # The first start of a new simulator takes minutes, so it runs during the builds.
-        run: make simulator PEAR_WORKER=ci && xcrun simctl boot pear-ci
       - name: Restore the Swift packages
         id: packages
         uses: actions/cache/restore@v6
@@ -72,9 +69,6 @@ jobs:
         with:
           path: *package-paths
           key: ${{ steps.packages.outputs.cache-primary-key }}
-      - name: Wait for the simulator
-        run: xcrun simctl bootstatus pear-ci
-        timeout-minutes: 10
       - name: iOS tests
         run: make test-ios PEAR_WORKER=ci
       - name: Mac Catalyst launch smoke test
