@@ -64,15 +64,17 @@ lint:
 	python3 Scripts/tests/test_guard.py
 	python3 Scripts/tests/test_makefile.py
 
+# Builds the app and its tests, so `make test-ios` has nothing left to build while
+# the simulator runs.
 build:
 	@if [ -d $(WORKSPACE) ]; then \
-	  $(XCODEBUILD) build -destination 'generic/platform=iOS Simulator' $(BEAUTIFY); \
+	  $(XCODEBUILD) build-for-testing -testPlan $(TEST_PLAN) -destination 'generic/platform=iOS Simulator' $(BEAUTIFY); \
 	else echo "build: no $(WORKSPACE) yet"; fi
 
 # The same target, built for Mac Catalyst.
 build-mac:
 	@if [ -d $(WORKSPACE) ]; then \
-	  $(XCODEBUILD) build -destination 'generic/platform=macOS,variant=Mac Catalyst' $(MAC_SETTINGS) $(BEAUTIFY); \
+	  $(XCODEBUILD) build-for-testing -testPlan $(MAC_TEST_PLAN) -destination 'generic/platform=macOS,variant=Mac Catalyst' $(MAC_SETTINGS) $(BEAUTIFY); \
 	else echo "build-mac: no $(WORKSPACE) yet"; fi
 
 test: test-host test-ios test-mac

@@ -29,20 +29,27 @@ jobs:
       - name: Format check and lints
         run: make format-check lint
 
-  test:
+  # iOS and the Mac have a runner each. A runner has 7 GB of memory, and the
+  # simulator needs most of it: a build beside it takes five times longer.
+  ios:
     runs-on: xcode-27
-    timeout-minutes: 30
-    env:
+    # A normal run takes about 5 minutes. Find the cause before you raise this.
+    timeout-minutes: 10
+    env: &xcode-flags
       # Nobody can answer a trust prompt here. Brian approves every change to
       # Package.resolved, so the macros and plugins are already reviewed.
       XCODE_FLAGS: -skipMacroValidation -skipPackagePluginValidation
     steps:
-      - uses: actions/checkout@v5
-      - name: Select the Xcode in .xcode-version
+      - &checkout
+        uses: actions/checkout@v5
+      - &select-xcode
+        name: Select the Xcode in .xcode-version
         run: sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
-      - name: Install the tools in mise.lock
+      - &install-tools
+        name: Install the tools in mise.lock
         uses: jdx/mise-action@v5
-      - name: Restore the Swift packages
+      - &restore-packages
+        name: Restore the Swift packages
         id: packages
         uses: actions/cache/restore@v6
         with:
@@ -54,31 +61,61 @@ jobs:
             OrchardKit/.build/repositories
             OrchardKit/.build/workspace-state.json
             .build/xcode/SourcePackages
-          key: spm-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-
+          key: spm-${{ github.job }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
+          restore-keys: spm-${{ github.job }}-
       - name: Build for iOS
         run: make build
-      - name: Build for Mac Catalyst
-        run: make build-mac
-      - name: Host tests
-        run: make test-host
-      - name: Save the Swift packages
+      - &save-packages
+        name: Save the Swift packages
         # Saved before the slow tests, so a failed test does not lose the downloads.
         if: steps.packages.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: *package-paths
           key: ${{ steps.packages.outputs.cache-primary-key }}
+      - name: Start the simulator
+        # After the build, never beside it. This waits for the first start to end.
+        run: make simulator PEAR_WORKER=ci && xcrun simctl bootstatus pear-ci -b
       - name: iOS tests
         run: make test-ios PEAR_WORKER=ci
-      - name: Mac Catalyst launch smoke test
-        run: make test-mac
-      - name: Keep the results of a failed test
+      - &keep-results
+        name: Keep the results of a failed test
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
+          name: test-results-${{ github.job }}
           path: .build/xcode/Logs/Test/*.xcresult
           include-hidden-files: true # .build is one
           if-no-files-found: ignore
           retention-days: 7
+
+  mac:
+    runs-on: xcode-27
+    # A normal run takes about 4 minutes. Find the cause before you raise this.
+    timeout-minutes: 10
+    env: *xcode-flags
+    steps:
+      - *checkout
+      - *select-xcode
+      - *install-tools
+      - *restore-packages
+      - name: Build for Mac Catalyst
+        run: make build-mac
+      - name: Host tests
+        run: make test-host
+      - *save-packages
+      - name: Mac Catalyst launch smoke test
+        run: make test-mac
+      - *keep-results
+
+  # The required check. It passes only when both platforms pass.
+  test:
+    needs: [ios, mac]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Both platforms pass
+        run: |
+          echo "ios: ${{ needs.ios.result }}, mac: ${{ needs.mac.result }}"
+          [ "${{ needs.ios.result }}" = success ] && [ "${{ needs.mac.result }}" = success ]
