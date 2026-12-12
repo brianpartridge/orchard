@@ -1,0 +1,27 @@
+{
+  "configurations" : [
+    {
+      "id" : "6F0E9C0B-5C0E-4B0B-9E55-6C2A0F3D1A02",
+      "name" : "Default",
+      "options" : {}
+    }
+  ],
+  "defaultOptions" : {
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:Orchard.xcodeproj",
+      "identifier" : "0C4A2D000000000000000009",
+      "name" : "Orchard"
+    }
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:Orchard.xcodeproj",
+        "identifier" : "0C4A2D00000000000000000A",
+        "name" : "AppUITests"
+      }
+    }
+  ],
+  "version" : 1
+}
