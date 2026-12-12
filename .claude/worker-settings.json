@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Edit(.claude/**)",
+      "Write(.claude/**)",
+      "Edit(AGENTS.md)",
+      "Write(AGENTS.md)",
+      "Edit(.github/CODEOWNERS)",
+      "Write(.github/CODEOWNERS)",
+      "Edit(Scripts/pear-trash)",
+      "Write(Scripts/pear-trash)",
+      "Edit(mise.toml)",
+      "Write(mise.toml)",
+      "Edit(mise.lock)",
+      "Write(mise.lock)",
+      "Edit(OrchardKit/Tests/Fixtures/**)",
+      "Bash(gh pr review --approve:*)",
+      "Edit(~/.claude/**)",
+      "Write(~/.claude/**)",
+      "Edit(~/.config/**)",
+      "Write(~/.config/**)",
+      "Edit(~/Library/**)",
+      "Write(~/Library/**)",
+      "Edit(~/.zshrc)",
+      "Write(~/.zshrc)",
+      "Edit(~/.zprofile)",
+      "Write(~/.zprofile)",
+      "Read(~/Documents/**)",
+      "Read(~/Desktop/**)",
+      "Read(~/Downloads/**)",
+      "Read(~/Pictures/**)",
+      "Read(~/Movies/**)",
+      "Read(~/Music/**)",
+      "Read(~/Library/Mail/**)",
+      "Read(~/Library/Messages/**)",
+      "Read(~/Library/Mobile Documents/**)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "excludedCommands": [],
+    "filesystem": {
+      "allowWrite": [
+        "~/Development/pear",
+        "~/Development/orchard/.git",
+        "~/Library/Developer",
+        "~/Library/Caches/org.swift.swiftpm",
+        "~/Library/org.swift.swiftpm"
+      ],
+      "denyRead": [
+        "~/Documents",
+        "~/Desktop",
+        "~/Downloads",
+        "~/Pictures",
+        "~/Movies",
+        "~/Music",
+        "~/Library/Mail",
+        "~/Library/Messages",
+        "~/Library/Mobile Documents",
+        "~/Library/Keychains",
+        "~/.ssh",
+        "~/.gnupg",
+        "~/.config/gh",
+        "~/.appstoreconnect",
+        "~/.netrc",
+        "~/.git-credentials"
+      ]
+    },
+    "network": {
+      "allowedDomains": [
+        "github.com",
+        "api.github.com",
+        "uploads.github.com",
+        "codeload.github.com",
+        "*.githubusercontent.com"
+      ],
+      "strictAllowlist": true
+    }
+  }
+}

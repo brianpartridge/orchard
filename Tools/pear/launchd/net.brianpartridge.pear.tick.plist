@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Runs the dispatcher every 5 minutes. Load it only once the pear CLI from
+  Milestone 0 has merged and `pear` is on the PATH below:
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.brianpartridge.pear.tick.plist
+  launchd skips a run while the previous one is still going.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>net.brianpartridge.pear.tick</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$HOME/Development/orchard/Tools/pear/.build/release:$PATH"; cd "$HOME/Development/orchard" &amp;&amp; exec pear tick &gt;&gt; "$HOME/Development/pear/logs/tick.log" 2&gt;&amp;1</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>RunAtLoad</key>
+  <true/>
+</dict>
+</plist>

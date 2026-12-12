@@ -1,0 +1,69 @@
+name: Ticket
+description: One independently mergeable piece of a planned feature. Usually filed by the planner.
+labels: ["ticket"]
+body:
+  - type: input
+    id: epic
+    attributes:
+      label: Epic
+      description: The epic issue, for example #12
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What this ticket delivers, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable outcomes, one per line, as a checklist.
+      value: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Test plan
+      description: The tests to write (reducer, migration, route, snapshot).
+    validations:
+      required: true
+  - type: input
+    id: modules
+    attributes:
+      label: Modules touched
+      description: For example CounterApplet, Platform
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      options: ["S", "M"]
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk
+      description: High for persistence, migrations, Platform, AppletKit, Shell, notifications or background work.
+      options: ["low", "high"]
+    validations:
+      required: true
+  - type: input
+    id: blocked-by
+    attributes:
+      label: Blocked by
+      description: Issue numbers, comma separated, or "none".
+  - type: input
+    id: design
+    attributes:
+      label: Design
+      description: Figma page link, or "ui:small", or "none".
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes for the implementer

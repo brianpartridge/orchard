@@ -1,0 +1,112 @@
+# Orchard: agent guide
+
+Orchard is one SwiftUI app for iOS 27 and Mac Catalyst that hosts small, sandboxed **applets**. It is built through **Pear Programming**: agents shape, plan, implement, review and ship; Brian approves specs, plans, wireframes for new applets, and new dependencies. The founding spec is `docs/specs/0000-orchard-and-pear-programming.md`.
+
+Read this whole file before starting any task. Load the skills listed under *Skills* when a task touches their area.
+
+## Non-negotiables
+
+1. **Never lose data, in the app or on the Mac.**
+   - Never delete, overwrite, truncate, reset or erase anything you did not create in this session. Move it aside: `Scripts/pear-trash <path>` moves a file into `~/Development/pear/quarantine/` and records where it came from.
+   - Remove tracked files only with `git rm` (never `-f`). Never discard uncommitted work: no `git reset --hard`, `git checkout -- <path>`, `git restore <path>`, `git clean`, `git stash drop`.
+   - Never force-push, never delete branches or tags, never rewrite pushed history. Bring `main` into your branch with `git merge origin/main`, not rebase.
+   - In app code: migrations only add and run when an applet first opens, never at app launch; the database is backed up before migrating; bad data is quarantined, not deleted; user deletes are soft; every schema follows CloudKit's rules (UUID primary keys, no `UNIQUE`, defaults on `NOT NULL`). See the `applet-persistence` skill.
+   - `.claude/hooks/guard-bash.py` blocks most destructive commands. Do not work around it. If it blocks something the ticket truly needs, stop and ask (see *When to stop*).
+2. **Applets are sandboxed.** An applet uses only the scoped clients the shell injects. Only `OrchardKit/Sources/Platform` may touch `UserDefaults`, `NSUbiquitousKeyValueStore`, `FileManager` directories, `SecItem*`, `UNUserNotificationCenter`, `BGTaskScheduler`, open a database or create a sync engine. Applets never import `Shell`, `AppletRegistry` or another applet. No code anywhere removes every notification: an applet cancels only its own ids.
+3. **Applets are platform-agnostic.** They run on iPhone, iPad and Mac Catalyst from one target. Applets and `AppletKit` are SwiftUI only: no UIKit, AppKit or platform checks. Those live in `DesignSystem`, `Platform` and `Shell`.
+4. **Structured concurrency only.** No Combine, `DispatchQueue`, `Task.detached` or `Timer`. `@unchecked Sendable` and `nonisolated(unsafe)` need a comment that proves safety. Build settings for TCA modules follow the pfw ComposableArchitecture skill's 1.x guidance; do not tighten or loosen them outside a ticket that says so.
+5. **Tests are fast and deterministic.** No `sleep`, `Task.sleep`, expectation timeouts or polling. Time, dates, ids, calendars and time zones come from dependencies (`TestClock`, `ImmediateClock`, overrides).
+6. **Stay in scope.** Do what the ticket says. List anything else you notice under "Follow-ups" in the PR; do not fix it.
+7. **Approvals belong to Brian.** Never add `approved:*` or `testflight` labels, never start Xcode Cloud builds, never approve PRs, never post `pear/*` commit statuses unless you are the reviewer, never edit protected paths (see `.github/CODEOWNERS`) unless the ticket says so.
+8. **This repo is public.** No tokens, keys, `.p8` files, personal data, or content from the pfw skills.
+
+## Repo map
+
+| Path | What lives there |
+| --- | --- |
+| `Orchard.xcworkspace` | Open this, not the project. It holds the app project and the `OrchardKit` package. |
+| `Orchard.xcodeproj`, `App/` | Thin app target: `@main`, Info.plist, entitlements, assets. Change only when a ticket says so. |
+| `OrchardKit/Package.swift` | Every module, set up per the pfw-spm skill. One target and one library product per module. |
+| `OrchardKit/Sources/AppletKit` | `Applet` protocol, `AppletManifest`, `DeepLink`, `AppletContext` |
+| `OrchardKit/Sources/Platform` | Scoped storage, keychain, files, notifications, background tasks, backup, quarantine, logging |
+| `OrchardKit/Sources/DesignSystem` | Colours, typography, tiles, shared components |
+| `OrchardKit/Sources/Shell` | Launcher, deep-link router, notification delegate, Settings and Data, diagnostics |
+| `OrchardKit/Sources/AppletRegistry` | The only list of every applet |
+| `OrchardKit/Sources/Applets/<Name>` | One module per applet, target `<Name>Applet`, with a `README.md` |
+| `OrchardKit/Tests/` | One test target per module; `Fixtures/<applet-id>/v<N>/`, a snapshot of the applet's sandbox directory, for every shipped schema |
+| `Tools/pear` | The `pear` dispatcher CLI (its own package), its status page (`www/`) and launchd agents (`launchd/`) |
+| `mise.toml`, `mise.lock`, `.xcode-version` | Pinned versions of every command-line tool and of Xcode. Only Brian changes them. |
+| `docs/specs`, `docs/plans` | Specs and plans; Brian approves every change |
+| `Scripts/` | Safety and lint scripts |
+| `ci_scripts/` | Xcode Cloud scripts |
+
+## Commands
+
+| Command | Use |
+| --- | --- |
+| `make verify` | Everything CI runs: format check, lints, iOS and Mac Catalyst builds, host tests, iOS tests, the Mac launch smoke test. Must pass before you open or update a PR. |
+| `make test-host` | Logic tests on the Mac host with `swift test`. Seconds, not minutes; run it often. |
+| `make test-ios` | Views and snapshots in your simulator, `pear-$PEAR_WORKER` |
+| `make build-mac`, `make test-mac` | The Mac Catalyst build and its launch smoke test |
+| `make format` | Apply `swift format` |
+| `make lint` | Sandbox lint, module rules, fixture immutability, guard tests |
+| `Scripts/pear-trash <path>…` | The only way to remove files |
+
+The Xcode MCP server (`xcode`) gives you previews, build diagnostics and test navigation. Use `make` for anything CI must reproduce.
+
+## Workflow
+
+- **Branch:** `pear/<issue>-<slug>`, from `origin/main`, in your worktree.
+- **Commits:** imperative subject under 72 characters, a body that says why, trailer `Refs #<issue>`.
+- **One ticket, one PR,** opened as a draft from the PR template, with `Closes #<issue>`.
+- **Self-review** by the reviewer must pass before the PR leaves draft. Any push clears it.
+- **Copilot** reviews when the PR leaves draft and on every push. The shepherd answers every thread.
+- **Merge** is automatic once required checks pass and every conversation is resolved. Never merge by hand.
+
+### When to stop and ask
+
+Stop, comment on the issue with one clear question (and your recommended answer), add `needs:brian`, and end the run when:
+
+- the ticket is ambiguous or contradicts the spec;
+- the work needs a new third-party package, a schema change the plan does not mention, or a change to a protected path;
+- the guard hook blocks a step the ticket needs;
+- `make verify` fails three times on the same error.
+
+`pear` then reopens you in a Remote Control session with `PEAR_SESSION=question`, so Brian can answer from the Claude app. In that session, ask the same question with `AskUserQuestion`, copy Brian's answer onto the issue as a comment, remove `needs:brian`, and carry on. If Brian answers on GitHub instead, the session closes.
+
+## Definition of done
+
+- Every acceptance criterion in the ticket is met and shown in the PR (test names, screenshots).
+- New behaviour has `TestStore` tests; new routes have round-trip tests; schema changes have a migration test, a new fixture and a passing CloudKit schema test; UI changes have snapshots (before-and-after images in the PR for `ui:small`).
+- The app builds and launches on Mac Catalyst.
+- `make verify` is green with no new warnings.
+- No TODO without an issue link, no dead code, no commented-out code.
+- Docs updated when behaviour or architecture changed (the applet's `README.md` or `docs/`).
+
+## Skills
+
+Load from `.claude/skills/` when the task touches the area:
+
+| Skill | Load when |
+| --- | --- |
+| `orchard-architecture` | Any code change: where code goes, what may import what |
+| `new-applet` | Adding an applet |
+| `applet-persistence` | Database, key-value, keychain or file storage; migrations |
+| `deep-links` | Adding or changing routes |
+| `notifications` | Local notifications, background refresh |
+| `testing` | Writing or fixing tests |
+| `pr-workflow` | Opening or updating a PR |
+| `write-spec`, `plan-tickets` | Shaping and planning |
+| `figma-wireframes` | Drawing wireframes |
+| `self-review`, `copilot-loop` | Reviewing and shepherding PRs |
+| `release` | Xcode Cloud, TestFlight, `asc` |
+
+Point-Free's skills (the Point-Free Way: ComposableArchitecture, SQLiteData, Dependencies, SwiftNavigation, and the SPM skill) are installed per machine in `~/.claude/skills`. They are the authority on library APIs, TCA 1.x build settings and `Package.swift` structure. This repo's skills are the authority on Orchard's conventions. Never copy their content into this repo.
+
+## Environment
+
+- A Mac mini, in Brian's own macOS account. Work only in your worktree (`~/Development/pear/worktrees/<issue>`) and `~/Development/pear/logs`. Never touch his other folders or projects, `~/.claude`, `~/Library` or his shell profile.
+- Workers run inside Claude Code's sandbox: commands can write only to the worktree, `~/Development/pear`, the repo's `.git` and Xcode's caches, and reach only GitHub. If the sandbox blocks a step the ticket needs, stop and ask; never look for a way around it.
+- Xcode from `.xcode-version` (27.x, Swift 6.4) with the iOS 27 simulator runtime; command-line tools from `mise.toml`. Your simulator is `pear-<worker>`; never erase or delete any simulator.
+- GitHub access is the `pear-robot` account, with Write access only. `pear` sets `GH_TOKEN` and pear-robot's git config for you. Never log in, never read the keychain, never use another account.
+- `PEAR_ROLE`, `PEAR_WORKER` and `PEAR_SESSION` are set by the dispatcher. Never set them yourself.

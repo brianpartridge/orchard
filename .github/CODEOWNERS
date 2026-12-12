@@ -1,0 +1,18 @@
+# Brian reviews every change to these paths. Agents cannot approve them, so
+# this file enforces the spec, plan, dependency and agent-rule gates.
+# Replace @BRIAN_GITHUB with Brian's GitHub username before the first merge.
+
+/AGENTS.md              @BRIAN_GITHUB
+/.claude/               @BRIAN_GITHUB
+/.github/               @BRIAN_GITHUB
+/Scripts/               @BRIAN_GITHUB
+/Makefile               @BRIAN_GITHUB
+/mise.toml              @BRIAN_GITHUB
+/mise.lock              @BRIAN_GITHUB
+/.xcode-version         @BRIAN_GITHUB
+/ci_scripts/            @BRIAN_GITHUB
+/docs/specs/            @BRIAN_GITHUB
+/docs/plans/            @BRIAN_GITHUB
+
+# A new third-party package always changes a Package.resolved file.
+**/Package.resolved     @BRIAN_GITHUB

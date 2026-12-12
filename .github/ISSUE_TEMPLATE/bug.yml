@@ -1,0 +1,43 @@
+name: Bug
+description: Something in Orchard does not work as it should.
+labels: ["bug"]
+body:
+  - type: input
+    id: applet
+    attributes:
+      label: Applet
+      description: Applet id, or "shell"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Device
+      options: ["iPhone", "iPad", "Mac"]
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: TestFlight build number (Settings, About in Orchard), and whether it was a PR build
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual
+    validations:
+      required: true
+  - type: dropdown
+    id: data
+    attributes:
+      label: Did any data disappear or change unexpectedly?
+      description: If yes, this is a P0. Do not reinstall the app; the data may still be recoverable.
+      options: ["No", "Yes", "Not sure"]
+    validations:
+      required: true

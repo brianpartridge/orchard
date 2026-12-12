@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: New idea
+    url: https://github.com/BRIAN_GITHUB/orchard-inbox/issues/new/choose
+    about: Ideas start in the private inbox repo.

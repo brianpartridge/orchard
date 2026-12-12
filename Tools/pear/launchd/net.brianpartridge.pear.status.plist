@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Serves the read-only status page in ~/Development/pear/www on the home
+  network at http://<mac-mini>.local:8765. Plain HTTP: anyone on the Wi-Fi can
+  read it, so keep guests on a guest network. macOS asks once whether Python
+  may accept incoming connections; allow it.
+  Copy to ~/Library/LaunchAgents and load with:
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.brianpartridge.pear.status.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>net.brianpartridge.pear.status</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>exec /usr/bin/python3 -m http.server 8765 --bind 0.0.0.0 --directory "$HOME/Development/pear/www" &gt;&gt; "$HOME/Development/pear/logs/status-server.log" 2&gt;&amp;1</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+</dict>
+</plist>

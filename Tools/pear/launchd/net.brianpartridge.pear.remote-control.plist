@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Keeps the "Pear" Remote Control server running, so it shows in the Claude
+  app under Code. Copy to ~/Library/LaunchAgents and load with:
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.brianpartridge.pear.remote-control.plist
+  Run `claude remote-control` once by hand in ~/Development/orchard first, to
+  accept its confirmation and trust the folder.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>net.brianpartridge.pear.remote-control</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"; cd "$HOME/Development/orchard" &amp;&amp; exec claude remote-control --name "Pear" --spawn worktree &gt;&gt; "$HOME/Development/pear/logs/remote-control.log" 2&gt;&amp;1</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>60</integer>
+</dict>
+</plist>

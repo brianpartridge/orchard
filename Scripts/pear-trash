@@ -1,0 +1,61 @@
+#!/bin/bash
+# pear-trash: the only way agents remove files.
+#
+# Moves each path into the quarantine folder, keeping its full original path
+# underneath, and records the move in MANIFEST.tsv. Nothing is deleted, and
+# nothing that already exists is overwritten.
+#
+# Usage: Scripts/pear-trash [--reason "why"] <path>...
+# Restore: mv -n "<quarantine>/<batch>/files/<original path>" "<original path>"
+
+set -euo pipefail
+
+quarantine_root="${PEAR_QUARANTINE:-$HOME/Development/pear/quarantine}"
+reason="moved aside by ${PEAR_ROLE:-an agent}"
+
+if [ "${1:-}" = "--reason" ]; then
+  [ "$#" -ge 2 ] || { echo "pear-trash: --reason needs a value" >&2; exit 64; }
+  reason="$2"
+  shift 2
+fi
+if [ "$#" -eq 0 ]; then
+  echo "usage: pear-trash [--reason \"why\"] <path>..." >&2
+  exit 64
+fi
+
+# Check every path before moving any, so a bad argument changes nothing.
+absolutes=()
+for item in "$@"; do
+  if [ ! -e "$item" ] && [ ! -L "$item" ]; then
+    echo "pear-trash: $item does not exist; nothing was moved" >&2
+    exit 66
+  fi
+  absolute="$(cd "$(dirname "$item")" && pwd -P)/$(basename "$item")"
+  case "$absolute" in
+    / | "$HOME" | "$HOME/" | "$quarantine_root" | "$quarantine_root"/*)
+      echo "pear-trash: refusing to move $absolute; nothing was moved" >&2
+      exit 77
+      ;;
+  esac
+  if [ -e "$absolute/.git" ]; then
+    echo "pear-trash: refusing to move a whole repository or worktree ($absolute); ask Brian" >&2
+    exit 77
+  fi
+  absolutes+=("$absolute")
+done
+
+batch="$quarantine_root/$(date -u +%Y%m%dT%H%M%SZ)-$$"
+mkdir -p "$batch/files"
+manifest="$batch/MANIFEST.tsv"
+
+for absolute in "${absolutes[@]}"; do
+  destination="$batch/files$absolute"
+  mkdir -p "$(dirname "$destination")"
+  mv -n "$absolute" "$destination"
+  if [ -e "$absolute" ] || [ -L "$absolute" ]; then
+    echo "pear-trash: could not move $absolute; it is still in place" >&2
+    exit 74
+  fi
+  printf '%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$absolute" "$destination" "$reason" >>"$manifest"
+  echo "moved $absolute -> $destination"
+done
