@@ -18,14 +18,15 @@ Brian made these decisions on 2026-12-12.
 5. **pear may remove a merged ticket's worktree.** It uses plain `git worktree remove`, only when the PR merged and the worktree is clean and pushed. Git itself refuses when a file is changed or untracked. pear must check the merge and the push itself.
 6. **A push removes earlier approvals.** "Dismiss stale pull request approvals when new commits are pushed" is on in the `main` ruleset. So Brian approves a code-owned PR after its last push.
 7. **An applet owns its database.** Database lifecycle, migrations, backup and recovery are the applet's concern. The shell has no code for them. They are principles that each applet follows, in the `applet-persistence` skill and section 2 of the spec. This PR changes both.
+8. **One `Package.swift` and one `Package.resolved`.** Both are in `OrchardKit`. `pear` is a target in that package, not a package of its own.
 
 ## Approach
 
 ### Shape
 
-The app is one thin target and one local package, `OrchardKit`. The dispatcher is a second package, `Tools/pear`. The two packages share no code, so work on them can run at the same time.
+The app is one thin target and one local package, `OrchardKit`. The dispatcher `pear` is a Mac command-line tool in the same package. It shares no module with the app, so work on the two can run at the same time.
 
-The bootstrap has two branches after ticket 1. Tickets 2, 3 and 8 make the app, the packages and the worker sandbox real. Tickets 4 to 7 make `pear tick` real. The handover needs both branches.
+Tickets 1 to 3 make CI, the app and the package real. Then the bootstrap has two branches. Ticket 8 proves the worker sandbox. Tickets 4 to 7 make `pear tick` real. The handover needs both branches.
 
 Module names in the ticket table are fixed words. `pear` compares them to find overlap: `App`, `AppletKit`, `Platform`, `DesignSystem`, `Shell`, `AppletRegistry`, `TestSupport`, `CounterApplet`, `QuotesApplet`, `pear`, `CI`, `AgentRules`. `CI` means `Makefile`, `Scripts/`, `.github/` and `ci_scripts/`.
 
@@ -36,9 +37,9 @@ Module names in the ticket table are fixed words. `pear` compares them to find o
 - **Warnings are errors** through `.treatAllWarnings(as: .error)` on each OrchardKit target and `SWIFT_TREAT_WARNINGS_AS_ERRORS` in the app's xcconfig. Do not pass `-warnings-as-errors` to `swift build`, because it also reaches the third-party packages.
 - **Every OrchardKit module must compile for macOS,** because `swift test` builds the whole package on the host. `fullScreenCover`, `navigationBarTitleDisplayMode`, `.topBarTrailing`, `EditButton` and `.insetGrouped` do not exist there. Applets may not use platform checks. So an applet uses API that both platforms have, or a `DesignSystem` modifier from ticket 24.
 - **Platform checks** in `Platform`, `DesignSystem` and `Shell` use `#if os(iOS)`. It is true for Mac Catalyst too. `BGTaskScheduler` does not exist on macOS, so it needs this check.
-- **One test target per module.** Logic tests and snapshot tests share it. Snapshot files go in `Snapshots/` and start with `#if os(iOS)`. The `Orchard` test plan lists every package test target. A ticket that adds a test target also adds it to `Orchard.xctestplan`.
+- **One test target per module.** Logic tests and snapshot tests share it. Snapshot files go in `Snapshots/` and start with `#if os(iOS)`. The `Orchard` test plan lists every package test target except `PearCoreTests`, which runs on the Mac host only. A ticket that adds a test target also adds it to `Orchard.xctestplan`.
 - **Tests run one at a time.** `swift test` uses `--no-parallel`, and the test plans turn parallel runs off. `TestStore` changes one process-wide executor hook, and all package tests run in one process. Parallel suites would make random failures.
-- **Two lockfiles.** `swift test` reads `OrchardKit/Package.resolved`. Xcode reads `Orchard.xcworkspace/xcshareddata/swiftpm/Package.resolved`. Both are committed, and `Scripts/check-resolved.sh` fails if their pins differ. Builds use only the resolved versions.
+- **One lockfile.** The only real file is `OrchardKit/Package.resolved`. `swift test` reads it there. Xcode looks for its own copy in the workspace, so `Orchard.xcworkspace/xcshareddata/swiftpm/Package.resolved` is a relative link to the real file. This was tested with Xcode 27.2: Xcode reads and writes the real file, and keeps the link. `make lint` fails if a second `Package.swift` or a second real `Package.resolved` appears. Builds use only the resolved versions.
 - **Strings** live in one `Localizable.xcstrings` per module with views. The package sets `defaultLocalization: "en"`.
 
 ### Macro trust
@@ -106,7 +107,7 @@ Tests of the schema rules use `PRAGMA index_list` and `PRAGMA table_info`. The l
 
 ### pear: structure
 
-`Tools/pear` has a library `PearCore`, an executable `pear` and `PearCoreTests`. The commands are `pear tick [--dry-run]`, `pear status [--json]` and the internal `pear run-worker <run-id>`.
+`OrchardKit` has the targets `PearCore`, `pear` (an executable) and `PearCoreTests`. The app does not depend on them, so they are never in an iOS build. `Tools/pear` keeps only the status page and the launchd files. The commands are `pear tick [--dry-run]`, `pear status [--json]` and the internal `pear run-worker <run-id>`.
 
 One pass of `pear tick` has four parts: read one snapshot, reconcile the runs, plan, then act. The plan step is a pure function: `Dispatcher.plan(snapshot:runs:now:) -> [Action]`. It does no input or output, so tests give it values and compare the actions.
 
@@ -295,7 +296,7 @@ Versions are the latest releases on 2026-12-12.
 | `swift-sharing` | 2.10.1 | MIT | Platform | Platform must set `defaultAppStorage` for each applet. |
 | `swift-url-routing` | 0.7.0 | MIT | AppletKit, applets | The spec's router. The same definition parses and prints. |
 | `swift-snapshot-testing` | 1.19.7 | MIT | TestSupport only | The spec's snapshot tests. It never ships in the app. |
-| `swift-argument-parser` | 1.8.2 | Apache-2.0 | `Tools/pear` only | Subcommands, flags and help for `pear`. |
+| `swift-argument-parser` | 1.8.2 | Apache-2.0 | `pear` only | Subcommands, flags and help for `pear`. |
 
 These bring more packages, all MIT or Apache-2.0: GRDB, StructuredQueries, CasePaths, Clocks, CustomDump, IdentifiedCollections, IssueReporting, Navigation, Perception, ConcurrencyExtras, Parsing, CombineSchedulers, Tagged, swift-collections and swift-syntax. Ticket 3 lists the final set in its PR.
 
@@ -309,7 +310,7 @@ The planner read each file. "Tested" means that a small test on this Mac showed 
 | 2 | `Makefile:21`, `:54`, `Scripts/check-deps.sh:17` | SwiftPM and `xcodebuild` start their own sandbox. Inside the worker sandbox this fails with `sandbox_apply: Operation not permitted` (tested). No worker could build. | 1, 8 |
 | 3 | `Makefile:70` | The simulator pins the model but not the runtime. The runner has three iOS runtimes. | 1 |
 | 4 | `Makefile:47`, `:65` | The Mac Catalyst build has no signing override. The runner has no certificate. | 1 |
-| 5 | `Makefile:18`, `:54`, `ci.yml:53` | Nothing runs the tests of `Tools/pear`. | 1 |
+| 5 | `Scripts/lint-sandbox.sh:8`, `:83` | The lint checks every module in `OrchardKit`. `pear` is a Mac tool. It must print, and it must use `FileManager` and real folders. | 4 |
 | 6 | `Makefile:54` | `--parallel` conflicts with `TestStore`'s process-wide hook. `--no-parallel` makes Swift Testing serial (tested). | 1 |
 | 7 | `Makefile:21`, `ci.yml` | No macro trust flag, so the first package with a macro fails in CI. | 1, 3 |
 | 8 | `docs/pear/README.md`, worker command | No stream output, so the log stays empty until the worker ends. | 6 |
@@ -339,7 +340,7 @@ Risk follows the `plan-tickets` skill. The planner reads "touches persistence" a
 | 1 | Pin Xcode 27.2 and make failed builds fail | S | low | CI | none | yes |
 | 2 | App skeleton for iPhone, iPad and Mac | M | high | App, AppletKit, Shell | 1 | no |
 | 3 | Point-Free packages and the module graph | M | high | Platform, Shell, TestSupport | 2 | yes |
-| 4 | pear: read the GitHub state | M | low | pear | 1 | yes |
+| 4 | pear: read the GitHub state | M | low | pear, CI | 3 | yes |
 | 5 | pear: decide what runs next | M | high | pear | 4 | no |
 | 6 | pear: start and supervise one worker | M | high | pear | 4 | no |
 | 7 | pear tick | M | high | pear | 5, 6 | no |
@@ -395,17 +396,16 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Ticket
   - [ ] `.xcode-version` is `27.2`, and the CI log shows Xcode 27.2.
   - [ ] `make build` fails when `xcodebuild` fails, with and without `xcbeautify`.
   - [ ] `make simulator` creates an iPhone 17 Pro on iOS 27.2, and a second call changes nothing.
-  - [ ] `make test` and CI run the tests of `Tools/pear`, or say that there is no package yet.
-  - [ ] `make lint` fails when the two `Package.resolved` files have different pins.
-- **Test plan:** Add `Scripts/tests/test_makefile.py` and run it from `make lint`. It puts stub `xcodebuild`, `xcbeautify`, `xcrun` and `swift` programs first on `PATH`. Tests: `failed_build_fails_make`, `failed_test_behind_xcbeautify_fails_make`, `simulator_uses_the_pinned_runtime`, `existing_simulator_is_kept`, `outer_sandbox_adds_the_flags`, `different_pins_fail_check_resolved`.
+  - [ ] `make lint` fails when the repo has a second `Package.swift`, or a second `Package.resolved` that is not a link to the first.
+- **Test plan:** Add `Scripts/tests/test_makefile.py` and run it from `make lint`. It puts stub `xcodebuild`, `xcbeautify`, `xcrun` and `swift` programs first on `PATH`. Tests: `failed_build_fails_make`, `failed_test_behind_xcbeautify_fails_make`, `simulator_uses_the_pinned_runtime`, `existing_simulator_is_kept`, `outer_sandbox_adds_the_flags`, `a_second_manifest_fails`, `a_second_lockfile_fails`, `a_link_to_the_lockfile_passes`.
 - **Notes:**
   - Begin the `XCODEBUILD` variable with `set -o pipefail;`. Remove `.SHELLFLAGS`, because make 3.81 ignores it. Do not set pipefail for the simulator recipe. There, `grep -q` ends early and would look like a failure.
   - Add `XCODE_FLAGS ?=` to `XCODEBUILD`. `ci.yml` sets it to `-skipMacroValidation -skipPackagePluginValidation`. Add `-onlyUsePackageVersionsFromResolvedFile`, and `--only-use-versions-from-resolved-file` for `swift test`, only when the `Package.resolved` file exists.
-  - `Scripts/check-resolved.sh` compares the pins of the two files and ignores `originHash`. It passes when neither file exists.
+  - `Scripts/check-package.sh` finds the files with `git ls-files`, and passes when none exist.
   - When `PEAR_OUTER_SANDBOX=1`, add `--disable-sandbox` to each SwiftPM command, also in `check-deps.sh`. Add `-IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1` to `XCODEBUILD`. The worker sandbox then does this job.
   - Add `SIM_RUNTIME ?= com.apple.CoreSimulator.SimRuntime.iOS-27-2`, and put `OS=27.2` in the test destination.
   - For the Mac targets, pass `CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-$(PEAR_WORKER)`. Ticket 2 reads the last one.
-  - `test-host` uses `--no-parallel`. Add `test-pear` and `install-pear` (`swift build -c release --package-path Tools/pear`). Add `AppUITests` to `FORMAT_DIRS`. Build for arm64 only.
+  - `test-host` uses `--no-parallel`. It also runs pear's tests, so pear needs no test command of its own. Add `install-pear` (`swift build -c release --package-path OrchardKit --product pear`). Add `AppUITests` to `FORMAT_DIRS`. Build for arm64 only.
   - Remove the rows for `SIM_DEVICE` and `27.1` from the placeholder table in `docs/pear/README.md`.
 
 ### 2. App skeleton for iPhone, iPad and Mac
@@ -430,7 +430,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Ticket
 
 - **Summary:** Add the six Point-Free packages, the `Platform` module and the shared test helpers. Move the launcher to TCA, with the first reducer test and the first snapshot.
 - **Acceptance criteria:**
-  - [ ] Both lockfiles are committed with the same pins.
+  - [ ] `OrchardKit/Package.resolved` is committed, and the workspace has a link to it. `swift test` and `xcodebuild` use the same versions.
   - [ ] The launcher runs on a TCA store, and its three snapshots pass on the Mac mini and in CI.
   - [ ] CI is green with macros from a clean cache. The PR states the time of each CI step.
   - [ ] The PR lists every resolved package with its licence.
@@ -445,7 +445,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Ticket
 
 ### 4. pear: read the GitHub state
 
-- **Summary:** Add the `Tools/pear` package. It reads tickets, PRs, checks and labels from GitHub into one `Snapshot` value.
+- **Summary:** Add the `pear` tool to `OrchardKit`. It reads tickets, PRs, checks and labels from GitHub into one `Snapshot` value.
 - **Acceptance criteria:**
   - [ ] `pear status` prints the number of ready tickets, running tickets and open PRs from the live repo.
   - [ ] One GraphQL query reads everything.
@@ -455,7 +455,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Ticket
   - Types: `PearConfig`, `Snapshot`, `Ticket`, `PullRequest`, `CheckState`, `CommandRunner`, `GitHubClient`.
   - The query shape is in *pear: GitHub state*. Run it with `gh api graphql`. Read a file for the query, not a long argument.
   - Output from a command goes to a temporary file, so a full pipe cannot stop it.
-  - Only `swift-argument-parser` is new.
+  - Add the targets `PearCore`, `pear` and `PearCoreTests` to `OrchardKit/Package.swift`. Only `swift-argument-parser` is new. Run only these tests with `swift test --filter PearCoreTests`.
+  - In `lint-sandbox.sh`, leave `PearCore` and `pear` out of the storage and `print(` rules. Keep the other rules.
+  - In `check-deps.sh`, add a rule: pear and the app's modules never depend on each other.
 
 ### 5. pear: decide what runs next
 
@@ -486,7 +488,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Ticket
   - Write a run record to a temporary name, then rename it.
   - Worker names are `1` and `2` for the implementers, then `review`, `critic`, `shepherd`, `plan` and `design`. Each name has its own simulator.
   - Record one real refusal for the fixture: run `claude -p --model fable --output-format stream-json --verbose "hi"` while Fable has no credits. A refusal is an error result before any tool use.
-  - `mkdir -p` the folders `.build`, `OrchardKit/.build` and `Tools/pear/.build` in each worktree, then run `tmutil addexclusion` on them. The command needs an existing folder.
+  - `mkdir -p` the folders `.build` and `OrchardKit/.build` in each worktree, then run `tmutil addexclusion` on them. The command needs an existing folder.
   - Write `state/gitconfig` and `state/gh/` only if they are missing.
   - Update the worker command in `docs/pear/README.md`.
 
@@ -498,7 +500,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Ticket
   - [ ] `pear tick --dry-run` prints the same actions and changes nothing.
   - [ ] A second tick at the same time exits at once.
   - [ ] With less than 20 GB free, pear starts nothing and says why.
-  - [ ] pear says when the installed build is older than the newest commit that changed `Tools/pear`.
+  - [ ] pear says when the installed build is older than the newest commit that changed `OrchardKit/Sources/PearCore` or `OrchardKit/Sources/pear`.
 - **Test plan:** `TickTests` with a recorder: `claimsBeforeItStartsAWorker()`, `aClaimWithNoRunStartsAgain()`, `dryRunSendsNoCommand()`, `secondTickStopsAtTheLock()`, `lowDiskStartsNothing()`, `savesTheFailedCILogForTheShepherd()`, `addsTheFallbackLabel()`, `oneFailedActionDoesNotStopTheOthers()`.
 - **Notes:**
   - Order of a start: label and lease comment, worktree, run record, spawn.

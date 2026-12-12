@@ -26,7 +26,9 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 | --- | --- |
 | `Orchard.xcworkspace` | Open this, not the project. It holds the app project and the `OrchardKit` package. |
 | `Orchard.xcodeproj`, `App/` | Thin app target: `@main`, Info.plist, entitlements, assets. Change only when a ticket says so. |
-| `OrchardKit/Package.swift` | Every module, set up per the pfw-spm skill. One target and one library product per module. |
+| `OrchardKit/Package.swift` | The only package manifest. Every module, set up per the pfw-spm skill. One target and one library product per module. |
+| `OrchardKit/Package.resolved` | The only lockfile. The copy in the workspace is a link to it. |
+| `OrchardKit/Sources/PearCore`, `OrchardKit/Sources/pear` | The `pear` dispatcher CLI, a Mac tool that the app never imports |
 | `OrchardKit/Sources/AppletKit` | `Applet` protocol, `AppletManifest`, `DeepLink`, `AppletContext` |
 | `OrchardKit/Sources/Platform` | Scoped storage, keychain, files, notifications, background tasks, quarantine, logging |
 | `OrchardKit/Sources/DesignSystem` | Colours, typography, tiles, shared components |
@@ -34,7 +36,7 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 | `OrchardKit/Sources/AppletRegistry` | The only list of every applet |
 | `OrchardKit/Sources/Applets/<Name>` | One module per applet, target `<Name>Applet`, with a `README.md` |
 | `OrchardKit/Tests/` | One test target per module; `Fixtures/<applet-id>/v<N>/`, a snapshot of the applet's sandbox directory, for every shipped schema |
-| `Tools/pear` | The `pear` dispatcher CLI (its own package), its status page (`www/`) and launchd agents (`launchd/`) |
+| `Tools/pear` | pear's status page (`www/`) and launchd agents (`launchd/`) |
 | `mise.toml`, `mise.lock`, `.xcode-version` | Pinned versions of every command-line tool and of Xcode. Only Brian changes them. |
 | `docs/specs`, `docs/plans` | Specs and plans; Brian approves every change |
 | `Scripts/` | Safety and lint scripts |
