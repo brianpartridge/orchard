@@ -51,7 +51,7 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 | `make test-ios` | Views and snapshots in your simulator, `pear-$PEAR_WORKER` |
 | `make build-mac`, `make test-mac` | The Mac Catalyst build and its launch smoke test |
 | `make format` | Apply `swift format` |
-| `make lint` | Sandbox lint, module rules, fixture immutability, guard tests |
+| `make lint` | Sandbox lint, one manifest and one lockfile, module rules, fixture immutability, guard and Makefile tests |
 | `Scripts/pear-trash <path>…` | The only way to remove files |
 
 The Xcode MCP server (`xcode`) gives you previews, build diagnostics and test navigation. Use `make` for anything CI must reproduce.

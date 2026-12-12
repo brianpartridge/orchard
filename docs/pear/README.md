@@ -9,8 +9,6 @@ Replace these placeholders:
 | Placeholder | Where | Replace with |
 | --- | --- | --- |
 | `<owner>` | `.claude/skills/*` command examples | The repo owner, if you want them copy-paste ready |
-| `SIM_DEVICE` | `Makefile` | The pinned simulator model, if not iPhone 17 Pro |
-| `27.1` | `.xcode-version` | The Xcode release installed on the Mac mini, which must also exist on GitHub's `xcode-27` runner image as `/Applications/Xcode_<version>.app` |
 
 Then create the lockfile on the Mac mini and commit it with the scaffold: `cd ~/Development/orchard && mise install && mise lock`. CI installs exactly what `mise.lock` records.
 

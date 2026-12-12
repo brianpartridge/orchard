@@ -32,6 +32,10 @@ jobs:
   test:
     runs-on: xcode-27
     timeout-minutes: 30
+    env:
+      # Nobody can answer a trust prompt here. Brian approves every change to
+      # Package.resolved, so the macros and plugins are already reviewed.
+      XCODE_FLAGS: -skipMacroValidation -skipPackagePluginValidation
     steps:
       - uses: actions/checkout@v5
       - name: Select the Xcode in .xcode-version
