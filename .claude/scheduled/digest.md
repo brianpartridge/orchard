@@ -14,7 +14,7 @@ Collect, for the last 24 hours:
 - Everything labelled `needs:brian`, oldest first, with how long it has waited and whether a Claude-app question session is open for it.
 - Everything labelled `pear:stuck`, with the watchdog's reason.
 - The Ready queue length and what is running now.
-- Xcode Cloud builds this month against the 25-hour budget, counted separately for Release, Release Mac and PR Build, and Copilot and Fable spend if visible.
+- Xcode Cloud builds this month against the 25-hour budget, counted separately for Release, Release Mac and PR Build, and Fable spend if visible.
 - Runs labelled `model:fallback` (Fable unavailable, Opus used instead).
 
 Post it as one comment on the pinned "Factory status" issue, in this order: waiting on Brian, shipped, merged, stuck, queue, budget. Keep it under 25 lines. @-mention Brian only if something is waiting on him. If the factory did nothing in 24 hours and nothing is queued, say "Factory idle" in one line.

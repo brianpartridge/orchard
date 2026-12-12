@@ -21,7 +21,7 @@ description: Branches, commits, make verify, the PR template, labels and require
 
 - Draft, from `.github/pull_request_template.md`, titled like the ticket, with `Closes #<issue>`.
 - Fill every section: what changed, why, how it was tested (test names), data safety, screenshots for UI.
-- Add `pear:needs-self-review`. Do not request Copilot; it starts when the PR leaves draft.
+- Add `pear:needs-self-review`. `pear` starts the critic once self-review passes.
 
 ## Labels
 
@@ -39,4 +39,4 @@ description: Branches, commits, make verify, the PR template, labels and require
 
 ## Required to merge
 
-`lint`, `test`, `pear/self-review`, `pear/copilot-reviewed`, every conversation resolved, and Brian's review on code-owned paths (specs, plans, `Package.resolved`, agent rules, CI). The shepherd turns on auto-merge; nobody merges by hand.
+`lint`, `test`, `pear/self-review`, `pear/pr-review`, every conversation resolved, and Brian's review on code-owned paths (specs, plans, `Package.resolved`, agent rules, CI). The shepherd turns on auto-merge; nobody merges by hand.

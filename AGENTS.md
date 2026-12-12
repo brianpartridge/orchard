@@ -60,7 +60,7 @@ The Xcode MCP server (`xcode`) gives you previews, build diagnostics and test na
 - **Commits:** imperative subject under 72 characters, a body that says why, trailer `Refs #<issue>`.
 - **One ticket, one PR,** opened as a draft from the PR template, with `Closes #<issue>`.
 - **Self-review** by the reviewer must pass before the PR leaves draft. Any push clears it.
-- **Copilot** reviews when the PR leaves draft and on every push. The shepherd answers every thread.
+- **The critic** reviews line by line once self-review passes, and again after every push. The shepherd answers every thread.
 - **Merge** is automatic once required checks pass and every conversation is resolved. Never merge by hand.
 
 ### When to stop and ask
@@ -98,7 +98,7 @@ Load from `.claude/skills/` when the task touches the area:
 | `pr-workflow` | Opening or updating a PR |
 | `write-spec`, `plan-tickets` | Shaping and planning |
 | `figma-wireframes` | Drawing wireframes |
-| `self-review`, `copilot-loop` | Reviewing and shepherding PRs |
+| `self-review`, `review-loop` | Reviewing and shepherding PRs |
 | `release` | Xcode Cloud, TestFlight, `asc` |
 
 Point-Free's skills (the Point-Free Way: ComposableArchitecture, SQLiteData, Dependencies, SwiftNavigation, and the SPM skill) are installed per machine in `~/.claude/skills`. They are the authority on library APIs, TCA 1.x build settings and `Package.swift` structure. This repo's skills are the authority on Orchard's conventions. Never copy their content into this repo.

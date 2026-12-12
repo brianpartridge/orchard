@@ -172,6 +172,17 @@ class AllowsEverydayWork(unittest.TestCase):
         command = "gh api repos/o/r/statuses/abc -f state=success -f context=pear/self-review"
         self.assertEqual(run_guard(command, env={"PEAR_ROLE": "reviewer"}), 0)
 
+    def test_critic_may_post_its_status(self) -> None:
+        command = "gh api repos/o/r/statuses/abc -f state=success -f context=pear/pr-review"
+        self.assertEqual(run_guard(command, env={"PEAR_ROLE": "critic"}), 0)
+
+    def test_roles_cannot_post_each_others_status(self) -> None:
+        mine_for_critic = "gh api repos/o/r/statuses/abc -f state=success -f context=pear/self-review"
+        mine_for_reviewer = "gh api repos/o/r/statuses/abc -f state=success -f context=pear/pr-review"
+        self.assertEqual(run_guard(mine_for_critic, env={"PEAR_ROLE": "critic"}), 2)
+        self.assertEqual(run_guard(mine_for_reviewer, env={"PEAR_ROLE": "reviewer"}), 2)
+        self.assertEqual(run_guard(mine_for_reviewer, env={"PEAR_ROLE": "shepherd"}), 2)
+
 
 class RedirectsNeverClobberUnrecoverableFiles(unittest.TestCase):
     def setUp(self) -> None:

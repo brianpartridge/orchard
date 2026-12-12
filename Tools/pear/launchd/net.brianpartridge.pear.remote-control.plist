@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Keeps the "Pear" Remote Control server running, so it shows in the Claude
-  app under Code. Copy to ~/Library/LaunchAgents and load with:
+  Keeps the Pear Remote Control server running. In the Claude app it shows
+  under Code as the "orchard" environment, and its sessions are named pear-... Copy to ~/Library/LaunchAgents and load with:
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.brianpartridge.pear.remote-control.plist
   Run `claude remote-control` once by hand in ~/Development/orchard first, to
   accept its confirmation and trust the folder.
@@ -15,7 +15,7 @@
   <array>
     <string>/bin/zsh</string>
     <string>-lc</string>
-    <string>export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"; cd "$HOME/Development/orchard" &amp;&amp; exec claude remote-control --name "Pear" --spawn worktree &gt;&gt; "$HOME/Development/pear/logs/remote-control.log" 2&gt;&amp;1</string>
+    <string>export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH" CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=pear; cd "$HOME/Development/orchard" &amp;&amp; exec claude remote-control --name "Pear" --spawn worktree &gt;&gt; "$HOME/Development/pear/logs/remote-control.log" 2&gt;&amp;1</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
