@@ -5,18 +5,19 @@
 - **New dependencies:** seven packages that we add directly. See *New dependencies*.
 - **CloudKit container:** None. No applet syncs in version 1.
 
-This plan has 52 tickets. Brian starts tickets 1 to 8 by hand. After tickets 7 and 8, `pear tick` starts the rest, except tickets 14 and 43, which Brian also starts.
+This plan has 48 tickets. Brian starts tickets 1 to 8 by hand. After tickets 7 and 8, `pear tick` starts the rest, except tickets 14 and 39, which Brian also starts.
 
 ## Decisions
 
 Brian made these decisions on 2026-12-12.
 
-1. **The design gate stays.** Wireframes are required for the Counter and Quotes screens. Only tickets 41, 42, 50, 51 and 52 start in Design. The launcher, Settings and Data screens are not drawn.
+1. **The design gate stays.** Wireframes are required for the Counter and Quotes screens. Only tickets 37, 38, 46, 47 and 48 start in Design. The launcher, Settings and Data screens are not drawn.
 2. **Pear comes first.** The order is the app skeleton, then the dispatcher, then everything else.
 3. **Xcode is 27.2.** Ticket 1 carries the `.xcode-version` change.
 4. **The code-owner gate is on.** A PR that changes a code-owned path needs Brian's approval.
 5. **pear may remove a merged ticket's worktree.** It uses plain `git worktree remove`, only when the PR merged and the worktree is clean and pushed. Git itself refuses when a file is changed or untracked. pear must check the merge and the push itself.
 6. **A push removes earlier approvals.** "Dismiss stale pull request approvals when new commits are pushed" is on in the `main` ruleset. So Brian approves a code-owned PR after its last push.
+7. **An applet owns its database.** Database lifecycle, migrations, backup and recovery are the applet's concern. The shell has no code for them. They are principles that each applet follows, in the `applet-persistence` skill and section 2 of the spec. This PR changes both.
 
 ## Approach
 
@@ -33,7 +34,7 @@ Module names in the ticket table are fixed words. `pear` compares them to find o
 - **Tools version 6.4.** Platforms are `.iOS(.v27)` and `.macOS(.v27)`. The GitHub runner is macOS 27, so host tests can run there.
 - **Language mode.** Every module uses Swift 6 mode with complete checking and the `ExistentialAny` feature. No module uses main-actor default isolation. The installed pfw ComposableArchitecture skill has no 1.x build settings, so this plan sets them. TCA 1.26 itself builds in Swift 6 mode.
 - **Warnings are errors** through `.treatAllWarnings(as: .error)` on each OrchardKit target and `SWIFT_TREAT_WARNINGS_AS_ERRORS` in the app's xcconfig. Do not pass `-warnings-as-errors` to `swift build`, because it also reaches the third-party packages.
-- **Every OrchardKit module must compile for macOS,** because `swift test` builds the whole package on the host. `fullScreenCover`, `navigationBarTitleDisplayMode`, `.topBarTrailing`, `EditButton` and `.insetGrouped` do not exist there. Applets may not use platform checks. So an applet uses API that both platforms have, or a `DesignSystem` modifier from ticket 27.
+- **Every OrchardKit module must compile for macOS,** because `swift test` builds the whole package on the host. `fullScreenCover`, `navigationBarTitleDisplayMode`, `.topBarTrailing`, `EditButton` and `.insetGrouped` do not exist there. Applets may not use platform checks. So an applet uses API that both platforms have, or a `DesignSystem` modifier from ticket 24.
 - **Platform checks** in `Platform`, `DesignSystem` and `Shell` use `#if os(iOS)`. It is true for Mac Catalyst too. `BGTaskScheduler` does not exist on macOS, so it needs this check.
 - **One test target per module.** Logic tests and snapshot tests share it. Snapshot files go in `Snapshots/` and start with `#if os(iOS)`. The `Orchard` test plan lists every package test target. A ticket that adds a test target also adds it to `Orchard.xctestplan`.
 - **Tests run one at a time.** `swift test` uses `--no-parallel`, and the test plans turn parallel runs off. `TestStore` changes one process-wide executor hook, and all package tests run in one process. Parallel suites would make random failures.
@@ -55,14 +56,13 @@ Ticket 20 adds these types. Later tickets add a field only when they use it.
 | Type | Shape |
 | --- | --- |
 | `AppletID` | A `String` wrapper. `init?(rawValue:)` accepts `[a-z][a-z0-9-]*` only. A string literal that breaks the rule calls `reportIssue`. |
-| `AppletManifest` | `id`, `displayName: LocalizedStringResource`, `symbol: String`, `tint: Color`, `capabilities: [AppletCapability]`, `platforms: Set<AppletPlatform>` (default all three), `schemaVersion: Int`, `visibility: .visible` or `.hidden` |
+| `AppletManifest` | `id`, `displayName: LocalizedStringResource`, `symbol: String`, `tint: Color`, `capabilities: [AppletCapability]`, `platforms: Set<AppletPlatform>` (default all three), `visibility: .visible` or `.hidden` |
 | `AppletCapability` | `.localNotifications(budget: Int)`, `.backgroundRefresh(task: String)`. `.cloudSync` waits for the first applet that syncs. |
-| `AppletDatabase` | `fileName: String` and `registerMigrations: @Sendable (inout DatabaseMigrator) -> Void` |
 | `AppletSession<Root: View>` | `rootView: Root` and `open: (URLRequestData) -> Bool`. `false` means "link not recognised". |
-| `Applet` | `@MainActor` protocol: `static var manifest`, `static var database: AppletDatabase?`, `static func makeSession() -> AppletSession<Root>` |
+| `Applet` | `@MainActor` protocol: `static var manifest`, `static func prepareDependencies(_:)` with an empty default, `static func makeSession() -> AppletSession<Root>` |
 | `AnyApplet` | The same members, with the root view erased to `AnyView` once. `AppletRegistry.all` is `[AnyApplet]`. |
 | `DeepLink` | `.launcher` or `.applet(AppletID, URLRequestData)`, with `init?(url:)` and `url`. The host is the applet id. The applet sees only path and query. |
-| `AppletContext` | A `@DependencyClient` that an applet uses to talk to the shell. It starts with `id` and `reportUnrecognizedLink()`. Ticket 32 adds `requestNotificationPermission()`, `openSystemSettings()` and `setBadgeCount(_:)`. |
+| `AppletContext` | A `@DependencyClient` that an applet uses to talk to the shell. It starts with `id` and `reportUnrecognizedLink()`. Ticket 28 adds `requestNotificationPermission()`, `openSystemSettings()` and `setBadgeCount(_:)`. |
 
 `AppletKit` cannot import `Platform`. So an applet gets its storage clients as dependencies, never through `AppletContext`.
 
@@ -73,31 +73,36 @@ Every client is a dependency with a live, a test and a preview value. The test v
 | Dependency | Ticket | Contract |
 | --- | --- | --- |
 | `\.storageRoots` | 3 | `applicationSupport`, `caches`, `temporary`. Only the live value asks `FileManager`. Tests use a new temporary directory. |
-| `\.appletFiles` | 21 | `read`, `write`, `list`, `moveAside`. Paths are relative. An absolute path or `..` throws. A write goes to a temporary name, then a rename. The old file moves to quarantine first. |
+| `\.appletFiles` | 21 | `read`, `write`, `list`, `moveAside`, and `url(for:)` for a library that needs a file path, such as SQLite. Paths are relative. An absolute path or `..` throws. A write goes to a temporary name, then a rename. The old file moves to quarantine first. |
 | `Quarantine` | 21 | Moves `Applets/<id>/` to `Quarantine/<id>/<timestamp>/data/` and writes `reason.json` beside `data/` |
 | `\.keyValueStore` | 22 | Codable values in the suite `net.brianpartridge.orchard.applet.<id>`. An undecodable value moves to `__quarantine.<key>.<timestamp>`. |
 | `\.defaultAppStorage` | 22 | Sharing's own dependency, set to the same suite. Its keys may not contain a full stop, so `settings.v1` keys use `keyValueStore`. |
 | `\.keychain` | 22 | Service `net.brianpartridge.orchard.applet.<id>`, after first unlock, this device only |
-| `AppletDatabases` | 23, 24 | One actor per process. `open(id:database:)` returns one `DatabaseOpening` case. |
-| `\.notifications` | 26 | `schedule`, `pending`, `delivered`, `cancel(ids:)`, `cancelAll()`. Ids get the prefix `<id>.`. No other call exists. |
+| `\.notifications` | 23 | `schedule`, `pending`, `delivered`, `cancel(ids:)`, `cancelAll()`. Ids get the prefix `<id>.`. No other call exists. |
 | `\.appletLogger` | 22 | `os.Logger` with the bundle id as subsystem and the applet id as category |
 
 `UNUserNotificationCenter.current()` crashes in a host test process. So each system service sits behind a small struct of closures, and host tests use an in-memory version.
 
-### When databases open
+### How an applet opens
 
-`AppletDatabases.open` runs the first time anything opens an applet in a process: the launcher, a link, a notification or a background task. App launch never calls it. The steps are:
+`Shell`'s `AppletHost` opens an applet the first time something asks for it in a process: the launcher, a link, a notification or a background task. App launch never does this. The steps are:
 
-1. Create the sandbox directory. If there is no database file, create it, migrate it and return `.ready`.
-2. Open the file and run `PRAGMA integrity_check`. If either fails, return `.damaged`. Nothing moves until the user decides.
-3. Compare the applied migrations with the migrations that this build knows. If the database has an unknown one, return `.unknownMigrations` with the newest backup that came before it.
-4. If migrations are pending, copy the sandbox directory to `Backups/<id>/<timestamp>-before-v<N>/`. Copy the database with SQLite's online backup. Check the copy, then migrate.
-5. If a migration throws, return `.migrationFailed`. SQLite rolls that migration back.
-6. Add one line to `Diagnostics/migrations.jsonl`. It is append-only. Return `.ready` and keep the connection for this process.
+1. Create the sandbox directory.
+2. Make the applet's dependency scope with the clients in the table above.
+3. Call the applet's `prepareDependencies(_:)` once, inside that scope. The applet adds its own dependencies here. The host keeps the result for this process.
+4. Call `makeSession()` inside the scope.
 
-`Shell`'s `AppletHost` opens the applet. It sets the scoped dependencies with `withDependencies`, sets `\.defaultDatabase`, and calls `makeSession()` inside that scope. TCA stores keep the dependencies from their creation. So `@FetchAll` and `@Shared` state is created in reducers or in `makeSession()`, never in a view.
+An applet with a database opens it in step 3 and sets `\.defaultDatabase`. So a screen and a background refresh share one connection. The shell does not know that a database exists. `prepareDependencies(_:)` cannot throw. An applet that cannot open its database keeps that fact in a dependency of its own, and its root shows its own message.
 
-Host tests for the schema rules use `PRAGMA index_list` and `PRAGMA table_info`. The lint bans the words `UNIQUE` and `AUTOINCREMENT` in `Sources`. The shared test helpers live in `OrchardKit/Tests/OrchardTestSupport`, where the storage lint does not apply.
+TCA stores keep the dependencies from their creation. So `@FetchAll` and `@Shared` state is created in reducers or in `makeSession()`, never in a view.
+
+### How Counter and Quotes keep data
+
+Both applets follow the `applet-persistence` skill in their own modules. Both ship schema version 1 only. So this milestone has no pending migration on existing data, and no backup code. The ticket that adds version 2 to an applet adds that applet's backup.
+
+From version 1, each applet leaves its file unchanged and shows its own message when the file does not open, a migration fails, or the file has a migration that this build does not know. PR builds run on real data, so the last case can happen at once.
+
+Tests of the schema rules use `PRAGMA index_list` and `PRAGMA table_info`. The lint bans the words `UNIQUE` and `AUTOINCREMENT` in `Sources`. The shared test helpers live in `OrchardKit/Tests/OrchardTestSupport`, where the storage lint does not apply.
 
 ### pear: structure
 
@@ -187,9 +192,9 @@ A dead worker is found by its lock. A failing worker stops after two tries. A si
 
 Brian can change any of these in review.
 
-1. **Read-only means the recovery screen.** When a database cannot open safely, the shell shows the recovery screen instead of the applet. The applet's own screens never run on a database that they cannot read.
-2. **One failed migration rolls back alone.** If two migrations are pending and the second fails, the first stays. It only added things, and this build knows it. The backup holds the state before both.
-3. **Backups copy the whole sandbox directory.** The database part uses SQLite's online backup.
+1. **Quarantine and export stay in the shell,** because they act on a whole directory and need no knowledge of what is in it.
+2. **Counter and Quotes ship no backup code in this milestone.** They have one schema version, so there is nothing to back up before. The principle applies from version 2.
+3. **An applet that cannot open its data shows a message only.** Brian exports the data or moves it aside in Settings.
 4. **"Reset applet data" also moves the key-value suite.** The values go to `preferences.plist` in the same quarantine folder before the suite is cleared.
 5. **"On launch" for Quotes means when the applet opens.** Orchard's launch opens no database, so it cannot top up the window. Background refresh covers the days when Brian opens only other applets.
 6. **Quotes notifications start off.** The permission prompt appears when Brian turns them on.
@@ -203,8 +208,7 @@ Brian can change any of these in review.
 14. **Brian updates the installed `pear` himself** with `make install-pear`. pear shows when it is out of date. It never updates itself.
 15. **`--dry-run` is not in the spec.** It lets Brian check the first tick before anything starts.
 16. **The development team id may be public.** It is in every shipped app. Brian types it in during ticket 2.
-17. **Six applet tickets that write rows are `risk:low`.** They are 40, 41, 42, 47, 50 and 51. A strict reading of the `plan-tickets` skill makes them `high`. The reason is under *Tickets*.
-18. **A damaged database stays in place until Brian chooses.** This differs from rule 6 in section 2 of the spec, which moves the directory to quarantine at once. A file can also fail to open for a short time, for example while the phone is locked during a background refresh. A move at that moment would hide good data. Restore and "Start fresh" still move the directory to quarantine first.
+17. **Six applet tickets that write rows are `risk:low`.** They are 36, 37, 38, 43, 46 and 47. A strict reading of the `plan-tickets` skill makes them `high`. The reason is under *Tickets*.
 
 ## Open questions
 
@@ -261,7 +265,7 @@ Then run the reviewer and the critic by hand, as `docs/pear/README.md` shows und
 3. Copy `Tools/pear/launchd/net.brianpartridge.pear.tick.plist` to `~/Library/LaunchAgents/` and load it with the command in the file.
 4. After 10 minutes, check that a worker is still alive after its tick ended, and that its log grows.
 
-Two later tickets also need Brian: ticket 14, because the question goes to his phone, and ticket 43, because the sandbox blocks the quote sources.
+Two later tickets also need Brian: ticket 14, because the question goes to his phone, and ticket 39, because the sandbox blocks the quote sources.
 
 ## Design
 
@@ -271,13 +275,13 @@ One designer run draws both applets on the Figma page "0000 Orchard foundation".
 
 | Screen | Ticket | States to draw |
 | --- | --- | --- |
-| Counter: list | 41 | Empty with Add. Three counters. Long titles with large and negative counts. A button that is off at the largest number. The "Link not recognised" banner. The largest text size. A Mac window. |
-| Counter: add or rename sheet | 41 | Add with an empty title, so Save is off. Rename with the old title filled in. |
-| Counter: reorder and delete | 42 | One row in the middle of a drag. The delete action on a row. |
-| Counter: Recently Deleted | 42 | Empty. Two counters with Restore. |
-| Quotes: Today | 50 | A normal quote. A long quote. A favourite. A past day, opened from a notification. Notifications off. The largest text size. A Mac window. |
-| Quotes: History | 51 | One day only. Many days. The favourites filter. The filter with no favourites. |
-| Quotes: Settings | 52 | Off. On with the time. Permission denied, with the link to iOS Settings. |
+| Counter: list | 37 | Empty with Add. Three counters. Long titles with large and negative counts. A button that is off at the largest number. The "Link not recognised" banner. The largest text size. A Mac window. |
+| Counter: add or rename sheet | 37 | Add with an empty title, so Save is off. Rename with the old title filled in. |
+| Counter: reorder and delete | 38 | One row in the middle of a drag. The delete action on a row. |
+| Counter: Recently Deleted | 38 | Empty. Two counters with Restore. |
+| Quotes: Today | 46 | A normal quote. A long quote. A favourite. A past day, opened from a notification. Notifications off. The largest text size. A Mac window. |
+| Quotes: History | 47 | One day only. Many days. The favourites filter. The filter with no favourites. |
+| Quotes: Settings | 48 | Off. On with the time. Permission denied, with the link to iOS Settings. |
 
 ## New dependencies
 
@@ -286,7 +290,7 @@ Versions are the latest releases on 2026-12-12.
 | Package | Version | Licence | Used by | Why |
 | --- | --- | --- | --- | --- |
 | `swift-composable-architecture` | 1.26.2 | MIT | Shell, applets | The spec's architecture. Trait `ComposableArchitecture2Deprecations` is on. |
-| `sqlite-data` | 1.13.0 | MIT | AppletKit, Platform, applets | The spec's database layer. It brings GRDB. |
+| `sqlite-data` | 1.13.0 | MIT | applets, TestSupport | The spec's database layer. It brings GRDB. |
 | `swift-dependencies` | 1.17.2 | MIT | AppletKit, Platform, tests | Platform has no TCA, but needs the dependency system. |
 | `swift-sharing` | 2.10.1 | MIT | Platform | Platform must set `defaultAppStorage` for each applet. |
 | `swift-url-routing` | 0.7.0 | MIT | AppletKit, applets | The spec's router. The same definition parses and prints. |
@@ -314,11 +318,11 @@ The planner read each file. "Tested" means that a small test on this Mac showed 
 | 11 | `.claude/worker-settings.json:74-80` | CI logs come from a host that the list blocks (tested). | 6 |
 | 12 | `.claude/worker-settings.json` | Workers also load Brian's user-level `CLAUDE.md`, which has rules for his own sessions. `claudeMdExcludes` removes it. | 8 |
 | 13 | `.claude/agents/implementer.md`, `reviewer.md` | Nobody removes `pear:changes-requested` after a fix, so the implementer would start again without end. | 5 |
-| 14 | `Scripts/lint-sandbox.sh:76` | `removeItem(` is banned everywhere. Brian must be able to remove a backup by hand. | 19 |
+| 14 | `Scripts/lint-sandbox.sh` | Nothing stops `defaultDatabase()` with no path. SQLiteData then picks a file outside the applet's sandbox. | 19 |
 | 15 | `Scripts/lint-sandbox.sh:45`, `:8` | `App/` is not checked, so the app target could use raw storage. | 19 |
 | 16 | `Scripts/check-deps.sh:28` | It allows `AppletKit` to import `Platform` or `DesignSystem`. The architecture table forbids it. | 19 |
-| 17 | `Scripts/lint-sandbox.sh:52` | `Shell` may not name `UNUserNotificationCenter`, but `AGENTS.md` puts the delegate in `Shell`. The delegate class goes in `Platform`, and `Shell` listens to it. No rule changes. | 32 |
-| 18 | `Scripts/lint-sandbox.sh:79-80`, `:85` | The words `UNIQUE` and `AUTOINCREMENT`, and a custom `func print(`, fail in `Sources`. The schema checks live under `Tests`, and routers use conversions. No rule changes. | 25, 40 |
+| 17 | `Scripts/lint-sandbox.sh:52` | `Shell` may not name `UNUserNotificationCenter`, but `AGENTS.md` puts the delegate in `Shell`. The delegate class goes in `Platform`, and `Shell` listens to it. No rule changes. | 28 |
+| 18 | `Scripts/lint-sandbox.sh:77-78`, `:83` | The words `UNIQUE` and `AUTOINCREMENT`, and a custom `func print(`, fail in `Sources`. The schema checks live under `Tests`, and routers use conversions. No rule changes. | 35, 36 |
 | 19 | `ci_scripts/` | No `ci_post_clone.sh`. Xcode Cloud would stop at the first macro. | 18 |
 | 20 | `.gitignore` | `xcuserdata/` and `.swiftpm/` are missing. | 2 |
 | 21 | `ci.yml` | A failed snapshot uploads no image, so nobody can see the difference. | 19 |
@@ -326,9 +330,9 @@ The planner read each file. "Tested" means that a small test on this Mac showed 
 
 ## Tickets
 
-"Owned" marks a PR that changes a code-owned path and needs Brian's approval. `pear-robot` opens every PR in this plan, so Brian can approve in the normal way. Size S means one module. So tickets 8, 18, 38 and 44 are M because of their modules, not because of their length. `Package.swift` and the docs belong to no module.
+"Owned" marks a PR that changes a code-owned path and needs Brian's approval. `pear-robot` opens every PR in this plan, so Brian can approve in the normal way. Size S means one module. So tickets 8, 18, 34, 35 and 40 are M because of their modules, not because of their length. `Package.swift` and the docs belong to no module.
 
-Risk follows the `plan-tickets` skill. The planner reads "touches persistence" as "creates or changes a stored format". Tickets 40, 41, 42, 47, 50 and 51 write rows through a schema that is already tested, so they are `low`.
+Risk follows the `plan-tickets` skill. The planner reads "touches persistence" as "creates or changes a stored format". Tickets 36, 37, 38, 43, 46 and 47 write rows through a schema that is already tested, so they are `low`.
 
 | # | Title | Size | Risk | Modules | Blocked by | Owned |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -355,38 +359,34 @@ Risk follows the `plan-tickets` skill. The planner reads "touches persistence" a
 | 20 | The applet contract | M | high | AppletKit, AppletRegistry | 3 | no |
 | 21 | Sandbox directory, files and quarantine | M | high | Platform | 3 | no |
 | 22 | Key-value store, keychain and logger | M | high | Platform | 21 | no |
-| 23 | Open a database: back up, then migrate | M | high | Platform | 20, 21 | no |
-| 24 | Refuse unsafe databases, restore and start fresh | M | high | Platform | 23 | no |
-| 25 | Fixtures and the CloudKit schema check | S | high | TestSupport | 23 | no |
-| 26 | Scoped notifications with a budget | M | high | Platform | 20 | no |
-| 27 | Design system components | M | low | DesignSystem | 3 | no |
-| 28 | Applet host: one scope per applet | M | high | Shell, Platform | 22, 24 | no |
-| 29 | Launcher | M | high | Shell | 27, 28 | no |
-| 30 | Deep links and the banner | S | high | Shell | 29 | no |
-| 31 | Recovery screen | S | high | Shell | 29 | no |
-| 32 | Notification permission, taps and badge | M | high | Platform, Shell, AppletKit | 26, 30 | no |
-| 33 | Background refresh | M | high | Platform, Shell, AppletKit | 28 | no |
-| 34 | Settings: the Data screen and export | M | high | Shell, Platform | 29 | no |
-| 35 | Settings: backups, quarantine and reset | M | high | Shell, Platform | 19, 34 | no |
-| 36 | Settings: About and diagnostics | S | high | Shell | 18, 34 | no |
-| 37 | Applet info, hidden applets and search | S | high | Shell | 35 | no |
-| 38 | Counter skeleton | M | low | CounterApplet, AppletRegistry | 30 | no |
-| 39 | Counter data | S | high | CounterApplet | 25, 38 | no |
-| 40 | Counter links | S | low | CounterApplet | 39 | no |
-| 41 | Counter list and edit sheet (Design) | M | low | CounterApplet | 40 | no |
-| 42 | Counter reorder, delete and restore (Design) | M | low | CounterApplet | 41 | no |
-| 43 | Curate the quotes | S | low | QuotesApplet | none | no |
-| 44 | Quotes skeleton | M | high | QuotesApplet, AppletRegistry, App | 30, 33 | no |
-| 45 | Choose the quote for a date | S | high | QuotesApplet | 43, 44 | no |
-| 46 | Quotes data | S | high | QuotesApplet | 25, 44 | no |
-| 47 | Quotes links | S | low | QuotesApplet | 46 | no |
-| 48 | Schedule the 14-day window | M | high | QuotesApplet | 32, 45, 47 | no |
-| 49 | Keep the window full | S | high | QuotesApplet | 48 | no |
-| 50 | Quotes Today screen (Design) | M | low | QuotesApplet | 45, 47 | no |
-| 51 | Quotes History screen (Design) | S | low | QuotesApplet | 50 | no |
-| 52 | Quotes Settings screen (Design) | M | high | QuotesApplet | 49 | no |
+| 23 | Scoped notifications with a budget | M | high | Platform | 20 | no |
+| 24 | Design system components | M | low | DesignSystem | 3 | no |
+| 25 | Applet host: one scope per applet | M | high | Shell, Platform | 20, 22 | no |
+| 26 | Launcher | M | high | Shell | 24, 25 | no |
+| 27 | Deep links and the banner | S | high | Shell | 26 | no |
+| 28 | Notification permission, taps and badge | M | high | Platform, Shell, AppletKit | 23, 27 | no |
+| 29 | Background refresh | M | high | Platform, Shell, AppletKit | 25 | no |
+| 30 | Settings: the Data screen and export | M | high | Shell, Platform | 26 | no |
+| 31 | Settings: quarantine and reset | M | high | Shell, Platform | 30 | no |
+| 32 | Settings: About | S | high | Shell | 18, 30 | no |
+| 33 | Applet info, hidden applets and search | S | high | Shell | 31 | no |
+| 34 | Counter skeleton | M | low | CounterApplet, AppletRegistry | 27 | no |
+| 35 | Counter data | M | high | CounterApplet, TestSupport | 34 | no |
+| 36 | Counter links | S | low | CounterApplet | 35 | no |
+| 37 | Counter list and edit sheet (Design) | M | low | CounterApplet | 36 | no |
+| 38 | Counter reorder, delete and restore (Design) | M | low | CounterApplet | 37 | no |
+| 39 | Curate the quotes | S | low | QuotesApplet | none | no |
+| 40 | Quotes skeleton | M | high | QuotesApplet, AppletRegistry, App | 27, 29 | no |
+| 41 | Choose the quote for a date | S | high | QuotesApplet | 39, 40 | no |
+| 42 | Quotes data | S | high | QuotesApplet | 35, 40 | no |
+| 43 | Quotes links | S | low | QuotesApplet | 42 | no |
+| 44 | Schedule the 14-day window | M | high | QuotesApplet | 28, 41, 43 | no |
+| 45 | Keep the window full | S | high | QuotesApplet | 44 | no |
+| 46 | Quotes Today screen (Design) | M | low | QuotesApplet | 41, 43 | no |
+| 47 | Quotes History screen (Design) | S | low | QuotesApplet | 46 | no |
+| 48 | Quotes Settings screen (Design) | M | high | QuotesApplet | 45 | no |
 
-Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Tickets 12 and 43 to 52 are P2. Tickets 13 to 17 are P3. The Applet field is `pear` for tickets 4 to 17, `platform` for 20 to 26, `counter` for 38 to 42, `quotes` for 43 to 52, and `shell` for the rest.
+Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 38 are P1. Tickets 12 and 39 to 48 are P2. Tickets 13 to 17 are P3. The Applet field is `pear` for tickets 4 to 17, `platform` for 20 to 23, `counter` for 34 to 38, `quotes` for 39 to 48, and `shell` for the rest.
 
 ### 1. Pin Xcode 27.2 and make failed builds fail
 
@@ -419,7 +419,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Test plan:** `AppletKitTests`: `acceptsLowercaseIDs()`, `rejectsIDsThatCannotBeHosts()`, with arguments for an empty string, an upper-case letter, a first digit and a dot. `AppUITests`: `launcherAppears()`, which launches the app and waits for the accessibility id `launcher`.
 - **Notes:**
   - Files: `Orchard.xcworkspace`, `Orchard.xcodeproj` with the shared scheme `Orchard`, `Orchard.xctestplan`, `MacSmoke.xctestplan`, `App/`, `AppUITests/`, `OrchardKit/`. Use file-system synchronised groups, so that new files never change the project file.
-  - `App/OrchardApp.swift` is only the `@main` type. It holds `let shell = OrchardShell()` and shows `shell.rootView`. Later tickets extend `OrchardShell` in `Shell`, so the app target does not change again. Its `init` runs before launch finishes, which tickets 32 and 33 need.
+  - `App/OrchardApp.swift` is only the `@main` type. It holds `let shell = OrchardShell()` and shows `shell.rootView`. Later tickets extend `OrchardShell` in `Shell`, so the app target does not change again. Its `init` runs before launch finishes, which tickets 28 and 29 need.
   - Settings go in `App/Config/Shared.xcconfig`: `ORCHARD_BUNDLE_ID = net.brianpartridge.orchard`, `PRODUCT_BUNDLE_IDENTIFIER = $(ORCHARD_BUNDLE_ID)`, iOS 27.0, device families iPhone and iPad, Mac Catalyst on with "Optimize Interface for Mac". Brian types `DEVELOPMENT_TEAM`.
   - `App/Info.plist` has the URL scheme `orchard` and the display name Orchard. `App/Orchard.entitlements` has the App Sandbox and user-selected files. It has no iCloud or push entitlement. Those need a profile, so the unsigned Mac test build would not launch with them.
   - `AppletID` is the only type in `AppletKit` for now.
@@ -438,7 +438,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Notes:**
   - Use the versions in *New dependencies* and the settings in *Build rules*. Turn on the trait `ComposableArchitecture2Deprecations` only.
   - Add these targets now: `Platform` (`StorageRoots.swift`) and `OrchardTestSupport` at `Tests/OrchardTestSupport`. `DesignSystem` and `AppletRegistry` come with their first real code.
-  - Links: TCA in `Shell`; SQLiteData, Dependencies and Sharing in `Platform`; URLRouting in `AppletKit`; SnapshotTesting in `OrchardTestSupport`. Applet targets add TCA from ticket 38. Test targets do not link what their module already links.
+  - Links: TCA in `Shell`; Dependencies and Sharing in `Platform`; URLRouting in `AppletKit`; SnapshotTesting and SQLiteData in `OrchardTestSupport`. Applet targets add TCA from ticket 34, and SQLiteData from ticket 35. SQLiteData comes now, so that Brian approves the packages and trusts the macros only once. Test targets do not link what their module already links.
   - `OrchardTestSupport` has `assertScreenSnapshots(of:named:)`. It makes the three images at the iPhone 17 Pro size with a perceptual precision of 0.98. Record on the Mac mini. If CI differs, stop and ask. Do not lower the precision.
   - `AppFeature` is the root reducer. `AppView` is the root view. `OrchardShell` makes the store once.
   - Build once on the Mac mini with network access. SwiftPM then keeps its prebuilt swift-syntax in the shared cache. The worker sandbox may block that download, and a build from source is slow.
@@ -635,23 +635,23 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 
 - **Summary:** Close the gaps in the lint scripts, and make the test budgets fail CI.
 - **Acceptance criteria:**
-  - [ ] `removeItem(` is allowed in `Platform/Backups/BackupRemoval.swift` only.
+  - [ ] `defaultDatabase(` with no `path:` fails the lint in an applet.
   - [ ] Raw storage in `App/` fails the lint, and `AppletKit` with an import of `Platform` fails `check-deps`.
   - [ ] A host test over 1 second, or a host suite over 60 seconds, fails CI and names the test.
   - [ ] A failed CI run uploads the result bundle and the snapshot differences.
   - [ ] A cold CI run stays under 15 minutes.
-- **Test plan:** `Scripts/tests/test_lints.py` makes small source trees in a temporary folder: `remove_item_fails_outside_backup_removal`, `raw_defaults_in_app_fail`, `appletkit_may_not_import_platform`, `a_slow_test_fails_the_budget`, `a_fast_suite_passes`.
+- **Test plan:** `Scripts/tests/test_lints.py` makes small source trees in a temporary folder: `a_database_with_no_path_fails`, `raw_defaults_in_app_fail`, `appletkit_may_not_import_platform`, `a_slow_test_fails_the_budget`, `a_fast_suite_passes`.
 - **Notes:** `swift test --xunit-output` also writes a `-swift-testing.xml` file with the time of each test. Give the lint scripts an optional root path, so tests can use them. If the cold run is over 15 minutes, split the `test` job into parallel jobs, and keep a last job with the name `test` that needs all of them. The ruleset requires that name.
 
 ### 20. The applet contract
 
 - **Summary:** Add the types in *The AppletKit contract*, and the registry that lists every applet.
 - **Acceptance criteria:**
-  - [ ] An applet in a test can give its manifest, its database and its root view through `AnyApplet`.
+  - [ ] An applet in a test can give its manifest, its own dependencies and its root view through `AnyApplet`.
   - [ ] `orchard://`, `orchard://counter` and `orchard://counter/new?title=Coffee` parse, and print the same URL again.
   - [ ] The registry test fails for a repeated id, a bad id, or budgets over 64.
-- **Test plan:** `DeepLinkTests`: `parsesTheLauncher()`, `splitsTheAppletFromItsPath()`, `printsWhatItParsed()`, `rejectsAnotherScheme()`, `rejectsABadAppletID()`. `RegistryTests`: `everyManifestIsValid()` on the real registry, `findsRepeatedIDs()`, `findsBudgetsOver64()`, `schemaVersionMatchesTheMigrations()`.
-- **Notes:** `AppletManifest.violations(in:)` returns all problems as values. `schemaVersion` equals the number of registered migrations, or 0 with no database. `AppletRegistry.all` is empty until ticket 38. Add the `AppletRegistry` target here.
+- **Test plan:** `DeepLinkTests`: `parsesTheLauncher()`, `splitsTheAppletFromItsPath()`, `printsWhatItParsed()`, `rejectsAnotherScheme()`, `rejectsABadAppletID()`. `RegistryTests`: `everyManifestIsValid()` on the real registry, `findsRepeatedIDs()`, `findsBudgetsOver64()`.
+- **Notes:** `AppletManifest.violations(in:)` returns all problems as values. The contract says nothing about databases. `AppletRegistry.all` is empty until ticket 34. Add the `AppletRegistry` target here.
 
 ### 21. Sandbox directory, files and quarantine
 
@@ -660,7 +660,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
   - [ ] No path from an applet can leave its sandbox directory. This includes `..`, absolute paths and symbolic links.
   - [ ] A write that replaces a file keeps the old file in quarantine.
   - [ ] Quarantine moves the whole directory and writes a `reason.json`. Nothing is deleted.
-- **Test plan:** `AppletFilesTests`: `rejectsPathsOutsideTheSandbox()` with arguments, `writesAreAtomic()`, `replacingAFileKeepsTheOldOne()`, `twoAppletsNeverShareAPath()`. `QuarantineTests`: `movesTheWholeDirectory()`, `recordsTheReason()`, `twoMovesInOneSecondDoNotMeet()`.
+- **Test plan:** `AppletFilesTests`: `rejectsPathsOutsideTheSandbox()` with arguments, `writesAreAtomic()`, `replacingAFileKeepsTheOldOne()`, `twoAppletsNeverShareAPath()`, `givesAFileURLInsideTheSandbox()`. `QuarantineTests`: `movesTheWholeDirectory()`, `recordsTheReason()`, `twoMovesInOneSecondDoNotMeet()`.
 - **Notes:** Types: `AppletPaths(id:roots:)`, `AppletFiles`, `Quarantine`, `QuarantineRecord`. Timestamps come from `\.date` and look like `20261212T081000Z`. Add a short UUID to the folder name if it exists. Caches and scratch use the folders in section 2 of the spec.
 
 ### 22. Key-value store, keychain and logger
@@ -673,39 +673,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Test plan:** `KeyValueStoreTests`: `keepsAppletsApart()`, `keepsTheRawValueWhenDecodingFails()`, `roundTripsACodableValue()`. `SharedAppStorageTests`: `sharedValuesLandInTheAppletsSuite()`. `KeychainTests` with an in-memory backend: `onlyUsesItsOwnService()`, `replacingMovesTheOldValueAside()`, `usesThisDeviceOnlyAccess()`.
 - **Notes:** The `SecItem*` functions sit behind a struct of closures. Host tests must never touch the real login keychain. The bundle id is the constant `net.brianpartridge.orchard`, so the Mac smoke build uses the same names in its own container. iCloud key-value storage is not here. See *Later*. The keychain has no user in this milestone. It is here because section 2 of the spec lists it in the sandbox.
 
-### 23. Open a database: back up, then migrate
-
-- **Summary:** Add `AppletDatabases` with the normal path: open once, back up before pending migrations, migrate, and log.
-- **Acceptance criteria:**
-  - [ ] The first open creates and migrates the database. The second open in the same process returns the same connection.
-  - [ ] Before a pending migration runs, a complete copy of the sandbox directory is in `Backups/`.
-  - [ ] No backup is made when nothing is pending, or when the database is new.
-  - [ ] If the backup fails, no migration runs.
-- **Test plan:** `DatabaseOpeningTests` with temporary files: `createsAndMigratesANewDatabase()`, `backsUpBeforeAPendingMigration()`, `theBackupHasTheOldRowsAndTheOldSchema()`, `skipsTheBackupWhenNothingIsPending()`, `aFailedBackupStopsTheMigration()`, `opensOncePerProcess()`, `writesOneLineToTheMigrationLog()`.
-- **Notes:** The steps are in *When databases open*. Use GRDB's `backup(to:)` for the database and a file copy for the rest. Skip the `-wal` and `-shm` files. The folder name holds the target version. Every failure returns `.failed(error)` for now. Ticket 24 splits it. `MigrationLog` can append and read. Ticket 36 shows it. Never set `eraseDatabaseOnSchemaChange`, also not in a debug build. Also add `AppletDatabases.inMemory(_:)` for tests and previews.
-
-### 24. Refuse unsafe databases, restore and start fresh
-
-- **Summary:** Find damaged, unknown and failed databases. Add the two ways out: restore a backup, or start fresh.
-- **Acceptance criteria:**
-  - [ ] A database with a migration that this build does not know is never changed, and the result names the right backup.
-  - [ ] After a failed migration, the database has the same rows and the same schema as before that migration.
-  - [ ] A damaged file gives `.damaged`, and the file stays where it is until a user action.
-  - [ ] Restore and start fresh both move the current directory to quarantine first.
-- **Test plan:** `UnsafeDatabaseTests`: `unknownMigrationsStopTheApplet()`, `offersTheNewestBackupBeforeTheUnknownMigration()`, `aFailingMigrationChangesNothing()`, `aDamagedFileStaysInPlace()`. `RecoveryTests`: `restoreMovesTheCurrentDataAside()`, `restoredRowsMatchTheBackup()`, `startFreshKeepsTheOldData()`, `aFailureInOneAppletLeavesTheOtherUntouched()`.
-- **Notes:** `DatabaseOpening` cases: `.ready`, `.migrationFailed`, `.unknownMigrations(ids, backup)`, `.damaged`. Use GRDB's `appliedIdentifiers` and `migrations` for the comparison. Close the connection before a move. Read the file with a read-only connection in every case that is not `.ready`. These tests are part of "tests the shell keeps".
-
-### 25. Fixtures and the CloudKit schema check
-
-- **Summary:** Add the helpers that record a fixture, migrate every old fixture, and check a schema against CloudKit's rules.
-- **Acceptance criteria:**
-  - [ ] One call records `Tests/Fixtures/<id>/v<N>/` from a seeded database. It refuses to overwrite an existing fixture.
-  - [ ] One call copies each fixture to a temporary folder, migrates the copy and returns its rows.
-  - [ ] The schema check names each rule that a table breaks.
-- **Test plan:** `SchemaRuleTests`: one failing table for each rule: integer key, missing key, a unique index, a required column with no default, a foreign key that is not a UUID; and one good table. `FixtureTests`: `recordsOneFileWithoutAWAL()`, `refusesToOverwriteAFixture()`, `migratesACopyNotTheOriginal()`.
-- **Notes:** Find the folder from `#filePath`. Recording runs only with `ORCHARD_RECORD_FIXTURES=1`. Checkpoint the database before the copy. The helpers return values and do not import `Testing`. UUIDs are lower-case text, so use lower case in raw SQL. `check-fixtures.sh` already protects merged fixtures.
-
-### 26. Scoped notifications with a budget
+### 23. Scoped notifications with a budget
 
 - **Summary:** Add the `NotificationClient` that keeps each applet to its own notifications.
 - **Acceptance criteria:**
@@ -713,30 +681,30 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
   - [ ] A request over the budget throws and changes nothing. The same id again is a replacement, not a new request.
   - [ ] Each request has the prefix, the applet's thread id, and its link in `userInfo["orchard.link"]`.
 - **Test plan:** `NotificationIsolationTests`: `listShowsOnlyOwnRequests()`, `replacingKeepsTheOtherAppletsRequest()`, `cancelRemovesOneOwnRequest()`, `cancelAllLeavesTheOtherApplet()`. `NotificationBudgetTests`: `refusesARequestOverTheBudget()`, `replacingAtTheBudgetIsAllowed()`, `twoRequestsAtOnceCannotPassTheBudget()`. `NotificationRequestTests`: `carriesTheLinkAndTheThread()`.
-- **Notes:** `AppletNotification` has `id`, `title`, `body`, `dateComponents`, `link: URL` and an optional category. One actor per applet makes "count, then add" one step. Use the in-memory system center in tests. An applet with no notification capability has a budget of 0. Permission is in ticket 32. These tests are part of "tests the shell keeps".
+- **Notes:** `AppletNotification` has `id`, `title`, `body`, `dateComponents`, `link: URL` and an optional category. One actor per applet makes "count, then add" one step. Use the in-memory system center in tests. An applet with no notification capability has a budget of 0. Permission is in ticket 28. These tests are part of "tests the shell keeps".
 
-### 27. Design system components
+### 24. Design system components
 
 - **Summary:** Add the shared look: colours, type, the applet tile, the empty state, the banner, and the modifiers that hide platform differences.
 - **Acceptance criteria:**
   - [ ] Each component has snapshots in light, dark and the largest text size.
   - [ ] Every component compiles on macOS, and no applet needs a platform check to use it.
   - [ ] Every control has an accessibility label, and pointer hover works on the Mac.
-- **Test plan:** `DesignSystemSnapshots`: `appletTile()`, `appletTileWithABadge()`, `emptyState()`, `banner()`, `recoveryLayout()`. `BadgeTextTests`: `showsNothingForZero()`, `showsLargeCountsAs99Plus()`.
-- **Notes:** Components: `AppletTile`, `EmptyState`, `Banner`, `Spacing`, and the modifiers `fullScreen(item:)`, `inlineTitle()`, `primaryToolbarItem`, `groupedListStyle()`, `reorderable(_:)`. Build only what tickets 29 to 52 use. `Platform` is not a dependency. Add the target here.
+- **Test plan:** `DesignSystemSnapshots`: `appletTile()`, `appletTileWithABadge()`, `emptyState()`, `banner()`. `BadgeTextTests`: `showsNothingForZero()`, `showsLargeCountsAs99Plus()`.
+- **Notes:** Components: `AppletTile`, `EmptyState`, `Banner`, `Spacing`, and the modifiers `fullScreen(item:)`, `inlineTitle()`, `primaryToolbarItem`, `groupedListStyle()`, `reorderable(_:)`. Build only what tickets 26 to 48 use. `Platform` is not a dependency. Add the target here.
 
-### 28. Applet host: one scope per applet
+### 25. Applet host: one scope per applet
 
-- **Summary:** Open an applet inside its own dependency scope, with its database migrated, and never at app launch.
+- **Summary:** Open an applet inside its own dependency scope, and never at app launch.
 - **Acceptance criteria:**
-  - [ ] After a launch of Orchard, no applet database is open and no applet directory exists.
-  - [ ] Opening applet A runs only A's migrations. A failing migration in A leaves B untouched.
-  - [ ] Inside an applet, every storage client, the logger and the database belong to that applet.
-  - [ ] The state of an unsafe database comes back as a value that the shell can show.
-- **Test plan:** `AppletHostTests` with two test applets and temporary roots: `launchOpensNoDatabase()`, `openingARunsOnlyAsMigrations()`, `aFailingMigrationLeavesBUntouched()`, `clientsAreScopedToTheApplet()`, `stateMadeLaterUsesTheAppletsDatabase()`, `openingTwiceReusesTheSession()`, `closingKeepsTheConnection()`.
-- **Notes:** `Platform` adds `DependencyValues.scope(to: AppletID)`. `Shell` adds `AppletHost`, a `@MainActor` class behind the dependency `\.appletHost`. It keeps the sessions, because a view and a closure cannot live in TCA state. Calls: `open(id) -> AppletOpening`, `view(for:)`, `send(link, to:)`, `close(id)`. The first three tests are part of "tests the shell keeps".
+  - [ ] After a launch of Orchard, no applet scope is prepared and no applet directory exists.
+  - [ ] Opening applet A prepares only A, and leaves B's directory and settings untouched.
+  - [ ] Inside an applet, every storage client and the logger belong to that applet.
+  - [ ] A dependency that an applet adds is there for its screens and for its background work.
+- **Test plan:** `AppletHostTests` with two test applets and temporary roots: `launchPreparesNoApplet()`, `openingAPreparesOnlyA()`, `clientsAreScopedToTheApplet()`, `theAppletsOwnDependenciesReachItsStore()`, `stateMadeLaterUsesTheAppletsDependencies()`, `preparesOncePerProcess()`, `openingTwiceReusesTheSession()`, `resetPreparesAgain()`.
+- **Notes:** The steps are in *How an applet opens*. `Platform` adds `DependencyValues.scope(to: AppletID)`. `Shell` adds `AppletHost`, a `@MainActor` class behind the dependency `\.appletHost`. It keeps the sessions, because a view and a closure cannot live in TCA state. Calls: `open(id)`, `view(for:)`, `send(link, to:)`, `close(id)`, `reset(id)`. `close` ends the session and keeps the scope. `reset` drops both, so that Settings can move the data aside. Nothing here may name a database. The first two tests are part of "tests the shell keeps".
 
-### 29. Launcher
+### 26. Launcher
 
 - **Summary:** Show the applet tiles, open an applet full screen, and close it again.
 - **Acceptance criteria:**
@@ -745,9 +713,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
   - [ ] An applet that leaves out the current platform does not appear.
   - [ ] The Mac build has a keyboard shortcut that closes the applet.
 - **Test plan:** `LauncherTests`: `pinnedAppletsComeFirst()`, `openingMovesAnAppletForward()`, `pinningSavesTheOrder()`, `hidesAppletsForAnotherPlatform()`. `AppTests`: `openingShowsTheApplet()`, `closingReturnsToTheLauncher()`. `LauncherSnapshots`: `threeApplets()`, `manyAppletsOnIPad()`.
-- **Notes:** The shell has its own suite, `net.brianpartridge.orchard.shell`, through `\.keyValueStore`, with the key `launcher.v1`. A long press on a tile opens a menu. It has Pin now, and ticket 37 adds Info. The badge number comes in ticket 32. The current platform is a dependency, so that tests can set it. Use fake applets in tests until ticket 38.
+- **Notes:** The shell has its own suite, `net.brianpartridge.orchard.shell`, through `\.keyValueStore`, with the key `launcher.v1`. A long press on a tile opens a menu. It has Pin now, and ticket 33 adds Info. The badge number comes in ticket 28. The current platform is a dependency, so that tests can set it. Use fake applets in tests until ticket 34.
 
-### 30. Deep links and the banner
+### 27. Deep links and the banner
 
 - **Summary:** Route every `orchard://` link to the right applet. Show "Link not recognised" for the others.
 - **Acceptance criteria:**
@@ -758,17 +726,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Test plan:** `DeepLinkRoutingTests`: `theLauncherLinkClosesTheApplet()`, `opensTheAppletThenSendsTheRoute()`, `anUnknownAppletShowsTheBanner()`, `anUnknownRouteShowsTheBannerInTheApplet()`, `aLinkDuringOpeningWaits()`, `aHiddenAppletOpens()`.
 - **Notes:** `AppView` sends `onOpenURL` to the store. `AppletContext.reportUnrecognizedLink()` is how an applet reports an id that it cannot find. The banner goes away after 4 seconds on the test clock, and it never blocks a tap.
 
-### 31. Recovery screen
-
-- **Summary:** Show a safe screen in place of an applet whose database cannot open.
-- **Acceptance criteria:**
-  - [ ] The screen says that the data is safe, and why the applet did not open.
-  - [ ] "Restore backup" appears only with a backup. "Start fresh" needs a confirmation.
-  - [ ] Export works in every case. The applet opens after a restore or a fresh start.
-- **Test plan:** `RecoveryTests`: one test for each `DatabaseOpening` case, `restoreOpensTheApplet()`, `startFreshNeedsAConfirmation()`, `aFailedRestoreStaysOnTheScreen()`. `RecoverySnapshots`: one for each case.
-- **Notes:** Use ticket 24's `restore` and `startFresh`. The screen never deletes anything, and its text says so. Not drawn in Figma, by Brian's decision. Attach the snapshots to the PR.
-
-### 32. Notification permission, taps and badge
+### 28. Notification permission, taps and badge
 
 - **Summary:** Join the notification client to the shell: one delegate, one permission prompt, taps through the router, and one badge.
 - **Acceptance criteria:**
@@ -779,49 +737,46 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Test plan:** `NotificationShellTests`: `aTapGoesThroughTheRouter()`, `launchDoesNotAskForPermission()`, `theBadgeIsTheSum()`, `aTileShowsItsOwnCount()`, `aNotificationWithNoLinkOpensTheLauncher()`.
 - **Notes:** The delegate class is in `Platform`, because the lint keeps `UNUserNotificationCenter` there. It gives an `AsyncStream` of responses, and `Shell` reads it. Set the delegate in `OrchardShell.init`, or a cold-start tap is lost. Add the three new calls to `AppletContext`. Save the counts in the shell's suite, so the sum is right at launch. `NotificationClient` joins the scope in `AppletHost`.
 
-### 33. Background refresh
+### 29. Background refresh
 
 - **Summary:** Let an applet register one named background task, and run it inside the applet's scope.
 - **Acceptance criteria:**
   - [ ] Each task in a manifest has the id `net.brianpartridge.orchard.<id>.<task>`.
   - [ ] CI fails if `App/Info.plist` and the manifests name different tasks, or if a capability needs an entitlement that is missing.
-  - [ ] A run opens the applet's database in the usual way, backup included. It plans the next run first.
+  - [ ] A run uses the applet's scope, and prepares it first if necessary. It plans the next run first.
   - [ ] If the system ends the run, the work is cancelled, and no data is lost.
-- **Test plan:** `BackgroundRefreshTests`: `plansTheNextRunBeforeTheWork()`, `runsInsideTheAppletsScope()`, `anUnsafeDatabaseEndsTheRun()`, `expiryCancelsTheWork()`. `RegistryTests`: `infoPlistListsEveryTask()`.
-- **Notes:** Use `#if os(iOS)`, because `BGTaskScheduler` does not exist on macOS. `Applet` gets `static func refresh(task: String) async throws` with an empty default. Register every task in `OrchardShell.init`. The `Info.plist` list stays empty until ticket 44. The test finds the file from `#filePath`.
+- **Test plan:** `BackgroundRefreshTests`: `plansTheNextRunBeforeTheWork()`, `runsInsideTheAppletsScope()`, `aFailedRunEndsTheTask()`, `expiryCancelsTheWork()`. `RegistryTests`: `infoPlistListsEveryTask()`.
+- **Notes:** Use `#if os(iOS)`, because `BGTaskScheduler` does not exist on macOS. `Applet` gets `static func refresh(task: String) async throws` with an empty default. Register every task in `OrchardShell.init`. The `Info.plist` list stays empty until ticket 40. The test finds the file from `#filePath`.
 
-### 34. Settings: the Data screen and export
+### 30. Settings: the Data screen and export
 
 - **Summary:** Add Settings with a Data screen that lists every sandbox with its size, and exports one.
 - **Acceptance criteria:**
   - [ ] The screen lists each applet, also a hidden one, with the size of its data.
   - [ ] A sandbox with no applet in this build shows as retired, and it can still be exported.
-  - [ ] Export gives one zip with a complete database, and changes nothing.
-  - [ ] The screen opens no applet database for writing, and runs no migration.
-- **Test plan:** `DataScreenTests`: `listsHiddenAndRetiredApplets()`, `showsTheSizes()`. `ExportTests`: `theZipHasTheNewestRows()`, `exportLeavesTheSandboxAsItWas()`, `exportWorksWithAnUnknownMigration()`. `SettingsSnapshots`: `dataScreen()`.
-- **Notes:** `Platform` adds `DataInventory` and `SandboxExporter`. Copy the sandbox to the temporary folder with the online backup, from a read-only connection. Make the zip with `NSFileCoordinator` and `.forUploading`. Share it with `ShareLink`. Not drawn in Figma.
+  - [ ] Export gives one zip with every file in the sandbox, and changes nothing.
+  - [ ] The screen opens no file inside a sandbox, and prepares no applet.
+- **Test plan:** `DataScreenTests`: `listsHiddenAndRetiredApplets()`, `showsTheSizes()`. `ExportTests`: `theZipHasEveryFile()`, `exportLeavesTheSandboxAsItWas()`, `exportResetsTheOpenAppletFirst()`, `exportWorksForARetiredApplet()`. `SettingsSnapshots`: `dataScreen()`.
+- **Notes:** `Platform` adds `DataInventory` and `SandboxExporter`. Call the host's `reset` first, so that nothing writes. Then copy the whole directory to the temporary folder, with every file as it is. Make the zip with `NSFileCoordinator` and `.forUploading`. Share it with `ShareLink`. Not drawn in Figma.
 
-### 35. Settings: backups, quarantine and reset
+### 31. Settings: quarantine and reset
 
-- **Summary:** Let Brian see, export and remove backups, see and export quarantined data, and move an applet's data aside.
+- **Summary:** Let Brian move an applet's data aside, and see and export quarantined data.
 - **Acceptance criteria:**
-  - [ ] Each backup shows its date, version and size. Brian can remove one by hand after a confirmation.
-  - [ ] Each quarantine entry shows its reason and can be exported. It has no remove button.
-  - [ ] "Move data aside" moves the directory and the key-value suite to quarantine, and the applet starts empty.
-  - [ ] No code path removes a backup without Brian's tap.
-- **Test plan:** `BackupListTests`: `removingNeedsAConfirmation()`, `removesOnlyTheChosenBackup()`. `MoveAsideTests`: `movesTheDirectoryAndTheSettings()`, `closesTheOpenAppletFirst()`, `theAppletStartsEmpty()`. `DataSnapshots`: `backupsAndQuarantine()`.
-- **Notes:** The one `removeItem(` call is in `Platform/Backups/BackupRemoval.swift`. It accepts only a path inside `Backups/<id>/`. Pending notifications of the applet are cancelled on a move aside.
+  - [ ] "Move data aside" needs a confirmation. It moves the directory and the key-value suite to quarantine, and the applet starts empty.
+  - [ ] Each quarantine entry shows its date, size and reason, and can be exported. It has no remove button.
+- **Test plan:** `MoveAsideTests`: `needsAConfirmation()`, `movesTheDirectoryAndTheSettings()`, `resetsTheOpenAppletFirst()`, `theAppletStartsEmpty()`. `QuarantineListTests`: `showsTheReason()`, `exportsAnEntry()`. `DataSnapshots`: `quarantine()`.
+- **Notes:** Use `Quarantine` from ticket 21 and the exporter from ticket 30. Pending notifications of the applet are cancelled on a move aside.
 
-### 36. Settings: About and diagnostics
+### 32. Settings: About
 
-- **Summary:** Show the version, the build, the git SHA, the migration log and the quarantine list.
+- **Summary:** Show the version, the build and the git SHA.
 - **Acceptance criteria:**
   - [ ] About shows the version, the build number and the short SHA, and one tap copies them.
-  - [ ] Diagnostics shows the migration log, newest first, with errors marked.
-- **Test plan:** `AboutTests`: `formatsTheBuildAndTheSHA()`, `copiesTheText()`. `DiagnosticsTests`: `readsTheLogNewestFirst()`, `skipsALineThatDoesNotDecode()`. `AboutSnapshots`: `about()`, `diagnostics()`.
-- **Notes:** The bug form asks for "Settings, About". Read the values through an `AppInfo` dependency. A log line that does not decode stays in the file, and the screen counts it.
+- **Test plan:** `AboutTests`: `formatsTheBuildAndTheSHA()`, `copiesTheText()`. `AboutSnapshots`: `about()`.
+- **Notes:** The bug form asks for "Settings, About". Read the values through an `AppInfo` dependency.
 
-### 37. Applet info, hidden applets and search
+### 33. Applet info, hidden applets and search
 
 - **Summary:** Add the long-press info sheet, hide applets behind their flag, and show search with many applets.
 - **Acceptance criteria:**
@@ -829,27 +784,34 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
   - [ ] A hidden applet has no tile, but its data and its links work.
   - [ ] Search appears with more than 12 applets. It ignores case and accents.
 - **Test plan:** `AppletInfoTests`: `showsTheVersionAndTheSize()`, `usesTheSameActionsAsSettings()`. `LauncherTests`: `hiddenAppletsHaveNoTile()`, `searchAppearsAfterTwelveApplets()`, `searchIgnoresCaseAndAccents()`. `LauncherSnapshots`: `searchWithThirteenApplets()`, `appletInfo()`.
-- **Notes:** The menu from ticket 29 gets an Info item that opens the sheet. "Version" is Orchard's version and the applet's `schemaVersion`. Use the reducers from tickets 34 and 35. Do not copy them.
+- **Notes:** The menu from ticket 26 gets an Info item that opens the sheet. "Version" is Orchard's version. Use the reducers from tickets 30 and 31. Do not copy them.
 
-### 38. Counter skeleton
+### 34. Counter skeleton
 
 - **Summary:** Add the `counter` applet: a tile, an empty root screen and a root link.
 - **Acceptance criteria:**
   - [ ] The Counter tile shows with `plus.forwardslash.minus` in orange, on iPhone, iPad and Mac.
   - [ ] `orchard://counter` opens it.
 - **Test plan:** `CounterRouteTests`: `theRootRoundTrips()`. `CounterRootTests`: `opensEmpty()`. `RegistryTests`: `counterIsRegistered()`. `CounterSnapshots`: `emptyRoot()`.
-- **Notes:** Follow the `new-applet` skill. The database comes in ticket 39, so `schemaVersion` is 0. The root shows `EmptyState` with the text "No counters yet". Write the applet's `README.md` and its row in `docs/applets.md`.
+- **Notes:** Follow the `new-applet` skill. The database comes in ticket 35. The root shows `EmptyState` with the text "No counters yet". Write the applet's `README.md` and its row in `docs/applets.md`.
 
-### 39. Counter data
+### 35. Counter data
 
-- **Summary:** Add the `counters` table, its first migration and its fixture.
+- **Summary:** Add Counter's own database: the `counters` table, its first migration and its fixture. Add the shared test helpers for schemas and fixtures.
 - **Acceptance criteria:**
+  - [ ] The database file is inside Counter's sandbox directory, and opens when Counter opens.
   - [ ] The schema check passes, and the version 1 fixture opens with its rows unchanged.
   - [ ] Deleted counters stay in the table with `deletedAt` set.
-- **Test plan:** `CounterSchemaTests`: `followsCloudKitsRules()`. `CounterMigrationTests`: `versionOneFixtureKeepsItsRows()`. `CounterQueryTests`: `theListHidesDeletedCounters()`, `theListIsInPositionOrder()`.
-- **Notes:** The table is in section 4 of the spec. The file is `counter.sqlite`. `id` is `TEXT PRIMARY KEY`, dates are text with a `strftime` default, `position` is `REAL`. Migrations are in `CounterMigrations.swift`. The fixture has 4 counters: one normal, one negative, one at the largest number and one deleted. A new counter gets the last position plus 1.
+  - [ ] A damaged file, or one with a migration that this build does not know, stays unchanged. Counter says that the data is safe.
+- **Test plan:** `CounterSchemaTests`: `followsCloudKitsRules()`. `CounterMigrationTests`: `versionOneFixtureKeepsItsRows()`. `CounterQueryTests`: `theListHidesDeletedCounters()`, `theListIsInPositionOrder()`. `CounterOpeningTests`: `anUnknownMigrationLeavesTheFileUnchanged()`, `aDamagedFileStaysInPlace()`. `SchemaRuleTests`: one failing table for each rule and one good table. `FixtureTests`: `refusesToOverwriteAFixture()`, `migratesACopyNotTheOriginal()`.
+- **Notes:**
+  - All database code is in `Applets/Counter/Persistence/`. Open the file in `prepareDependencies(_:)` with `defaultDatabase(path:)` and the URL from `\.appletFiles`. Compare GRDB's `appliedIdentifiers` with the migrator's `migrations` before you migrate.
+  - The table is in section 4 of the spec. The file is `counter.sqlite`. `id` is `TEXT PRIMARY KEY`, dates are text with a `strftime` default, `position` is `REAL`. Migrations are in `CounterMigrations.swift`. A new counter gets the last position plus 1.
+  - The fixture has 4 counters: one normal, one negative, one at the largest number and one deleted. Record it only with `ORCHARD_RECORD_FIXTURES=1`, and checkpoint the database before the copy. Find the folder from `#filePath`.
+  - `OrchardTestSupport` gets two helpers that Quotes also uses: one returns the CloudKit rules that a schema breaks, and one records or copies a fixture. They return values and do not import `Testing`.
+  - UUIDs are lower-case text, so use lower case in raw SQL.
 
-### 40. Counter links
+### 36. Counter links
 
 - **Summary:** Add the five Counter routes and what they do.
 - **Acceptance criteria:**
@@ -858,9 +820,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
   - [ ] An unknown or deleted id opens the list with the banner.
   - [ ] At the largest or smallest number, the link changes nothing.
 - **Test plan:** `CounterRouteTests`: `everyRouteRoundTrips()`, `rejectsABadID()`, `rejectsAnEmptyTitle()`. `CounterLinkTests`: `newAddsACounter()`, `incrementAddsOne()`, `decrementSubtractsOne()`, `anUnknownIDShowsTheBanner()`, `aDeletedIDShowsTheBanner()`, `incrementStopsAtTheLargestNumber()`.
-- **Notes:** Use URL conversions, not a custom `func print(`. The lint reads that as a log call. No route deletes, renames or resets. Write in one database transaction. Until ticket 41, the root shows the number of counters in place of the empty state, so that a link has a visible effect.
+- **Notes:** Use URL conversions, not a custom `func print(`. The lint reads that as a log call. No route deletes, renames or resets. Write in one database transaction. Until ticket 37, the root shows the number of counters in place of the empty state, so that a link has a visible effect.
 
-### 41. Counter list and edit sheet
+### 37. Counter list and edit sheet
 
 - **Summary:** Show the counters with their buttons, and add or rename one. **Starts in Design.**
 - **Acceptance criteria:**
@@ -872,7 +834,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Test plan:** `CounterListTests`: `incrementRaisesTheCount()`, `decrementGoesBelowZero()`, `buttonsTurnOffAtTheLimits()`. `CounterEditTests`: `addsACounterAtTheEnd()`, `renameKeepsTheCount()`, `anEmptyTitleCannotBeSaved()`. `CounterSnapshots`: `noCounters()`, `threeCounters()`, `longTitles()`, each in the three styles.
 - **Notes:** `Root/RootFeature`, `Edit/EditFeature`. Read rows with `@FetchAll` in the state, never in a `body`. VoiceOver reads the title and the value together.
 
-### 42. Counter reorder, delete and restore
+### 38. Counter reorder, delete and restore
 
 - **Summary:** Reorder by drag, delete softly, and restore from Recently Deleted. **Starts in Design.**
 - **Acceptance criteria:**
@@ -882,20 +844,20 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Test plan:** `CounterReorderTests`: `movingSetsAPositionBetweenNeighbours()`, `movingToTheTopAndTheBottom()`, `renumbersWhenTheGapIsTooSmall()`. `RecentlyDeletedTests`: `deleteSetsDeletedAt()`, `restoreKeepsTheCount()`, `newestDeletionIsFirst()`. `CounterSnapshots`: `recentlyDeletedEmpty()`, `recentlyDeletedWithTwo()`.
 - **Notes:** Use `DesignSystem`'s `reorderable(_:)`. A move writes one row. Renumber only when two neighbours are closer than 0.000001.
 
-### 43. Curate the quotes
+### 39. Curate the quotes
 
 - **Summary:** Make the bundled list of at least 100 public-domain quotes, each with a source that Brian can check.
 - **Acceptance criteria:**
   - [ ] Each entry has a permanent id, the text, the author, the work, the year and a source URL.
   - [ ] Each work was published before 1931, and the text matches the source page.
   - [ ] No quote is there twice, and none is longer than 240 characters.
-- **Test plan:** The PR has a table of every quote with its source link. Ticket 45 adds the tests that read the file.
+- **Test plan:** The PR has a table of every quote with its source link. Ticket 41 adds the tests that read the file.
 - **Notes:**
   - **Brian starts this in a normal session.** The worker sandbox reaches GitHub only, so a worker could not check a source and might invent one.
   - The file is `OrchardKit/Sources/Applets/Quotes/Resources/quotes.json`, an array of `{"id","text","author","work","year","source"}`. Ids look like `austen-persuasion-01` and never change.
   - Use Project Gutenberg or Wikisource. A quote site is not a source.
 
-### 44. Quotes skeleton
+### 40. Quotes skeleton
 
 - **Summary:** Add the `quotes` applet with its capabilities: a tile, an empty root screen and a root link.
 - **Acceptance criteria:**
@@ -904,7 +866,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Test plan:** `QuotesRouteTests`: `theRootRoundTrips()`. `QuotesRootTests`: `opensOnToday()`. `RegistryTests`: `quotesIsRegistered()`. The test `infoPlistListsEveryTask()` now has a real task.
 - **Notes:** Follow the `new-applet` skill. The symbol is `quote.opening`, and the tint is indigo. Add `net.brianpartridge.orchard.quotes.refresh` and the background mode `fetch` to `App/Info.plist`. The root is a `TabView` with plain titles for Today, History and Settings.
 
-### 45. Choose the quote for a date
+### 41. Choose the quote for a date
 
 - **Summary:** Add the `QuoteProvider` and the rule that gives each date its quote.
 - **Acceptance criteria:**
@@ -917,16 +879,17 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
   - At first use, save `shuffle.v1` through `\.keyValueStore`: a seed and a list of rounds. A round has its first day and its shuffled ids. Make a new round when a date is after the last one, and shuffle it with the seed plus the round number.
   - The seed comes from `\.withRandomNumberGenerator`. Write a small seeded generator, because Swift's own one takes no seed. Never change its algorithm.
 
-### 46. Quotes data
+### 42. Quotes data
 
 - **Summary:** Add the `deliveries` table, its first migration and its fixture.
 - **Acceptance criteria:**
   - [ ] The schema check passes, and the version 1 fixture opens with its rows unchanged.
   - [ ] Saving a date twice keeps one row, with its favourite and its opened time.
-- **Test plan:** `QuotesSchemaTests`: `followsCloudKitsRules()`. `QuotesMigrationTests`: `versionOneFixtureKeepsItsRows()`. `DeliveryTests`: `savingADateTwiceKeepsOneRow()`, `updatingKeepsTheFavourite()`, `historyHidesFutureDays()`.
-- **Notes:** The columns are in section 4 of the spec. The file is `quotes.sqlite`. `date` is text, such as `2026-12-11`. Look up the date and then insert or update, in one transaction. A date with a row always uses that row's quote. Ticket 45 gives the quote only for a new date. Migrations are in `QuotesMigrations.swift`.
+  - [ ] A damaged file, or one with a migration that this build does not know, stays unchanged. Quotes says that the data is safe.
+- **Test plan:** `QuotesSchemaTests`: `followsCloudKitsRules()`. `QuotesMigrationTests`: `versionOneFixtureKeepsItsRows()`. `DeliveryTests`: `savingADateTwiceKeepsOneRow()`, `updatingKeepsTheFavourite()`, `historyHidesFutureDays()`. `QuotesOpeningTests`: `anUnknownMigrationLeavesTheFileUnchanged()`, `aDamagedFileStaysInPlace()`.
+- **Notes:** All database code is in `Applets/Quotes/Persistence/`. Follow Counter's pattern and use its test helpers from ticket 35. The columns are in section 4 of the spec. The file is `quotes.sqlite`. `date` is text, such as `2026-12-11`. Look up the date and then insert or update, in one transaction. A date with a row always uses that row's quote. Ticket 41 gives the quote only for a new date. Migrations are in `QuotesMigrations.swift`.
 
-### 47. Quotes links
+### 43. Quotes links
 
 - **Summary:** Add the four Quotes routes.
 - **Acceptance criteria:**
@@ -934,9 +897,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
   - [ ] `day/2026-12-11` selects that day. A day with no quote shows the banner.
   - [ ] No route changes data, except that a delivered day gets its opened time.
 - **Test plan:** `QuotesRouteTests`: `everyRouteRoundTrips()`, `rejectsAnImpossibleDate()`. `QuotesLinkTests`: `aDayLinkSelectsTheDay()`, `aFutureDayShowsTheBanner()`, `aDayLinkSetsOpenedAtOnce()`, `historyAndSettingsSelectTheirTab()`.
-- **Notes:** Convert `QuoteDay` with a URL conversion. Ticket 48 prints its notification links from these routes.
+- **Notes:** Convert `QuoteDay` with a URL conversion. Ticket 44 prints its notification links from these routes.
 
-### 48. Schedule the 14-day window
+### 44. Schedule the 14-day window
 
 - **Summary:** Plan the next 14 daily notifications, and schedule them through the scoped client.
 - **Acceptance criteria:**
@@ -947,7 +910,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Test plan:** `DeliveryPlannerTests` with a fixed date, calendar and time zone: `startsTodayBeforeTheDeliveryTime()`, `startsTomorrowAfterIt()`, `keepsTheLocalTimeInTheSpringChange()`, `keepsTheLocalTimeInTheAutumnChange()`, `aMissingLocalTimeMovesForward()`. `SchedulerTests`: `fillsFourteenDays()`, `aSecondRunAddsNothing()`, `aNewTimeReplacesAll()`, `offCancelsOnlyQuotes()`, `staysInsideTheBudget()`, `eachNotificationLinksToItsDay()`.
 - **Notes:** `DeliverySettings` is `settings.v1`: `isOn` (false) and the time (08:00). `DeliveryPlanner` is pure. The trigger uses date components with no time zone, so it follows the device. Write the `deliveries` row before the request. Cancel ids that left the window first, then add, so the budget is never passed.
 
-### 49. Keep the window full
+### 45. Keep the window full
 
 - **Summary:** Run the scheduler at each moment that the spec names.
 - **Acceptance criteria:**
@@ -957,7 +920,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Test plan:** `TopUpTests`: `openingFillsTheWindow()`, `theForegroundFillsTheWindow()`, `aTimeZoneChangeFillsTheWindow()`, `theRefreshTaskFillsTheWindow()`, `offSchedulesNothing()`, `twoTopUpsAtOnceGiveOneWindow()`.
 - **Notes:** The root view sends `scenePhase` changes as actions. `TimeZoneChangesClient` in `Quotes/Clients/` gives the system notices as an `AsyncStream`. Make the top-up effect cancellable, so that a new one replaces the old one.
 
-### 50. Quotes Today screen
+### 46. Quotes Today screen
 
 - **Summary:** Show the quote of the day, with favourite and share. **Starts in Design.**
 - **Acceptance criteria:**
@@ -968,16 +931,16 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 - **Test plan:** `TodayTests`: `showsTheQuoteForToday()`, `favouriteSaves()`, `theNextDayShowsTheNextQuote()`, `aLinkedPastDayShowsItsDate()`. `TodaySnapshots`: `shortQuote()`, `longQuote()`, `pastDay()`, each in the three styles.
 - **Notes:** Move the day with the test clock. Today makes the day's row if it is missing. Use `ShareLink`. Link to Settings when notifications are off, if the approved wireframe has that link.
 
-### 51. Quotes History screen
+### 47. Quotes History screen
 
 - **Summary:** Show past quotes, newest first, with a favourites filter. **Starts in Design.**
 - **Acceptance criteria:**
   - [ ] Future days never show. The filter shows favourites only, and has its own empty state.
   - [ ] A tap opens that day. The screen matches the approved wireframes.
 - **Test plan:** `HistoryTests`: `newestIsFirst()`, `hidesFutureDays()`, `theFilterShowsFavourites()`, `aTapOpensTheDay()`. `HistorySnapshots`: `manyDays()`, `noFavourites()`.
-- **Notes:** A change of the date must refresh the list. Use the query from ticket 46.
+- **Notes:** A change of the date must refresh the list. Use the query from ticket 42.
 
-### 52. Quotes Settings screen
+### 48. Quotes Settings screen
 
 - **Summary:** Turn the morning quote on or off and set its time. Explain a denied permission. **Starts in Design.**
 - **Acceptance criteria:**
@@ -995,53 +958,52 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 | Spec | Requirement | Where |
 | --- | --- | --- |
 | 1 | One app for iPhone, iPad and Mac, one bundle id, the name Orchard, the scheme `orchard` | 2 |
-| 1 | Tiles with symbol, name, tint and badge | 27, 29, 32 |
-| 1 | Pinned first, then recent. Search with more than 12 applets | 29, 37 |
-| 1 | Full screen with the shell's close button, one applet at a time | 29 |
-| 1 | Applet info on a long press | 37 |
-| 1 | Hidden applets keep their data and links | 30, 34, 37 |
-| 1 | Manifest, entry point and scoped dependencies | 20, 28 |
-| 1 | Capabilities checked against Info.plist and entitlements in CI | 33 |
-| 1 | Applets hidden on a platform that they leave out | 29 |
-| 1 | Deep links, the banner, and no link that destroys data | 20, 30, 40, 47 |
-| 1 | Links inside notifications | 26, 32, 48 |
-| 1 | Notification isolation, prefix, grouping and budget, with tests | 20, 26 |
-| 1 | No "remove all" call anywhere | Done, `lint-sandbox.sh:67` |
-| 1 | Permission, delegate and badge in the shell. Categories named `<id>.<name>` | 26, 32 |
-| 1 | Background refresh | 33, 49 |
-| 1 | Data screen, export, move aside, quarantine | 34, 35 |
-| 1 | Diagnostics and the scoped logger | 22, 36 |
-| 1 | Retired applets keep their data | 34 |
+| 1 | Tiles with symbol, name, tint and badge | 24, 26, 28 |
+| 1 | Pinned first, then recent. Search with more than 12 applets | 26, 33 |
+| 1 | Full screen with the shell's close button, one applet at a time | 26 |
+| 1 | Applet info on a long press | 33 |
+| 1 | Hidden applets keep their data and links | 27, 30, 33 |
+| 1 | Manifest, entry point and scoped dependencies | 20, 25 |
+| 1 | Capabilities checked against Info.plist and entitlements in CI | 29 |
+| 1 | Applets hidden on a platform that they leave out | 26 |
+| 1 | Deep links, the banner, and no link that destroys data | 20, 27, 36, 43 |
+| 1 | Links inside notifications | 23, 28, 44 |
+| 1 | Notification isolation, prefix, grouping and budget, with tests | 20, 23 |
+| 1 | No "remove all" call anywhere | Done, `lint-sandbox.sh:65` |
+| 1 | Permission, delegate and badge in the shell. Categories named `<id>.<name>` | 23, 28 |
+| 1 | Background refresh | 29, 45 |
+| 1 | Data screen, export, move aside, quarantine | 30, 31 |
+| 1 | Diagnostics and the scoped logger | 22, 31, 32 |
+| 1 | Retired applets keep their data | 30 |
 | 2 | Sandbox directory, caches and scratch | 21 |
-| 2 | Key-value suite, keychain service, one database per applet | 22, 23 |
+| 2 | Key-value suite and keychain service | 22 |
+| 2 | One database per applet, opened by the applet | 35, 42 |
 | 2 | Raw storage only in `Platform` | Done in the lint, and 19 for `App/` |
-| 2 | Rule 1: migrations only add | Done in the lint, and 23 |
-| 2 | Rule 2: migrations run at the first open, never at launch | 23, 28 |
-| 2 | Rule 3: backup before a migration, removed by hand only | 23, 35 |
-| 2 | Rule 4: a failed migration changes nothing | 24, 31 |
-| 2 | Rule 5: unknown migrations stop the applet and offer the backup | 24, 31 |
-| 2 | Rule 6: damaged data goes to quarantine, "Start fresh" | 21, 24, 31. The move waits for Brian's choice. See assumption 18 |
-| 2 | Rule 7: values that do not decode are kept | 22 |
-| 2 | Rule 8: atomic writes | 21 |
-| 2 | Rule 9: soft deletes, Recently Deleted, reset moves data aside | 35, 39, 42 |
-| 2 | Rule 10: user data in Application Support | 3, 21 |
-| 2 | Rule 11: a fixture for each schema version | 25, 39, 46 |
-| 2 | CloudKit's schema rules, with a test in each applet | 25, 39, 46 |
+| 2 | Shell: isolation, and nothing opens early | 21, 22, 25 |
+| 2 | Shell: move aside, quarantine and export | 21, 30, 31 |
+| 2 | Shell: values that do not decode are kept, and atomic writes | 21, 22 |
+| 2 | Applet: migrations only add, and run when the applet opens | Done in the lint, and 35, 42 |
+| 2 | Applet: back up before migrating | The principle is in the skill. No ticket, because no applet has a version 2 |
+| 2 | Applet: failed, unknown and damaged databases stay unchanged | 35, 42 |
+| 2 | Applet: soft deletes and Recently Deleted | 35, 38 |
+| 2 | Applet: user data in Application Support | 21, 35, 42 |
+| 2 | Applet: a fixture for each schema version | 35, 42 |
+| 2 | CloudKit's schema rules, with a test in each applet | 35, 42 |
 | 2 | On the Mac: move aside, never delete | Done in the guard and `pear-trash`, and 9, 10 |
 | 2 | Sync engine, containers, account status, iCloud key-value storage | Later |
 | 3 | Xcode pin, deployment target, language mode, warnings as errors | 1, 2, 3 |
 | 3 | Workspace and package layout, module rules | 2, 3, 19, 20 |
-| 3 | TCA trait, dependencies, routing, persistence | 3, 20, 23 |
+| 3 | TCA trait, dependencies, routing, persistence | 3, 20, 35 |
 | 3 | Host tests, simulator tests, pinned snapshots | 1, 2, 3 |
 | 3 | Under 60 seconds, under 1 second for each test, under 15 minutes for CI | 19 |
-| 3 | String Catalogs, labels, the largest text size | 3, 27 and each screen ticket |
-| 3 | Mac touches from `DesignSystem` | 27, 29. Extra windows: Later |
+| 3 | String Catalogs, labels, the largest text size | 3, 24 and each screen ticket |
+| 3 | Mac touches from `DesignSystem` | 24, 26. Extra windows: Later |
 | 3 | Mac build and launch test on every PR | 2 |
 | 3 | Launch under 500 ms, applet open under 150 ms | *Milestone exit*, by hand. A test: Later |
-| 4 | Counter: data, behaviour, screens, links | 38 to 42 |
-| 4 | Quotes: source and selection | 43, 45 |
-| 4 | Quotes: 14-day window, daylight saving, top-ups | 48, 49 |
-| 4 | Quotes: data, screens, links | 44, 46, 47, 50, 51, 52 |
+| 4 | Counter: data, behaviour, screens, links | 34 to 38 |
+| 4 | Quotes: source and selection | 39, 41 |
+| 4 | Quotes: 14-day window, daylight saving, top-ups | 44, 45 |
+| 4 | Quotes: data, screens, links | 40, 42, 43, 46, 47, 48 |
 | 5 | Ready rules, review loop, push clears the reviews, auto-merge | 5, 7 |
 | 5 | Shaping, spec gate, plan gate and design gate | 11 |
 | 5 | Questions in the Claude app, and the check without a terminal | 14, 15 |
@@ -1069,24 +1031,23 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11 and 18 to 42 are P1. Ticket
 
 | Test | Ticket |
 | --- | --- |
-| A launch opens no applet database | 28 |
-| A's migrations run alone, and A's failure leaves B untouched | 24, 28 |
-| An unknown migration opens read-only and offers the backup | 24, 31 |
-| Notification isolation and the budget refusal | 26 |
+| A launch prepares no applet scope | 25 |
+| Opening A prepares only A, and leaves B untouched | 25 |
+| Notification isolation and the budget refusal | 23 |
 | The registry: valid manifests, one id each, budgets of 64 or less | 20 |
 | The Mac app starts and shows the launcher | 2 |
 
 ## Filing
 
-- Create one epic, "Milestone 0: Orchard foundation", and 52 sub-issues in this order. Add the blockers after all issues exist, because tickets 16 and 17 wait for 18.
-- Tickets 41, 42, 50, 51 and 52 start in Design. The others start in Ready. pear waits for the blockers itself.
-- Assign tickets 1 to 8, 14 and 43 to Brian. pear skips a ticket with an assignee.
+- Create one epic, "Milestone 0: Orchard foundation", and 48 sub-issues in this order. Add the blockers after all issues exist, because tickets 16 and 17 wait for 18.
+- Tickets 37, 38, 46, 47 and 48 start in Design. The others start in Ready. pear waits for the blockers itself.
+- Assign tickets 1 to 8, 14 and 39 to Brian. pear skips a ticket with an assignee.
 - Use `--body-file` for every body. The guard hook blocks a `gh` command that has the text `approved:` in it.
 - Link each ticket to its section of this plan and to the parts of *Approach* that it names.
 
 ## Milestone exit
 
-Brian does these checks when ticket 52 ships.
+Brian does these checks when ticket 48 ships.
 
 - [ ] On the iPhone: three counters keep their values after a relaunch and after an update from TestFlight.
 - [ ] On the iPhone: a morning notification arrives, and a tap opens its day.
@@ -1096,7 +1057,7 @@ Brian does these checks when ticket 52 ships.
 
 ## Risks
 
-- **Data loss in a migration.** Tickets 23, 24 and 25 are `risk:high`. A backup comes first, the copy is checked, and every later schema needs a fixture. No ticket ships a second schema version, so the tests use a made-up one.
+- **Data loss in a migration.** Each applet must protect its own data, and the shell does not check it. The skill, the reviewer and the critic carry this rule. No ticket ships a second schema version. The first one that does needs a backup, a fixture and a careful review.
 - **A dev build touches Brian's real data on the Mac mini.** The test build has its own bundle id, so it has its own container. Brian's TestFlight app is never opened by a test.
 - **The worker sandbox stops the simulator.** This is the largest unknown. Ticket 8 finds out before the handover. If `make test-ios` and `make test-mac` must run outside it, the guard hook and the tool rules still apply.
 - **Two workers run the Mac UI test at once.** Each has its own bundle id. If the two windows still fight for focus, add a file lock to `make test-mac`.
@@ -1104,7 +1065,7 @@ Brian does these checks when ticket 52 ships.
 - **CI is too slow.** Cold builds of swift-syntax, TCA and GRDB run for three destinations. Ticket 3 measures the time, and ticket 19 splits the job if necessary.
 - **pear starts workers again and again.** The retry limit stops after two tries for the same commit. Brian can stop everything with `launchctl bootout`.
 - **The disk fills up.** pear starts nothing below 20 GB free. Ticket 9 gives space back. Until then Brian removes merged worktrees himself.
-- **All reviews run on one model.** With no Fable credits, every `risk:high` review runs on Opus. Brian should read tickets 6, 10, 23, 24 and 28 himself.
+- **All reviews run on one model.** With no Fable credits, every `risk:high` review runs on Opus. Brian should read tickets 6, 10, 25, 35 and 42 himself.
 - **Many tickets touch `Shell` or `Platform`.** The overlap rule runs them one after the other. This is slower, but it prevents conflicts.
 
 ## Later

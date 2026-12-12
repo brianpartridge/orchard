@@ -14,7 +14,7 @@ Orchard is one SwiftUI app for iOS 27 that hosts small, sandboxed applets. Pear 
 | Idea inbox | Private repo `orchard-inbox` | Raw ideas may be personal; only approved specs become public |
 | Agent identity | GitHub machine account `pear-robot` | Brian's approvals stay distinguishable from agent actions |
 | Architecture | Composable Architecture (TCA) 1.x with build settings from Point-Free's TCA 1 guidance; an Xcode workspace with one SPM module per applet, laid out per the pfw-spm skill; move applets to TCA 2 one at a time once it ships | Stable today; a strict structure keeps agent code consistent |
-| Persistence | Each applet gets its own SQLite database, UserDefaults suite, keychain service and directory, injected by the shell | Applets cannot reach each other's data |
+| Persistence | The shell gives each applet a private directory, UserDefaults suite and keychain service. What an applet keeps there, its database included, is the applet's own concern | Applets cannot reach each other's data, and the shell stays simple |
 | Tickets | GitHub Issues plus one GitHub Project | Free, scriptable with `gh`, usable from GitHub Mobile |
 | Models | Fable shapes, plans, and reviews high-risk changes; Opus implements, reviews, and shepherds PRs | Matches the planning/implementation split; Fable runs at default effort when the plan allows, otherwise Opus at xhigh |
 | Orchestration | A `pear` CLI run by launchd every 5 minutes starts Claude Code workers in git worktrees; Claude Desktop scheduled tasks run the watchdog and digest | Parallel and reliable; Desktop adds run history and phone alerts |
@@ -26,7 +26,7 @@ Orchard is one SwiftUI app for iOS 27 that hosts small, sandboxed applets. Pear 
 | Run status | pear writes status.json every tick; a read-only page on the Mac mini, on the home network; a Pear applet later | Live and private, with no commit churn in the public repo |
 | iCloud sync | Every schema follows CloudKit's rules from day one; each applet opts into SQLiteData sync with its own CloudKit container | Turning sync on later needs no data migration |
 | Platforms | iPhone, iPad and a Mac Catalyst app from one target; applets platform-agnostic by default | One codebase on three platforms; Mac-specific code stays in three modules |
-| PR builds | Brian's testflight label sends an open PR to TestFlight as a build of the same Orchard app | Test on device with real data before merging; a backup before any migration and a guard against migrations that never merged |
+| PR builds | Brian's testflight label sends an open PR to TestFlight as a build of the same Orchard app | Test on device with real data before merging; each applet backs up before it migrates and refuses a database it does not know |
 | Questions to Brian | Asked in the Claude app through Remote Control sessions on the Mac mini; always recorded on the GitHub issue | Answer with a tap wherever Brian is; GitHub stays the source of truth |
 
 ### Human gates
@@ -68,7 +68,6 @@ Every applet is a Swift package target that exposes one `AppletManifest` and one
 | `capabilities` | `[.localNotifications(budget: 14), .backgroundRefresh]` | Checked against Info.plist and entitlements in CI |
 | platforms | \[.iPhone, .iPad, .mac\] | All three by default; the launcher hides an applet on a platform it leaves out |
 | `routes` | typed `Route` enum | Every route has a parse/print round-trip test |
-| `schemaVersion` | `3` | Bumped with each database migration |
 
 The entry point builds the applet's root view inside a dependency scope the shell prepares: storage clients, clocks, notification client and logger are all pre-scoped to that applet's `id`.
 
@@ -87,8 +86,8 @@ The entry point builds the applet's root view inside a dependency scope the shel
 | Notifications | The single `UNUserNotificationCenter` delegate and the permission prompt | A client that can only schedule, list and cancel identifiers prefixed `<id>.` |
 | Notification budget | iOS keeps at most 64 pending local notifications per app, shared by every applet | A fixed budget declared in the manifest; the shell rejects requests beyond it |
 | Background refresh | BGTaskScheduler identifiers, which must be listed in Info.plist at build time | A registration hook for identifiers named `<bundle-id>.<id>.<task>` |
-| Data management | Export, move-aside, quarantine and the Data screen in Settings | Nothing; applets never touch other applets' storage |
-| Diagnostics | Build number, git SHA, migration log, quarantine contents | A scoped `os.Logger` (subsystem = bundle id, category = applet id) |
+| Data management | Export, move-aside, quarantine and the Data screen in Settings, always on an applet's whole directory | Nothing; applets never touch other applets' storage |
+| Diagnostics | Build number, git SHA, quarantine contents | A scoped `os.Logger` (subsystem = bundle id, category = applet id) |
 
 ### Notification isolation
 
@@ -112,7 +111,7 @@ An applet moves through **registered → visible → hidden → retired**. Retir
 
 ## 2. Persistence sandboxing and data safety
 
-An applet can only reach its own storage, because the shell injects pre-scoped clients and CI bans the raw APIs everywhere else. Orchard never deletes or overwrites user data on its own: it backs up before every migration and moves bad data aside instead of discarding it.
+An applet can only reach its own storage, because the shell injects pre-scoped clients and CI bans the raw APIs everywhere else. Orchard never deletes or overwrites user data on its own. The shell treats an applet's directory as a closed box: it knows nothing about databases, schemas, migrations or backups. Each applet looks after its own data and follows the principles below.
 
 ### Sandbox layout
 
@@ -120,27 +119,35 @@ An applet can only reach its own storage, because the shell injects pre-scoped c
 | --- | --- | --- |
 | Sandbox directory | `Application Support/Applets/<id>/`, laid out however the applet likes; caches in `Caches/Applets/<id>/`; scratch in `tmp/Applets/<id>/` | `AppletFileSystem`, rooted at the sandbox directory; rejects absolute paths and `..` |
 | Key-value | UserDefaults suite `<bundle-id>.applet.<id>` | `KeyValueStore` dependency; the applet's `defaultAppStorage` is overridden so `@Shared(.appStorage)` lands in the suite |
-| SQLite | Any file name the applet chooses, inside its sandbox directory (WAL mode) | SQLiteData's `defaultDatabase` dependency, overridden per applet |
+| SQLite | Any file name the applet chooses, inside its sandbox directory (WAL mode) | The applet opens it, and sets SQLiteData's `defaultDatabase` in its own dependency scope |
 | Keychain | `kSecAttrService` = `<bundle-id>.applet.<id>`, `AfterFirstUnlockThisDeviceOnly` | `KeychainClient` that cannot query outside its service |
 | Notifications | Identifiers prefixed `<id>.` | Scoped `NotificationClient` |
 
-`Application Support/Applets/<id>/` is the applet's sandbox. The shell creates it, and the applet keeps its database and any other files anywhere inside it, under names it picks. Backup, export and quarantine always act on the whole directory.
+`Application Support/Applets/<id>/` is the applet's sandbox. The shell creates it, and the applet keeps its database and any other files anywhere inside it, under names it picks. Export and quarantine always act on the whole directory, and the shell never opens a file in it.
 
-Only the `Platform` module may call `UserDefaults.standard`, `UserDefaults(suiteName:)`, `FileManager` directory lookups, `SecItem*`, `UNUserNotificationCenter`, or open a database. A CI script (`Scripts/lint-sandbox.sh`) fails the build if those appear elsewhere.
+Only the `Platform` module may call `UserDefaults.standard`, `UserDefaults(suiteName:)`, `FileManager` directory lookups, `SecItem*` or `UNUserNotificationCenter`. An applet opens its database only inside its sandbox directory. A CI script (`Scripts/lint-sandbox.sh`) fails the build if those appear elsewhere.
 
-### Data-safety rules in the app
+### What the shell guarantees
+
+1. **Isolation.** An applet reaches only its own directory, suite, keychain service and notifications.
+2. **Nothing opens early.** Launching Orchard opens no applet. The shell prepares an applet's scope the first time something opens it: the launcher, a deep link, a notification action or a background task.
+3. **Move aside, never delete.** "Move data aside" moves the whole directory (not copied and deleted) to `Application Support/Quarantine/<id>/<timestamp>/` with a `reason.json`. Quarantined data stays exportable.
+4. **Undecodable values are kept.** If a stored value no longer decodes, the raw value moves to `__quarantine.<key>.<timestamp>` in the same suite and the default is used.
+5. **Writes are atomic.** The scoped file client writes to a temporary name and renames into place. An existing user file is never overwritten in place.
+
+### Principles for an applet's own data
+
+Each applet applies these itself, in its own module. Reviewers check them. The shell does not enforce them and has no code for them. An applet adds each mechanism when it first needs it: one that has shipped a single schema version has nothing to back up before a migration.
 
 1. **Migrations only add.** Migrations may add tables, columns and indexes. Renames copy into a new table and keep the old one as `_legacy_<name>_v<N>`. `DROP`, destructive `ALTER`, and `eraseDatabaseOnSchemaChange` are banned by lint, including in DEBUG builds.
-2. **Migrations run when the applet opens, never at Orchard launch.** The first time anything opens an applet's database in a session, the shell backs it up and runs that applet's pending migrations in order. Its sync engine, if any, starts only after that. That first open can come from the launcher, a deep link, a notification action or a background task. After an update that changes applets A and B, A migrates when A first opens and B when B first opens; a failure in one leaves the other untouched. A shell test checks that launching Orchard opens no applet database.
-3. **Back up before migrating.** Before running pending migrations, the shell copies the database with SQLite's online backup to `Application Support/Backups/<id>/<timestamp>-before-v<N>/`. The copy keeps the database's own file name. Backups are never pruned automatically; Settings → Data shows their size and lets Brian remove them by hand.
-4. **A failed migration changes nothing.** Migrations run in a transaction. On failure the applet opens in a read-only recovery screen that says the data is safe, and the error is logged. The next build fixes the migration; the data is untouched.
-5. **Unknown migrations stop the applet.** If an applet's database holds migrations this build does not know, such as one applied by a PR build that never merged, the applet opens read-only and offers to restore the backup taken before them. The current sandbox directory moves to quarantine first, so nothing is lost either way.
-6. **Corruption goes to quarantine.** If `PRAGMA integrity_check` fails or the file will not open, the applet's whole directory is moved (not copied and deleted) to `Application Support/Quarantine/<id>/<timestamp>/` with a `reason.json`. The applet starts empty only after Brian taps "Start fresh"; quarantined data stays exportable.
-7. **Undecodable values are kept.** If a stored value no longer decodes, the raw value moves to `__quarantine.<key>.<timestamp>` in the same suite and the default is used.
-8. **Writes are atomic.** Files are written to a temporary name and renamed into place. An existing user file is never overwritten in place.
-9. **User deletes are soft.** Deleting an item sets `deletedAt`; a "Recently Deleted" list restores it. "Reset applet data" moves the sandbox to quarantine.
-10. **Everything that matters is backed up.** User data lives in Application Support, which iOS includes in device backups. Only regenerable data goes in Caches.
-11. **Every build opens every earlier database.** Each shipped schema version leaves a snapshot of its sandbox directory in `Tests/Fixtures/<id>/v<N>/`. CI migrates each fixture to the current schema and checks the rows survive.
+2. **Migrate when the applet opens.** An applet opens its database and runs its pending migrations when the shell prepares its scope, never at Orchard launch. Its sync engine, if any, starts after that.
+3. **Back up before migrating.** Before it migrates a database that already holds data, the applet keeps a copy inside its own sandbox directory. It never prunes copies on its own.
+4. **A failed migration changes nothing.** Each migration runs in a transaction. If one fails, the applet says that the data is safe, logs the error and leaves the file as it is.
+5. **Never write to a database you do not know.** If the database holds migrations this build does not know, such as one applied by a PR build that never merged, the applet leaves it unchanged and says so.
+6. **Never replace a damaged database.** If the file will not open, the applet leaves it in place and says so. It starts empty only after Brian moves the data aside.
+7. **User deletes are soft.** Deleting an item sets `deletedAt`; a "Recently Deleted" list restores it.
+8. **Everything that matters is in Application Support,** which iOS includes in device backups. Only regenerable data goes in Caches.
+9. **Every build opens every earlier database.** Each shipped schema version leaves a snapshot of its sandbox directory in `Tests/Fixtures/<id>/v<N>/`. The applet's tests migrate each fixture to the current schema and check that the rows survive.
 
 ### CloudKit sync, ready from day one
 
@@ -158,15 +165,15 @@ Rules for every table, synced or not:
 How an applet turns sync on:
 
 1. Its spec says so and names what syncs. The plan lists the applet's CloudKit container, `iCloud.<bundle-id>.<applet-id>`, which Brian creates in the developer portal.
-2. The manifest declares `.cloudSync(container:)`. The shell creates that applet's SQLiteData `SyncEngine` inside the applet's dependency scope, so it syncs only that applet's database.
+2. The manifest declares `.cloudSync(container:)`. The applet creates its SQLiteData `SyncEngine` when it opens its database, so it syncs only that database.
 3. Each syncing applet gets its own container, because Apple advises against running several sync engines against one CloudKit database in production. The cloud copy is sandboxed per applet, like the local one.
 4. The shell owns what is app-wide: the iCloud account status, remote-notification registration (the app target carries the iCloud, Push Notifications and remote-notification background capabilities), and sync status in Settings → Data.
 5. Settings that should follow the user go in `NSUbiquitousKeyValueStore` through the scoped `KeyValueStore`, with keys prefixed `<applet-id>.`. Its size limit is per app, so applets get budgets, as with notifications.
 
 Sync and data safety:
 
-- "Start fresh" and quarantine stop the applet's sync engine first and never send deletions to iCloud. The fresh sandbox downloads the cloud copy again.
-- Pre-migration backups and fixture tests still apply. CloudKit's production schema can only grow, which matches Orchard's add-only migrations.
+- Moving an applet's data aside closes the applet first, which stops its sync engine, and never sends deletions to iCloud. The fresh sandbox downloads the cloud copy again.
+- The principles above still apply. CloudKit's production schema can only grow, which matches Orchard's add-only migrations.
 
 ### Data-safety rules for agents on the Mac
 
@@ -350,7 +357,7 @@ Brian can put any open PR on his devices before it merges by adding the `testfli
 3. PR Build archives the Orchard scheme, with the same bundle ID and app record, and sends the build to the "Orchard Internal" TestFlight group like any other.
 4. Each new push to a labelled PR starts another build; removing the label stops them. When TestFlight has processed a build, `pear` comments its number on the PR. The tester notes name the PR and say whether it adds migrations.
 
-A PR build runs that PR's migrations on Brian's real data, but only for the applets he opens in it, and only after the usual backup. If the PR then changes or never merges, the next build finds migrations it does not know and offers that backup instead of opening the data (section 2). Before opening an applet in a PR build that adds migrations, Brian can decide whether he wants to.
+A PR build runs that PR's migrations on Brian's real data, but only for the applets he opens in it, and each applet backs up first. If the PR then changes or never merges, the applet in the next build finds migrations it does not know and leaves the data unchanged (section 2). Before opening an applet in a PR build that adds migrations, Brian can decide whether he wants to.
 
 Each labelled push costs one archive from the 25 monthly hours, and the digest counts PR builds separately. If Xcode Cloud's pull-request start ever misbehaves, `pear` can instead push the PR head to a `testflight/pr-<n>` branch that the workflow builds manually.
 
@@ -491,7 +498,7 @@ Instructions are split three ways. `AGENTS.md` holds what is always true. Agent 
 | `.claude/scheduled/` | Prompts for the watchdog and digest Desktop scheduled tasks |
 | `.claude/skills/orchard-architecture` | Workspace and package layout, module rules, the applet contract, TCA 1 conventions |
 | `.claude/skills/new-applet` | Every step to add an applet, from module to registry to tests |
-| `.claude/skills/applet-persistence` | Sandbox clients, SQLiteData per applet, additive migrations, fixtures, backup and quarantine |
+| `.claude/skills/applet-persistence` | Sandbox clients, and the principles each applet follows for its own database, migrations, backups and fixtures |
 | `.claude/skills/deep-links` | Route design, parse and print, the no-destructive-links rule |
 | `.claude/skills/notifications` | Budgets, identifier prefixes, rolling windows, permission UX |
 | `.claude/skills/testing` | Swift Testing and TestStore patterns, clocks, snapshots, speed budget |
@@ -652,7 +659,7 @@ Setup runs in four phases, in order, because each phase needs the accounts and m
 
 ### Phase 4: bootstrap
 
-1. In Claude Desktop, shape and plan "Milestone 0: Orchard foundation" with the planner: app target, `AppletKit`, `Platform` (sandbox, backups, quarantine), `Shell`, `DesignSystem`, CI, the `pear` CLI, Counter and Quote of the Day.
+1. In Claude Desktop, shape and plan "Milestone 0: Orchard foundation" with the planner: app target, `AppletKit`, `Platform` (sandbox, quarantine), `Shell`, `DesignSystem`, CI, the `pear` CLI, Counter and Quote of the Day.
 2. Approve the plan, then run the implementer by hand for the first tickets (`claude --agent implementer` in a worktree). They go through the same PR gates.
 3. Once the app target exists, create the Xcode Cloud workflow Release: start on changes to `main`, auto-cancel superseded builds, latest Xcode 27 release, archive for TestFlight (internal testing only), and a TestFlight post-action for "Orchard Internal". Turn on Mac Catalyst first ("Optimize Interface for Mac", same bundle ID) and add the macOS platform to the app record, then add a second workflow, Release Mac, that archives the Catalyst build nightly to the same group. Last, add PR Build: the Orchard scheme, a manual start condition for pull requests, and a TestFlight post-action for "Orchard Internal".
 4. Once `pear tick` merges, load its launchd agent (every 300 seconds) and let the dispatcher take over.
@@ -672,7 +679,7 @@ The original brief left 15 gaps that would have caused data loss, surprise cost 
 | iOS allows 64 pending local notifications per app | Applets starve each other | Per-applet budgets in manifests |
 | Background task identifiers are fixed at build time | Registration fails at runtime | Capabilities in the manifest, checked in CI |
 | Deep links can change data | A crafted link wipes data | Links never delete, reset or overwrite |
-| TestFlight updates run migrations on real data | Data lost on update | Fixture database per shipped schema; backup before migrating |
+| TestFlight updates run migrations on real data | Data lost on update | Each applet keeps a fixture per shipped schema and backs up before migrating |
 | Desktop scheduled tasks skip overlapping runs | The worker pool stalls | launchd plus CLI workers; Desktop only for alerts |
 | Headless Fable runs bill without a prompt | Surprise spend | Usage-credit cap; Opus fallback |
 | Parallel tickets edit `Package.swift` and the registry | Merge conflicts | Dispatcher avoids module overlap; 2 implementers |

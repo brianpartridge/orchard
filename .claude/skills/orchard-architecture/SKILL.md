@@ -12,7 +12,7 @@ description: Orchard's workspace and package layout, module dependency rules, th
 | Target | May import | Holds |
 | --- | --- | --- |
 | `AppletKit` | Foundation, SwiftUI, Point-Free libraries | `Applet`, `AppletManifest`, `AppletID`, `DeepLink`, `AppletContext` |
-| `Platform` | `AppletKit`, Point-Free libraries, system frameworks | Scoped `KeyValueStore`, `KeychainClient`, `AppletFileSystem`, `NotificationClient`, background tasks, database opening, backup, quarantine, logging |
+| `Platform` | `AppletKit`, Point-Free libraries, system frameworks | Scoped `KeyValueStore`, `KeychainClient`, `AppletFileSystem`, `NotificationClient`, background tasks, quarantine, logging |
 | `DesignSystem` | SwiftUI, UIKit | Colours, typography, tiles, empty states, shared controls, Mac touches (menu commands, keyboard shortcuts, hover) |
 | `<Name>Applet` | `AppletKit`, `Platform`, `DesignSystem`, Point-Free libraries | One applet |
 | `AppletRegistry` | `AppletKit` and every `<Name>Applet` | The list of applets. Nothing else. |
@@ -24,8 +24,8 @@ description: Orchard's workspace and package layout, module dependency rules, th
 
 `AppletKit` is the source of truth once it exists. Its shape:
 
-- `AppletManifest`: `id` (lowercase, permanent), `displayName`, `symbol`, `tint`, `capabilities` (notification budget, background task names, `.cloudSync(container:)` when the spec turns sync on), `platforms` (`[.iPhone, .iPad, .mac]` by default), `schemaVersion`.
-- An entry point that builds the applet's root store and view. The shell calls it inside a dependency scope where every storage client, the notification client and the logger are already scoped to the applet's `id`. Opening that scope opens the applet's database and runs its pending migrations; nothing does that at app launch.
+- `AppletManifest`: `id` (lowercase, permanent), `displayName`, `symbol`, `tint`, `capabilities` (notification budget, background task names, `.cloudSync(container:)` when the spec turns sync on), `platforms` (`[.iPhone, .iPad, .mac]` by default).
+- An entry point that builds the applet's root store and view. The shell calls it inside a dependency scope where every storage client, the notification client and the logger are already scoped to the applet's `id`. The shell prepares the scope on first open, never at app launch, and lets the applet add its own dependencies to it. An applet with a database opens it there. The shell knows nothing about databases, schemas, migrations or backups.
 - A router that turns `orchard://<id>/...` into an action on the root store, or reports that it does not recognise the link.
 
 The shell type-erases each applet's root view once, at the applet boundary. Nothing inside an applet uses `AnyView`.

@@ -28,9 +28,8 @@ Logic modules build for macOS so host tests need no simulator. Keep iOS-only API
 
 Never weaken or delete these; they guard data and isolation for every applet:
 
-- Launching Orchard opens no applet database (migrations run per applet, on first open).
-- Opening applet A runs only A's migrations, and a failing migration in A leaves B untouched.
-- A database holding a migration the build does not know opens read-only and offers the pre-migration backup; nothing is changed or deleted.
+- Launching Orchard prepares no applet scope, so no applet opens its storage.
+- Opening applet A prepares only A's scope, and leaves B's directory and settings untouched.
 - Notification isolation across two applets, and the budget refusal (see `notifications`).
 - The registry: every manifest is valid, ids are unique, budgets total 64 or less.
 - The Mac launch smoke test: the Catalyst app starts and shows the launcher.
