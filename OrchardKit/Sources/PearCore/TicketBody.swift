@@ -16,7 +16,7 @@ public struct TicketBody: Equatable, Sendable {
     case notes = "Notes for the implementer"
   }
 
-  /// Only the sections that have text.
+  /// Only the sections that someone filled in.
   public var sections: [Section: String]
 
   public init(sections: [Section: String]) {
@@ -26,9 +26,12 @@ public struct TicketBody: Equatable, Sendable {
   public init(markdown: String) {
     var lines: [Section: [Substring]] = [:]
     var current: Section?
+    var isInCodeBlock = false
     for line in markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-      // Any other heading is part of the section around it. So is a repeated one.
-      if let section = Section(headingLine: line), lines[section] == nil {
+      if line.hasPrefix("```") { isInCodeBlock.toggle() }
+      // Any other heading is part of the section around it. So is a repeated one,
+      // and an example in a code block.
+      if !isInCodeBlock, let section = Section(headingLine: line), lines[section] == nil {
         current = section
         lines[section] = []
       } else if let current {
@@ -36,9 +39,7 @@ public struct TicketBody: Equatable, Sendable {
       }
     }
     sections = lines.compactMapValues { lines in
-      let text = lines.joined(separator: "\n").trimmed
-      // GitHub writes this for a form field that was left empty.
-      return text.isEmpty || text == "_No response_" ? nil : text
+      lines.allSatisfy(\.isPlaceholder) ? nil : lines.joined(separator: "\n").trimmed
     }
   }
 
@@ -48,7 +49,7 @@ public struct TicketBody: Equatable, Sendable {
     for part in (sections[.modules] ?? "").split(whereSeparator: { $0 == "," || $0.isNewline }) {
       var name = String(part).trimmed
       if name.hasPrefix("- ") || name.hasPrefix("* ") { name = String(name.dropFirst(2)).trimmed }
-      name = name.trimmingCharacters(in: ["`"])
+      name = name.trimmingCharacters(in: ["`", "."])
       if !name.isEmpty, !modules.contains(name) { modules.append(name) }
     }
     return modules
@@ -56,7 +57,9 @@ public struct TicketBody: Equatable, Sendable {
 
   /// The sections that a worker needs and this ticket does not have.
   public var missingSections: [Section] {
-    [.acceptanceCriteria, .testPlan, .modules].filter { sections[$0] == nil }
+    var missing = [Section.acceptanceCriteria, .testPlan].filter { sections[$0] == nil }
+    if modules.isEmpty { missing.append(.modules) }
+    return missing
   }
 }
 
@@ -64,6 +67,14 @@ extension TicketBody.Section {
   fileprivate init?(headingLine line: Substring) {
     guard line.hasPrefix("### ") else { return nil }
     self.init(rawValue: String(line.dropFirst(4)).trimmed)
+  }
+}
+
+extension Substring {
+  /// The ticket form starts some fields with an empty checkbox, and GitHub writes
+  /// "No response" for a field that was left empty.
+  fileprivate var isPlaceholder: Bool {
+    ["", "-", "*", "- [ ]", "* [ ]", "- [x]", "* [x]", "_No response_"].contains(String(self).trimmed)
   }
 }
 

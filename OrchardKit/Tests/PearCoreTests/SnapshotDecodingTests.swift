@@ -30,16 +30,47 @@ import Testing
       pullRequest.checks == [
         "lint": .success,
         "test": .success,
-        "pear/self-review": .success,
-        "pear/pr-review": .success,
       ]
     )
+    #expect(pullRequest.statuses == ["pear/self-review": .success, "pear/pr-review": .success])
   }
 
   @Test func usesTheNewestRunOfACheck() throws {
     let pullRequest = try #require(recordedSnapshot().pullRequests.last)
 
-    #expect(pullRequest.checks == ["lint": .failure, "test": .pending, "pear/pr-review": .failure])
+    #expect(pullRequest.checks["lint"] == .failure)
+    #expect(pullRequest.checks["test"] == .pending)
+  }
+
+  @Test func aSkippedCheckIsASuccess() throws {
+    let pullRequest = try #require(recordedSnapshot().pullRequests.last)
+
+    #expect(pullRequest.checks["docs"] == .success)
+    #expect(pullRequest.checks["links"] == .success)
+  }
+
+  /// #64 has a CI job with the name `pear/self-review`, and it passed.
+  @Test func aCheckNeverCountsAsAReviewStatus() throws {
+    let pullRequest = try #require(recordedSnapshot().pullRequests.last)
+
+    #expect(pullRequest.statuses == ["pear/self-review": .pending, "pear/pr-review": .failure])
+    #expect(pullRequest.checks["pear/self-review"] == .success)
+  }
+
+  /// Without this, every finished check would read as failed.
+  @Test func aReplyWithoutConclusionsIsAnError() {
+    #expect(throws: DecodingError.self) {
+      try recordedSnapshot(replacing: #""conclusion""#, with: #""other""#)
+    }
+  }
+
+  @Test func readsThatAPullRequestCanMerge() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""mergeable":"UNKNOWN""#,
+      with: #""mergeable":"MERGEABLE""#
+    )
+
+    #expect(snapshot.pullRequests.first?.mergeability == .mergeable)
   }
 
   @Test func ignoresChecksOfAnOlderCommit() throws {
@@ -49,6 +80,7 @@ import Testing
     )
 
     #expect(snapshot.pullRequests.map(\.checks) == [[:], [:]])
+    #expect(snapshot.pullRequests.map(\.statuses) == [[:], [:]])
   }
 
   @Test func decodesThePullRequest() throws {
@@ -65,6 +97,8 @@ import Testing
     #expect(first.reviewDecision == nil)
 
     #expect(last.author == nil)
+    // #64 also closes #25 of another repo.
+    #expect(last.closingIssues == [10])
     #expect(last.openThreadCount == 1)
     #expect(last.isDraft && last.isFromFork && last.autoMergeIsOn)
     #expect(last.mergeability == .conflicting)
@@ -77,7 +111,13 @@ import Testing
           label: "testflight",
           actor: "brianpartridge",
           createdAt: Date(timeIntervalSince1970: 1_797_109_200)
-        )
+        ),
+        PullRequest.LabelEvent(
+          kind: .removed,
+          label: "needs:brian",
+          actor: "pear-robot",
+          createdAt: Date(timeIntervalSince1970: 1_797_109_260)
+        ),
       ]
     )
   }
@@ -86,6 +126,7 @@ import Testing
     #expect(try recordedSnapshot().tickets.map(\.number) == [11, 12])
   }
 
+  /// #12 is also Ready in another Project, where Size is not a list of options.
   @Test func reportsAnEmptyProjectStatus() throws {
     let ticket = try #require(recordedSnapshot().tickets.last)
 

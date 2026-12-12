@@ -17,8 +17,12 @@ import Testing
     size: .small
   )
 
-  @Test func aCompleteTicketIsReady() {
-    #expect(ready.isReady)
+  @Test(arguments: [Ticket.Size.small, .medium])
+  func aCompleteTicketIsReady(size: Ticket.Size) {
+    var ticket = ready
+    ticket.size = size
+
+    #expect(ticket.isReady)
   }
 
   @Test(

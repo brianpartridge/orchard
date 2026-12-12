@@ -9,7 +9,7 @@ extension Snapshot {
 
     let issues = repository.issues.nodes.filter { $0.labels.names.contains("ticket") }
     tickets = issues.map { Ticket($0, projectNumber: projectNumber) }
-    pullRequests = repository.pullRequests.nodes.map { PullRequest($0) }
+    pullRequests = repository.pullRequests.nodes.map { PullRequest($0, repo: repository.nameWithOwner) }
 
     truncated = []
     if repository.issues.hasMore { truncated.append("open issues") }
@@ -42,19 +42,19 @@ extension Ticket {
       comments: issue.comments.nodes.map {
         Comment(author: $0.author?.login, createdAt: $0.createdAt, body: $0.body)
       },
-      status: item?.status.flatMap { Status(rawValue: $0.name) },
-      priority: item?.priority.flatMap { Priority(rawValue: $0.name) },
-      size: item?.size.flatMap { Size(rawValue: $0.name) },
-      risk: item?.risk.flatMap { Risk(rawValue: $0.name) }
+      status: item?.status?.name.flatMap { Status(rawValue: $0) },
+      priority: item?.priority?.name.flatMap { Priority(rawValue: $0) },
+      size: item?.size?.name.flatMap { Size(rawValue: $0) },
+      risk: item?.risk?.name.flatMap { Risk(rawValue: $0) }
     )
   }
 }
 
 extension PullRequest {
-  fileprivate init(_ node: Response.PullRequest) {
+  fileprivate init(_ node: Response.PullRequest, repo: String) {
     let commit = node.commits.nodes.last?.commit
     // A push can arrive while GitHub answers. Checks of an older commit do not count.
-    let contexts = commit?.oid == node.headRefOid ? commit?.statusCheckRollup?.contexts.nodes : nil
+    let contexts = (commit?.oid == node.headRefOid ? commit?.statusCheckRollup?.contexts.nodes : nil) ?? []
     self.init(
       number: node.number,
       title: node.title,
@@ -67,7 +67,9 @@ extension PullRequest {
       reviewDecision: node.reviewDecision.flatMap { ReviewDecision(rawValue: $0) },
       autoMergeIsOn: node.autoMergeRequest != nil,
       labels: node.labels.names,
-      closingIssues: node.closingIssuesReferences.nodes.map(\.number),
+      closingIssues: node.closingIssuesReferences.nodes.filter { $0.repository.nameWithOwner == repo }.map(
+        \.number
+      ),
       openThreadCount: node.reviewThreads.nodes.count { !$0.isResolved },
       labelEvents: node.timelineItems.nodes.map {
         LabelEvent(
@@ -77,7 +79,8 @@ extension PullRequest {
           createdAt: $0.createdAt
         )
       },
-      checks: newestStates(contexts ?? [])
+      checks: newestStates(contexts.filter { !$0.isStatus }),
+      statuses: newestStates(contexts.filter(\.isStatus))
     )
   }
 }
@@ -108,6 +111,7 @@ private struct Response: Decodable {
   }
 
   struct Repository: Decodable {
+    var nameWithOwner: String
     var issues: Connection<Issue>
     var pullRequests: Connection<PullRequest>
   }
@@ -137,11 +141,15 @@ private struct Response: Decodable {
     }
 
     struct ProjectItem: Decodable {
+      /// It has no name when the field is not a list of options. Another Project
+      /// can have such a field, and it must not stop the run.
+      struct Option: Decodable { var name: String? }
+
       var project: Numbered
-      var status: Named?
-      var priority: Named?
-      var size: Named?
-      var risk: Named?
+      var status: Option?
+      var priority: Option?
+      var size: Option?
+      var risk: Option?
     }
 
     struct Comment: Decodable {
@@ -163,6 +171,14 @@ private struct Response: Decodable {
 
   struct PullRequest: Decodable {
     struct AutoMerge: Decodable {}
+
+    struct ClosingIssue: Decodable {
+      struct Repository: Decodable { var nameWithOwner: String }
+
+      var number: Int
+      var repository: Repository
+    }
+
     struct ReviewThread: Decodable { var isResolved: Bool }
 
     struct LabelEvent: Decodable {
@@ -192,14 +208,15 @@ private struct Response: Decodable {
     var reviewDecision: String?
     var autoMergeRequest: AutoMerge?
     var labels: Connection<Named>
-    var closingIssuesReferences: Connection<Numbered>
+    var closingIssuesReferences: Connection<ClosingIssue>
     var reviewThreads: Connection<ReviewThread>
     var timelineItems: Connection<LabelEvent>
     var commits: Connection<CommitNode>
   }
 
-  /// A check from GitHub Actions, or a commit status.
+  /// A CI job, or a commit status.
   struct Context: Decodable {
+    var isStatus: Bool
     var name: String
     var date: Date
     var checkState: CheckState
@@ -210,11 +227,12 @@ private struct Response: Decodable {
 
     init(from decoder: any Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
-      if try container.decode(String.self, forKey: .type) == "CheckRun" {
+      isStatus = try container.decode(String.self, forKey: .type) == "StatusContext"
+      if !isStatus {
         name = try container.decode(String.self, forKey: .name)
-        date = try container.decodeIfPresent(Date.self, forKey: .startedAt) ?? .distantFuture
+        date = try container.decode(Date?.self, forKey: .startedAt) ?? .distantFuture
         if try container.decode(String.self, forKey: .status) == "COMPLETED" {
-          switch try container.decodeIfPresent(String.self, forKey: .conclusion) {
+          switch try container.decode(String?.self, forKey: .conclusion) {
           // GitHub lets a PR merge with each of these.
           case "SUCCESS", "NEUTRAL", "SKIPPED": checkState = .success
           default: checkState = .failure

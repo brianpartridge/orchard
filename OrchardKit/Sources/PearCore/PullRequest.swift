@@ -46,12 +46,15 @@ public struct PullRequest: Equatable, Sendable {
   public var reviewDecision: ReviewDecision?
   public var autoMergeIsOn: Bool
   public var labels: Set<String>
-  /// The issues that close when this PR merges.
+  /// The issues of this repo that close when this PR merges.
   public var closingIssues: [Int]
   public var openThreadCount: Int
   /// The last 50, oldest first.
   public var labelEvents: [LabelEvent]
-  /// The newest state of each check and commit status on `headSHA`, by name. A
-  /// check that has not reported yet is not here.
+  /// The newest state of each CI job on `headSHA`, by name. A job that has not
+  /// reported yet is not here.
   public var checks: [String: CheckState]
+  /// The newest state of each commit status on `headSHA`, such as `pear/self-review`.
+  /// They are apart from `checks`, because a PR can add a CI job with any name.
+  public var statuses: [String: CheckState]
 }

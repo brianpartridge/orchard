@@ -60,7 +60,29 @@ import Testing
     #expect(body.missingSections == [.testPlan])
   }
 
-  @Test(arguments: ["pear, CI", "pear,CI,", "- pear\n- `CI`\n- pear"])
+  @Test(arguments: ["", "- [ ] ", "- [ ] \n- [ ] ", "-", "_No response_"])
+  func reportsACriteriaFieldThatNobodyFilledIn(text: String) {
+    let body = TicketBody(
+      markdown: "### Acceptance criteria\n\n\(text)\n\n### Test plan\n\nTests\n\n### Modules touched\n\npear"
+    )
+
+    #expect(body.missingSections == [.acceptanceCriteria])
+  }
+
+  @Test func reportsModulesWithoutAName() {
+    let body = TicketBody(sections: [.acceptanceCriteria: "One", .testPlan: "Tests", .modules: ","])
+
+    #expect(body.missingSections == [.modules])
+  }
+
+  @Test func ignoresHeadingsInACodeBlock() {
+    let body = TicketBody(markdown: "### Summary\n\n```\n### Test plan\n\nAn example\n```\n\n### Size\n\nS")
+
+    #expect(body.sections[.testPlan] == nil)
+    #expect(body.sections[.size] == "S")
+  }
+
+  @Test(arguments: ["pear, CI", "pear,CI,", "`pear`, `CI`.", "- pear\n- `CI`\n- pear"])
   func splitsModules(text: String) {
     #expect(TicketBody(sections: [.modules: text]).modules == ["pear", "CI"])
   }

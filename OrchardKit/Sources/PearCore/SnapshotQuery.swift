@@ -3,6 +3,7 @@
 let snapshotQuery = """
   query($owner: String!, $repo: String!) {
     repository(owner: $owner, name: $repo) {
+      nameWithOwner
       issues(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: ASC}) {
         pageInfo { hasNextPage }
         nodes {
@@ -39,7 +40,7 @@ let snapshotQuery = """
           reviewDecision
           autoMergeRequest { enabledAt }
           labels(first: 20) { nodes { name } }
-          closingIssuesReferences(first: 10) { nodes { number } }
+          closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }
           reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } }
           timelineItems(last: 50, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
             nodes {
