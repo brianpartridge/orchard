@@ -1,6 +1,6 @@
 ---
 name: self-review
-description: The rubric, severities and reporting format the reviewer uses on Orchard PRs before Copilot sees them, and how to set the pear/self-review status. Load when reviewing a PR.
+description: The rubric, severities and reporting format the reviewer uses on Orchard PRs before the critic sees them, and how to set the pear/self-review status. Load when reviewing a PR.
 ---
 
 # Self-review
