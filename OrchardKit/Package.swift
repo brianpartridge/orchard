@@ -20,9 +20,12 @@ let package = Package(
   products: [
     .library(name: "AppletKit", targets: ["AppletKit"]),
     .library(name: "Platform", targets: ["Platform"]),
+    // The dispatcher, a Mac tool. PearCore has no product, so the app cannot link it.
+    .executable(name: "pear", targets: ["pear"]),
     .library(name: "Shell", targets: ["Shell"]),
   ],
   dependencies: [
+    .package(url: "https://github.com/apple/swift-argument-parser", from: "1.8.2"),
     .package(
       url: "https://github.com/pointfreeco/swift-composable-architecture",
       from: "1.26.2",
@@ -53,6 +56,24 @@ let package = Package(
         .product(name: "SQLiteData", package: "sqlite-data")
       ],
       path: "Tests/OrchardTestSupport",
+      swiftSettings: swiftSettings
+    ),
+    .executableTarget(
+      name: "pear",
+      dependencies: [
+        "PearCore",
+        .product(name: "ArgumentParser", package: "swift-argument-parser"),
+      ],
+      swiftSettings: swiftSettings
+    ),
+    .target(
+      name: "PearCore",
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "PearCoreTests",
+      dependencies: ["PearCore"],
+      resources: [.copy("Fixtures")],
       swiftSettings: swiftSettings
     ),
     .target(

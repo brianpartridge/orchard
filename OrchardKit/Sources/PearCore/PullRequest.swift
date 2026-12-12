@@ -1,0 +1,57 @@
+import Foundation
+
+public enum CheckState: Equatable, Sendable {
+  case pending
+  case success
+  case failure
+}
+
+public struct PullRequest: Equatable, Sendable {
+  public enum Mergeability: Equatable, Sendable {
+    case mergeable
+    case conflicting
+    /// GitHub is still working it out.
+    case unknown
+  }
+
+  public enum ReviewDecision: String, Sendable {
+    case approved = "APPROVED"
+    case changesRequested = "CHANGES_REQUESTED"
+    case reviewRequired = "REVIEW_REQUIRED"
+  }
+
+  /// Someone added or removed a label.
+  public struct LabelEvent: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+      case added
+      case removed
+    }
+
+    public var kind: Kind
+    public var label: String
+    public var actor: String?
+    public var createdAt: Date
+  }
+
+  public var number: Int
+  public var title: String
+  /// Nothing when the account no longer exists.
+  public var author: String?
+  public var isDraft: Bool
+  /// The branch is in someone's fork, not in this repo.
+  public var isFromFork: Bool
+  public var headBranch: String
+  public var headSHA: String
+  public var mergeability: Mergeability
+  public var reviewDecision: ReviewDecision?
+  public var autoMergeIsOn: Bool
+  public var labels: Set<String>
+  /// The issues that close when this PR merges.
+  public var closingIssues: [Int]
+  public var openThreadCount: Int
+  /// The last 50, oldest first.
+  public var labelEvents: [LabelEvent]
+  /// The newest state of each check and commit status on `headSHA`, by name. A
+  /// check that has not reported yet is not here.
+  public var checks: [String: CheckState]
+}

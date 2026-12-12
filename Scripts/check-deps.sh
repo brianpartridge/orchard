@@ -3,6 +3,7 @@
 #   - an applet target (<Name>Applet) never depends on Shell, AppletRegistry or another applet
 #   - Shell reaches applets only through AppletRegistry
 #   - AppletKit, Platform and DesignSystem never depend on Shell, the registry or an applet
+#   - pear and the app's modules never depend on each other, also not in tests
 
 set -euo pipefail
 
@@ -19,11 +20,15 @@ swiftpm_flags=()
 if [ "${PEAR_OUTER_SANDBOX:-}" = "1" ]; then swiftpm_flags+=(--disable-sandbox); fi
 
 violations="$(swift package --package-path "$package" ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} dump-package | jq -r '
-  .targets[]
-  | select(.type == "regular")
+  def is_pear: IN("PearCore", "pear", "PearCoreTests");
+  [.targets[].name] as $modules
+  | .targets[]
   | .name as $target
   | [(.dependencies // [])[] | ((.byName // .target // .product) | .[0])] as $deps
-  | if ($target | endswith("Applet")) then
+  | ($deps[] | select(IN($modules[]) and is_pear != ($target | is_pear))
+      | "\($target) must not depend on \(.); pear and the app are separate"),
+    if .type != "regular" then empty
+    elif ($target | endswith("Applet")) then
       $deps[] | select(. == "Shell" or . == "AppletRegistry" or endswith("Applet"))
       | "\($target) must not depend on \(.)"
     elif $target == "Shell" then
