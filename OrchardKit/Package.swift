@@ -19,11 +19,26 @@ let package = Package(
   ],
   products: [
     .library(name: "AppletKit", targets: ["AppletKit"]),
+    .library(name: "Platform", targets: ["Platform"]),
     .library(name: "Shell", targets: ["Shell"]),
+  ],
+  dependencies: [
+    .package(
+      url: "https://github.com/pointfreeco/swift-composable-architecture",
+      from: "1.26.2",
+      traits: ["ComposableArchitecture2Deprecations"]
+    ),
+    .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.13.0"),
+    .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.17.2"),
+    .package(url: "https://github.com/pointfreeco/swift-sharing", from: "2.10.1"),
+    .package(url: "https://github.com/pointfreeco/swift-url-routing", from: "0.7.0"),
   ],
   targets: [
     .target(
       name: "AppletKit",
+      dependencies: [
+        .product(name: "URLRouting", package: "swift-url-routing")
+      ],
       swiftSettings: swiftSettings
     ),
     .testTarget(
@@ -31,9 +46,40 @@ let package = Package(
       dependencies: ["AppletKit"],
       swiftSettings: swiftSettings
     ),
+    // Helpers for test targets only, so it has no product.
+    .target(
+      name: "OrchardTestSupport",
+      dependencies: [
+        .product(name: "SQLiteData", package: "sqlite-data")
+      ],
+      path: "Tests/OrchardTestSupport",
+      swiftSettings: swiftSettings
+    ),
+    .target(
+      name: "Platform",
+      dependencies: [
+        .product(name: "Dependencies", package: "swift-dependencies"),
+        .product(name: "Sharing", package: "swift-sharing"),
+      ],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "PlatformTests",
+      dependencies: ["Platform"],
+      swiftSettings: swiftSettings
+    ),
     .target(
       name: "Shell",
-      dependencies: ["AppletKit"],
+      dependencies: [
+        "AppletKit",
+        "Platform",
+        .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+      ],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "ShellTests",
+      dependencies: ["Shell"],
       swiftSettings: swiftSettings
     ),
   ]

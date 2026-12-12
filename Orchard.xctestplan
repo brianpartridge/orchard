@@ -21,6 +21,22 @@
         "identifier" : "AppletKitTests",
         "name" : "AppletKitTests"
       }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:OrchardKit",
+        "identifier" : "PlatformTests",
+        "name" : "PlatformTests"
+      }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:OrchardKit",
+        "identifier" : "ShellTests",
+        "name" : "ShellTests"
+      }
     }
   ],
   "version" : 1
