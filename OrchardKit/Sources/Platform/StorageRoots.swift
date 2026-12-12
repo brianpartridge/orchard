@@ -30,6 +30,8 @@ extension StorageRoots: DependencyKey {
   }
 
   /// A new temporary directory for each test, so a test never reaches real data.
+  /// All cases of a parameterized test share one. If they write files, set
+  /// `storageRoots` in each case.
   public static var testValue: StorageRoots {
     let root = URL.temporaryDirectory.appending(
       path: "OrchardTests-\(UUID().uuidString)",
