@@ -84,25 +84,41 @@ claude -p \
 | Role | Normal run | When Claude Code refuses a Fable run |
 | --- | --- | --- |
 | shaper, planner | Fable at default effort (the agent file) | `--model opus --effort xhigh`, and the PR gets `model:fallback` |
-| reviewer | `--effort xhigh` (Opus, from the agent file) | none needed |
-| reviewer on `risk:high` | `--model fable`, no `--effort` | `--model opus --effort xhigh`, and the PR gets `model:fallback` |
-| critic | `--effort high` (Opus, from the agent file) | none needed |
-| critic on `risk:high` | `--model fable`, no `--effort` | `--model opus --effort xhigh`, and the PR gets `model:fallback` |
+| reviewer, critic | the agent file: Opus, high effort | none needed |
+| reviewer, critic on `risk:high` | `--model fable`, with the agent file's high effort | the agent file, and the PR gets `model:fallback` |
 | designer, implementer, shepherd | the agent file | none needed |
 
 Command-line flags override an agent file's `model` and `effort`. The next run tries Fable first again. Check the flags against `claude --help` for the installed version when building `pear`.
 
 ### Reviews
 
-`pear` starts the reviewer when a PR has `pear:needs-self-review`, and the critic when `pear/self-review` turns success on the PR's head commit. Both run with `PEAR_ROLE` set to their role, which is what lets the guard hook accept `pear/self-review` from the reviewer and `pear/pr-review` from the critic, and nothing else. To run the critic by hand, for example on the phase 3 gate test PR:
+`pear` starts the reviewer when a PR has `pear:needs-self-review`, and the PR reviewer when `pear/self-review` turns success on the PR's head commit. The repo variable `PEAR_PR_REVIEWER` picks the PR reviewer: `claude`, which is also the default, or `copilot`. Until ticket 49 of plan 0000 merges, `pear` knows only the critic. The reviewer and the critic run with `PEAR_ROLE` set to their role, which is what lets the guard hook accept `pear/self-review` from the reviewer and `pear/pr-review` from the critic, and nothing else. To run the critic by hand, for example on the phase 3 gate test PR:
 
 ```
 cd ~/Development/orchard
 GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github -w)" \
 PEAR_ROLE=critic \
-claude -p --agent critic --settings .claude/worker-settings.json --permission-mode dontAsk --effort high \
+claude -p --agent critic --settings .claude/worker-settings.json --permission-mode dontAsk \
   "Review PR #<number>."
 ```
+
+#### Copilot by hand
+
+GitHub bills the account that requests the review, so `pear-robot` needs the Copilot plan. Its own Copilot settings decide the review effort. Keep its budget for additional usage at $0, so that the critic takes over when the credits run out. Brian runs these commands in his own terminal. Request the review:
+
+```
+GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github -w)" \
+gh api -X POST repos/brianpartridge/orchard/pulls/<number>/copilot-code-review
+```
+
+When Copilot has reviewed the head commit and every one of its threads is resolved, set the gate:
+
+```
+gh api repos/brianpartridge/orchard/statuses/<head sha> \
+  -f state=success -f context=pear/pr-review -f description="Copilot: no open threads"
+```
+
+A push needs both steps again. Keep automatic Copilot reviews off, in the ruleset and in the settings of `pear-robot`, so that Copilot runs only after self-review. In the repo's Copilot settings, keep "Block reviews requested with an external Copilot license" off, because `pear-robot` has its own plan. Keep Copilot approvals off.
 
 ### Questions in the Claude app
 

@@ -21,7 +21,7 @@ description: Branches, commits, make verify, the PR template, labels and require
 
 - Draft, from `.github/pull_request_template.md`, titled like the ticket, with `Closes #<issue>`.
 - Fill every section: what changed, why, how it was tested (test names), data safety, screenshots for UI.
-- Add `pear:needs-self-review`. `pear` starts the critic once self-review passes.
+- Add `pear:needs-self-review`. `pear` runs the PR reviewer (the critic or Copilot) once self-review passes.
 
 ## Labels
 
@@ -34,7 +34,7 @@ description: Branches, commits, make verify, the PR template, labels and require
 | `needs:brian` | any agent | A question is waiting on Brian |
 | `approved:*` | Brian only | A gate is passed |
 | `testflight` | Brian only | `pear` builds this PR and sends it to TestFlight as the same Orchard app |
-| `model:fallback` | `pear` | Fable was not available; the shaper, planner or high-risk reviewer ran on Opus at xhigh |
+| `model:fallback` | `pear` | Fable was not available; the shaper, planner, high-risk reviewer or high-risk critic ran on Opus |
 | `risk:high`, `ui:small` | planner | High-risk review on Fable; small UI change with before-and-after snapshots |
 
 ## Required to merge

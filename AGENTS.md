@@ -17,7 +17,7 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 4. **Structured concurrency only.** No Combine, `DispatchQueue`, `Task.detached` or `Timer`. `@unchecked Sendable` and `nonisolated(unsafe)` need a comment that proves safety. Build settings for TCA modules follow the pfw ComposableArchitecture skill's 1.x guidance; do not tighten or loosen them outside a ticket that says so.
 5. **Tests are fast and deterministic.** No `sleep`, `Task.sleep`, expectation timeouts or polling. Time, dates, ids, calendars and time zones come from dependencies (`TestClock`, `ImmediateClock`, overrides).
 6. **Stay in scope.** Do what the ticket says. List anything else you notice under "Follow-ups" in the PR; do not fix it.
-7. **Approvals belong to Brian.** Never add `approved:*` or `testflight` labels, never start Xcode Cloud builds, never approve PRs, never post `pear/*` commit statuses unless you are the reviewer, never edit protected paths (see `.github/CODEOWNERS`) unless the ticket says so.
+7. **Approvals belong to Brian.** Never add `approved:*` or `testflight` labels, never start Xcode Cloud builds, never approve PRs, never change repo variables, never post `pear/*` commit statuses unless you are the reviewer, never edit protected paths (see `.github/CODEOWNERS`) unless the ticket says so.
 8. **This repo is public.** No tokens, keys, `.p8` files, personal data, or content from the pfw skills.
 
 ## Repo map
@@ -62,7 +62,7 @@ The Xcode MCP server (`xcode`) gives you previews, build diagnostics and test na
 - **Commits:** imperative subject under 72 characters, a body that says why, trailer `Refs #<issue>`.
 - **One ticket, one PR,** opened as a draft from the PR template, with `Closes #<issue>`.
 - **Self-review** by the reviewer must pass before the PR leaves draft. Any push clears it.
-- **The critic** reviews line by line once self-review passes, and again after every push. The shepherd answers every thread.
+- **The PR reviewer** reviews line by line once self-review passes, and again after every push. It is the Claude critic or GitHub Copilot; Brian picks with the repo variable `PEAR_PR_REVIEWER`. The shepherd answers every thread.
 - **Merge** is automatic once required checks pass and every conversation is resolved. Never merge by hand.
 
 ### When to stop and ask

@@ -103,6 +103,7 @@ class BlocksDestructiveCommands(unittest.TestCase):
         "gh api -X DELETE repos/o/r/git/refs/heads/x",
         "gh api repos/o/r/statuses/abc -f state=success -f context=pear/self-review",
         "PEAR_ROLE=reviewer gh api repos/o/r/statuses/abc -f state=success",
+        "gh variable set PEAR_PR_REVIEWER --body claude",
         "gh pr edit 12 --add-label testflight",
         "gh pr edit 12 --add-label=ui:small,testflight",
         "gh issue edit 12 --add-label 'testflight'",

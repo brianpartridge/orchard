@@ -257,6 +257,8 @@ def check_gh(args: list[str]) -> None:
         block("Merging with --admin bypasses the gates.")
     if args[:2] in (["repo", "delete"], ["release", "delete"], ["run", "delete"], ["issue", "delete"], ["label", "delete"], ["project", "delete"], ["secret", "delete"], ["variable", "delete"], ["cache", "delete"]):
         block("Deleting GitHub resources is not allowed. Close issues instead of deleting them.")
+    if args[:2] == ["variable", "set"]:
+        block("Only Brian changes repo variables, such as PEAR_PR_REVIEWER.")
     if args and args[0] == "api":
         method_delete = any(arg.upper() in {"DELETE", "--METHOD=DELETE", "-XDELETE"} for arg in args)
         if method_delete:

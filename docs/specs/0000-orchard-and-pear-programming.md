@@ -16,9 +16,9 @@ Orchard is one SwiftUI app for iOS 27 that hosts small, sandboxed applets. Pear 
 | Architecture | Composable Architecture (TCA) 1.x with build settings from Point-Free's TCA 1 guidance; an Xcode workspace with one SPM module per applet, laid out per the pfw-spm skill; move applets to TCA 2 one at a time once it ships | Stable today; a strict structure keeps agent code consistent |
 | Persistence | The shell gives each applet a private directory, UserDefaults suite and keychain service. What an applet keeps there, its database included, is the applet's own concern | Applets cannot reach each other's data, and the shell stays simple |
 | Tickets | GitHub Issues plus one GitHub Project | Free, scriptable with `gh`, usable from GitHub Mobile |
-| Models | Fable shapes, plans, and reviews high-risk changes; Opus implements, reviews, and shepherds PRs | Matches the planning/implementation split; Fable runs at default effort when the plan allows, otherwise Opus at xhigh |
+| Models | Fable shapes, plans, and reviews high-risk changes; Opus implements, reviews, and shepherds PRs | Matches the planning/implementation split; Fable runs when the plan allows, otherwise Opus. Every Claude review runs at high effort |
 | Orchestration | A `pear` CLI run by launchd every 5 minutes starts Claude Code workers in git worktrees; Claude Desktop scheduled tasks run the watchdog and digest | Parallel and reliable; Desktop adds run history and phone alerts |
-| Review | Two Claude agents in fresh sessions: a reviewer judges the whole change, then a critic reviews every push line by line | Two independent reviewers before merge |
+| Review | Two reviews: a Claude reviewer judges the whole change, then a PR reviewer reviews every push line by line. The PR reviewer is the Claude critic or GitHub Copilot, set by the repo variable `PEAR_PR_REVIEWER` | Two independent reviewers before merge, and the second can be a different model family from the author |
 | Release | Merge to `main` → Xcode Cloud archive → TestFlight internal group | 25 compute hours a month come with the developer membership |
 | Wireframes | Figma for new applets and large flows; SwiftUI snapshot images for small UI changes | Agents can write to Figma only on a paid plan |
 | Tool versions | mise pins every command-line tool (asc, gh, jq, xcbeautify) in the repo's mise.toml; .xcode-version pins Xcode | The Mac mini, the agents and CI run identical versions |
@@ -280,7 +280,7 @@ Work moves through eleven stages, each owned by one agent role or by Brian. All 
 
 &#91;embedded content: Pear Programming flow · 13 stages, 4 approvals, 2 review loops\]
 
-Work returns to the implementer only from self-review; critic feedback is fixed on the same PR, and every push sends it back through self-review.
+Work returns to the implementer only from self-review; PR review feedback is fixed on the same PR, and every push sends it back through self-review.
 
 ### Where state lives
 
@@ -306,7 +306,7 @@ Work returns to the implementer only from self-review; critic feedback is fixed 
 | 7 | Design gate | Brian | Brian adds `approved:design` (feedback goes in Figma comments) | Design review |
 | 8 | Implement | Implementer (Opus), own worktree | Draft PR open, `make verify` green | In progress |
 | 9 | Self-review | Reviewer (Opus; Fable for `risk:high`), fresh session | Status `pear/self-review` is success on the head commit; PR leaves draft | In review |
-| 10 | PR review loop | Critic and shepherd (Opus) | The critic found nothing left to fix on the head commit, all threads resolved, CI green, auto-merge on | In review |
+| 10 | PR review loop | PR reviewer (the critic or Copilot) and shepherd (Opus) | The PR reviewer found nothing left to fix on the head commit, all threads resolved, CI green, auto-merge on | In review |
 | 11 | Ship | Xcode Cloud, watchdog | Build is in the TestFlight internal group; tickets say "Shipped in build N" and close | Shipped |
 
 Shaping is asynchronous: the shaper posts its questions as one comment, labels the issue `needs:brian`, and stops. Brian answers from the Claude app or GitHub; the next dispatcher pass sees his reply and resumes the shaper.
@@ -335,8 +335,10 @@ Design is needed for a new applet, a new flow of two or more screens, or a plann
 
 - **Self-review** happens in a new session that sees the ticket, the spec and the diff, but not the implementer's transcript. It applies the rubric in section 3 plus data safety and concurrency. After three failed rounds the ticket gets `pear:stuck`.
 - **Any push clears the self-review status.** The reviewer then reviews only the new commits.
-- **The critic** reviews the PR in a fresh session once self-review passes, and again after every push. It posts one GitHub review with a line comment per problem, each tagged bug, data-safety, security, concurrency, test, design or style, and sets `pear/pr-review` to success only when nothing but style is left. It never approves, so the gates below do the blocking.
-- **The shepherd triages every critic thread:** fix and push, or reply with a reason and resolve. Bug, security and data-safety comments are fixed or escalated, never argued away. After three critic rounds, remaining comments that are not bugs are answered and resolved; an open bug, security or data-safety thread gets `needs:brian`.
+- **The PR reviewer** reviews the PR once self-review passes, and again after every push. The repo variable `PEAR_PR_REVIEWER` picks it: `claude` (also when it is not set) or `copilot`. Only Brian changes it, and the change applies from the next review. Both feed the same gate, `pear/pr-review`, so the rules on `main` never change.
+- **With `claude`,** the critic reviews in a fresh session. It posts one GitHub review with a line comment per problem, each tagged bug, data-safety, security, concurrency, test, design or style, and sets `pear/pr-review` to success only when nothing but style is left. It never approves, so the gates below do the blocking.
+- **With `copilot`,** `pear` requests the review as `pear-robot`, whose account needs a Copilot plan. Copilot posts no commit status, so `pear` sets `pear/pr-review`: success when Copilot reviewed the head commit and none of its threads is open, failure while one is. If Copilot cannot review, for example because its credits ran out, or posts nothing within 30 minutes, the critic reviews that commit and `pear` says so on the PR. Copilot's own approvals and automatic reviews stay off.
+- **The shepherd triages every PR review thread:** fix and push, or reply with a reason and resolve. Bug, security and data-safety comments are fixed or escalated, never argued away. After three PR review rounds, remaining comments that are not bugs are answered and resolved; an open bug, security or data-safety thread gets `needs:brian`.
 - **Rules on `main`:** PRs only; required checks `lint`, `test`, `pear/self-review` and `pear/pr-review`; all conversations resolved; code-owner review for protected paths; squash merge, linear history; no force push or deletion. The shepherd turns on auto-merge, and GitHub merges once everything passes.
 
 ### Shipping
@@ -373,12 +375,12 @@ A deterministic `pear` CLI decides what runs next, Claude Code does the judgemen
 | Planner | Fable, default effort (fallback: Opus, xhigh) | A spec PR merges | Open a plan PR; file issues once it merges | Write code |
 | Designer | Opus, high | A ticket needs design | Write frames in the Orchard Figma file, post screenshots | Touch the repo |
 | Implementer | Opus, medium | The dispatcher claims a Ready ticket | Edit its worktree, build, test, push its branch, open a draft PR | Merge; edit `.claude/`, `.github/` or packages outside the plan |
-| Reviewer | Opus, xhigh (Fable at default effort for `risk:high`) | The implementer requests self-review | Read, comment, set `pear/self-review` | Edit code |
-| Critic | Opus, high (Fable at default effort for `risk:high`) | Self-review passes on the PR's head commit | Read, post line comments, set `pear/pr-review` | Edit code, approve |
-| Shepherd | Opus, medium | The critic comments or CI fails on an open PR | Fix, reply, resolve, enable auto-merge | Widen scope; resolve a bug, security or data thread without a fix |
+| Reviewer | Opus, high (Fable, high for `risk:high`) | The implementer requests self-review | Read, comment, set `pear/self-review` | Edit code |
+| Critic | Opus, high (Fable, high for `risk:high`) | Self-review passes on the PR's head commit, and `PEAR_PR_REVIEWER` is not `copilot` or Copilot could not review | Read, post line comments, set `pear/pr-review` | Edit code, approve |
+| Shepherd | Opus, medium | The PR reviewer comments or CI fails on an open PR | Fix, reply, resolve, enable auto-merge | Widen scope; resolve a bug, security or data thread without a fix |
 | Watchdog | Sonnet, Desktop scheduled task | Hourly | Read state, label `pear:stuck`, notify Brian | Change code |
 
-Fable at its default effort is preferred for shaping, planning and high-risk reviews, but Brian's plan or current usage may not allow it. When Claude Code refuses a Fable run (plan, usage limit or the monthly usage-credit cap), pear reruns that role on Opus at xhigh effort and labels the PR `model:fallback`; the next run tries Fable first again. In non-interactive runs (`claude -p`), Claude Code bills Fable usage without asking, so the cap must be set on the Claude account.
+Fable is preferred for shaping and planning, at its default effort, and for high-risk reviews, at high effort, but Brian's plan or current usage may not allow it. When Claude Code refuses a Fable run (plan, usage limit or the monthly usage-credit cap), pear reruns that role on Opus, at xhigh effort for shaping and planning and at high effort for reviews, and labels the PR `model:fallback`; the next run tries Fable first again. In non-interactive runs (`claude -p`), Claude Code bills Fable usage without asking, so the cap must be set on the Claude account.
 
 ### The dispatcher: `pear tick`
 
@@ -399,7 +401,7 @@ Workers are not Desktop scheduled tasks because those run only while the app is 
 | Worker silent (no log output, no commits) | 30 minutes | Stop it, salvage, retry once |
 | Worker running | 2 hours | Stop it, salvage, retry once |
 | CI red on one PR | 3 pushes in a row | `pear:stuck` and `needs:brian` |
-| Critic rounds with an open bug thread | more than 3 | `needs:brian` |
+| PR review rounds with an open bug thread | more than 3 | `needs:brian` |
 | Ticket returned to Ready | twice | `pear:stuck`; planner splits or re-plans it |
 | `needs:brian` unanswered | 24 hours | Reminder in the morning digest |
 | Xcode Cloud build failed | any | P0 issue with the log excerpt |
@@ -436,7 +438,7 @@ What it shows:
 
 - **Now:** the dispatcher's last tick, and each running worker's role, ticket, model, elapsed time and last log line.
 - **Waiting on Brian:** every `needs:brian` item, with its age and a link.
-- **PR pipeline:** each open PR's stage: self-review, critic round, CI, auto-merge.
+- **PR pipeline:** each open PR's stage: self-review, PR review round, CI, auto-merge.
 - **Queue:** Ready tickets in dispatch order, blocked tickets with their blockers, stuck tickets with the reason.
 - **Shipping:** the last TestFlight build and its tickets, and Xcode Cloud builds this month.
 - **History:** the last 7 days of runs, with outcome, duration and model.
@@ -506,9 +508,10 @@ Instructions are split three ways. `AGENTS.md` holds what is always true. Agent 
 | `.claude/skills/plan-tickets` | Ticket format, sizing, blockers, design score |
 | `.claude/skills/figma-wireframes` | Low-fidelity frames through Figma's MCP server |
 | `.claude/skills/self-review` | The review rubric and how to report a verdict |
-| `.claude/skills/review-loop` | How the critic and the shepherd triage threads, cap rounds and merge |
+| `.claude/skills/review-loop` | How the PR reviewer and the shepherd triage threads, cap rounds and merge |
 | `.claude/skills/pr-workflow` | Branches, commits, `make verify`, PR template, labels, gates |
 | `.claude/skills/release` | Xcode Cloud, tester notes, `asc` checks |
+| `.github/copilot-instructions.md` | The PR review checklist, shared by Copilot and the critic |
 | `.github/CODEOWNERS` | Paths only Brian can approve: specs, plans, `Package.resolved`, agent rules, CI |
 | `.github/workflows/ci.yml` | The `lint` and `test` jobs on the `xcode-27` runner |
 | `.github/ISSUE_TEMPLATE/`, `pull_request_template.md` | Ticket and bug forms, PR checklist |
@@ -674,7 +677,7 @@ The original brief left 15 gaps that would have caused data loss, surprise cost 
 | --- | --- | --- |
 | A public repo exposes raw ideas | Personal ideas become public | Private `orchard-inbox`; only approved specs go public |
 | Agents and Brian share one GitHub identity | An agent's approval is indistinguishable from Brian's | `pear-robot` machine account; gates check Brian's login |
-| Every reviewer is a Claude model, like the author | A blind spot they share slips through both reviews | Fresh sessions that never see the implementer's reasoning; two different reviews (the whole change, then line by line); Fable for `risk:high`; required `pear/self-review` and `pear/pr-review` checks; a 3-round cap |
+| With `PEAR_PR_REVIEWER` set to `claude`, every reviewer is a Claude model, like the author | A blind spot they share slips through both reviews | Fresh sessions that never see the implementer's reasoning; two different reviews (the whole change, then line by line); Fable for `risk:high`; required `pear/self-review` and `pear/pr-review` checks; a 3-round cap; `copilot` as the PR reviewer adds a reviewer that is not the critic |
 | The pfw skills are licensed | Paid content redistributed in a public repo | Installed per machine, never committed |
 | iOS allows 64 pending local notifications per app | Applets starve each other | Per-applet budgets in manifests |
 | Background task identifiers are fixed at build time | Registration fails at runtime | Capabilities in the manifest, checked in CI |
@@ -691,7 +694,7 @@ The original brief left 15 gaps that would have caused data loss, surprise cost 
 ### Risks to watch
 
 - **TCA 2.0:** when it ships, migrate one applet at a time. The deprecation trait keeps the gap small, and each migrated applet moves to stricter concurrency settings.
-- **Review cost:** the critic runs after self-review on every push, on the same Claude plan as the other agents; the 3-round cap bounds a PR's reviews.
+- **Review cost:** the PR reviewer runs after self-review on every push; after round 3 only serious problems cause more pushes. The critic uses the same Claude plan as the other agents. Copilot uses the AI credits of `pear-robot`'s Copilot plan, and GitHub estimates $0.25 for an average Lite review and $1.50 for a Balanced one.
 - **Figma pricing:** writing to the canvas becomes usage-based after the beta.
 - **Xcode Cloud hours:** a burst of merges can use the month's 25 hours. Auto-cancel limits the waste, and the nightly Mac archive adds one build a day.
 
@@ -704,7 +707,7 @@ Brian accepted the proposed default for each of these.
 - **Idea capture beyond GitHub Mobile:** the issue form plus a Share Sheet shortcut that files an issue.
 - **iPad from day one:** yes, universal.
 - **Parallel implementers:** 2.
-- **Code review:** a Claude critic agent; no Copilot.
+- **Code review:** the Claude critic or GitHub Copilot, set by the repo variable `PEAR_PR_REVIEWER`. Copilot is a trial.
 - **Which applet syncs first:** none in v1. Counter is the simplest first candidate.
 
 ### Sources
