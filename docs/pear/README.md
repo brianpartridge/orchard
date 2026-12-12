@@ -64,7 +64,7 @@ claude -p \
 ```
 [user]
   name = pear-robot
-  email = <pear-robot's email>
+  email = 368086097+pear-robot@users.noreply.github.com
 [credential "https://github.com"]
   helper = !gh auth git-credential
 ```
