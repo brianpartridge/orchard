@@ -15,7 +15,7 @@ description: How Orchard ships - the Xcode Cloud Release, Release Mac and PR Bui
 
 None of them run tests; GitHub already did. `ci_scripts/ci_post_xcodebuild.sh` writes the tester notes for each. The build number is Xcode Cloud's `CI_BUILD_NUMBER`. The marketing version changes only in a ticket that says so.
 
-A PR build is the same app, so it installs over the current build and runs on Brian's real data. Its migrations run only for applets he opens, after the usual backup; if the PR later changes or never merges, the next build finds migrations it does not know and offers that backup (see `applet-persistence`).
+A PR build is the same app, so it installs over the current build and runs on Brian's real data. Its migrations run only for applets he opens, and each applet backs up first; if the PR later changes or never merges, the applet in the next build finds migrations it does not know and leaves the data unchanged (see `applet-persistence`).
 
 ## After a merge
 

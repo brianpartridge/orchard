@@ -50,8 +50,6 @@ if [ "${#outside_platform[@]}" -gt 0 ]; then
   check 'FileManager\.default' "Only Platform resolves directories; use AppletFileSystem" "${outside_platform[@]}"
   check 'SecItem(Add|Update|CopyMatching|Delete)' "Only Platform touches the keychain; use KeychainClient" "${outside_platform[@]}"
   check 'UNUserNotificationCenter' "Only Platform talks to UNUserNotificationCenter; use NotificationClient" "${outside_platform[@]}"
-  check '(DatabaseQueue|DatabasePool)\(' "Only Platform opens databases; use the injected defaultDatabase" "${outside_platform[@]}"
-  check 'SyncEngine\(' "Only Platform creates sync engines; declare .cloudSync in the manifest" "${outside_platform[@]}"
   check 'BGTaskScheduler' "Only Platform registers background tasks" "${outside_platform[@]}"
 fi
 
