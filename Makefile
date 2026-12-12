@@ -21,24 +21,26 @@ FORMAT_DIRS := $(wildcard App AppUITests OrchardKit Tools)
 BEAUTIFY := $(shell command -v xcbeautify >/dev/null 2>&1 && echo "| xcbeautify" || echo "")
 # Extra xcodebuild flags. CI skips the macro trust prompt here; see ci.yml.
 XCODE_FLAGS ?=
+# Ours stay apart from it: make drops += on a variable set on the command line.
+XCODE_PACKAGE_FLAGS :=
 SWIFTPM_FLAGS :=
 
 # Build exactly what the lockfile says, once there is one.
 ifneq ($(wildcard $(PACKAGE)/Package.resolved),)
-XCODE_FLAGS += -onlyUsePackageVersionsFromResolvedFile
+XCODE_PACKAGE_FLAGS += -onlyUsePackageVersionsFromResolvedFile
 SWIFTPM_FLAGS += --only-use-versions-from-resolved-file
 endif
 
 # pear's workers already run in a sandbox, and macOS does not allow a second one
 # inside it. SwiftPM and Xcode then rely on the worker's sandbox.
 ifeq ($(PEAR_OUTER_SANDBOX),1)
-XCODE_FLAGS += -IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1
+XCODE_PACKAGE_FLAGS += -IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1
 SWIFTPM_FLAGS += --disable-sandbox
 endif
 
 # pipefail keeps a failed build from hiding behind xcbeautify. It is set here
 # because macOS's make 3.81 ignores .SHELLFLAGS.
-XCODEBUILD = set -o pipefail; xcodebuild -workspace $(WORKSPACE) -scheme $(SCHEME) -derivedDataPath $(DERIVED_DATA) -quiet $(XCODE_FLAGS) ARCHS=arm64
+XCODEBUILD = set -o pipefail; xcodebuild -workspace $(WORKSPACE) -scheme $(SCHEME) -derivedDataPath $(DERIVED_DATA) -quiet $(XCODE_FLAGS) $(XCODE_PACKAGE_FLAGS) ARCHS=arm64
 # The Mac app runs on this machine only, so it needs no certificate. Its own
 # bundle id keeps tests away from the real app's data.
 MAC_SETTINGS := CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \

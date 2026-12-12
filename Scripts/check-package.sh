@@ -15,6 +15,10 @@ files_named() {
   git ls-files --cached --others --exclude-standard -- ":(glob)**/$1"
 }
 
+# Plain assignments, so a git failure stops the script instead of passing it.
+manifests="$(files_named Package.swift)"
+lockfiles="$(files_named Package.resolved)"
+
 failures=0
 fail() {
   echo "x $1"
@@ -23,16 +27,18 @@ fail() {
 
 while IFS= read -r file; do
   [ -z "$file" ] || [ "$file" = "$manifest" ] || fail "$file is a second manifest; add a target to $manifest instead"
-done < <(files_named Package.swift)
+done <<<"$manifests"
 
 while IFS= read -r file; do
   if [ -z "$file" ] || [ "$file" = "$lockfile" ]; then continue; fi
   if [ ! -L "$file" ]; then
     fail "$file is a second lockfile; make it a relative link to $lockfile"
+  elif [[ "$(readlink "$file")" = /* ]]; then
+    fail "$file is an absolute link, which breaks in every other checkout; make it relative"
   elif [ ! "$file" -ef "$lockfile" ]; then
     fail "$file must link to $lockfile"
   fi
-done < <(files_named Package.resolved)
+done <<<"$lockfiles"
 
 if [ -L "$lockfile" ]; then fail "$lockfile must be the real file, not a link"; fi
 

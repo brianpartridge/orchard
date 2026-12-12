@@ -41,10 +41,10 @@ class Sandbox(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text)
 
-    def make(self, target: str, **variables: str) -> subprocess.CompletedProcess[str]:
+    def make(self, *arguments: str, **variables: str) -> subprocess.CompletedProcess[str]:
         # A clean environment, so `make lint` can run these tests under any settings.
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": os.environ["HOME"], **variables}
-        return subprocess.run(["make", target], cwd=self.root, env=env, capture_output=True, text=True)
+        return subprocess.run(["make", *arguments], cwd=self.root, env=env, capture_output=True, text=True)
 
     def recorded(self) -> str:
         return self.calls.read_text()
@@ -91,6 +91,7 @@ class Simulator(Sandbox):
         self.stub("xcrun", 'echo "    pear-local (ID) (Shutdown)"')
         self.assertEqual(self.make("simulator").returncode, 0)
         self.assertNotIn("create", self.recorded())
+        self.assertIn("simctl list devices iOS 27.2", self.recorded())
 
     def test_a_longer_name_is_another_simulator(self) -> None:
         self.stub("xcrun", 'echo "    old pear-local (ID) (Shutdown)"')
@@ -109,6 +110,7 @@ class Flags(Sandbox):
         self.write("OrchardKit/Package.swift")
         self.stub("xcodebuild")
         self.stub("swift")
+        self.stub("xcrun", 'echo "    pear-local (ID) (Shutdown)"')
 
     def test_outer_sandbox_adds_the_flags(self) -> None:
         self.make("build", PEAR_OUTER_SANDBOX="1")
@@ -139,6 +141,44 @@ class Flags(Sandbox):
         self.assertIn("--only-use-versions-from-resolved-file", calls)
 
 
+    def test_flags_on_the_command_line_keep_ours(self) -> None:
+        self.write("OrchardKit/Package.resolved")
+        self.make("build", "XCODE_FLAGS=-skipMacroValidation", PEAR_OUTER_SANDBOX="1")
+        calls = self.recorded()
+        self.assertIn("-skipMacroValidation", calls)
+        self.assertIn("-onlyUsePackageVersionsFromResolvedFile", calls)
+        self.assertIn("-IDEPackageSupportDisableManifestSandbox=1", calls)
+
+    def test_mac_tests_stay_away_from_the_real_app(self) -> None:
+        self.make("build-mac", PEAR_WORKER="w1")
+        self.make("test-mac", PEAR_WORKER="w1")
+        calls = self.recorded().splitlines()
+        self.assertEqual(len(calls), 2)
+        for call in calls:
+            self.assertIn("ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-w1", call)
+            self.assertIn("CODE_SIGN_IDENTITY=-", call)
+
+    def test_ios_tests_run_on_the_pinned_simulator(self) -> None:
+        self.make("test-ios")
+        self.assertIn("name=pear-local,OS=27.2", self.recorded())
+
+    def test_host_tests_run_one_at_a_time(self) -> None:
+        self.make("test-host")
+        self.assertIn("swift test --package-path OrchardKit --no-parallel", self.recorded())
+
+    def test_check_deps_follows_the_outer_sandbox(self) -> None:
+        self.stub("swift", """echo '{"targets": []}'""")
+        self.stub("jq", "cat >/dev/null")
+        script = self.root / "Scripts" / "check-deps.sh"
+        script.parent.mkdir()
+        shutil.copy(ROOT / "Scripts" / "check-deps.sh", script)
+        path = {"PATH": f"{self.bin}:/usr/bin:/bin"}
+        subprocess.run([str(script)], env=path, check=True, capture_output=True)
+        self.assertNotIn("--disable-sandbox", self.recorded())
+        subprocess.run([str(script)], env={**path, "PEAR_OUTER_SANDBOX": "1"}, check=True, capture_output=True)
+        self.assertIn("--disable-sandbox dump-package", self.recorded())
+
+
 class OnePackage(Sandbox):
     def setUp(self) -> None:
         super().setUp()
@@ -167,6 +207,19 @@ class OnePackage(Sandbox):
     def test_a_link_to_another_file_fails(self) -> None:
         self.link_from_workspace("../../../OrchardKit/Package.swift")
         self.assertEqual(self.check().returncode, 1)
+
+    def test_an_absolute_link_fails(self) -> None:
+        self.link_from_workspace(str(self.root.resolve() / "OrchardKit/Package.resolved"))
+        self.assertEqual(self.check().returncode, 1)
+
+    def test_a_git_failure_fails(self) -> None:
+        folder = self.root.parent / "not-a-repo"
+        folder.mkdir()
+        result = subprocess.run([str(CHECK_PACKAGE), str(folder)], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_lint_runs_this_check(self) -> None:
+        self.assertIn("Scripts/check-package.sh", self.make("--dry-run", "lint").stdout)
 
     def link_from_workspace(self, destination: str) -> None:
         folder = self.root / "Orchard.xcworkspace/xcshareddata/swiftpm"
