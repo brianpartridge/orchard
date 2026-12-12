@@ -1,6 +1,6 @@
 ---
 name: testing
-description: How Orchard tests are written and kept fast - Swift Testing, exhaustive TestStore, dependency overrides, test clocks, in-memory databases, snapshot rules and the speed budget. Load when writing, fixing or reviewing tests.
+description: How Orchard tests are written and kept fast - Swift Testing, exhaustive TestStore, dependency overrides, test clocks, in-memory databases and the speed budget. Load when writing, fixing or reviewing tests.
 ---
 
 # Testing
@@ -16,13 +16,9 @@ description: How Orchard tests are written and kept fast - Swift Testing, exhaus
 
 ## Where tests run
 
-| Kind | Where | Command |
-| --- | --- | --- |
-| Reducers, clients, routes, migrations | Mac host | `make test-host` |
-| Views, snapshots, anything needing UIKit | Pinned iOS 27 simulator | `make test-ios` |
-| Mac Catalyst launch smoke test | This Mac | `make test-mac` |
+Every test is in an `OrchardKit` test target and runs on the Mac host with `make test-host`. There are no UI tests, and no test starts the app or a simulator. On GitHub's runner, the simulator took 5 to 12 minutes for seconds of tests.
 
-Logic modules build for macOS so host tests need no simulator. Keep iOS-only APIs out of reducers.
+Logic modules build for macOS, so this needs no simulator. Code inside `#if os(iOS)` is compiled by `make build` and `make build-mac` but not tested, so keep it thin. Keep iOS-only APIs out of reducers.
 
 ## Tests the shell keeps
 
@@ -32,19 +28,16 @@ Never weaken or delete these; they guard data and isolation for every applet:
 - Opening applet A prepares only A's scope, and leaves B's directory and settings untouched.
 - Notification isolation across two applets, and the budget refusal (see `notifications`).
 - The registry: every manifest is valid, ids are unique, budgets total 64 or less.
-- The Mac launch smoke test: the Catalyst app starts and shows the launcher.
 
 ## Speed budget
 
 - The whole host suite runs in under 60 seconds.
 - Any single test over 1 second is too slow; find the real clock, sleep, or oversized fixture.
-- A whole PR CI run stays under 15 minutes.
+- A CI run stays under 10 minutes; the job stops there. Find the cause before you raise the limit.
 
-## Snapshots
+## On hold
 
-- swift-snapshot-testing, on the pinned simulator model and runtime in the `Makefile`.
-- Each new screen gets light, dark and the largest accessibility text size.
-- Record new references on purpose only. Every changed reference image is explained in the PR, with before and after for `ui:small` tickets.
+Do not add snapshot tests, UI tests or SwiftUI previews, or a package for them. They slow each iteration. Only Brian brings them back.
 
 ## Shape of a good test
 

@@ -11,12 +11,7 @@ struct LauncherView: View {
           Image(systemName: "tree")
         }
       }
-      .accessibilityIdentifier("launcher")
       .navigationTitle(Text("Orchard", bundle: .module))
     }
   }
-}
-
-#Preview {
-  LauncherView()
 }

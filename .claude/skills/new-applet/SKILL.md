@@ -20,7 +20,7 @@ The first ticket of every new applet is its skeleton: an applet that appears in 
 5. **Declare capabilities and platforms.** A notification budget must keep the total across all applets at or under 64; the registry test checks this. Background task identifiers (`net.brianpartridge.orchard.<id>.<task>`) go in the manifest and in `App/Info.plist` under `BGTaskSchedulerPermittedIdentifiers`. Notification categories are named `<id>.<name>`. `platforms` stays at all three unless the spec says the Mac lacks something the applet needs. `.cloudSync` only if the spec turns sync on.
 6. **Persistence, if the applet stores data:** follow `applet-persistence`. A CloudKit-ready schema v1 migration (UUID keys, no `UNIQUE`, defaults on `NOT NULL`), the schema test, a recorded `Tests/Fixtures/<id>/v1/` snapshot, and a migration test.
 7. **Routes:** at least the root route, with a round-trip test (see `deep-links`).
-8. **Tests:** `TestStore` tests for the root feature, a snapshot test for the root view, a registry test that the applet appears with the right manifest.
+8. **Tests:** `TestStore` tests for the root feature, a registry test that the applet appears with the right manifest.
 9. **Docs:** the applet's `README.md`, and a row in `docs/applets.md`.
 10. `make verify`, then open the PR as `pr-workflow` describes.
 

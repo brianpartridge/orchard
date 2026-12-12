@@ -21,14 +21,6 @@
         "identifier" : "AppletKitTests",
         "name" : "AppletKitTests"
       }
-    },
-    {
-      "parallelizable" : false,
-      "target" : {
-        "containerPath" : "container:Orchard.xcodeproj",
-        "identifier" : "0C4A2D00000000000000000A",
-        "name" : "AppUITests"
-      }
     }
   ],
   "version" : 1

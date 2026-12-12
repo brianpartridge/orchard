@@ -13,7 +13,7 @@ description: Branches, commits, make verify, the PR template, labels and require
 
 ## Before every push
 
-1. `make verify` is green, including the Mac Catalyst build and launch smoke test.
+1. `make verify` is green, including the iOS and Mac Catalyst builds.
 2. `git diff origin/main...HEAD --stat` shows only what the ticket needs.
 3. No secrets, personal data or pfw skill content in the diff.
 
@@ -35,7 +35,7 @@ description: Branches, commits, make verify, the PR template, labels and require
 | `approved:*` | Brian only | A gate is passed |
 | `testflight` | Brian only | `pear` builds this PR and sends it to TestFlight as the same Orchard app |
 | `model:fallback` | `pear` | Fable was not available; the shaper, planner, high-risk reviewer or high-risk critic ran on Opus |
-| `risk:high`, `ui:small` | planner | High-risk review on Fable; small UI change with before-and-after snapshots |
+| `risk:high`, `ui:small` | planner | High-risk review on Fable; small UI change without wireframes |
 
 ## Required to merge
 

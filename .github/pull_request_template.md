@@ -20,8 +20,7 @@ Closes #
 - [ ] New behaviour has `TestStore` tests
 - [ ] New routes have round-trip tests
 - [ ] Schema changes have a migration test, a new fixture and a passing CloudKit schema test
-- [ ] Builds and launches on Mac Catalyst (`make build-mac test-mac`)
-- [ ] Snapshot changes are explained below (before and after images for `ui:small`)
+- [ ] Builds for iOS and Mac Catalyst (`make build build-mac`)
 
 ## Data safety
 
@@ -30,7 +29,9 @@ Closes #
 - [ ] Notifications stay within this applet's ids; nothing removes every notification
 - [ ] No deep link or background task can destroy data
 
-## Screenshots
+## What changes on screen
+
+<!-- In words. Remove this section if nothing does. -->
 
 ## Follow-ups
 

@@ -1,7 +1,7 @@
 // Settings for every target in Orchard.xcodeproj. The project file has none of
 // its own except the few that differ between targets.
 
-// Tests on the Mac replace this id, so they never open the real app's data.
+// `make build-mac` replaces this id, so that build never opens the real app's data.
 ORCHARD_BUNDLE_ID = net.brianpartridge.orchard
 PRODUCT_BUNDLE_IDENTIFIER = $(ORCHARD_BUNDLE_ID)
 MARKETING_VERSION = 0.1
@@ -14,8 +14,6 @@ CODE_SIGN_STYLE = Automatic
 SDKROOT = iphoneos
 SUPPORTED_PLATFORMS = iphoneos iphonesimulator
 IPHONEOS_DEPLOYMENT_TARGET = 27.0
-// Without this, the Mac test runner needs the macOS version of the SDK.
-MACOSX_DEPLOYMENT_TARGET = 27.0
 TARGETED_DEVICE_FAMILY = 1,2,6
 SUPPORTS_MACCATALYST = YES
 DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO

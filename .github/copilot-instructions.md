@@ -12,7 +12,7 @@ Look for problems in this order of importance:
 2. **Sandbox breaks.** Storage, notifications or background tasks reached without the injected client. An applet importing `Shell`, `AppletRegistry` or another applet. Notification ids outside the applet's prefix, or any app-wide notification removal. UIKit, AppKit or platform checks in an applet or `AppletKit`.
 3. **Concurrency.** Data races, unexplained `@unchecked Sendable` or `nonisolated(unsafe)`, unstructured or uncancelled work.
 4. **Correctness** against the acceptance criteria in the PR and its ticket, including edge cases the tests miss.
-5. **Tests.** New behaviour without `TestStore` coverage; tests that sleep, wait or read the real clock, date, time zone, locale or randomness; unexplained snapshot changes.
+5. **Tests.** New behaviour without `TestStore` coverage; tests that sleep, wait or read the real clock, date, time zone, locale or randomness; any UI test, snapshot test or SwiftUI preview.
 6. **Slop.** Dead code, one-implementation abstractions, duplicated helpers, narrating comments, swallowed errors, magic values, a diff larger than the ticket needs.
 
 Do not comment on formatting, because `swift format` decides it. Do not suggest new dependencies. Do not repeat a comment from an earlier review of the same PR.

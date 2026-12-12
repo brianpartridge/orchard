@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the Makefile and check-package.sh. Run: python3 Scripts/tests/test_makefile.py
 
-Stub programs stand in for Xcode, so no test builds anything or touches a simulator.
+Stub programs stand in for Xcode, so no test builds anything.
 """
 
 from __future__ import annotations
@@ -55,7 +55,6 @@ class FailedBuilds(Sandbox):
         super().setUp()
         (self.root / "Orchard.xcworkspace").mkdir()
         self.stub("xcodebuild", "exit 65")
-        self.stub("xcrun", 'echo "    pear-local (ID) (Shutdown)"')
 
     def test_failed_build_fails_make(self) -> None:
         self.assertNotEqual(self.make("build").returncode, 0)
@@ -67,40 +66,10 @@ class FailedBuilds(Sandbox):
         self.assertNotEqual(self.make("build-mac").returncode, 0)
         self.assertIn("xcbeautify", self.recorded())
 
-    def test_failed_test_behind_xcbeautify_fails_make(self) -> None:
-        self.stub("xcbeautify", "cat")
-        self.assertNotEqual(self.make("test-ios").returncode, 0)
-        self.assertNotEqual(self.make("test-mac").returncode, 0)
-        self.assertIn("xcbeautify", self.recorded())
-
     def test_good_build_passes(self) -> None:
         self.stub("xcodebuild")
         self.stub("xcbeautify", "cat")
         self.assertEqual(self.make("build").returncode, 0)
-
-
-class Simulator(Sandbox):
-    def test_simulator_uses_the_pinned_runtime(self) -> None:
-        self.stub("xcrun")
-        self.assertEqual(self.make("simulator").returncode, 0)
-        self.assertIn(
-            "simctl create pear-local iPhone 17 Pro com.apple.CoreSimulator.SimRuntime.iOS-27-2", self.recorded()
-        )
-
-    def test_existing_simulator_is_kept(self) -> None:
-        self.stub("xcrun", 'echo "    pear-local (ID) (Shutdown)"')
-        self.assertEqual(self.make("simulator").returncode, 0)
-        self.assertNotIn("create", self.recorded())
-        self.assertIn("simctl list devices iOS 27.2", self.recorded())
-
-    def test_a_longer_name_is_another_simulator(self) -> None:
-        self.stub("xcrun", 'echo "    old pear-local (ID) (Shutdown)"')
-        self.assertEqual(self.make("simulator").returncode, 0)
-        self.assertIn("simctl create pear-local", self.recorded())
-
-    def test_a_failed_create_fails_make(self) -> None:
-        self.stub("xcrun", '[ "$2" = list ] || exit 1')
-        self.assertNotEqual(self.make("simulator").returncode, 0)
 
 
 class Flags(Sandbox):
@@ -110,7 +79,6 @@ class Flags(Sandbox):
         self.write("OrchardKit/Package.swift")
         self.stub("xcodebuild")
         self.stub("swift")
-        self.stub("xcrun", 'echo "    pear-local (ID) (Shutdown)"')
 
     def test_outer_sandbox_adds_the_flags(self) -> None:
         self.make("build", PEAR_OUTER_SANDBOX="1")
@@ -140,7 +108,6 @@ class Flags(Sandbox):
         self.assertIn("-skipMacroValidation -onlyUsePackageVersionsFromResolvedFile", calls)
         self.assertIn("--only-use-versions-from-resolved-file", calls)
 
-
     def test_flags_on_the_command_line_keep_ours(self) -> None:
         self.write("OrchardKit/Package.resolved")
         self.make("build", "XCODE_FLAGS=-skipMacroValidation", PEAR_OUTER_SANDBOX="1")
@@ -149,18 +116,18 @@ class Flags(Sandbox):
         self.assertIn("-onlyUsePackageVersionsFromResolvedFile", calls)
         self.assertIn("-IDEPackageSupportDisableManifestSandbox=1", calls)
 
-    def test_mac_tests_stay_away_from_the_real_app(self) -> None:
+    def test_the_mac_build_stays_away_from_the_real_app(self) -> None:
         self.make("build-mac", PEAR_WORKER="w1")
-        self.make("test-mac", PEAR_WORKER="w1")
-        calls = self.recorded().splitlines()
-        self.assertEqual(len(calls), 2)
-        for call in calls:
-            self.assertIn("ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-w1", call)
-            self.assertIn("CODE_SIGN_IDENTITY=-", call)
+        self.assertIn("ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-w1", self.recorded())
+        self.assertIn("CODE_SIGN_IDENTITY=-", self.recorded())
 
-    def test_ios_tests_run_on_the_pinned_simulator(self) -> None:
-        self.make("test-ios")
-        self.assertIn("name=pear-local,OS=27.2", self.recorded())
+    def test_verify_never_starts_a_simulator(self) -> None:
+        self.stub("xcrun")
+        for target in ("build", "build-mac", "test"):
+            self.assertEqual(self.make(target).returncode, 0)
+        self.assertIn("xcodebuild", self.recorded())
+        self.assertNotIn("simctl", self.recorded())
+        self.assertNotIn(" test ", self.recorded().replace("swift test ", ""))
 
     def test_host_tests_run_one_at_a_time(self) -> None:
         self.make("test-host")

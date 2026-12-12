@@ -16,6 +16,7 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 3. **Applets are platform-agnostic.** They run on iPhone, iPad and Mac Catalyst from one target. Applets and `AppletKit` are SwiftUI only: no UIKit, AppKit or platform checks. Those live in `DesignSystem`, `Platform` and `Shell`.
 4. **Structured concurrency only.** No Combine, `DispatchQueue`, `Task.detached` or `Timer`. `@unchecked Sendable` and `nonisolated(unsafe)` need a comment that proves safety. Build settings for TCA modules follow the pfw ComposableArchitecture skill's 1.x guidance; do not tighten or loosen them outside a ticket that says so.
 5. **Tests are fast and deterministic.** No `sleep`, `Task.sleep`, expectation timeouts or polling. Time, dates, ids, calendars and time zones come from dependencies (`TestClock`, `ImmediateClock`, overrides).
+   There are no UI tests, no snapshot tests and no SwiftUI previews. Do not add them.
 6. **Stay in scope.** Do what the ticket says. List anything else you notice under "Follow-ups" in the PR; do not fix it.
 7. **Approvals belong to Brian.** Never add `approved:*` or `testflight` labels, never start Xcode Cloud builds, never approve PRs, never change repo variables, never post `pear/*` commit statuses unless you are the reviewer, never edit protected paths (see `.github/CODEOWNERS`) unless the ticket says so.
 8. **This repo is public.** No tokens, keys, `.p8` files, personal data, or content from the pfw skills.
@@ -46,15 +47,14 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 
 | Command | Use |
 | --- | --- |
-| `make verify` | Everything CI runs: format check, lints, iOS and Mac Catalyst builds, host tests, iOS tests, the Mac launch smoke test. Must pass before you open or update a PR. |
-| `make test-host` | Logic tests on the Mac host with `swift test`. Seconds, not minutes; run it often. |
-| `make test-ios` | Views and snapshots in your simulator, `pear-$PEAR_WORKER` |
-| `make build-mac`, `make test-mac` | The Mac Catalyst build and its launch smoke test |
+| `make verify` | Everything CI runs: format check, lints, iOS and Mac Catalyst builds, package tests. It never starts a simulator or the app. Must pass before you open or update a PR. |
+| `make test-host` | Every test, on the Mac host with `swift test`. Seconds, not minutes; run it often. |
+| `make build`, `make build-mac` | The iOS and Mac Catalyst builds |
 | `make format` | Apply `swift format` |
 | `make lint` | Sandbox lint, one manifest and one lockfile, module rules, fixture immutability, guard and Makefile tests |
 | `Scripts/pear-trash <path>…` | The only way to remove files |
 
-The Xcode MCP server (`xcode`) gives you previews, build diagnostics and test navigation. Use `make` for anything CI must reproduce.
+The Xcode MCP server (`xcode`) gives you build diagnostics and test navigation. Use `make` for anything CI must reproduce.
 
 ## Workflow
 
@@ -79,8 +79,8 @@ Stop, comment on the issue with one clear question (and your recommended answer)
 ## Definition of done
 
 - Every acceptance criterion in the ticket is met and shown in the PR (test names, screenshots).
-- New behaviour has `TestStore` tests; new routes have round-trip tests; schema changes have a migration test, a new fixture and a passing CloudKit schema test; UI changes have snapshots (before-and-after images in the PR for `ui:small`).
-- The app builds and launches on Mac Catalyst.
+- New behaviour has `TestStore` tests; new routes have round-trip tests; schema changes have a migration test, a new fixture and a passing CloudKit schema test; the PR for a UI change says what changes on screen.
+- The app builds for iOS and Mac Catalyst.
 - `make verify` is green with no new warnings.
 - No TODO without an issue link, no dead code, no commented-out code.
 - Docs updated when behaviour or architecture changed (the applet's `README.md` or `docs/`).
@@ -109,6 +109,6 @@ Point-Free's skills (the Point-Free Way: ComposableArchitecture, SQLiteData, Dep
 
 - A Mac mini, in Brian's own macOS account. Work only in your worktree (`~/Development/pear/worktrees/<issue>`) and `~/Development/pear/logs`. Never touch his other folders or projects, `~/.claude`, `~/Library` or his shell profile.
 - Workers run inside Claude Code's sandbox: commands can write only to the worktree, `~/Development/pear`, the repo's `.git` and Xcode's caches, and reach only GitHub. If the sandbox blocks a step the ticket needs, stop and ask; never look for a way around it.
-- Xcode from `.xcode-version` (27.x, Swift 6.4) with the iOS 27 simulator runtime; command-line tools from `mise.toml`. Your simulator is `pear-<worker>`; never erase or delete any simulator.
+- Xcode from `.xcode-version` (27.x, Swift 6.4) with the iOS 27 simulator runtime; command-line tools from `mise.toml`. Tests never need a simulator; never erase or delete any simulator.
 - GitHub access is the `pear-robot` account, with Write access only. `pear` sets `GH_TOKEN` and pear-robot's git config for you. Never log in, never read the keychain, never use another account.
 - `PEAR_ROLE`, `PEAR_WORKER` and `PEAR_SESSION` are set by the dispatcher. Never set them yourself.

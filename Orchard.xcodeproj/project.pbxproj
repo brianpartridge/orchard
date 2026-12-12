@@ -10,21 +10,9 @@
 		0C4A2D000000000000000011 /* Shell in Frameworks */ = {isa = PBXBuildFile; productRef = 0C4A2D000000000000000012 /* Shell */; };
 /* End PBXBuildFile section */
 
-/* Begin PBXContainerItemProxy section */
-		0C4A2D000000000000000013 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0C4A2D000000000000000001 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 0C4A2D000000000000000009;
-			remoteInfo = Orchard;
-		};
-/* End PBXContainerItemProxy section */
-
 /* Begin PBXFileReference section */
 		0C4A2D000000000000000006 /* Orchard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Orchard.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		0C4A2D000000000000000020 /* MacSmoke.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = MacSmoke.xctestplan; sourceTree = "<group>"; };
 		0C4A2D00000000000000001F /* Orchard.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = Orchard.xctestplan; sourceTree = "<group>"; };
-		0C4A2D000000000000000007 /* AppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -47,11 +35,6 @@
 			path = App;
 			sourceTree = "<group>";
 		};
-		0C4A2D000000000000000005 /* AppUITests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = AppUITests;
-			sourceTree = "<group>";
-		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -63,13 +46,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		0C4A2D00000000000000000F /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -77,9 +53,7 @@
 			isa = PBXGroup;
 			children = (
 				0C4A2D000000000000000004 /* App */,
-				0C4A2D000000000000000005 /* AppUITests */,
 				0C4A2D00000000000000001F /* Orchard.xctestplan */,
-				0C4A2D000000000000000020 /* MacSmoke.xctestplan */,
 				0C4A2D000000000000000003 /* Products */,
 			);
 			indentWidth = 2;
@@ -90,7 +64,6 @@
 			isa = PBXGroup;
 			children = (
 				0C4A2D000000000000000006 /* Orchard.app */,
-				0C4A2D000000000000000007 /* AppUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -121,27 +94,6 @@
 			productReference = 0C4A2D000000000000000006 /* Orchard.app */;
 			productType = "com.apple.product-type.application";
 		};
-		0C4A2D00000000000000000A /* AppUITests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 0C4A2D00000000000000001B /* Build configuration list for PBXNativeTarget "AppUITests" */;
-			buildPhases = (
-				0C4A2D00000000000000000E /* Sources */,
-				0C4A2D00000000000000000F /* Frameworks */,
-				0C4A2D000000000000000010 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				0C4A2D000000000000000014 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				0C4A2D000000000000000005 /* AppUITests */,
-			);
-			name = AppUITests;
-			productName = AppUITests;
-			productReference = 0C4A2D000000000000000007 /* AppUITests.xctest */;
-			productType = "com.apple.product-type.bundle.ui-testing";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -151,11 +103,6 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2720;
 				LastUpgradeCheck = 2720;
-				TargetAttributes = {
-					0C4A2D00000000000000000A = {
-						TestTargetID = 0C4A2D000000000000000009;
-					};
-				};
 			};
 			buildConfigurationList = 0C4A2D000000000000000015 /* Build configuration list for PBXProject "Orchard" */;
 			developmentRegion = en;
@@ -172,20 +119,12 @@
 			projectRoot = "";
 			targets = (
 				0C4A2D000000000000000009 /* Orchard */,
-				0C4A2D00000000000000000A /* AppUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		0C4A2D00000000000000000D /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		0C4A2D000000000000000010 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -202,22 +141,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		0C4A2D00000000000000000E /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
-
-/* Begin PBXTargetDependency section */
-		0C4A2D000000000000000014 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 0C4A2D000000000000000009 /* Orchard */;
-			targetProxy = 0C4A2D000000000000000013 /* PBXContainerItemProxy */;
-		};
-/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		0C4A2D000000000000000016 /* Debug */ = {
@@ -284,26 +208,6 @@
 			};
 			name = Release;
 		};
-		0C4A2D00000000000000001C /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ENABLE_HARDENED_RUNTIME = NO;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(ORCHARD_BUNDLE_ID).uitests";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				TEST_TARGET_NAME = Orchard;
-			};
-			name = Debug;
-		};
-		0C4A2D00000000000000001D /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ENABLE_HARDENED_RUNTIME = NO;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(ORCHARD_BUNDLE_ID).uitests";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				TEST_TARGET_NAME = Orchard;
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -321,15 +225,6 @@
 			buildConfigurations = (
 				0C4A2D000000000000000019 /* Debug */,
 				0C4A2D00000000000000001A /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		0C4A2D00000000000000001B /* Build configuration list for PBXNativeTarget "AppUITests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				0C4A2D00000000000000001C /* Debug */,
-				0C4A2D00000000000000001D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
