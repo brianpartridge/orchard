@@ -8,8 +8,6 @@ Replace these placeholders:
 
 | Placeholder | Where | Replace with |
 | --- | --- | --- |
-| `@BRIAN_GITHUB` | `.github/CODEOWNERS` | Brian's GitHub username, with the `@` |
-| `BRIAN_GITHUB` | `.github/ISSUE_TEMPLATE/config.yml` | Brian's GitHub username |
 | `<owner>` | `.claude/skills/*` command examples | The repo owner, if you want them copy-paste ready |
 | `SIM_DEVICE` | `Makefile` | The pinned simulator model, if not iPhone 17 Pro |
 | `27.1` | `.xcode-version` | The Xcode release installed on the Mac mini, which must also exist on GitHub's `xcode-27` runner image as `/Applications/Xcode_<version>.app` |
