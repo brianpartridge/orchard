@@ -156,8 +156,11 @@ import Testing
 
     #expect(
       snapshot.truncated == [
-        "open issues", "open PRs", "blockers of #11", "blockers of #12",
-        "review threads on #62", "checks on #62", "review threads on #64", "checks on #64",
+        "open issues", "open PRs",
+        "labels of #11", "epic labels of #11", "blockers of #11", "Projects of #11",
+        "labels of #12", "epic labels of #12", "blockers of #12", "Projects of #12",
+        "labels of #62", "closing issues of #62", "review threads of #62", "checks of #62",
+        "labels of #64", "closing issues of #64", "review threads of #64", "checks of #64",
       ]
     )
   }

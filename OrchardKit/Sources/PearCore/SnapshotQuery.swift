@@ -1,5 +1,7 @@
 /// One query for the whole snapshot. It costs 9 of the 5,000 points in an hour.
 /// A list inside a list inside a list costs the most, so add one with care.
+/// Each `first:` list asks for `hasNextPage`, so `Snapshot.truncated` can name it.
+/// `assignees` does not need it, because one assignee is enough to skip a ticket.
 let snapshotQuery = """
   query($owner: String!, $repo: String!) {
     repository(owner: $owner, name: $repo) {
@@ -10,11 +12,12 @@ let snapshotQuery = """
           number
           title
           body
-          labels(first: 20) { nodes { name } }
+          labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
           assignees(first: 5) { nodes { login } }
-          parent { number labels(first: 20) { nodes { name } } }
+          parent { number labels(first: 20) { pageInfo { hasNextPage } nodes { name } } }
           blockedBy(first: 50) { pageInfo { hasNextPage } nodes { number state } }
-          projectItems(first: 5) {
+          projectItems(first: 20) {
+            pageInfo { hasNextPage }
             nodes {
               project { number }
               status: fieldValueByName(name: "Status") { ...option }
@@ -39,8 +42,8 @@ let snapshotQuery = """
           mergeable
           reviewDecision
           autoMergeRequest { enabledAt }
-          labels(first: 20) { nodes { name } }
-          closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }
+          labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
+          closingIssuesReferences(first: 10) { pageInfo { hasNextPage } nodes { number repository { nameWithOwner } } }
           reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } }
           timelineItems(last: 50, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
             nodes {

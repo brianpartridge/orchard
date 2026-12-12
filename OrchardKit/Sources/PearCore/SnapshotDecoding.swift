@@ -14,17 +14,34 @@ extension Snapshot {
     truncated = []
     if repository.issues.hasMore { truncated.append("open issues") }
     if repository.pullRequests.hasMore { truncated.append("open PRs") }
-    for issue in issues where issue.blockedBy.hasMore {
-      truncated.append("blockers of #\(issue.number)")
-    }
+    for issue in issues { truncated += issue.truncated.map { "\($0) of #\(issue.number)" } }
     for pullRequest in repository.pullRequests.nodes {
-      if pullRequest.reviewThreads.hasMore {
-        truncated.append("review threads on #\(pullRequest.number)")
-      }
-      if pullRequest.commits.nodes.last?.commit.statusCheckRollup?.contexts.hasMore == true {
-        truncated.append("checks on #\(pullRequest.number)")
-      }
+      truncated += pullRequest.truncated.map { "\($0) of #\(pullRequest.number)" }
     }
+  }
+}
+
+extension Response.Issue {
+  fileprivate var truncated: [String] {
+    [
+      ("labels", labels.hasMore),
+      ("epic labels", parent?.labels.hasMore ?? false),
+      ("blockers", blockedBy.hasMore),
+      ("Projects", projectItems.hasMore),
+    ]
+    .filter(\.1).map(\.0)
+  }
+}
+
+extension Response.PullRequest {
+  fileprivate var truncated: [String] {
+    [
+      ("labels", labels.hasMore),
+      ("closing issues", closingIssuesReferences.hasMore),
+      ("review threads", reviewThreads.hasMore),
+      ("checks", commits.nodes.last?.commit.statusCheckRollup?.contexts.hasMore ?? false),
+    ]
+    .filter(\.1).map(\.0)
   }
 }
 
