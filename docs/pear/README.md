@@ -4,13 +4,7 @@ This folder explains the factory files in this repo. The founding spec is `docs/
 
 ## Before the first merge
 
-Replace these placeholders:
-
-| Placeholder | Where | Replace with |
-| --- | --- | --- |
-| `<owner>` | `.claude/skills/*` command examples | The repo owner, if you want them copy-paste ready |
-
-Then create the lockfile on the Mac mini and commit it with the scaffold: `cd ~/Development/orchard && mise install && mise lock`. CI installs exactly what `mise.lock` records.
+Create the lockfile on the Mac mini and commit it with the scaffold: `cd ~/Development/orchard && mise install && mise lock`. CI installs exactly what `mise.lock` records.
 
 The bundle ID is `net.brianpartridge.orchard`. PR builds are the same app.
 
@@ -70,7 +64,7 @@ claude -p \
 ```
 [user]
   name = pear-robot
-  email = <pear-robot's email>
+  email = 368086097+pear-robot@users.noreply.github.com
 [credential "https://github.com"]
   helper = !gh auth git-credential
 ```

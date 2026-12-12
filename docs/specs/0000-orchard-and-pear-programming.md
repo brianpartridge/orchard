@@ -85,7 +85,7 @@ The entry point builds the applet's root view inside a dependency scope the shel
 | --- | --- | --- |
 | Notifications | The single `UNUserNotificationCenter` delegate and the permission prompt | A client that can only schedule, list and cancel identifiers prefixed `<id>.` |
 | Notification budget | iOS keeps at most 64 pending local notifications per app, shared by every applet | A fixed budget declared in the manifest; the shell rejects requests beyond it |
-| Background refresh | BGTaskScheduler identifiers, which must be listed in Info.plist at build time | A registration hook for identifiers named `<bundle-id>.<id>.<task>` |
+| Background refresh | BGTaskScheduler identifiers, which must be listed in Info.plist at build time | A registration hook for identifiers named `net.brianpartridge.orchard.<id>.<task>` |
 | Data management | Export, move-aside, quarantine and the Data screen in Settings, always on an applet's whole directory | Nothing; applets never touch other applets' storage |
 | Diagnostics | Build number, git SHA, quarantine contents | A scoped `os.Logger` (subsystem = bundle id, category = applet id) |
 
@@ -118,9 +118,9 @@ An applet can only reach its own storage, because the shell injects pre-scoped c
 | Store | Scope for applet `<id>` | Access |
 | --- | --- | --- |
 | Sandbox directory | `Application Support/Applets/<id>/`, laid out however the applet likes; caches in `Caches/Applets/<id>/`; scratch in `tmp/Applets/<id>/` | `AppletFileSystem`, rooted at the sandbox directory; rejects absolute paths and `..` |
-| Key-value | UserDefaults suite `<bundle-id>.applet.<id>` | `KeyValueStore` dependency; the applet's `defaultAppStorage` is overridden so `@Shared(.appStorage)` lands in the suite |
+| Key-value | UserDefaults suite `net.brianpartridge.orchard.applet.<id>` | `KeyValueStore` dependency; the applet's `defaultAppStorage` is overridden so `@Shared(.appStorage)` lands in the suite |
 | SQLite | Any file name the applet chooses, inside its sandbox directory (WAL mode) | The applet opens it, and sets SQLiteData's `defaultDatabase` in its own dependency scope |
-| Keychain | `kSecAttrService` = `<bundle-id>.applet.<id>`, `AfterFirstUnlockThisDeviceOnly` | `KeychainClient` that cannot query outside its service |
+| Keychain | `kSecAttrService` = `net.brianpartridge.orchard.applet.<id>`, `AfterFirstUnlockThisDeviceOnly` | `KeychainClient` that cannot query outside its service |
 | Notifications | Identifiers prefixed `<id>.` | Scoped `NotificationClient` |
 
 `Application Support/Applets/<id>/` is the applet's sandbox. The shell creates it, and the applet keeps its database and any other files anywhere inside it, under names it picks. Export and quarantine always act on the whole directory, and the shell never opens a file in it.
@@ -164,7 +164,7 @@ Rules for every table, synced or not:
 
 How an applet turns sync on:
 
-1. Its spec says so and names what syncs. The plan lists the applet's CloudKit container, `iCloud.<bundle-id>.<applet-id>`, which Brian creates in the developer portal.
+1. Its spec says so and names what syncs. The plan lists the applet's CloudKit container, `iCloud.net.brianpartridge.orchard.<applet-id>`, which Brian creates in the developer portal.
 2. The manifest declares `.cloudSync(container:)`. The applet creates its SQLiteData `SyncEngine` when it opens its database, so it syncs only that database.
 3. Each syncing applet gets its own container, because Apple advises against running several sync engines against one CloudKit database in production. The cloud copy is sandboxed per applet, like the local one.
 4. The shell owns what is app-wide: the iCloud account status, remote-notification registration (the app target carries the iCloud, Push Notifications and remote-notification background capabilities), and sync status in Settings → Data.
@@ -431,7 +431,7 @@ How it works:
 
 1. Every `pear tick` writes `~/Development/pear/www/status.json` and copies the last 200 lines of each running worker's log to `~/Development/pear/www/runs/<run-id>.txt`. Both are rebuilt from GitHub and the logs on every tick, so replacing them loses nothing. Run history is also appended to `~/Development/pear/state/history/<date>.jsonl`, which is never rewritten.
 2. A static `index.html` from the repo (`Tools/pear/www/`) renders the file and refreshes every 15 seconds. There is no server code to maintain.
-3. A launchd agent serves `~/Development/pear/www` on the home network with Python's built-in `http.server`, at `http://<mac-mini>.local:<port>`. The page is plain HTTP and readable by anyone on the Wi-Fi, so guests belong on a separate guest network.
+3. A launchd agent serves `~/Development/pear/www` on the home network with Python's built-in `http.server`, at `http://<mac-mini>.local:8765`. The page is plain HTTP and readable by anyone on the Wi-Fi, so guests belong on a separate guest network.
 4. The page is read-only. Controls such as pausing the dispatcher or retrying a ticket arrive with the applet, and work by adding GitHub labels so every action is recorded.
 
 What it shows:
@@ -517,7 +517,7 @@ Instructions are split three ways. `AGENTS.md` holds what is always true. Agent 
 | `.github/ISSUE_TEMPLATE/`, `pull_request_template.md` | Ticket and bug forms, PR checklist |
 | `ci_scripts/ci_post_xcodebuild.sh` | Xcode Cloud: TestFlight tester notes from merged PR titles |
 | `docs/specs/_template.md`, `docs/plans/_template.md` | Templates the shaper and planner fill |
-| `docs/pear/README.md` | Placeholders to replace, and how `pear` starts a worker |
+| `docs/pear/README.md` | How `pear` starts workers and reviews, and the sandbox |
 | `Scripts/` | `pear-trash`, `lint-sandbox.sh`, `check-deps.sh`, `check-fixtures.sh`, guard tests |
 | `Makefile` | `make verify` (format check, lint, build, tests) and friends, against `Orchard.xcworkspace` |
 | `inbox-repo/` | The Idea issue form for the private `orchard-inbox` repo |
@@ -566,8 +566,8 @@ Setup runs in four phases, in order, because each phase needs the accounts and m
   ```
   mkdir -p ~/Development/pear/{worktrees,logs,quarantine,www,state}
   cd ~/Development
-  git clone https://github.com/<your-username>/orchard.git
-  git clone https://github.com/<your-username>/orchard-inbox.git
+  git clone https://github.com/brianpartridge/orchard.git
+  git clone https://github.com/brianpartridge/orchard-inbox.git
   ```
 
   The pinned tools (`gh`, `jq`, `xcbeautify` and `asc`) arrive in phase 3, once the scaffold adds `mise.toml`.
@@ -607,7 +607,7 @@ Setup runs in four phases, in order, because each phase needs the accounts and m
   mise lock
   ```
 
-  `mise install` brings the pinned `gh`, `jq`, `xcbeautify` and `asc`, and `mise lock` writes `mise.lock`. Replace the placeholders listed in `docs/pear/README.md`. Move `inbox-repo/.github/` into `~/Development/orchard-inbox`, then commit and push it there so the idea form appears. Commit everything else, push the branch, and merge its PR.
+  `mise install` brings the pinned `gh`, `jq`, `xcbeautify` and `asc`, and `mise lock` writes `mise.lock`. Move `inbox-repo/.github/` into `~/Development/orchard-inbox`, then commit and push it there so the idea form appears. Commit everything else, push the branch, and merge its PR.
 - [x] Sign `asc` in to App Store Connect with the API key from phase 1:
 
   ```
@@ -629,7 +629,7 @@ Setup runs in four phases, in order, because each phase needs the accounts and m
 - [x] In `orchard`, open Settings and change three pages. `orchard-inbox` needs none of this.
   1. **General**, under Pull Requests: turn off "Allow merge commits" and "Allow rebase merging", keep "Allow squash merging", and turn on "Allow auto-merge" and "Automatically delete head branches".
   2. **Actions → General:**
-     - Actions permissions: choose "Allow \<your-username>, and select non-\<your-username>, actions and reusable workflows", tick "Allow actions created by GitHub", and add `jdx/mise-action@*` to the allowed list. That covers everything `ci.yml` uses.
+     - Actions permissions: choose "Allow brianpartridge, and select non-brianpartridge, actions and reusable workflows", tick "Allow actions created by GitHub", and add `jdx/mise-action@*` to the allowed list. That covers everything `ci.yml` uses.
      - Approval for running fork pull request workflows from contributors: pick the strictest option, approval for all external contributors.
      - Workflow permissions: choose "Read repository contents and packages permissions", and leave "Allow GitHub Actions to create and approve pull requests" off, so no workflow can approve a PR.
      - Click Save in each section you changed.
@@ -644,7 +644,7 @@ Setup runs in four phases, in order, because each phase needs the accounts and m
   mkdir -p OrchardKit
   printf '{\n  "pins" : [ ],\n  "version" : 3\n}\n' > OrchardKit/Package.resolved
   git add OrchardKit/Package.resolved
-  git -c user.name=pear-robot -c user.email=<pear-robot's email> commit -m "Gate test: do not merge"
+  git -c user.name=pear-robot -c user.email=368086097+pear-robot@users.noreply.github.com commit -m "Gate test: do not merge"
   export GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github -w)"
   git -c credential.helper= -c credential.helper='!gh auth git-credential' push -u origin pear/gate-test
   gh pr create --head pear/gate-test --title "Gate test: do not merge" --body "Throwaway PR from pear-robot to prove the gates. Close without merging."

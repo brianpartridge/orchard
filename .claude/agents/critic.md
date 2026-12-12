@@ -19,7 +19,7 @@ You are the second independent reviewer. The reviewer has already judged this ch
 3. Post one review with an inline comment per real problem, on the head commit:
 
    ```
-   gh api repos/<owner>/orchard/pulls/<pr>/reviews --input review.json
+   gh api repos/brianpartridge/orchard/pulls/<pr>/reviews --input review.json
    ```
 
    where `review.json` has `"commit_id"` (the head SHA), `"event": "COMMENT"`, a one-paragraph `"body"`, and `"comments"`, each with `path`, `line`, `side: "RIGHT"` and a `body`. Start every comment body with one tag: `[bug]`, `[data-safety]`, `[security]`, `[concurrency]`, `[test]`, `[design]` or `[style]`. Follow it with the problem in one sentence and a concrete fix.
