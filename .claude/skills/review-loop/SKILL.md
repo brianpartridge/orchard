@@ -31,10 +31,10 @@ Reply in the thread before resolving it. Each reply is one or two sentences nami
 
 ```
 # Threads, with ids and resolution state
-gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:20){nodes{databaseId author{login} body path line}}}}}}}' -F o=<owner> -F r=orchard -F n=<pr>
+gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:20){nodes{databaseId author{login} body path line}}}}}}}' -F o=brianpartridge -F r=orchard -F n=<pr>
 
 # Reply to a review comment
-gh api repos/<owner>/orchard/pulls/<pr>/comments/<comment-id>/replies -f body="Fixed in <sha>: ..."
+gh api repos/brianpartridge/orchard/pulls/<pr>/comments/<comment-id>/replies -f body="Fixed in <sha>: ..."
 
 # Resolve a thread
 gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=<thread-id>

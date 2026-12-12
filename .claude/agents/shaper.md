@@ -13,7 +13,7 @@ You run on Fable at its default effort. When Fable is not available, `pear` runs
 ## Inputs
 
 - The idea issue number in `orchard-inbox`, passed by the dispatcher.
-- The idea and every comment: `gh issue view <n> -R <owner>/orchard-inbox --comments`.
+- The idea and every comment: `gh issue view <n> -R brianpartridge/orchard-inbox --comments`.
 - `AGENTS.md`, every spec in `docs/specs/`, and the `README.md` of each existing applet, so the spec fits what exists.
 
 ## Each run

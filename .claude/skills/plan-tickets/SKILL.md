@@ -41,7 +41,7 @@ If the spec turns on iCloud sync, the plan names the applet's CloudKit container
 
 ## Filing (after the plan PR merges)
 
-1. Create the epic: `gh issue create -R <owner>/orchard --title "<Feature>" --label epic --body-file <file>` with links to the spec and plan.
+1. Create the epic: `gh issue create -R brianpartridge/orchard --title "<Feature>" --label epic --body-file <file>` with links to the spec and plan.
 2. Create each ticket with the fields from `.github/ISSUE_TEMPLATE/ticket.yml` in its body, then attach it to the epic as a sub-issue (GraphQL `addSubIssue`).
 3. Record blockers with GitHub's "blocked by" issue relationships, and also list them in the ticket's "Blocked by" section, which `pear` reads.
 4. Add each issue to the Project (`gh project item-add`) and set its fields (`gh project item-edit`).

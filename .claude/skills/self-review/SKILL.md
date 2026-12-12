@@ -35,7 +35,7 @@ Check each area. Every finding names the file and line and proposes a concrete f
 - Status on the head commit:
 
 ```
-gh api repos/<owner>/orchard/statuses/<head-sha> \
+gh api repos/brianpartridge/orchard/statuses/<head-sha> \
   -f state=success -f context=pear/self-review -f description="Pass: 0 blockers, 0 majors"
 ```
 
