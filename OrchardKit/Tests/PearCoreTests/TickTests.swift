@@ -143,10 +143,26 @@ import Testing
   }
 
   @Test func aClaimWithNoRunStartsAgain() async throws {
+    let lease = Ticket.Comment(
+      author: "pear-robot",
+      createdAt: minute(1),
+      body: "pear gave this ticket to the implementer 1.\n\n<!-- pear:lease {} -->"
+    )
+
+    try await tick([claimedTicket(1) { $0.comments = [lease] }]).run()
+
+    #expect(calls.lines == ["start 1-implementer-19700101T000900Z"])
+  }
+
+  @Test func addsTheLeaseThatAClaimDoesNotHave() async throws {
     try await tick([claimedTicket(1)]).run()
 
-    // The claim has its comment already.
-    #expect(calls.lines == ["start 1-implementer-19700101T000900Z"])
+    #expect(
+      calls.lines == [
+        "gh api --silent -X POST repos/brianpartridge/orchard/issues/1/comments -F body=@-",
+        "start 1-implementer-19700101T000900Z",
+      ]
+    )
   }
 
   @Test func keepsTheBranchWhenTheTitleChanges() async throws {

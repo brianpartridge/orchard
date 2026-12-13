@@ -228,7 +228,7 @@ private struct Executor {
     let id = "\(request.ticket)-\(request.role.rawValue)-\(time)"
     let branch = pullRequest?.headBranch ?? branch(of: ticket)
 
-    if claimed.contains(ticket.number) {
+    if needsLease(ticket) {
       let lease = Lease(
         run: id,
         worker: request.worker,
@@ -262,6 +262,15 @@ private struct Executor {
     )
     try RunStore(folder: tick.folder.runs).save(record)
     try tick.startSupervisor(record)
+  }
+
+  /// A stop after the label leaves a claim with no comment. The next tick adds it.
+  private func needsLease(_ ticket: Ticket) -> Bool {
+    claimed.contains(ticket.number)
+      || !plan.records.contains { $0.request.ticket == ticket.number }
+        && !ticket.comments.contains {
+          $0.author == tick.config.robotLogin && $0.body.contains(Lease.marker)
+        }
   }
 
   /// Brian can change the title of a ticket after the first run.
@@ -308,6 +317,8 @@ private struct Executor {
 
 /// Says on GitHub which worker has a ticket. The second line is for programs.
 private struct Lease: Encodable {
+  static let marker = "<!-- pear:lease"
+
   var run: String
   var worker: String
   var role: Role
@@ -323,7 +334,7 @@ private struct Lease: Encodable {
       return """
         pear gave this ticket to the \(role.rawValue) \(worker), on the branch `\(branch)`.
 
-        <!-- pear:lease \(json) -->
+        \(Self.marker) \(json) -->
         """
     }
   }

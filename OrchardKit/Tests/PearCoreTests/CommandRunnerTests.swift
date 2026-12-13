@@ -1,6 +1,7 @@
 import Foundation
-import PearCore
 import Testing
+
+@testable import PearCore
 
 @Suite struct CommandRunnerTests {
   @Test func returnsOutputAndExitCode() async throws {
@@ -41,6 +42,21 @@ import Testing
 
     #expect(result.exitCode == 128 + SIGTERM)
     #expect(result.errorOutput == Data("pear stopped the command after 0.0 seconds.\n".utf8))
+  }
+
+  @Test func killsACommandThatIgnoresTheFirstSignal() async throws {
+    let home = try TemporaryFolder()
+    try home.gate()
+    let script = try home.script(
+      "deaf.sh",
+      "trap '' TERM; read -r line < \"$here/gate\"; exec tail -f /dev/null"
+    )
+    let runner = CommandRunner.live(timeLimit: .zero) { duration in
+      // The script reads the gate only after it ignores the signal.
+      if duration == .zero { try home.release() }
+    }
+
+    #expect(try await runner.run(Command(script, [])).exitCode == 128 + SIGKILL)
   }
 
   @Test func reportsASignal() async throws {

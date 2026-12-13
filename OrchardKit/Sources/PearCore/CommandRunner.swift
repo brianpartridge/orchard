@@ -57,10 +57,22 @@ extension CommandRunner {
   public static let live = live(timeLimit: .seconds(60))
 
   public static func live(timeLimit: Duration) -> CommandRunner {
-    CommandRunner { try await run($0, timeLimit) }
+    live(timeLimit: timeLimit) { try await Task.sleep(for: $0) }
   }
 
-  private static func run(_ command: Command, _ timeLimit: Duration) async throws -> CommandResult {
+  /// - Parameter wait: Tests give their own, so they do not wait.
+  static func live(
+    timeLimit: Duration,
+    wait: @escaping @Sendable (Duration) async throws -> Void
+  ) -> CommandRunner {
+    CommandRunner { try await run($0, timeLimit, wait) }
+  }
+
+  private static func run(
+    _ command: Command,
+    _ timeLimit: Duration,
+    _ wait: @escaping @Sendable (Duration) async throws -> Void
+  ) async throws -> CommandResult {
     let input = try temporaryFile()
     try input.write(contentsOf: Data(command.input.utf8))
     try input.seek(toOffset: 0)
@@ -88,13 +100,20 @@ extension CommandRunner {
     await withTaskGroup(of: Int32?.self) { group in
       group.addTask { await ends.first { _ in true } }
       group.addTask {
-        guard (try? await Task.sleep(for: timeLimit)) != nil else { return nil }
+        guard (try? await wait(timeLimit)) != nil else { return nil }
         process.terminate()
         return nil
       }
       while exitCode == nil, let result = await group.next() {
         exitCode = result
-        isLate = isLate || result == nil
+        guard result == nil, !isLate else { continue }
+        isLate = true
+        // A command can ignore the first signal.
+        group.addTask {
+          guard (try? await wait(.seconds(5))) != nil, process.isRunning else { return nil }
+          kill(process.processIdentifier, SIGKILL)
+          return nil
+        }
       }
       group.cancelAll()
     }
