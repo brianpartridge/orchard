@@ -14,7 +14,8 @@ import Testing
     store = RunStore(folder: folder.runs)
   }
 
-  private static let sandbox = #"{"sandbox": {"enabled": true, "failIfUnavailable": true}}"#
+  private static let sandbox =
+    #"{"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false}}"#
 
   private func supervisor(
     claude: String = "echo started",
@@ -156,8 +157,10 @@ import Testing
   @Test(
     arguments: [
       "", "{", "[]", "{}",
-      #"{"sandbox": {"enabled": false, "failIfUnavailable": true}}"#,
-      #"{"sandbox": {"enabled": true}}"#,
+      #"{"sandbox": {"enabled": false, "failIfUnavailable": true, "allowUnsandboxedCommands": false}}"#,
+      #"{"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}}"#,
+      #"{"sandbox": {"enabled": true, "failIfUnavailable": true}}"#,
+      #"{"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": true}}"#,
     ]
   )
   func refusesSettingsWithoutASandbox(settings: String) async throws {

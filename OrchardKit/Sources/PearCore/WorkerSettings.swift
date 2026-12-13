@@ -9,7 +9,7 @@ struct WorkerSettings {
     var description: String {
       switch self {
       case .unreadable(let reason): "The worker settings on origin/main are not readable: \(reason)"
-      case .noSandbox: "The worker settings on origin/main do not turn the sandbox on."
+      case .noSandbox: "The worker settings on origin/main do not keep every command in the sandbox."
       }
     }
   }
@@ -23,6 +23,7 @@ struct WorkerSettings {
       struct Sandbox: Decodable {
         var enabled: Bool?
         var failIfUnavailable: Bool?
+        var allowUnsandboxedCommands: Bool?
       }
       var sandbox: Sandbox?
     }
@@ -33,9 +34,11 @@ struct WorkerSettings {
     } catch {
       throw Problem.unreadable("\(error)")
     }
-    guard settings.sandbox?.enabled == true, settings.sandbox?.failIfUnavailable == true else {
-      throw Problem.noSandbox
-    }
+    // Without `allowUnsandboxedCommands`, `claude` lets a command run outside the sandbox.
+    guard
+      let sandbox = settings.sandbox, sandbox.enabled == true, sandbox.failIfUnavailable == true,
+      sandbox.allowUnsandboxedCommands == false
+    else { throw Problem.noSandbox }
     self.json = json
   }
 
