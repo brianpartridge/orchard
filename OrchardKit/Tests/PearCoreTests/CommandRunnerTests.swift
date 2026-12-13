@@ -13,7 +13,6 @@ import Testing
     )
   }
 
-  /// A pipe holds 64 KB, so this command would never end with one that nobody reads.
   @Test func addsVariablesToTheEnvironment() async throws {
     let script = Command(
       "/bin/sh",
@@ -23,6 +22,7 @@ import Testing
     #expect(try await CommandRunner.live.run(script).output == Data("added path\n".utf8))
   }
 
+  /// A pipe holds 64 KB, so this command would never end with one that nobody reads.
   @Test func readsLargeOutput() async throws {
     let result = try await CommandRunner.live.run(Command("head", ["-c", "1000000", "/dev/zero"]))
 
