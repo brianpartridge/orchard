@@ -187,9 +187,16 @@ class AllowsEverydayWork(unittest.TestCase):
 
 class RedirectsNeverClobberUnrecoverableFiles(unittest.TestCase):
     def setUp(self) -> None:
-        self.directory = tempfile.mkdtemp(dir=os.path.expanduser("~"))
+        # Not a temporary folder, because the guard allows everything there. A worker's
+        # sandbox blocks the home folder, so this uses the folder for build products.
+        builds = GUARD.parents[2] / ".build"
+        builds.mkdir(exist_ok=True)
+        self.directory = tempfile.mkdtemp(dir=builds)
+        # The sandbox also blocks a new `.git/config`, so that part is in a temporary folder.
+        repository = tempfile.TemporaryDirectory()
+        self.addCleanup(repository.cleanup)
         git = lambda *args: subprocess.run(["git", "-C", self.directory, *args], check=True, capture_output=True)
-        git("init", "-q")
+        git("init", "-q", "--separate-git-dir", os.path.join(repository.name, "git"))
         git("config", "user.email", "test@example.com")
         git("config", "user.name", "Test")
         Path(self.directory, "tracked.txt").write_text("v1\n")

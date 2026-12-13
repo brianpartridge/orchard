@@ -59,7 +59,7 @@ import Testing
     #expect(worktree == folder.worktrees.appending(path: "1"))
     #expect(try await git("branch", "--show-current", in: worktree) == branch)
     #expect(try await git("rev-parse", "HEAD", in: worktree) == main)
-    #expect(FileManager.default.fileExists(atPath: worktree.appending(path: "OrchardKit/.build").path))
+    #expect(FileManager.default.fileExists(atPath: folder.builds.path))
   }
 
   @Test func reusesAnExistingWorktree() async throws {
@@ -170,13 +170,11 @@ import Testing
     #expect(try FileManager.default.contentsOfDirectory(atPath: elsewhere.path) == [])
   }
 
-  @Test func doesNotFollowALinkToABuildFolder() async throws {
-    let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
-    let build = worktree.appending(path: ".build")
-    try FileManager.default.removeItem(at: build)
-    try FileManager.default.createSymbolicLink(at: build, withDestinationURL: folder.clone)
+  @Test func doesNotFollowALinkToTheBuildsFolder() async throws {
+    try FileManager.default.createDirectory(at: folder.root, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(at: folder.builds, withDestinationURL: folder.clone)
 
-    await #expect(throws: WorktreeManager.Problem.notAFolder(build.path)) {
+    await #expect(throws: WorktreeManager.Problem.notAFolder(folder.builds.path)) {
       try await manager.prepare(request(.implementer, "1"), branch: branch)
     }
   }

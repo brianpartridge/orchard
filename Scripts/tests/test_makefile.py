@@ -87,6 +87,14 @@ class Flags(Sandbox):
         self.assertIn("-IDEPackageSupportDisableManifestSandbox=1", calls)
         self.assertIn("-IDEPackageSupportDisablePluginExecutionSandbox=1", calls)
         self.assertIn("--disable-sandbox", calls)
+        self.assertIn("OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox", calls)
+
+    def test_a_worker_builds_outside_its_worktree(self) -> None:
+        self.make("build", PEAR_OUTER_SANDBOX="1", HOME="/home")
+        self.make("test-host", PEAR_OUTER_SANDBOX="1", HOME="/home")
+        calls = self.recorded()
+        self.assertIn("-derivedDataPath /home/Development/pear/builds/repo/xcode ", calls)
+        self.assertIn("--scratch-path /home/Development/pear/builds/repo/swiftpm", calls)
 
     def test_the_sandbox_stays_on_by_default(self) -> None:
         self.make("build")
@@ -95,7 +103,8 @@ class Flags(Sandbox):
         self.assertIn("xcodebuild", calls)
         self.assertIn("swift test", calls)
         self.assertNotIn("Sandbox=1", calls)
-        self.assertNotIn("--disable-sandbox", calls)
+        self.assertNotIn("-disable-sandbox", calls)
+        self.assertIn("-derivedDataPath .build/xcode ", calls)
 
     def test_the_lockfile_decides_the_versions(self) -> None:
         self.make("build")

@@ -12,6 +12,9 @@ public struct PearFolder: Equatable, Sendable {
   public var clone: URL { home.appending(path: "Development/orchard") }
   public var root: URL { home.appending(path: "Development/pear") }
   public var worktrees: URL { root.appending(path: "worktrees") }
+  /// The build products of each worktree. The sandbox of a worker allows no new git
+  /// repository in the worktree, and Swift packages are git repositories.
+  public var builds: URL { root.appending(path: "builds") }
   public var runs: URL { root.appending(path: "state/runs") }
   public var gitConfig: URL { root.appending(path: "state/gitconfig") }
   public var gitHubConfig: URL { root.appending(path: "state/gh") }

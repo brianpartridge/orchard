@@ -54,7 +54,7 @@ public struct WorktreeManager: Sendable {
       worktree = folder.worktrees.appending(path: "review-\(number)")
       try await prepareReview(worktree, sha)
     }
-    try await leaveOutOfBackups(worktree)
+    try await leaveBuildsOutOfBackups()
     return worktree
   }
 
@@ -118,14 +118,13 @@ public struct WorktreeManager: Sendable {
     return try await runner.run(Command("git", arguments)).exitCode == 0
   }
 
-  /// Time Machine skips the build products. `tmutil` needs folders that exist.
-  private func leaveOutOfBackups(_ worktree: URL) async throws {
-    let builds = [".build", "OrchardKit/.build"].map { worktree.appending(path: $0) }
-    for build in builds where try !isFolder(build) {
-      try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
+  /// Time Machine skips the build products. `tmutil` needs a folder that exists.
+  private func leaveBuildsOutOfBackups() async throws {
+    if try !isFolder(folder.builds) {
+      try FileManager.default.createDirectory(at: folder.builds, withIntermediateDirectories: true)
     }
     // A failure only makes the backup larger, so the work goes on.
-    _ = try? await runner.run(Command("tmutil", ["addexclusion"] + builds.map(\.path)))
+    _ = try? await runner.run(Command("tmutil", ["addexclusion", folder.builds.path]))
   }
 
   @discardableResult
