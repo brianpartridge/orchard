@@ -1,9 +1,8 @@
 /// One query for the whole snapshot. It costs 9 of the 5,000 points in an hour.
 /// A list inside a list inside a list costs the most, so add one with care.
 /// Each `first:` list asks for `hasNextPage`, so `Snapshot.truncated` can name it.
-/// `timelineItems` reads from the end, so it asks for `hasPreviousPage`.
+/// `timelineItems` and `comments` read from the end, so they ask for `hasPreviousPage`.
 /// `assignees` does not need it, because one assignee is enough to skip a ticket.
-/// `comments` does not need it, because `Ticket.comments` is only the last 10.
 let snapshotQuery = """
   query($owner: String!, $repo: String!) {
     repository(owner: $owner, name: $repo) {
@@ -28,7 +27,7 @@ let snapshotQuery = """
               risk: fieldValueByName(name: "Risk") { ...option }
             }
           }
-          comments(last: 10) { nodes { author { login } createdAt body } }
+          comments(last: 50) { pageInfo { hasPreviousPage } nodes { author { login } createdAt body } }
         }
       }
       pullRequests(states: OPEN, first: 50, orderBy: {field: CREATED_AT, direction: ASC}) {

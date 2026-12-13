@@ -1,0 +1,63 @@
+import Foundation
+
+public enum Role: String, Sendable {
+  case implementer
+  case reviewer
+  case critic
+  case shepherd
+
+  /// One name for each worker of this role that can live at the same time.
+  public var workers: [String] {
+    switch self {
+    case .implementer: ["1", "2"]
+    case .reviewer: ["review"]
+    case .critic: ["critic"]
+    case .shepherd: ["shepherd"]
+    }
+  }
+}
+
+/// One worker for pear to start.
+public struct WorkerRequest: Equatable, Sendable {
+  public var role: Role
+  public var worker: String
+  public var ticket: Int
+  /// Nothing when the ticket has no PR yet. Then `headSHA` is nothing too.
+  public var pullRequest: Int?
+  public var headSHA: String?
+
+  /// The same job. A new commit makes a new job. A PR that closes two tickets is
+  /// one job, so the ticket counts only when there is no PR.
+  func isSameJob(as other: WorkerRequest) -> Bool {
+    role == other.role && pullRequest == other.pullRequest && headSHA == other.headSHA
+      && (pullRequest != nil || ticket == other.ticket)
+  }
+}
+
+/// A worker that pear started on this Mac.
+public struct Run: Equatable, Sendable {
+  public enum Outcome: String, Sendable {
+    /// It did its job, so the next role can start.
+    case finished
+    /// It asked Brian a question and stopped.
+    case askedBrian
+    /// It ended before it did its job.
+    case unfinished
+  }
+
+  public enum State: Equatable, Sendable {
+    case live
+    /// The process ended, and pear has not judged it yet.
+    case ended
+    case judged(Outcome)
+  }
+
+  public var id: String
+  public var request: WorkerRequest
+  public var startedAt: Date
+  /// Read this before the snapshot. If not, a worker can end between the two, and
+  /// the snapshot then does not show its work.
+  public var state: State
+  /// The end of its log. pear shows this in a public comment.
+  public var logTail: String
+}

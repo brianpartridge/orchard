@@ -20,6 +20,12 @@ public struct PullRequest: Equatable, Sendable {
     case reviewRequired = "REVIEW_REQUIRED"
   }
 
+  /// What an agent or pear said about `headSHA`.
+  public struct CommitStatus: Equatable, Sendable {
+    public var state: CheckState
+    public var createdAt: Date
+  }
+
   /// Someone added or removed a label.
   public struct LabelEvent: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
@@ -54,7 +60,7 @@ public struct PullRequest: Equatable, Sendable {
   /// The newest state of each CI job on `headSHA`, by name. A job that has not
   /// reported yet is not here.
   public var checks: [String: CheckState]
-  /// The newest state of each commit status on `headSHA`, such as `pear/self-review`.
+  /// The newest of each commit status on `headSHA`, such as `pear/self-review`.
   /// They are apart from `checks`, because a PR can add a CI job with any name.
-  public var statuses: [String: CheckState]
+  public var statuses: [String: CommitStatus]
 }

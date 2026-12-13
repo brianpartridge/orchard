@@ -11,11 +11,13 @@ extension Snapshot {
     pullRequests = repository.pullRequests.nodes.map { PullRequest($0, repo: repository.nameWithOwner) }
 
     truncated = []
-    if repository.issues.hasMore { truncated.append("open issues") }
-    if repository.pullRequests.hasMore { truncated.append("open PRs") }
-    for issue in repository.issues.nodes { truncated += issue.truncated.map { "\($0) of #\(issue.number)" } }
+    if repository.issues.hasMore { truncated.append(Truncation(list: .openIssues)) }
+    if repository.pullRequests.hasMore { truncated.append(Truncation(list: .openPullRequests)) }
+    for issue in repository.issues.nodes {
+      truncated += issue.truncated.map { Truncation(list: $0, number: issue.number) }
+    }
     for pullRequest in repository.pullRequests.nodes {
-      truncated += pullRequest.truncated.map { "\($0) of #\(pullRequest.number)" }
+      truncated += pullRequest.truncated.map { Truncation(list: $0, number: pullRequest.number) }
     }
   }
 }
@@ -25,28 +27,29 @@ extension Response.Issue {
 
   /// The label `ticket` can be one that GitHub cut off, so the labels count for
   /// every issue. The other lists count only for a ticket.
-  fileprivate var truncated: [String] {
-    guard isTicket else { return labels.hasMore ? ["labels"] : [] }
-    return [
-      ("labels", labels.hasMore),
-      ("epic labels", parent?.labels.hasMore ?? false),
-      ("blockers", blockedBy.hasMore),
-      ("Projects", projectItems.hasMore),
+  fileprivate var truncated: [Snapshot.Truncation.List] {
+    guard isTicket else { return labels.hasMore ? [.labels] : [] }
+    let lists: [(Snapshot.Truncation.List, Bool)] = [
+      (.labels, labels.hasMore),
+      (.epicLabels, parent?.labels.hasMore ?? false),
+      (.blockers, blockedBy.hasMore),
+      (.projects, projectItems.hasMore),
+      (.comments, comments.hasMore),
     ]
-    .filter(\.1).map(\.0)
+    return lists.filter(\.1).map(\.0)
   }
 }
 
 extension Response.PullRequest {
-  fileprivate var truncated: [String] {
-    [
-      ("labels", labels.hasMore),
-      ("closing issues", closingIssuesReferences.hasMore),
-      ("review threads", reviewThreads.hasMore),
-      ("label events", timelineItems.hasMore),
-      ("checks", commits.nodes.last?.commit.statusCheckRollup?.contexts.hasMore ?? false),
+  fileprivate var truncated: [Snapshot.Truncation.List] {
+    let lists: [(Snapshot.Truncation.List, Bool)] = [
+      (.labels, labels.hasMore),
+      (.closingIssues, closingIssuesReferences.hasMore),
+      (.reviewThreads, reviewThreads.hasMore),
+      (.labelEvents, timelineItems.hasMore),
+      (.checks, commits.nodes.last?.commit.statusCheckRollup?.contexts.hasMore ?? false),
     ]
-    .filter(\.1).map(\.0)
+    return lists.filter(\.1).map(\.0)
   }
 }
 
@@ -101,8 +104,10 @@ extension PullRequest {
           createdAt: $0.createdAt
         )
       },
-      checks: newestStates(contexts.filter { !$0.isStatus }),
-      statuses: newestStates(contexts.filter(\.isStatus))
+      checks: newest(contexts.filter { !$0.isStatus }).mapValues(\.checkState),
+      statuses: newest(contexts.filter(\.isStatus)).mapValues {
+        CommitStatus(state: $0.checkState, createdAt: $0.date)
+      }
     )
   }
 }
@@ -119,10 +124,10 @@ extension PullRequest.Mergeability {
 
 /// A check that ran twice on one commit appears twice. The newest one counts, and
 /// one that waits for a runner is newer than every one that started.
-private func newestStates(_ contexts: [Response.Context]) -> [String: CheckState] {
+private func newest(_ contexts: [Response.Context]) -> [String: Response.Context] {
   contexts
     .sorted { $0.date < $1.date }
-    .reduce(into: [:]) { states, context in states[context.name] = context.checkState }
+    .reduce(into: [:]) { newest, context in newest[context.name] = context }
 }
 
 private struct Response: Decodable {

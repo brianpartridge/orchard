@@ -57,7 +57,7 @@ public struct Ticket: Equatable, Sendable {
   public var assignees: [String]
   public var epic: Epic?
   public var blockers: [Blocker]
-  /// The last 10, oldest first.
+  /// The last 50, oldest first.
   public var comments: [Comment]
 
   /// The fields in the Project. Each is nothing when it is empty there, or when
@@ -76,7 +76,7 @@ public struct Ticket: Equatable, Sendable {
   }
 
   /// A worker owns it. The label stays until the ticket's PR merges.
-  public var isRunning: Bool { labels.contains("pear:claimed") }
+  public var isRunning: Bool { labels.contains(Label.claimed) }
 
   /// pear can start it now. A ticket with an assignee belongs to that person.
   public var isReady: Bool {
@@ -85,6 +85,6 @@ public struct Ticket: Equatable, Sendable {
       && missing.isEmpty
       && assignees.isEmpty
       && blockers.allSatisfy(\.isClosed)
-      && labels.isDisjoint(with: ["pear:claimed", "pear:stuck", "needs:brian"])
+      && labels.isDisjoint(with: [Label.claimed, Label.stuck, Label.needsBrian])
   }
 }

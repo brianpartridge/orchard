@@ -1,0 +1,107 @@
+import Foundation
+
+@testable import PearCore
+
+// Values for the dispatcher tests. Each test changes only what it is about.
+
+func minute(_ minutes: Int) -> Date { Date(timeIntervalSince1970: TimeInterval(minutes * 60)) }
+
+/// A ticket that pear can start, with a module that no other ticket has.
+func readyTicket(_ number: Int, _ change: (inout Ticket) -> Void = { _ in }) -> Ticket {
+  var ticket = Ticket(
+    number: number,
+    title: "A ticket",
+    body: TicketBody(
+      sections: [.acceptanceCriteria: "- [ ] It works.", .testPlan: "`Tests`", .modules: "Module\(number)"]
+    ),
+    labels: ["ticket"],
+    assignees: [],
+    blockers: [],
+    comments: [],
+    status: .ready,
+    priority: .p1,
+    size: .small
+  )
+  change(&ticket)
+  return ticket
+}
+
+func claimedTicket(_ number: Int, _ change: (inout Ticket) -> Void = { _ in }) -> Ticket {
+  readyTicket(number) {
+    $0.labels.insert("pear:claimed")
+    $0.status = .inProgress
+    change(&$0)
+  }
+}
+
+/// The PR of ticket 1. It is a draft that nobody reviewed.
+func pullRequest(_ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
+  var pullRequest = PullRequest(
+    number: 100,
+    title: "A ticket",
+    author: "pear-robot",
+    isDraft: true,
+    isFromFork: false,
+    headBranch: "pear/1-a-ticket",
+    headSHA: "aaa",
+    mergeability: .mergeable,
+    autoMergeIsOn: false,
+    labels: [],
+    closingIssues: [1],
+    openThreadCount: 0,
+    labelEvents: [],
+    checks: ["lint": .success, "test": .success],
+    statuses: [:]
+  )
+  change(&pullRequest)
+  return pullRequest
+}
+
+/// Both reviews passed, and CI is green.
+func reviewedPullRequest(_ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
+  pullRequest {
+    $0.statuses = ["pear/self-review": status(.success), "pear/pr-review": status(.success)]
+    change(&$0)
+  }
+}
+
+func status(_ state: CheckState, at date: Date = minute(5)) -> PullRequest.CommitStatus {
+  PullRequest.CommitStatus(state: state, createdAt: date)
+}
+
+/// A worker for ticket 1. It has the PR when there is a SHA.
+func request(_ role: Role, _ worker: String, ticket: Int = 1, sha: String? = nil) -> WorkerRequest {
+  WorkerRequest(
+    role: role,
+    worker: worker,
+    ticket: ticket,
+    pullRequest: sha == nil ? nil : 100,
+    headSHA: sha
+  )
+}
+
+func run(_ request: WorkerRequest, _ state: Run.State, id: String = "run", startedAt: Date = minute(1)) -> Run
+{
+  Run(id: id, request: request, startedAt: startedAt, state: state, logTail: "The last line.")
+}
+
+func plan(
+  _ tickets: [Ticket],
+  _ pullRequests: [PullRequest] = [],
+  runs: [Run] = [],
+  truncated: [Snapshot.Truncation] = []
+) -> [Action] {
+  Dispatcher.plan(
+    snapshot: Snapshot(tickets: tickets, pullRequests: pullRequests, truncated: truncated),
+    runs: runs
+  )
+}
+
+/// What pear does to take a ready ticket.
+func claim(_ ticket: Int, worker: String) -> [Action] {
+  [
+    .addLabel("pear:claimed", to: ticket),
+    .setStatus(.inProgress, ticket: ticket),
+    .start(request(.implementer, worker, ticket: ticket)),
+  ]
+}
