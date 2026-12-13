@@ -305,8 +305,12 @@ private struct Planner {
   func hasAnswer(_ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
     guard let answer = newestComment(on: ticket, by: config.gateLogin) else { return false }
     let label = pullRequest?.labelEvents.filter { $0.kind == .added && $0.label == Label.needsBrian }
-    let questions = [newestComment(on: ticket, by: config.robotLogin), label?.map(\.createdAt).max()]
-      .compactMap(\.self)
+      .map(\.createdAt).max()
+    if label == nil, pullRequest?.labels.contains(Label.needsBrian) ?? false {
+      // GitHub cut off the time of the question, so nobody knows which is newer.
+      return false
+    }
+    let questions = [newestComment(on: ticket, by: config.robotLogin), label].compactMap(\.self)
     if questions.isEmpty {
       // A question that GitHub cut off is older than every comment that we see.
       return snapshot.truncated.contains(Snapshot.Truncation(list: .comments, number: ticket.number))

@@ -12,6 +12,21 @@ import Testing
     }
   }
 
+  /// A PR that has the question since this minute.
+  private func asking(since minutes: Int) -> PullRequest {
+    pullRequest {
+      $0.labels = ["needs:brian"]
+      $0.labelEvents = [
+        PullRequest.LabelEvent(
+          kind: .added,
+          label: "needs:brian",
+          actor: "pear-robot",
+          createdAt: minute(minutes)
+        )
+      ]
+    }
+  }
+
   private let asked = run(request(.implementer, "1"), .judged(.askedBrian))
 
   @Test func anAnswerFromBrianResumesTheWork() {
@@ -35,19 +50,14 @@ import Testing
     let comments = [(author: "pear-robot", minute: 2), (author: "brianpartridge", minute: 3)]
 
     #expect(
-      plan([ticket(comments)], [pullRequest { $0.labels = ["needs:brian"] }]) == [
+      plan([ticket(comments)], [asking(since: 2)]) == [
         .removeLabel("needs:brian", from: 1), .removeLabel("needs:brian", from: 100),
       ]
     )
   }
 
   @Test func anAnswerIsLaterThanAQuestionOnThePR() {
-    let asking = pullRequest {
-      $0.labels = ["needs:brian"]
-      $0.labelEvents = [
-        PullRequest.LabelEvent(kind: .added, label: "needs:brian", actor: "pear-robot", createdAt: minute(5))
-      ]
-    }
+    let asking = asking(since: 5)
     let remark = [(author: "pear-robot", minute: 0), (author: "brianpartridge", minute: 3)]
     let answer = remark + [(author: "brianpartridge", minute: 6)]
 
@@ -61,6 +71,17 @@ import Testing
 
     #expect(plan([ticket(comments)], truncated: [cutOff]) == [.removeLabel("needs:brian", from: 1)])
     #expect(plan([ticket(comments)]) == [])
+  }
+
+  @Test func waitsWhenTheTimeOfAQuestionOnThePRIsCutOff() {
+    let comments = [(author: "pear-robot", minute: 2), (author: "brianpartridge", minute: 3)]
+    let truncated = [
+      Snapshot.Truncation(list: .comments, number: 1), Snapshot.Truncation(list: .labelEvents, number: 100),
+    ]
+    let asking = pullRequest { $0.labels = ["needs:brian"] }
+
+    #expect(plan([ticket(comments)], [asking], truncated: truncated) == [])
+    #expect(plan([ticket([comments[1]])], [asking], truncated: truncated) == [])
   }
 
   @Test(arguments: ["needs:brian", "pear:stuck"])
