@@ -1,0 +1,138 @@
+import Foundation
+
+/// Makes the folder that a worker works in. It never deletes or resets one.
+public struct WorktreeManager: Sendable {
+  public enum Problem: Error, Equatable, CustomStringConvertible {
+    case git(String)
+    case notAWorktree(String)
+    case notAFolder(String)
+    case otherBranch(String, expected: String)
+    case hasChanges(String)
+    case noPullRequest
+
+    public var description: String {
+      switch self {
+      case .git(let message): "git failed: \(message)"
+      case .notAWorktree(let path): "\(path) exists, but it is not a worktree of the clone."
+      case .notAFolder(let path): "\(path) is not a folder, or a link is in its path."
+      case .otherBranch(let path, let expected): "\(path) is not on the branch \(expected)."
+      case .hasChanges(let path): "\(path) has work that is nowhere else, so pear leaves it alone."
+      case .noPullRequest: "A review needs a PR."
+      }
+    }
+  }
+
+  var folder: PearFolder
+  var runner: CommandRunner
+
+  public init(folder: PearFolder = PearFolder(), runner: CommandRunner = .live) {
+    self.folder = folder
+    self.runner = runner
+  }
+
+  /// The branch for a ticket that has no PR yet.
+  public static func branch(ticket: Int, title: String) -> String {
+    let words = title.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
+    var slug = ""
+    for word in words {
+      guard slug.count + word.count < 48 else { break }
+      slug += "-\(word)"
+    }
+    return "pear/\(ticket)\(slug)"
+  }
+
+  /// Uses what the main clone fetched last.
+  /// - Parameter branch: The branch of the ticket. A review does not use it.
+  public func prepare(_ request: WorkerRequest, branch: String) async throws -> URL {
+    let worktree: URL
+    switch request.role {
+    case .implementer, .shepherd:
+      worktree = folder.worktrees.appending(path: "\(request.ticket)")
+      try await prepareWork(worktree, branch)
+    case .reviewer, .critic:
+      guard let number = request.pullRequest, let sha = request.headSHA else { throw Problem.noPullRequest }
+      worktree = folder.worktrees.appending(path: "review-\(number)")
+      try await prepareReview(worktree, sha)
+    }
+    try await leaveOutOfBackups(worktree)
+    return worktree
+  }
+
+  private func prepareWork(_ worktree: URL, _ branch: String) async throws {
+    // It can have work that nobody pushed, so it stays as it is.
+    if try await exists(worktree) {
+      let current = try await git(["branch", "--show-current"], in: worktree)
+      guard current == branch else { throw Problem.otherBranch(worktree.path, expected: branch) }
+      return
+    }
+    if try await hasBranch("refs/heads/\(branch)") {
+      try await git(["worktree", "add", worktree.path, branch])
+    } else {
+      let isPushed = try await hasBranch("refs/remotes/origin/\(branch)")
+      let start = isPushed ? "origin/\(branch)" : "origin/main"
+      try await git(["worktree", "add", "--no-track", "-b", branch, worktree.path, start])
+    }
+  }
+
+  private func prepareReview(_ worktree: URL, _ sha: String) async throws {
+    guard try await exists(worktree) else {
+      try await git(["worktree", "add", "--detach", worktree.path, sha])
+      return
+    }
+    let changes = try await git(["status", "--porcelain"], in: worktree)
+    // A commit that no branch has would be lost.
+    let branches = try await git(["for-each-ref", "--count=1", "--contains", "HEAD"], in: worktree)
+    guard changes.isEmpty, !branches.isEmpty else { throw Problem.hasChanges(worktree.path) }
+    try await git(["switch", "--no-overwrite-ignore", "--detach", sha], in: worktree)
+  }
+
+  private func exists(_ worktree: URL) async throws -> Bool {
+    guard try isFolder(worktree) else { return false }
+    let commonFolder = ["--path-format=absolute", "--git-common-dir"]
+    let clone = try await git(["rev-parse"] + commonFolder)
+    // git looks in the parent folders too. `--show-cdup` is empty only at the top.
+    let arguments = ["-C", worktree.path, "rev-parse", "--show-cdup"] + commonFolder
+    let result = try await runner.run(Command("git", arguments))
+    guard result.exitCode == 0, result.text == clone else { throw Problem.notAWorktree(worktree.path) }
+    return true
+  }
+
+  /// False when nothing is there. A link anywhere in the path is an error, because it
+  /// can lead to the main clone or out of pear's folder.
+  private func isFolder(_ url: URL) throws -> Bool {
+    let descriptor = open(url.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW_ANY)
+    guard descriptor < 0 else {
+      close(descriptor)
+      return true
+    }
+    let error = POSIXError.last
+    switch error.code {
+    case .ENOENT: return false
+    case .ELOOP, .ENOTDIR: throw Problem.notAFolder(url.path)
+    default: throw error
+    }
+  }
+
+  private func hasBranch(_ name: String) async throws -> Bool {
+    let arguments = ["-C", folder.clone.path, "show-ref", "--verify", "--quiet", name]
+    return try await runner.run(Command("git", arguments)).exitCode == 0
+  }
+
+  /// Time Machine skips the build products. `tmutil` needs folders that exist.
+  private func leaveOutOfBackups(_ worktree: URL) async throws {
+    let builds = [".build", "OrchardKit/.build"].map { worktree.appending(path: $0) }
+    for build in builds where try !isFolder(build) {
+      try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
+    }
+    // A failure only makes the backup larger, so the work goes on.
+    _ = try? await runner.run(Command("tmutil", ["addexclusion"] + builds.map(\.path)))
+  }
+
+  @discardableResult
+  private func git(_ arguments: [String], in directory: URL? = nil) async throws -> String {
+    let path = (directory ?? folder.clone).path
+    let result = try await runner.run(Command("git", ["-C", path] + arguments))
+    guard result.exitCode == 0 else { throw Problem.git(result.message) }
+    return result.text
+  }
+}
