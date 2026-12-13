@@ -165,6 +165,15 @@ import Testing
     #expect(snapshot.truncated.map(\.description) == ["label events of #62", "label events of #64"])
   }
 
+  @Test func saysWhenGitHubHasOlderComments() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""comments":{"nodes":[{"#,
+      with: #""comments":{"pageInfo":{"hasPreviousPage":true},"nodes":[{"#
+    )
+
+    #expect(snapshot.truncated.map(\.description) == ["comments of #12"])
+  }
+
   @Test func saysWhenGitHubHasMore() throws {
     let snapshot = try recordedSnapshot(
       replacing: #""hasNextPage":false"#,

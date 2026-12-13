@@ -94,6 +94,68 @@ import Testing
     )
   }
 
+  @Test func marksStuckWhenTwoShepherdsLeaveAConflictWithAutoMergeOn() {
+    let shepherd = request(.shepherd, "shepherd", sha: "aaa")
+    let runs = [
+      run(shepherd, .judged(.unfinished), id: "first", startedAt: minute(1)),
+      run(shepherd, .ended, id: "second", startedAt: minute(2)),
+    ]
+    let conflict = reviewedPullRequest {
+      $0.autoMergeIsOn = true
+      $0.mergeability = .conflicting
+    }
+
+    let actions = plan([ticket], [conflict], runs: runs)
+
+    #expect(
+      actions.prefix(2) == [.finishRun(id: "second", .unfinished), .addLabel("pear:stuck", to: 1)]
+    )
+    #expect(actions.count == 3)
+  }
+
+  @Test func twoTicketsWithOnePRHaveOneCount() {
+    let critic = request(.critic, "critic", sha: "aaa")
+    let runs = [
+      run(critic, .judged(.unfinished), startedAt: minute(1)),
+      run(request(.critic, "critic", ticket: 2, sha: "aaa"), .judged(.unfinished), startedAt: minute(2)),
+    ]
+    let shared = reviewedPullRequest {
+      $0.closingIssues = [1, 2]
+      $0.statuses["pear/pr-review"] = nil
+    }
+    let freed = claimedTicket(2) {
+      $0.comments = [Ticket.Comment(author: "brianpartridge", createdAt: minute(3), body: "Try again.")]
+    }
+
+    let actions = plan([ticket, claimedTicket(2)], [shared], runs: runs)
+
+    #expect(actions.first == .addLabel("pear:stuck", to: 1))
+    #expect(actions.count == 2)
+    #expect(plan([ticket, freed], [shared], runs: runs) == [.start(critic)])
+  }
+
+  @Test func twoTicketsWithoutAPRHaveTheirOwnCounts() {
+    let runs = [
+      run(request(.implementer, "1", ticket: 2), .judged(.unfinished), startedAt: minute(1)),
+      run(request(.implementer, "1", ticket: 2), .judged(.unfinished), startedAt: minute(2)),
+    ]
+
+    #expect(plan([ticket], runs: runs) == [.start(implementer)])
+  }
+
+  @Test func restartsTheNewestInterruptedWorker() {
+    let runs = [
+      run(request(.shepherd, "shepherd", sha: "aaa"), .judged(.unfinished), startedAt: minute(2)),
+      run(implementer, .judged(.unfinished), startedAt: minute(1)),
+    ]
+
+    #expect(
+      plan([ticket], [pullRequest { $0.headSHA = "bbb" }], runs: runs) == [
+        .start(request(.shepherd, "shepherd", sha: "bbb"))
+      ]
+    )
+  }
+
   @Test func restartsAReviewerOnlyForTheSameCommit() {
     let runs = [run(request(.reviewer, "review", sha: "aaa"), .judged(.unfinished))]
     let failed = pullRequest { $0.statuses = ["pear/self-review": status(.failure)] }

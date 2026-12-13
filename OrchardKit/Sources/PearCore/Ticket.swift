@@ -57,7 +57,7 @@ public struct Ticket: Equatable, Sendable {
   public var assignees: [String]
   public var epic: Epic?
   public var blockers: [Blocker]
-  /// The last 10, oldest first.
+  /// The last 50, oldest first.
   public var comments: [Comment]
 
   /// The fields in the Project. Each is nothing when it is empty there, or when

@@ -34,6 +34,7 @@ extension Response.Issue {
       (.epicLabels, parent?.labels.hasMore ?? false),
       (.blockers, blockedBy.hasMore),
       (.projects, projectItems.hasMore),
+      (.comments, comments.hasMore),
     ]
     return lists.filter(\.1).map(\.0)
   }

@@ -44,8 +44,13 @@ import Testing
     #expect(plan([ticket], [pullRequest { $0.openThreadCount = 1 }]) == [])
   }
 
-  @Test func startsTheCriticAfterSelfReview() {
-    let pullRequest = reviewedPullRequest { $0.statuses["pear/pr-review"] = nil }
+  @Test(arguments: [nil, status(.pending)])
+  func startsTheCriticAfterSelfReview(prReview: PullRequest.CommitStatus?) {
+    let pullRequest = reviewedPullRequest {
+      $0.statuses["pear/pr-review"] = prReview
+      // The critic is before the shepherd in the table.
+      $0.checks["lint"] = .failure
+    }
 
     #expect(plan([ticket], [pullRequest]) == [.start(request(.critic, "critic", sha: "aaa"))])
   }
@@ -113,6 +118,17 @@ import Testing
     }
 
     #expect(plan([ticket], [pullRequest]) == [.start(request(.implementer, "1"))])
+  }
+
+  @Test func usesTheNewestPR() {
+    let older = pullRequest {
+      $0.number = 99
+      $0.labels = ["pear:needs-self-review"]
+    }
+
+    #expect(
+      plan([ticket], [older, reviewedPullRequest()]) == [.start(request(.shepherd, "shepherd", sha: "aaa"))]
+    )
   }
 
   @Test func startsOneWorkerForAPRThatClosesTwoTickets() {

@@ -21,6 +21,10 @@ private struct Planner {
   /// The workers that live now, and the ones that this plan starts.
   var live: [WorkerRequest]
   var actions: [Action] = []
+  /// The ready tickets that this plan claims.
+  var claimed: Set<Int> = []
+  /// The PRs that this plan has looked at. One PR can close two tickets.
+  var handled: Set<Int> = []
 
   /// Highest priority first, then oldest.
   let tickets: [Ticket]
@@ -40,10 +44,15 @@ private struct Planner {
     }
     let known = Set(snapshot.tickets.map(\.number) + snapshot.pullRequests.map(\.number))
     incomplete = Set(
-      snapshot.truncated.filter { $0.list != .epicLabels && $0.list != .labelEvents }.compactMap(\.number)
+      snapshot.truncated
+        .filter { ![.epicLabels, .labelEvents, .comments].contains($0.list) }
+        .compactMap(\.number)
     )
+    // Anyone can open a PR with a long list of issues. It must not stop the work.
+    let workerPRs = Set(snapshot.pullRequests.filter { $0.isFromWorker(config) }.map(\.number))
     showsEveryItem = snapshot.truncated.allSatisfy { truncation in
-      truncation.list != .closingIssues && truncation.number.map(known.contains) ?? false
+      guard let number = truncation.number, known.contains(number) else { return false }
+      return truncation.list != .closingIssues || !workerPRs.contains(number)
     }
   }
 
@@ -92,11 +101,11 @@ private struct Planner {
       return !pullRequest.labels.contains(Label.needsSelfReview)
         && (verdict == .success || pullRequest.labels.contains(Label.changesRequested))
     case .shepherd:
-      // It pushed and asked for a new review, or turned on auto-merge, or answered
-      // every thread without a push.
+      // It pushed and asked for a new review, or nothing is left for a shepherd.
+      // Auto-merge alone proves nothing, because it can be on from an earlier run.
       return pullRequest.labels.contains(Label.needsSelfReview)
-        || pullRequest.autoMergeIsOn
-        || nextRole(for: pullRequest) == .critic
+        || (pullRequest.statuses[Status.selfReview]?.state == .success
+          && nextRole(for: pullRequest) != .shepherd)
     }
   }
 
@@ -111,7 +120,7 @@ private struct Planner {
 
       if isBusy(ticket, pullRequest) { continue }
       if has(Label.needsBrian, ticket, pullRequest) {
-        if hasAnswer(ticket) { removeLabel(Label.needsBrian, ticket, pullRequest) }
+        if hasAnswer(ticket, pullRequest) { removeLabel(Label.needsBrian, ticket, pullRequest) }
         // The work goes on in the next tick, when the label is really gone.
         continue
       }
@@ -121,6 +130,7 @@ private struct Planner {
         start(.implementer, ticket, nil)
         continue
       }
+      guard handled.insert(pullRequest.number).inserted else { continue }
       guard let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest) else { continue }
       if role == .reviewer, pullRequest.labels.contains(Label.changesRequested) {
         actions.append(.removeLabel(Label.changesRequested, from: pullRequest.number))
@@ -148,7 +158,8 @@ private struct Planner {
     if pullRequest.labels.contains(Label.needsSelfReview) { return .reviewer }
     if pullRequest.labels.contains(Label.changesRequested) { return .implementer }
     if pullRequest.statuses[Status.selfReview]?.state != .success { return nil }
-    if prReview == nil { return .critic }
+    // A critic that died can leave `pending`.
+    if prReview == nil || prReview == .pending { return .critic }
     if pullRequest.openThreadCount > 0 || ci.contains(.failure) || pullRequest.mergeability == .conflicting {
       return .shepherd
     }
@@ -162,9 +173,11 @@ private struct Planner {
   /// A worker can stop with a question, or die, before it adds the label that
   /// starts the next role. No row of the table matches then, so it starts again.
   func interruptedRole(_ ticket: Ticket, _ pullRequest: PullRequest) -> Role? {
+    let numbers = sharing(ticket, pullRequest).map(\.number)
+    let runs = runs.filter { numbers.contains($0.request.ticket) }
     guard
       pullRequest.statuses[Status.selfReview]?.state != .success,
-      let last = runs.filter({ $0.request.ticket == ticket.number }).max(by: { $0.startedAt < $1.startedAt }),
+      let last = runs.max(by: { $0.startedAt < $1.startedAt }),
       last.state == .judged(.unfinished) || last.state == .judged(.askedBrian)
     else { return nil }
     switch last.request.role {
@@ -183,12 +196,16 @@ private struct Planner {
       guard isComplete(ticket, pullRequest), !isBusy(ticket, pullRequest) else { continue }
       let modules = modulesInUse(apartFrom: ticket)
       guard modules.isDisjoint(with: ticket.body.modules.map { $0.lowercased() }) else { continue }
-      start(
-        .implementer,
-        ticket,
-        pullRequest,
-        first: [.addLabel(Label.claimed, to: ticket.number), .setStatus(.inProgress, ticket: ticket.number)]
-      )
+      let claim: [Action] = [
+        .addLabel(Label.claimed, to: ticket.number), .setStatus(.inProgress, ticket: ticket.number),
+      ]
+      if pullRequest == nil {
+        start(.implementer, ticket, nil, first: claim)
+      } else {
+        // The state of the PR decides the role, in the next tick.
+        claimed.insert(ticket.number)
+        actions += claim
+      }
     }
   }
 
@@ -196,7 +213,8 @@ private struct Planner {
     let others = tickets.filter { other in
       // The label of an incomplete ticket can be one that GitHub cut off.
       other.number != ticket.number
-        && (other.isRunning || isBusy(other, nil) || incomplete.contains(other.number))
+        && (other.isRunning || isBusy(other, nil) || claimed.contains(other.number)
+          || incomplete.contains(other.number))
     }
     return Set(others.flatMap(\.body.modules).map { $0.lowercased() })
   }
@@ -213,7 +231,9 @@ private struct Planner {
       headSHA: pullRequest?.headSHA
     )
     // A comment from Brian starts the count again, so that he can free a stuck ticket.
-    let start = newestComment(on: ticket, by: config.gateLogin) ?? .distantPast
+    let start =
+      sharing(ticket, pullRequest).compactMap { newestComment(on: $0, by: config.gateLogin) }.max()
+      ?? .distantPast
     let failed = runs.filter {
       $0.request.isSameJob(as: request) && $0.state == .judged(.unfinished) && $0.startedAt > start
     }
@@ -253,7 +273,7 @@ private struct Planner {
   /// The newest one, if a worker opened more than one.
   func pullRequest(for ticket: Ticket) -> PullRequest? {
     snapshot.pullRequests.last {
-      $0.author == config.robotLogin && !$0.isFromFork && $0.closingIssues.contains(ticket.number)
+      $0.isFromWorker(config) && $0.closingIssues.contains(ticket.number)
     }
   }
 
@@ -268,21 +288,41 @@ private struct Planner {
     }
   }
 
-  func has(_ label: String, _ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
-    ticket.labels.contains(label) || pullRequest?.labels.contains(label) ?? false
+  /// The ticket, and each other one that the PR closes.
+  func sharing(_ ticket: Ticket, _ pullRequest: PullRequest?) -> [Ticket] {
+    tickets.filter {
+      $0.number == ticket.number || pullRequest?.closingIssues.contains($0.number) ?? false
+    }
   }
 
-  /// Brian wrote on the ticket after pear-robot's newest comment, which has the question.
-  func hasAnswer(_ ticket: Ticket) -> Bool {
-    guard
-      let question = newestComment(on: ticket, by: config.robotLogin),
-      let answer = newestComment(on: ticket, by: config.gateLogin)
-    else { return false }
-    return answer > question
+  func has(_ label: String, _ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
+    sharing(ticket, pullRequest).contains { $0.labels.contains(label) }
+      || pullRequest?.labels.contains(label) ?? false
+  }
+
+  /// Brian wrote on the ticket after the question. The question is pear-robot's
+  /// newest comment, or it is on the PR and only the label shows its time.
+  func hasAnswer(_ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
+    guard let answer = newestComment(on: ticket, by: config.gateLogin) else { return false }
+    let label = pullRequest?.labelEvents.filter { $0.kind == .added && $0.label == Label.needsBrian }
+    let questions = [newestComment(on: ticket, by: config.robotLogin), label?.map(\.createdAt).max()]
+      .compactMap(\.self)
+    if questions.isEmpty {
+      // A question that GitHub cut off is older than every comment that we see.
+      return snapshot.truncated.contains(Snapshot.Truncation(list: .comments, number: ticket.number))
+    }
+    return questions.allSatisfy { answer > $0 }
   }
 
   func newestComment(on ticket: Ticket, by login: String) -> Date? {
     ticket.comments.filter { $0.author == login }.map(\.createdAt).max()
+  }
+}
+
+extension PullRequest {
+  /// pear acts only on a PR that a worker opened in this repo.
+  fileprivate func isFromWorker(_ config: PearConfig) -> Bool {
+    author == config.robotLogin && !isFromFork
   }
 }
 

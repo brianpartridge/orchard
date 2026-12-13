@@ -16,6 +16,7 @@ public struct Snapshot: Equatable, Sendable {
       case labels
       case epicLabels = "epic labels"
       case blockers
+      case comments
       case projects = "Projects"
       case closingIssues = "closing issues"
       case reviewThreads = "review threads"

@@ -70,6 +70,26 @@ import Testing
     #expect(outcome(.shepherd, reviewedPullRequest { $0.autoMergeIsOn = true }) == .finished)
   }
 
+  @Test func autoMergeFromAnEarlierRunDoesNotFinishAShepherd() {
+    let merging = reviewedPullRequest { $0.autoMergeIsOn = true }
+    var conflict = merging
+    conflict.mergeability = .conflicting
+    var thread = merging
+    thread.openThreadCount = 1
+    let pushed = pullRequest {
+      $0.headSHA = "bbb"
+      $0.autoMergeIsOn = true
+    }
+
+    #expect(outcome(.shepherd, conflict) == .unfinished)
+    #expect(outcome(.shepherd, thread) == .unfinished)
+    #expect(outcome(.shepherd, pushed) == .unfinished)
+  }
+
+  @Test func aShepherdThatAnsweredEveryThreadIsFinishedWhileCIRuns() {
+    #expect(outcome(.shepherd, reviewedPullRequest { $0.checks["test"] = .pending }) == .finished)
+  }
+
   @Test func aQuestionEndsEachRole() {
     let ticket = claimedTicket(1) { $0.labels.insert("needs:brian") }
 

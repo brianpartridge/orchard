@@ -26,10 +26,11 @@ public struct WorkerRequest: Equatable, Sendable {
   public var pullRequest: Int?
   public var headSHA: String?
 
-  /// The same job. A new commit makes a new job.
+  /// The same job. A new commit makes a new job. A PR that closes two tickets is
+  /// one job, so the ticket counts only when there is no PR.
   func isSameJob(as other: WorkerRequest) -> Bool {
-    role == other.role && ticket == other.ticket && pullRequest == other.pullRequest
-      && headSHA == other.headSHA
+    role == other.role && pullRequest == other.pullRequest && headSHA == other.headSHA
+      && (pullRequest != nil || ticket == other.ticket)
   }
 }
 

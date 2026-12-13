@@ -21,6 +21,20 @@ import Testing
     #expect(plan([], [other], runs: [ended], truncated: [truncation]) == [])
   }
 
+  @Test(
+    arguments: [{ $0.author = "someone" }, { $0.isFromFork = true }]
+      as [@Sendable (inout PullRequest) -> Void]
+  )
+  func aPRFromAStrangerDoesNotStopTheWork(change: @Sendable (inout PullRequest) -> Void) {
+    #expect(
+      plan(
+        [readyTicket(1)],
+        [pullRequest(change)],
+        truncated: [Snapshot.Truncation(list: .closingIssues, number: 100)]
+      ) == claim(1, worker: "1")
+    )
+  }
+
   @Test func aTicketWithAPRGoesOnWhenIssuesAreHidden() {
     #expect(
       plan(
@@ -61,6 +75,7 @@ import Testing
         [reviewedPullRequest()],
         truncated: [
           Snapshot.Truncation(list: .epicLabels, number: 1),
+          Snapshot.Truncation(list: .comments, number: 1),
           Snapshot.Truncation(list: .labelEvents, number: 100),
         ]
       ) == [.start(request(.shepherd, "shepherd", sha: "aaa"))]

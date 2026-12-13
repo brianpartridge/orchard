@@ -41,6 +41,36 @@ import Testing
     )
   }
 
+  @Test func anAnswerIsLaterThanAQuestionOnThePR() {
+    let asking = pullRequest {
+      $0.labels = ["needs:brian"]
+      $0.labelEvents = [
+        PullRequest.LabelEvent(kind: .added, label: "needs:brian", actor: "pear-robot", createdAt: minute(5))
+      ]
+    }
+    let remark = [(author: "pear-robot", minute: 0), (author: "brianpartridge", minute: 3)]
+    let answer = remark + [(author: "brianpartridge", minute: 6)]
+
+    #expect(plan([ticket(remark, asks: false)], [asking]) == [])
+    #expect(plan([ticket(answer, asks: false)], [asking]) == [.removeLabel("needs:brian", from: 100)])
+  }
+
+  @Test func anAnswerCountsWhenTheQuestionIsCutOff() {
+    let comments = [(author: "someone", minute: 2), (author: "brianpartridge", minute: 3)]
+    let cutOff = Snapshot.Truncation(list: .comments, number: 1)
+
+    #expect(plan([ticket(comments)], truncated: [cutOff]) == [.removeLabel("needs:brian", from: 1)])
+    #expect(plan([ticket(comments)]) == [])
+  }
+
+  @Test(arguments: ["needs:brian", "pear:stuck"])
+  func aLabelStopsEachTicketOfThePR(label: String) {
+    let waiting = claimedTicket(1) { $0.labels.insert(label) }
+    let shared = reviewedPullRequest { $0.closingIssues = [1, 2] }
+
+    #expect(plan([waiting, claimedTicket(2)], [shared]) == [])
+  }
+
   @Test func anAnswerFromAnotherAccountDoesNot() {
     #expect(plan([ticket([(author: "pear-robot", minute: 2), (author: "someone", minute: 3)])]) == [])
   }

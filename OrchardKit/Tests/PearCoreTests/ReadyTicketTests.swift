@@ -52,6 +52,13 @@ import Testing
     #expect(plan([first, second]) == claim(1, worker: "1"))
   }
 
+  @Test func onlyClaimsATicketThatHasAPR() {
+    let first = readyTicket(1) { $0.body.sections[.modules] = "Shell" }
+    let second = readyTicket(2) { $0.body.sections[.modules] = "Shell" }
+
+    #expect(plan([first, second], [reviewedPullRequest()]) == claim(1, worker: "1").dropLast())
+  }
+
   @Test func startsTwoImplementersAtMost() {
     #expect(
       plan([readyTicket(1), readyTicket(2), readyTicket(3)]) == claim(1, worker: "1") + claim(2, worker: "2")
