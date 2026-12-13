@@ -53,6 +53,7 @@
         "~/Development/pear/quarantine",
         "~/Development/pear/builds",
         "~/Development/orchard/.git",
+        "~/Library/Caches/org.swift.swiftpm/manifests/ManifestLoading",
         "/private/var/folders/sd/cdtxzyzx0978bz18zkznx0wh0000gn/T"
       ],
       "denyWrite": [

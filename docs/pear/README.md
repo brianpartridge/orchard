@@ -169,7 +169,7 @@ PR Build archives the normal Orchard scheme, so the build is the same app and go
 
 `.claude/worker-settings.json` turns on Claude Code's sandbox with `failIfUnavailable`, so a worker never runs unsandboxed. On macOS it uses Seatbelt, and it covers every command a worker runs and their child processes.
 
-- **Writes:** the worktree, `quarantine` and `builds` in `~/Development/pear`, `~/Development/orchard/.git` (worktree commits live there), and the temporary folders. Nothing else in Brian's home folder, including his other projects in `~/Development`.
+- **Writes:** the worktree, `quarantine` and `builds` in `~/Development/pear`, `~/Development/orchard/.git` (worktree commits live there), the temporary folders, and one folder for Xcode's diagnostics. Nothing else in Brian's home folder, including his other projects in `~/Development`.
 - **No writes:** `state`, `logs` and `www` in `~/Development/pear`, and `config` and `hooks` in `~/Development/orchard/.git`. pear and Brian's own programs use these files outside the sandbox.
 - **Reads:** blocked for personal folders (Documents, Desktop, Downloads, Pictures, Mail, Messages, iCloud Drive), the keychains, `~/.ssh`, `~/.config/gh` and other credential files. Deny rules give the Read tool the same limits, since the sandbox covers only commands.
 - **Network:** GitHub only, for `gh`, `git` and Swift packages. Anything else is refused without a prompt.
@@ -188,6 +188,7 @@ Each of these has a reason. Remove one only after a worker passes the checks bel
 | `enableWeakerNetworkIsolation` | `gh` cannot check a TLS certificate without macOS's trust service. With this, `gh` stays in the sandbox. The trust service can make its own connections, so it is a small hole in the network rule. |
 | No command is exempt | An exempt `git merge origin/main` let a worker replace its own guard hook: it can choose what `origin/main` is, and the hook runs outside the sandbox. |
 | Workers have a package cache in `builds` | Brian's own builds start git in SwiftPM's normal cache, outside the sandbox, and git runs the hooks of a cached repository. |
+| `manifests/ManifestLoading` in SwiftPM's normal cache | Xcode always writes its diagnostics of a package manifest there, also with `-packageCachePath`. The folder has no programs. |
 | `claudeMdExcludes` | Brian's own `~/.claude/CLAUDE.md` is for his sessions. |
 
 ### What it does not stop
