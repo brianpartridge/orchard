@@ -5,21 +5,21 @@
 - **New dependencies:** seven packages that we add directly. See *New dependencies*.
 - **CloudKit container:** None. No applet syncs in version 1.
 
-This plan has 49 tickets. Brian starts tickets 1 to 8 by hand. After tickets 7 and 8, `pear tick` starts the rest, except tickets 14 and 39, which Brian also starts.
+This plan has 49 tickets. Each number with a `#` is the number of its GitHub issue. Brian starts tickets #8 to #15 by hand. After tickets #14 and #15, `pear tick` starts the rest, except tickets #21 and #46, which Brian also starts.
 
 ## Decisions
 
 Brian made these decisions on 2026-12-12.
 
-1. **The design gate stays.** Wireframes are required for the Counter and Quotes screens. Only tickets 37, 38, 46, 47 and 48 start in Design. The launcher, Settings and Data screens are not drawn.
+1. **The design gate stays.** Wireframes are required for the Counter and Quotes screens. Only tickets #44, #45, #53, #54 and #55 start in Design. The launcher, Settings and Data screens are not drawn.
 2. **Pear comes first.** The order is the app skeleton, then the dispatcher, then everything else.
-3. **Xcode is 27.2.** Ticket 1 carries the `.xcode-version` change.
+3. **Xcode is 27.2.** Ticket #8 carries the `.xcode-version` change.
 4. **The code-owner gate is on.** A PR that changes a code-owned path needs Brian's approval.
 5. **pear may remove a merged ticket's worktree.** It uses plain `git worktree remove`, only when the PR merged and the worktree is clean and pushed. Git itself refuses when a file is changed or untracked. pear must check the merge and the push itself.
 6. **A push removes earlier approvals.** "Dismiss stale pull request approvals when new commits are pushed" is on in the `main` ruleset. So Brian approves a code-owned PR after its last push.
 7. **An applet owns its database.** Database lifecycle, migrations, backup and recovery are the applet's concern. The shell has no code for them. They are principles that each applet follows, in the `applet-persistence` skill and section 2 of the spec. This PR changes both.
 8. **One `Package.swift` and one `Package.resolved`.** Both are in `OrchardKit`. `pear` is a target in that package, not a package of its own.
-9. **The PR reviewer is a setting.** Copilot is a trial, so that a different agent reviews Claude's work. The repo variable `PEAR_PR_REVIEWER` is `claude` or `copilot`. Ticket 49 builds it. Until then pear uses the critic. When Copilot's credits run out, the critic takes over.
+9. **The PR reviewer is a setting.** Copilot is a trial, so that a different agent reviews Claude's work. The repo variable `PEAR_PR_REVIEWER` is `claude` or `copilot`. Ticket #57 builds it. Until then pear uses the critic. When Copilot's credits run out, the critic takes over.
 10. **Every Claude review runs at high effort.** This is true for the reviewer and the critic, on Opus and on Fable.
 
 ## Approach
@@ -28,7 +28,7 @@ Brian made these decisions on 2026-12-12.
 
 The app is one thin target and one local package, `OrchardKit`. The dispatcher `pear` is a Mac command-line tool in the same package. It shares no module with the app, so work on the two can run at the same time.
 
-Tickets 1 to 3 make CI, the app and the package real. Then the bootstrap has two branches. Ticket 8 proves the worker sandbox. Tickets 4 to 7 make `pear tick` real. The handover needs both branches.
+Tickets #8 to #10 make CI, the app and the package real. Then the bootstrap has two branches. Ticket #15 proves the worker sandbox. Tickets #11 to #14 make `pear tick` real. The handover needs both branches.
 
 Module names in the ticket table are fixed words. `pear` compares them to find overlap: `App`, `AppletKit`, `Platform`, `DesignSystem`, `Shell`, `AppletRegistry`, `TestSupport`, `CounterApplet`, `QuotesApplet`, `pear`, `CI`, `AgentRules`. `CI` means `Makefile`, `Scripts/`, `.github/` and `ci_scripts/`.
 
@@ -37,7 +37,7 @@ Module names in the ticket table are fixed words. `pear` compares them to find o
 - **Tools version 6.4.** Platforms are `.iOS(.v27)` and `.macOS(.v27)`. The GitHub runner is macOS 27, so host tests can run there.
 - **Language mode.** Every module uses Swift 6 mode with complete checking and the `ExistentialAny` feature. No module uses main-actor default isolation. The installed pfw ComposableArchitecture skill has no 1.x build settings, so this plan sets them. TCA 1.26 itself builds in Swift 6 mode.
 - **Warnings are errors** through `.treatAllWarnings(as: .error)` on each OrchardKit target and `SWIFT_TREAT_WARNINGS_AS_ERRORS` in the app's xcconfig. Do not pass `-warnings-as-errors` to `swift build`, because it also reaches the third-party packages.
-- **Every OrchardKit module must compile for macOS,** because `swift test` builds the whole package on the host. `fullScreenCover`, `navigationBarTitleDisplayMode`, `.topBarTrailing`, `EditButton` and `.insetGrouped` do not exist there. Applets may not use platform checks. So an applet uses API that both platforms have, or a `DesignSystem` modifier from ticket 24.
+- **Every OrchardKit module must compile for macOS,** because `swift test` builds the whole package on the host. `fullScreenCover`, `navigationBarTitleDisplayMode`, `.topBarTrailing`, `EditButton` and `.insetGrouped` do not exist there. Applets may not use platform checks. So an applet uses API that both platforms have, or a `DesignSystem` modifier from ticket #31.
 - **Platform checks** in `Platform`, `DesignSystem` and `Shell` use `#if os(iOS)`. It is true for Mac Catalyst too. `BGTaskScheduler` does not exist on macOS, so it needs this check.
 - **One test target per module.** The `Orchard` test plan lists every package test target except `PearCoreTests`, which runs on the Mac host only. A ticket that adds a test target also adds it to `Orchard.xctestplan`.
 - **Tests run one at a time.** `swift test` uses `--no-parallel`, and the test plans turn parallel runs off. `TestStore` changes one process-wide executor hook, and all package tests run in one process. Parallel suites would make random failures.
@@ -54,7 +54,7 @@ Module names in the ticket table are fixed words. `pear` compares them to find o
 
 ### The AppletKit contract
 
-Ticket 20 adds these types. Later tickets add a field only when they use it.
+Ticket #27 adds these types. Later tickets add a field only when they use it.
 
 | Type | Shape |
 | --- | --- |
@@ -65,7 +65,7 @@ Ticket 20 adds these types. Later tickets add a field only when they use it.
 | `Applet` | `@MainActor` protocol: `static var manifest`, `static func prepareDependencies(_:)` with an empty default, `static func makeSession() -> AppletSession<Root>` |
 | `AnyApplet` | The same members, with the root view erased to `AnyView` once. `AppletRegistry.all` is `[AnyApplet]`. |
 | `DeepLink` | `.launcher` or `.applet(AppletID, URLRequestData)`, with `init?(url:)` and `url`. The host is the applet id. The applet sees only path and query. |
-| `AppletContext` | A `@DependencyClient` that an applet uses to talk to the shell. It starts with `id` and `reportUnrecognizedLink()`. Ticket 28 adds `requestNotificationPermission()`, `openSystemSettings()` and `setBadgeCount(_:)`. |
+| `AppletContext` | A `@DependencyClient` that an applet uses to talk to the shell. It starts with `id` and `reportUnrecognizedLink()`. Ticket #35 adds `requestNotificationPermission()`, `openSystemSettings()` and `setBadgeCount(_:)`. |
 
 `AppletKit` cannot import `Platform`. So an applet gets its storage clients as dependencies, never through `AppletContext`.
 
@@ -75,14 +75,14 @@ Every client is a dependency with a live and a test value. The test value fails 
 
 | Dependency | Ticket | Contract |
 | --- | --- | --- |
-| `\.storageRoots` | 3 | `applicationSupport`, `caches`, `temporary`. Only the live value asks `FileManager`. Tests use a new temporary directory. |
-| `\.appletFiles` | 21 | `read`, `write`, `list`, `moveAside`, and `url(for:)` for a library that needs a file path, such as SQLite. Paths are relative. An absolute path or `..` throws. A write goes to a temporary name, then a rename. The old file moves to quarantine first. |
-| `Quarantine` | 21 | Moves `Applets/<id>/` to `Quarantine/<id>/<timestamp>/data/` and writes `reason.json` beside `data/` |
-| `\.keyValueStore` | 22 | Codable values in the suite `net.brianpartridge.orchard.applet.<id>`. An undecodable value moves to `__quarantine.<key>.<timestamp>`. |
-| `\.defaultAppStorage` | 22 | Sharing's own dependency, set to the same suite. Its keys may not contain a full stop, so `settings.v1` keys use `keyValueStore`. |
-| `\.keychain` | 22 | Service `net.brianpartridge.orchard.applet.<id>`, after first unlock, this device only |
-| `\.notifications` | 23 | `schedule`, `pending`, `delivered`, `cancel(ids:)`, `cancelAll()`. Ids get the prefix `<id>.`. No other call exists. |
-| `\.appletLogger` | 22 | `os.Logger` with the bundle id as subsystem and the applet id as category |
+| `\.storageRoots` | #10 | `applicationSupport`, `caches`, `temporary`. Only the live value asks `FileManager`. Tests use a new temporary directory. |
+| `\.appletFiles` | #28 | `read`, `write`, `list`, `moveAside`, and `url(for:)` for a library that needs a file path, such as SQLite. Paths are relative. An absolute path or `..` throws. A write goes to a temporary name, then a rename. The old file moves to quarantine first. |
+| `Quarantine` | #28 | Moves `Applets/<id>/` to `Quarantine/<id>/<timestamp>/data/` and writes `reason.json` beside `data/` |
+| `\.keyValueStore` | #29 | Codable values in the suite `net.brianpartridge.orchard.applet.<id>`. An undecodable value moves to `__quarantine.<key>.<timestamp>`. |
+| `\.defaultAppStorage` | #29 | Sharing's own dependency, set to the same suite. Its keys may not contain a full stop, so `settings.v1` keys use `keyValueStore`. |
+| `\.keychain` | #29 | Service `net.brianpartridge.orchard.applet.<id>`, after first unlock, this device only |
+| `\.notifications` | #30 | `schedule`, `pending`, `delivered`, `cancel(ids:)`, `cancelAll()`. Ids get the prefix `<id>.`. No other call exists. |
+| `\.appletLogger` | #29 | `os.Logger` with the bundle id as subsystem and the applet id as category |
 
 `UNUserNotificationCenter.current()` crashes in a host test process. So each system service sits behind a small struct of closures, and host tests use an in-memory version.
 
@@ -154,7 +154,7 @@ A claimed ticket with no PR, no live run and no `needs:brian` starts the impleme
 
 ### pear: the PR reviewer
 
-Tickets 5 to 8 know only the critic. Ticket 49 adds the choice. The rest of the loop does not change, because both reviewers feed `pear/pr-review`.
+Tickets #12 to #15 know only the critic. Ticket #57 adds the choice. The rest of the loop does not change, because both reviewers feed `pear/pr-review`.
 
 pear reads the repo variable `PEAR_PR_REVIEWER` on each tick. `claude` and no value mean the critic. `copilot` means Copilot. Any other value means the critic, and `pear status` shows the bad value. A change applies from the next review. A finished review of a commit stays valid.
 
@@ -224,11 +224,11 @@ Brian can change any of these in review.
 10. **Each round of the shuffle is stored.** A round is one shuffled pass through the list, with its first day. Quotes that a later build adds join the next round. So a date never changes its quote.
 11. **Tickets close when their PR merges,** because the PR template says `Closes #`. Shipping adds a comment and sets Status to Shipped. The spec says that the watchdog closes tickets, but its prompt says never to close an issue.
 12. **One critic and one designer at a time.** The spec gives no limit for them.
-13. **There are no UI tests.** Ticket 2 removed them, because GitHub's runner needed 5 to 12 minutes to run seconds of tests in a simulator. CI builds both platforms and runs the package tests. `make build-mac` still uses the bundle id `net.brianpartridge.orchard.smoke-<worker>`, so that build never opens Brian's real data.
+13. **There are no UI tests.** Ticket #9 removed them, because GitHub's runner needed 5 to 12 minutes to run seconds of tests in a simulator. CI builds both platforms and runs the package tests. `make build-mac` still uses the bundle id `net.brianpartridge.orchard.smoke-<worker>`, so that build never opens Brian's real data.
 14. **Brian updates the installed `pear` himself** with `make install-pear`. pear shows when it is out of date. It never updates itself.
 15. **`--dry-run` is not in the spec.** It lets Brian check the first tick before anything starts.
-16. **The development team id may be public.** It is in every shipped app. Brian types it in during ticket 2.
-17. **Six applet tickets that write rows are `risk:low`.** They are 36, 37, 38, 43, 46 and 47. A strict reading of the `plan-tickets` skill makes them `high`. The reason is under *Tickets*.
+16. **The development team id may be public.** It is in every shipped app. Brian types it in during ticket #9.
+17. **Six applet tickets that write rows are `risk:low`.** They are #43, #44, #45, #50, #53 and #54. A strict reading of the `plan-tickets` skill makes them `high`. The reason is under *Tickets*.
 18. **Snapshot tests are on hold, and there are no SwiftUI previews.** Brian decided both on 2026-12-12. Snapshot tests slow each iteration, and nobody opens the previews in Xcode. Do not add either, or a package for them, until Brian asks.
 
 ## Open questions
@@ -237,30 +237,30 @@ None.
 
 ## Brian's prerequisites
 
-**Before ticket 1:**
+**Before ticket #8:**
 
 - [ ] Free disk space. The Mac mini has 14 GB free. Four worktrees with build products need about 40 GB, so aim for 60 GB.
 - [ ] Make `~/Development/pear/state/gh/` and `~/Development/pear/state/gitconfig`. The content is in `docs/pear/README.md`. Use the email from *How a worker starts*.
 - [ ] Create the label `approved:design`. It does not exist.
 - [ ] Add `platform` and `pear` to the Project's Applet field. Today it has `counter`, `quotes` and `shell`.
-- [ ] Run `pfw install --tool claude`. The installed skills are from May 2026 and have no TCA 1.x build settings. If the new ones do, ticket 3 follows them.
+- [ ] Run `pfw install --tool claude`. The installed skills are from May 2026 and have no TCA 1.x build settings. If the new ones do, ticket #10 follows them.
 - [ ] Not needed any more: `automationmodetool enable-automationmode-without-authentication` was for UI tests, and there are none. To undo it, run `automationmodetool disable-automationmode-without-authentication`.
 
 **Before the designer runs:**
 
 - [ ] Move Figma to the Professional plan with one Full seat. Create the team project "Orchard" and the file "Orchard Wireframes". This is still open in Phase 1.
 
-**During ticket 3:**
+**During ticket #10:**
 
 - [ ] Open the worktree's `Orchard.xcworkspace` in Xcode, build once, and choose "Trust & Enable" for each macro.
 
-**After ticket 18 (Phase 4 of the spec):**
+**After ticket #25 (Phase 4 of the spec):**
 
 - [ ] Turn on the macOS platform in the App Store Connect app record.
 - [ ] Create the Xcode Cloud workflow **Release**: start on changes to `main`, auto-cancel, Xcode 27.2, archive for internal TestFlight, post-action "Orchard Internal".
 - [ ] Create **Release Mac**: the Mac Catalyst archive, nightly, to the same group.
 - [ ] Create **PR Build**: the Orchard scheme, one manual start condition for pull requests, post-action "Orchard Internal".
-- [ ] Put the PR Build workflow id in ticket 16. Workers cannot reach App Store Connect, and the guard blocks `asc xcode-cloud run`, also with `--help`.
+- [ ] Put the PR Build workflow id in ticket #23. Workers cannot reach App Store Connect, and the guard blocks `asc xcode-cloud run`, also with `--help`.
 
 **For the Copilot trial, at any time:**
 
@@ -269,11 +269,11 @@ None.
 - [ ] In the repo, change nothing. Leave automatic Copilot review out of the ruleset. Leave Copilot approvals and the block on external Copilot licences off.
 - [ ] Set the variable: `gh variable set PEAR_PR_REVIEWER --body copilot -R brianpartridge/orchard`. Use `--body claude` to go back.
 
-Until ticket 49 merges, use the commands in `docs/pear/README.md` under *Copilot by hand*.
+Until ticket #57 merges, use the commands in `docs/pear/README.md` under *Copilot by hand*.
 
 ## Start by hand, then hand over
 
-Open every bootstrap PR as `pear-robot`. GitHub does not let an author approve their own PR, so a PR from Brian's account would need his admin bypass. For each of tickets 1 to 8:
+Open every bootstrap PR as `pear-robot`. GitHub does not let an author approve their own PR, so a PR from Brian's account would need his admin bypass. For each of tickets #8 to #15:
 
 ```
 cd ~/Development/orchard && git fetch origin
@@ -286,32 +286,32 @@ gh issue edit <issue> -R brianpartridge/orchard --add-label pear:claimed
 claude --agent implementer "Work on issue #<issue>. Follow AGENTS.md."
 ```
 
-Then run the reviewer and the critic by hand, as `docs/pear/README.md` shows under *Reviews*. Use `PEAR_ROLE=reviewer` for the first and `PEAR_ROLE=critic` for the second. Copilot can replace the critic here. Both agent files use Opus at high effort, so add no model or effort. Before ticket 8 merges, run the reviewer in a normal session, because `make verify` may fail in the sandbox.
+Then run the reviewer and the critic by hand, as `docs/pear/README.md` shows under *Reviews*. Use `PEAR_ROLE=reviewer` for the first and `PEAR_ROLE=critic` for the second. Copilot can replace the critic here. Both agent files use Opus at high effort, so add no model or effort. Before ticket #15 merges, run the reviewer in a normal session, because `make verify` may fail in the sandbox.
 
-**Handover point: tickets 7 and 8 are merged.** Brian then does this:
+**Handover point: tickets #14 and #15 are merged.** Brian then does this:
 
 1. `cd ~/Development/orchard && git pull && make install-pear`.
 2. `pear tick --dry-run`. Read the list. It must name only tickets that he expects.
 3. Copy `Tools/pear/launchd/net.brianpartridge.pear.tick.plist` to `~/Library/LaunchAgents/` and load it with the command in the file.
 4. After 10 minutes, check that a worker is still alive after its tick ended, and that its log grows.
 
-Two later tickets also need Brian: ticket 14, because the question goes to his phone, and ticket 39, because the sandbox blocks the quote sources.
+Two later tickets also need Brian: ticket #21, because the question goes to his phone, and ticket #46, because the sandbox blocks the quote sources.
 
 ## Design
 
-One designer run draws both applets on the Figma page "0000 Orchard foundation". Brian can start it by hand when Figma is ready: `claude --agent designer "Draw the wireframes for epic #<epic>"`. After ticket 11, pear starts it.
+One designer run draws both applets on the Figma page "0000 Orchard foundation". Brian can start it by hand when Figma is ready: `claude --agent designer "Draw the wireframes for epic #<epic>"`. After ticket #18, pear starts it.
 
 `approved:design` on the epic approves every screen. On one ticket it approves only that ticket, so Counter need not wait for Quotes.
 
 | Screen | Ticket | States to draw |
 | --- | --- | --- |
-| Counter: list | 37 | Empty with Add. Three counters. Long titles with large and negative counts. A button that is off at the largest number. The "Link not recognised" banner. The largest text size. A Mac window. |
-| Counter: add or rename sheet | 37 | Add with an empty title, so Save is off. Rename with the old title filled in. |
-| Counter: reorder and delete | 38 | One row in the middle of a drag. The delete action on a row. |
-| Counter: Recently Deleted | 38 | Empty. Two counters with Restore. |
-| Quotes: Today | 46 | A normal quote. A long quote. A favourite. A past day, opened from a notification. Notifications off. The largest text size. A Mac window. |
-| Quotes: History | 47 | One day only. Many days. The favourites filter. The filter with no favourites. |
-| Quotes: Settings | 48 | Off. On with the time. Permission denied, with the link to iOS Settings. |
+| Counter: list | #44 | Empty with Add. Three counters. Long titles with large and negative counts. A button that is off at the largest number. The "Link not recognised" banner. The largest text size. A Mac window. |
+| Counter: add or rename sheet | #44 | Add with an empty title, so Save is off. Rename with the old title filled in. |
+| Counter: reorder and delete | #45 | One row in the middle of a drag. The delete action on a row. |
+| Counter: Recently Deleted | #45 | Empty. Two counters with Restore. |
+| Quotes: Today | #53 | A normal quote. A long quote. A favourite. A past day, opened from a notification. Notifications off. The largest text size. A Mac window. |
+| Quotes: History | #54 | One day only. Many days. The favourites filter. The filter with no favourites. |
+| Quotes: Settings | #55 | Off. On with the time. Permission denied, with the link to iOS Settings. |
 
 ## New dependencies
 
@@ -326,7 +326,7 @@ Versions are the latest releases on 2026-12-12.
 | `swift-url-routing` | 0.7.0 | MIT | AppletKit, applets | The spec's router. The same definition parses and prints. |
 | `swift-argument-parser` | 1.8.2 | Apache-2.0 | `pear` only | Subcommands, flags and help for `pear`. |
 
-These bring more packages, all MIT or Apache-2.0: GRDB, StructuredQueries, CasePaths, Clocks, CustomDump, IdentifiedCollections, IssueReporting, Navigation, Perception, ConcurrencyExtras, Parsing, CombineSchedulers, Tagged, swift-collections and swift-syntax. Ticket 3 lists the final set in its PR.
+These bring more packages, all MIT or Apache-2.0: GRDB, StructuredQueries, CasePaths, Clocks, CustomDump, IdentifiedCollections, IssueReporting, Navigation, Perception, ConcurrencyExtras, Parsing, CombineSchedulers, Tagged, swift-collections and swift-syntax. Ticket #10 lists the final set in its PR.
 
 ## Scaffold defects
 
@@ -334,91 +334,91 @@ The planner read each file. "Tested" means that a small test on this Mac showed 
 
 | # | Where | Problem | Fixed in |
 | --- | --- | --- | --- |
-| 1 | `Makefile:4` | macOS has GNU make 3.81, which ignores `.SHELLFLAGS`. `false \| cat` returns success in a recipe (tested). So a failed `xcodebuild` piped to `xcbeautify` passes `make verify` and CI. | 1 |
-| 2 | `Makefile:21`, `:54`, `Scripts/check-deps.sh:17` | SwiftPM and `xcodebuild` start their own sandbox. Inside the worker sandbox this fails with `sandbox_apply: Operation not permitted` (tested). No worker could build. | 1, 8 |
-| 3 | `Makefile:70` | The simulator pins the model but not the runtime. The runner has three iOS runtimes. | 1 |
-| 4 | `Makefile:47`, `:65` | The Mac Catalyst build has no signing override. The runner has no certificate. | 1 |
-| 5 | `Scripts/lint-sandbox.sh:8`, `:83` | The lint checks every module in `OrchardKit`. `pear` is a Mac tool. It must print, and it must use `FileManager` and real folders. | 4 |
-| 6 | `Makefile:54` | `--parallel` conflicts with `TestStore`'s process-wide hook. `--no-parallel` makes Swift Testing serial (tested). | 1 |
-| 7 | `Makefile:21`, `ci.yml` | No macro trust flag, so the first package with a macro fails in CI. | 1, 3 |
-| 8 | `docs/pear/README.md`, worker command | No stream output, so the log stays empty until the worker ends. | 6 |
-| 9 | `docs/pear/README.md`, worker environment | No mise trust. A mise tool fails in an untrusted folder (tested). | 6 |
-| 10 | `net.brianpartridge.pear.tick.plist` | launchd kills the job's process group when `pear tick` ends, and the workers with it. | 6 |
-| 11 | `.claude/worker-settings.json:74-80` | CI logs come from a host that the list blocks (tested). | 6 |
-| 12 | `.claude/worker-settings.json` | Workers also load Brian's user-level `CLAUDE.md`, which has rules for his own sessions. `claudeMdExcludes` removes it. | 8 |
-| 13 | `.claude/agents/implementer.md`, `reviewer.md` | Nobody removes `pear:changes-requested` after a fix, so the implementer would start again without end. | 5 |
-| 14 | `Scripts/lint-sandbox.sh` | Nothing stops `defaultDatabase()` with no path. SQLiteData then picks a file outside the applet's sandbox. | 19 |
-| 15 | `Scripts/lint-sandbox.sh:45`, `:8` | `App/` is not checked, so the app target could use raw storage. | 19 |
-| 16 | `Scripts/check-deps.sh:28` | It allows `AppletKit` to import `Platform` or `DesignSystem`. The architecture table forbids it. | 19 |
-| 17 | `Scripts/lint-sandbox.sh:52` | `Shell` may not name `UNUserNotificationCenter`, but `AGENTS.md` puts the delegate in `Shell`. The delegate class goes in `Platform`, and `Shell` listens to it. No rule changes. | 28 |
-| 18 | `Scripts/lint-sandbox.sh:77-78`, `:83` | The words `UNIQUE` and `AUTOINCREMENT`, and a custom `func print(`, fail in `Sources`. The schema checks live under `Tests`, and routers use conversions. No rule changes. | 35, 36 |
-| 19 | `ci_scripts/` | No `ci_post_clone.sh`. Xcode Cloud would stop at the first macro. | 18 |
-| 20 | `.gitignore` | `xcuserdata/` and `.swiftpm/` are missing. | 2 |
+| 1 | `Makefile:4` | macOS has GNU make 3.81, which ignores `.SHELLFLAGS`. `false \| cat` returns success in a recipe (tested). So a failed `xcodebuild` piped to `xcbeautify` passes `make verify` and CI. | #8 |
+| 2 | `Makefile:21`, `:54`, `Scripts/check-deps.sh:17` | SwiftPM and `xcodebuild` start their own sandbox. Inside the worker sandbox this fails with `sandbox_apply: Operation not permitted` (tested). No worker could build. | #8, #15 |
+| 3 | `Makefile:70` | The simulator pins the model but not the runtime. The runner has three iOS runtimes. | #8 |
+| 4 | `Makefile:47`, `:65` | The Mac Catalyst build has no signing override. The runner has no certificate. | #8 |
+| 5 | `Scripts/lint-sandbox.sh:8`, `:83` | The lint checks every module in `OrchardKit`. `pear` is a Mac tool. It must print, and it must use `FileManager` and real folders. | #11 |
+| 6 | `Makefile:54` | `--parallel` conflicts with `TestStore`'s process-wide hook. `--no-parallel` makes Swift Testing serial (tested). | #8 |
+| 7 | `Makefile:21`, `ci.yml` | No macro trust flag, so the first package with a macro fails in CI. | #8, #10 |
+| 8 | `docs/pear/README.md`, worker command | No stream output, so the log stays empty until the worker ends. | #13 |
+| 9 | `docs/pear/README.md`, worker environment | No mise trust. A mise tool fails in an untrusted folder (tested). | #13 |
+| 10 | `net.brianpartridge.pear.tick.plist` | launchd kills the job's process group when `pear tick` ends, and the workers with it. | #13 |
+| 11 | `.claude/worker-settings.json:74-80` | CI logs come from a host that the list blocks (tested). | #13 |
+| 12 | `.claude/worker-settings.json` | Workers also load Brian's user-level `CLAUDE.md`, which has rules for his own sessions. `claudeMdExcludes` removes it. | #15 |
+| 13 | `.claude/agents/implementer.md`, `reviewer.md` | Nobody removes `pear:changes-requested` after a fix, so the implementer would start again without end. | #12 |
+| 14 | `Scripts/lint-sandbox.sh` | Nothing stops `defaultDatabase()` with no path. SQLiteData then picks a file outside the applet's sandbox. | #26 |
+| 15 | `Scripts/lint-sandbox.sh:45`, `:8` | `App/` is not checked, so the app target could use raw storage. | #26 |
+| 16 | `Scripts/check-deps.sh:28` | It allows `AppletKit` to import `Platform` or `DesignSystem`. The architecture table forbids it. | #26 |
+| 17 | `Scripts/lint-sandbox.sh:52` | `Shell` may not name `UNUserNotificationCenter`, but `AGENTS.md` puts the delegate in `Shell`. The delegate class goes in `Platform`, and `Shell` listens to it. No rule changes. | #35 |
+| 18 | `Scripts/lint-sandbox.sh:77-78`, `:83` | The words `UNIQUE` and `AUTOINCREMENT`, and a custom `func print(`, fail in `Sources`. The schema checks live under `Tests`, and routers use conversions. No rule changes. | #42, #43 |
+| 19 | `ci_scripts/` | No `ci_post_clone.sh`. Xcode Cloud would stop at the first macro. | #25 |
+| 20 | `.gitignore` | `xcuserdata/` and `.swiftpm/` are missing. | #9 |
 | 21 | `ci.yml` | A failed snapshot uploads no image, so nobody can see the difference. | None. Snapshot tests are on hold. |
 | 22 | `.claude/hooks/guard-bash.py:282`, `:243` | Any command with the text `PEAR_ROLE` is blocked, and so is any `gh` command with `approved:`. Use the Grep tool and `--body-file`. No change. | none |
 
 ## Tickets
 
-"Owned" marks a PR that changes a code-owned path and needs Brian's approval. `pear-robot` opens every PR in this plan, so Brian can approve in the normal way. Size S means one module. So tickets 8, 18, 34, 35 and 40 are M because of their modules, not because of their length. `Package.swift` and the docs belong to no module.
+"Owned" marks a PR that changes a code-owned path and needs Brian's approval. `pear-robot` opens every PR in this plan, so Brian can approve in the normal way. Size S means one module. So tickets #15, #25, #41, #42 and #47 are M because of their modules, not because of their length. `Package.swift` and the docs belong to no module.
 
-Risk follows the `plan-tickets` skill. The planner reads "touches persistence" as "creates or changes a stored format". Tickets 36, 37, 38, 43, 46 and 47 write rows through a schema that is already tested, so they are `low`.
+Risk follows the `plan-tickets` skill. The planner reads "touches persistence" as "creates or changes a stored format". Tickets #43, #44, #45, #50, #53 and #54 write rows through a schema that is already tested, so they are `low`.
 
-| # | Title | Size | Risk | Modules | Blocked by | Owned |
+| Issue | Title | Size | Risk | Modules | Blocked by | Owned |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Pin Xcode 27.2 and make failed builds fail | S | low | CI | none | yes |
-| 2 | App skeleton for iPhone, iPad and Mac | M | high | App, AppletKit, Shell | 1 | no |
-| 3 | Point-Free packages and the module graph | M | high | Platform, Shell, TestSupport | 2 | yes |
-| 4 | pear: read the GitHub state | M | low | pear, CI | 3 | yes |
-| 5 | pear: decide what runs next | M | high | pear | 4 | no |
-| 6 | pear: start and supervise one worker | M | high | pear | 4 | no |
-| 7 | pear tick | M | high | pear | 5, 6 | no |
-| 8 | Prove the worker sandbox | M | high | AgentRules, CI | 3 | yes |
-| | **Handover: Brian loads the launchd agent** | | | | 7, 8 | |
-| 9 | pear: retire merged worktrees | S | high | pear | 7 | no |
-| 10 | pear: stuck detection and salvage | M | high | pear | 7 | no |
-| 11 | pear: start the shaper, planner and designer | M | low | pear | 7 | no |
-| 12 | pear: status file and run history | M | low | pear | 7 | no |
-| 13 | pear: status page | S | low | pear | 12 | no |
-| 14 | Check a Remote Control session with no terminal | S | low | pear | none | no |
-| 15 | pear: question sessions | M | low | pear | 7, 14 | no |
-| 16 | pear: TestFlight builds from a PR | M | high | pear | 7, 18 | no |
-| 17 | pear: record shipped builds | S | low | pear | 12, 18 | no |
-| 18 | Archive Orchard in Xcode Cloud | M | low | App, CI | 3 | yes |
-| 19 | Tighten the lints and the speed budget | M | low | CI | 3 | yes |
-| 20 | The applet contract | M | high | AppletKit, AppletRegistry | 3 | no |
-| 21 | Sandbox directory, files and quarantine | M | high | Platform | 3 | no |
-| 22 | Key-value store, keychain and logger | M | high | Platform | 21 | no |
-| 23 | Scoped notifications with a budget | M | high | Platform | 20 | no |
-| 24 | Design system components | M | low | DesignSystem | 3 | no |
-| 25 | Applet host: one scope per applet | M | high | Shell, Platform | 20, 22 | no |
-| 26 | Launcher | M | high | Shell | 24, 25 | no |
-| 27 | Deep links and the banner | S | high | Shell | 26 | no |
-| 28 | Notification permission, taps and badge | M | high | Platform, Shell, AppletKit | 23, 27 | no |
-| 29 | Background refresh | M | high | Platform, Shell, AppletKit | 25 | no |
-| 30 | Settings: the Data screen and export | M | high | Shell, Platform | 26 | no |
-| 31 | Settings: quarantine and reset | M | high | Shell, Platform | 30 | no |
-| 32 | Settings: About | S | high | Shell | 18, 30 | no |
-| 33 | Applet info, hidden applets and search | S | high | Shell | 31 | no |
-| 34 | Counter skeleton | M | low | CounterApplet, AppletRegistry | 27 | no |
-| 35 | Counter data | M | high | CounterApplet, TestSupport | 34 | no |
-| 36 | Counter links | S | low | CounterApplet | 35 | no |
-| 37 | Counter list and edit sheet (Design) | M | low | CounterApplet | 36 | no |
-| 38 | Counter reorder, delete and restore (Design) | M | low | CounterApplet | 37 | no |
-| 39 | Curate the quotes | S | low | QuotesApplet | none | no |
-| 40 | Quotes skeleton | M | high | QuotesApplet, AppletRegistry, App | 27, 29 | no |
-| 41 | Choose the quote for a date | S | high | QuotesApplet | 39, 40 | no |
-| 42 | Quotes data | S | high | QuotesApplet | 35, 40 | no |
-| 43 | Quotes links | S | low | QuotesApplet | 42 | no |
-| 44 | Schedule the 14-day window | M | high | QuotesApplet | 28, 41, 43 | no |
-| 45 | Keep the window full | S | high | QuotesApplet | 44 | no |
-| 46 | Quotes Today screen (Design) | M | low | QuotesApplet | 41, 43 | no |
-| 47 | Quotes History screen (Design) | S | low | QuotesApplet | 46 | no |
-| 48 | Quotes Settings screen (Design) | M | high | QuotesApplet | 45 | no |
-| 49 | pear: choose Claude or Copilot as the PR reviewer | M | high | pear | 7 | no |
+| #8 | Pin Xcode 27.2 and make failed builds fail | S | low | CI | none | yes |
+| #9 | App skeleton for iPhone, iPad and Mac | M | high | App, AppletKit, Shell | #8 | no |
+| #10 | Point-Free packages and the module graph | M | high | Platform, Shell, TestSupport | #9 | yes |
+| #11 | pear: read the GitHub state | M | low | pear, CI | #10 | yes |
+| #12 | pear: decide what runs next | M | high | pear | #11 | no |
+| #13 | pear: start and supervise one worker | M | high | pear | #11 | no |
+| #14 | pear tick | M | high | pear | #12, #13 | no |
+| #15 | Prove the worker sandbox | M | high | AgentRules, CI | #10 | yes |
+| | **Handover: Brian loads the launchd agent** | | | | #14, #15 | |
+| #16 | pear: retire merged worktrees | S | high | pear | #14 | no |
+| #17 | pear: stuck detection and salvage | M | high | pear | #14 | no |
+| #18 | pear: start the shaper, planner and designer | M | low | pear | #14 | no |
+| #19 | pear: status file and run history | M | low | pear | #14 | no |
+| #20 | pear: status page | S | low | pear | #19 | no |
+| #21 | Check a Remote Control session with no terminal | S | low | pear | none | no |
+| #22 | pear: question sessions | M | low | pear | #14, #21 | no |
+| #23 | pear: TestFlight builds from a PR | M | high | pear | #14, #25 | no |
+| #24 | pear: record shipped builds | S | low | pear | #19, #25 | no |
+| #25 | Archive Orchard in Xcode Cloud | M | low | App, CI | #10 | yes |
+| #26 | Tighten the lints and the speed budget | M | low | CI | #10 | yes |
+| #27 | The applet contract | M | high | AppletKit, AppletRegistry | #10 | no |
+| #28 | Sandbox directory, files and quarantine | M | high | Platform | #10 | no |
+| #29 | Key-value store, keychain and logger | M | high | Platform | #28 | no |
+| #30 | Scoped notifications with a budget | M | high | Platform | #27 | no |
+| #31 | Design system components | M | low | DesignSystem | #10 | no |
+| #32 | Applet host: one scope per applet | M | high | Shell, Platform | #27, #29 | no |
+| #33 | Launcher | M | high | Shell | #31, #32 | no |
+| #34 | Deep links and the banner | S | high | Shell | #33 | no |
+| #35 | Notification permission, taps and badge | M | high | Platform, Shell, AppletKit | #30, #34 | no |
+| #36 | Background refresh | M | high | Platform, Shell, AppletKit | #32 | no |
+| #37 | Settings: the Data screen and export | M | high | Shell, Platform | #33 | no |
+| #38 | Settings: quarantine and reset | M | high | Shell, Platform | #37 | no |
+| #39 | Settings: About | S | high | Shell | #25, #37 | no |
+| #40 | Applet info, hidden applets and search | S | high | Shell | #38 | no |
+| #41 | Counter skeleton | M | low | CounterApplet, AppletRegistry | #34 | no |
+| #42 | Counter data | M | high | CounterApplet, TestSupport | #41 | no |
+| #43 | Counter links | S | low | CounterApplet | #42 | no |
+| #44 | Counter list and edit sheet (Design) | M | low | CounterApplet | #43 | no |
+| #45 | Counter reorder, delete and restore (Design) | M | low | CounterApplet | #44 | no |
+| #46 | Curate the quotes | S | low | QuotesApplet | none | no |
+| #47 | Quotes skeleton | M | high | QuotesApplet, AppletRegistry, App | #34, #36 | no |
+| #48 | Choose the quote for a date | S | high | QuotesApplet | #46, #47 | no |
+| #49 | Quotes data | S | high | QuotesApplet | #42, #47 | no |
+| #50 | Quotes links | S | low | QuotesApplet | #49 | no |
+| #51 | Schedule the 14-day window | M | high | QuotesApplet | #35, #48, #50 | no |
+| #52 | Keep the window full | S | high | QuotesApplet | #51 | no |
+| #53 | Quotes Today screen (Design) | M | low | QuotesApplet | #48, #50 | no |
+| #54 | Quotes History screen (Design) | S | low | QuotesApplet | #53 | no |
+| #55 | Quotes Settings screen (Design) | M | high | QuotesApplet | #52 | no |
+| #57 | pear: choose Claude or Copilot as the PR reviewer | M | high | pear | #14 | no |
 
-Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Tickets 12 and 39 to 48 are P2. Tickets 13 to 17 are P3. The Applet field is `pear` for tickets 4 to 17 and 49, `platform` for 20 to 23, `counter` for 34 to 38, `quotes` for 39 to 48, and `shell` for the rest.
+Priorities: tickets #8 to #15 are P0. Tickets #16, #17, #18, #25 to #45 and #57 are P1. Tickets #19 and #46 to #55 are P2. Tickets #20 to #24 are P3. The Applet field is `pear` for tickets #11 to #24 and #57, `platform` for #27 to #30, `counter` for #41 to #45, `quotes` for #46 to #55, and `shell` for the rest.
 
-### 1. Pin Xcode 27.2 and make failed builds fail
+### #8. Pin Xcode 27.2 and make failed builds fail
 
 - **Summary:** Pin Xcode 27.2. Repair the Makefile so that a failed command fails `make`, and so that every later ticket can build in CI and in the worker sandbox.
 - **Acceptance criteria:**
@@ -433,11 +433,11 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - `Scripts/check-package.sh` finds the files with `git ls-files`, and passes when none exist.
   - When `PEAR_OUTER_SANDBOX=1`, add `--disable-sandbox` to each SwiftPM command, also in `check-deps.sh`. Add `-IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1` to `XCODEBUILD`. The worker sandbox then does this job.
   - Add `SIM_RUNTIME ?= com.apple.CoreSimulator.SimRuntime.iOS-27-2`, and put `OS=27.2` in the test destination.
-  - For the Mac targets, pass `CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-$(PEAR_WORKER)`. Ticket 2 reads the last one.
+  - For the Mac targets, pass `CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-$(PEAR_WORKER)`. Ticket #9 reads the last one.
   - `test-host` uses `--no-parallel`. It also runs pear's tests, so pear needs no test command of its own. Add `install-pear` (`swift build -c release --package-path OrchardKit --product pear`). Add `AppUITests` to `FORMAT_DIRS`. Build for arm64 only.
   - Remove the rows for `SIM_DEVICE` and `27.1` from the placeholder table in `docs/pear/README.md`.
 
-### 2. App skeleton for iPhone, iPad and Mac
+### #9. App skeleton for iPhone, iPad and Mac
 
 - **Summary:** Add the workspace, the app project and the `OrchardKit` package, so that CI builds a real app. The launcher shows its empty state.
 - **Acceptance criteria:**
@@ -448,14 +448,14 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `AppletKitTests`: `acceptsLowercaseIDs()`, `rejectsIDsThatCannotBeHosts()`, with arguments for an empty string, an upper-case letter, a first digit and a dot.
 - **Notes:**
   - Files: `Orchard.xcworkspace`, `Orchard.xcodeproj` with the shared scheme `Orchard`, `Orchard.xctestplan`, `App/`, `OrchardKit/`. Use file-system synchronised groups, so that new files never change the project file.
-  - `App/OrchardApp.swift` is only the `@main` type. It holds `let shell = OrchardShell()` and shows `shell.rootView`. Later tickets extend `OrchardShell` in `Shell`, so the app target does not change again. Its `init` runs before launch finishes, which tickets 28 and 29 need.
+  - `App/OrchardApp.swift` is only the `@main` type. It holds `let shell = OrchardShell()` and shows `shell.rootView`. Later tickets extend `OrchardShell` in `Shell`, so the app target does not change again. Its `init` runs before launch finishes, which tickets #35 and #36 need.
   - Settings go in `App/Config/Shared.xcconfig`: `ORCHARD_BUNDLE_ID = net.brianpartridge.orchard`, `PRODUCT_BUNDLE_IDENTIFIER = $(ORCHARD_BUNDLE_ID)`, iOS 27.0, device families iPhone and iPad, Mac Catalyst on with "Optimize Interface for Mac". Brian types `DEVELOPMENT_TEAM`.
   - `App/Info.plist` has the URL scheme `orchard` and the display name Orchard. `App/Orchard.entitlements` has the App Sandbox and user-selected files. It has no iCloud or push entitlement. Those need a profile, so the unsigned Mac test build would not launch with them.
   - `AppletID` is the only type in `AppletKit` for now.
   - Keep the generated project files out of the size count.
   - Add `xcuserdata/`, `.swiftpm/` and `App/Config/Generated.xcconfig` to `.gitignore`.
 
-### 3. Point-Free packages and the module graph
+### #10. Point-Free packages and the module graph
 
 - **Summary:** Add the five Point-Free packages, the `Platform` module and the shared test helpers. Move the launcher to TCA, with the first reducer test.
 - **Acceptance criteria:**
@@ -467,11 +467,11 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Notes:**
   - Use the versions in *New dependencies* and the settings in *Build rules*. Turn on the trait `ComposableArchitecture2Deprecations` only.
   - Add these targets now: `Platform` (`StorageRoots.swift`) and `OrchardTestSupport` at `Tests/OrchardTestSupport`. `DesignSystem` and `AppletRegistry` come with their first real code.
-  - Links: TCA in `Shell`; Dependencies and Sharing in `Platform`; URLRouting in `AppletKit`; SQLiteData in `OrchardTestSupport`. Applet targets add TCA from ticket 34, and SQLiteData from ticket 35. SQLiteData comes now, so that Brian approves the packages and trusts the macros only once. Test targets do not link what their module already links.
+  - Links: TCA in `Shell`; Dependencies and Sharing in `Platform`; URLRouting in `AppletKit`; SQLiteData in `OrchardTestSupport`. Applet targets add TCA from ticket #41, and SQLiteData from ticket #42. SQLiteData comes now, so that Brian approves the packages and trusts the macros only once. Test targets do not link what their module already links.
   - `AppFeature` is the root reducer. `AppView` is the root view. `OrchardShell` makes the store once.
   - Build once on the Mac mini with network access. SwiftPM then keeps its prebuilt swift-syntax in the shared cache. The worker sandbox may block that download, and a build from source is slow.
 
-### 4. pear: read the GitHub state
+### #11. pear: read the GitHub state
 
 - **Summary:** Add the `pear` tool to `OrchardKit`. It reads tickets, PRs, checks and labels from GitHub into one `Snapshot` value.
 - **Acceptance criteria:**
@@ -487,7 +487,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - In `lint-sandbox.sh`, leave `PearCore` and `pear` out of the storage and `print(` rules. Keep the other rules.
   - In `check-deps.sh`, add a rule: pear and the app's modules never depend on each other.
 
-### 5. pear: decide what runs next
+### #12. pear: decide what runs next
 
 - **Summary:** Add `Dispatcher.plan`, the pure function that turns a snapshot and the local runs into actions.
 - **Acceptance criteria:**
@@ -501,7 +501,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - Status changes: In progress on claim, In review when the PR leaves draft.
   - This ticket does no input or output.
 
-### 6. pear: start and supervise one worker
+### #13. pear: start and supervise one worker
 
 - **Summary:** Add the parts that make a worktree, build the environment, start `claude` in its own session, and record how the run ended.
 - **Acceptance criteria:**
@@ -520,7 +520,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - Write `state/gitconfig` and `state/gh/` only if they are missing.
   - Update the worker command in `docs/pear/README.md`.
 
-### 7. pear tick
+### #14. pear tick
 
 - **Summary:** Join the parts into `pear tick`. After this ticket, pear takes a ticket from Ready to merged.
 - **Acceptance criteria:**
@@ -536,7 +536,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - Each tick prints one summary line and one line for each action. The watchdog reads the age of `tick.log`.
   - Do not add `pear pause`. `launchctl bootout` stops the dispatcher.
 
-### 8. Prove the worker sandbox
+### #15. Prove the worker sandbox
 
 - **Summary:** Run the three checks of Milestone 0 in a real sandboxed worker: `make verify`, `gh pr list` and `git push`. Exempt only what fails.
 - **Acceptance criteria:**
@@ -552,7 +552,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - Put the final paths in the repo map of `AGENTS.md`: `OrchardKit/Tests/OrchardTestSupport` and the new make targets. If something is exempt, update section 6 of the spec too.
   - Close the throwaway branch's PR without a merge. Brian deletes the branch on GitHub.
 
-### 9. pear: retire merged worktrees
+### #16. pear: retire merged worktrees
 
 - **Summary:** Give back the disk space of tickets that are merged.
 - **Acceptance criteria:**
@@ -561,7 +561,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `RetirementTests` with real `git`: `removesACleanMergedWorktree()`, `keepsAWorktreeWithUntrackedFiles()`, `keepsAWorktreeWithUnpushedCommits()`, `keepsAnOpenTicketsWorktree()`.
 - **Notes:** Brian approved this. See decision 5. Use `git worktree remove` with no force flag. Never remove the branch. Logs and run records stay.
 
-### 10. pear: stuck detection and salvage
+### #17. pear: stuck detection and salvage
 
 - **Summary:** Act on the limits in section 6 of the spec, and save all work before a retry.
 - **Acceptance criteria:**
@@ -572,7 +572,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `StuckTests`: one test for each limit, just below and just above it. `SalvageTests` with real `git`: `pushesUncommittedWorkToTheSalvageBranch()`, `movesTheWorktreeAside()`, `stopsIfThePushFails()`.
 - **Notes:** Stop the whole session with SIGTERM, then SIGKILL on the next tick. Commit uncommitted work on the salvage branch only. Move the worktree with `git worktree move`, so that git still knows it. If the push fails, do not retry. Add `pear:stuck`.
 
-### 11. pear: start the shaper, planner and designer
+### #18. pear: start the shaper, planner and designer
 
 - **Summary:** Let pear move an idea to filed tickets, with Brian's gates between the steps.
 - **Acceptance criteria:**
@@ -583,7 +583,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `ShapingTests`: `startsTheShaperAfterBriansReply()`, `waitsWhileAQuestionIsOpen()`. `PlanningTests`: `aMergedSpecStartsThePlan()`, `aMergedPlanStartsTheFiling()`, `thePlannerRunsOncePerMerge()`. `DesignTests`: `anApprovedEpicFreesItsTickets()`, `anApprovedTicketIsFreedAlone()`, `aLabelFromAnotherAccountIsIgnored()`.
 - **Notes:** Add the inbox repo and the merged PRs that changed `docs/specs/` or `docs/plans/` to the same query. The branch names are `pear/spec-<slug>` and `pear/plan-<slug>`. One shaper or planner runs at a time. The designer gets no write access to the repo.
 
-### 12. pear: status file and run history
+### #19. pear: status file and run history
 
 - **Summary:** Write `status.json`, the log tails and the run history on every tick. `pear status --json` prints the same data.
 - **Acceptance criteria:**
@@ -592,9 +592,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - [ ] `state/history/<date>.jsonl` gets one line for each finished run. No line ever changes.
   - [ ] No token, email or home path is in any of these files.
 - **Test plan:** `StatusTests`: `encodesEveryPart()` against one recorded JSON file, `queueIsInDispatchOrder()`, `blockedTicketsNameTheirBlockers()`. `LogTailTests`: `turnsStreamEventsIntoLines()`, `keepsTheLast200Lines()`. `HistoryTests`: `appendsOnly()`, `readsTheLastSevenDays()`.
-- **Notes:** The page and the later Pear applet decode the same `StatusFile` type. Write to a temporary name, then rename. The shipping part stays empty until ticket 17. Add the new files to the watchdog's words only if Brian asks, because `.claude/` is protected.
+- **Notes:** The page and the later Pear applet decode the same `StatusFile` type. Write to a temporary name, then rename. The shipping part stays empty until ticket #24. Add the new files to the watchdog's words only if Brian asks, because `.claude/` is protected.
 
-### 13. pear: status page
+### #20. pear: status page
 
 - **Summary:** Add the static page that shows `status.json` on the home network.
 - **Acceptance criteria:**
@@ -602,10 +602,10 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - [ ] It is readable on an iPhone, in light and dark.
   - [ ] It says clearly when `status.json` is older than 15 minutes or is missing.
   - [ ] Text from GitHub cannot run as HTML.
-- **Test plan:** `StatusPageTests`: `installsThePageBesideTheStatusFile()`, `thePageUsesNoInnerHTML()`. The PR has screenshots with the recorded `status.json` from ticket 12.
+- **Test plan:** `StatusPageTests`: `installsThePageBesideTheStatusFile()`, `thePageUsesNoInnerHTML()`. The PR has screenshots with the recorded `status.json` from ticket #19.
 - **Notes:** One file, `Tools/pear/www/index.html`, with no library and no build step. `pear tick` copies it to `~/Development/pear/www/` when it changed. Brian then loads `net.brianpartridge.pear.status.plist`.
 
-### 14. Check a Remote Control session with no terminal
+### #21. Check a Remote Control session with no terminal
 
 - **Summary:** Find out if `pear` can open a question session from launchd, as Milestone 0 asks. Record the answer.
 - **Acceptance criteria:**
@@ -617,17 +617,17 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - Try in this order, with `--agent implementer`, the worker settings and `PEAR_SESSION=question`. First: `claude --bg --remote-control "Question: #<n> <title>" "<prompt>"`. Second: the same without `--bg`, inside `/usr/bin/script -q /dev/null`. Third: the standing Pear server.
   - Check three things: the session has the `PEAR_*` variables, the sandbox is on, and `claude stop` ends it.
 
-### 15. pear: question sessions
+### #22. pear: question sessions
 
-- **Summary:** Open a Claude app session for each `needs:brian` question, with the command from ticket 14.
+- **Summary:** Open a Claude app session for each `needs:brian` question, with the command from ticket #21.
 - **Acceptance criteria:**
   - [ ] A question on an issue gives one session with that issue's name.
   - [ ] An answer on GitHub closes the open session.
   - [ ] If no session can open, pear @-mentions Brian once on the issue.
 - **Test plan:** `QuestionSessionTests`: `opensOneSessionPerQuestion()`, `closesTheSessionAfterAGitHubAnswer()`, `mentionsBrianOnceWhenNoSessionOpens()`, `doesNotOpenASecondSessionOnTheNextTick()`.
-- **Notes:** The role comes from the lease. A session counts as a run, but not against the limits. If ticket 14 found that only the standing server works, this ticket becomes the @-mention and the digest list, and its size is S.
+- **Notes:** The role comes from the lease. A session counts as a run, but not against the limits. If ticket #21 found that only the standing server works, this ticket becomes the @-mention and the digest list, and its size is S.
 
-### 16. pear: TestFlight builds from a PR
+### #23. pear: TestFlight builds from a PR
 
 - **Summary:** Start the Xcode Cloud workflow PR Build when Brian adds `testflight` to a PR.
 - **Acceptance criteria:**
@@ -637,7 +637,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `PRBuildTests`: `onlyBriansLabelCounts()`, `oneBuildPerCommit()`, `removingTheLabelStopsBuilds()`, `commentsTheBuildNumberOnce()`.
 - **Notes:** Brian puts the workflow id in the ticket. Run `asc xcode-cloud run --workflow-id <id> --pull-request-id <id>`. The second id is Xcode Cloud's own id for the PR, from `asc xcode-cloud scm`. The guard blocks `run` for agents, so test with a recorder only. Save started builds in `state/pr-builds.jsonl`. Brian does the first real build.
 
-### 17. pear: record shipped builds
+### #24. pear: record shipped builds
 
 - **Summary:** Mark tickets as shipped when their build reaches TestFlight, and fill the shipping part of the status file.
 - **Acceptance criteria:**
@@ -647,7 +647,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `ShippingTests`: `marksTicketsMergedSinceTheLastBuild()`, `commentsOnlyOnce()`, `countsTheMonthsBuildsByWorkflow()`, `closesAFinishedEpic()`.
 - **Notes:** Use `asc builds list --app net.brianpartridge.orchard` and `asc xcode-cloud build-runs`. Ask at most once every 15 minutes, and only when something merged that is not shipped. The watchdog still files the P0 issue for a failed build.
 
-### 18. Archive Orchard in Xcode Cloud
+### #25. Archive Orchard in Xcode Cloud
 
 - **Summary:** Add what Xcode Cloud and TestFlight need for a first build.
 - **Acceptance criteria:**
@@ -661,7 +661,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - The icon is a simple drawn tree on one colour. It is not an SF Symbol, because Apple does not allow those in icons. Brian can replace it.
   - After the merge, Brian does the Xcode Cloud steps in *Brian's prerequisites*.
 
-### 19. Tighten the lints and the speed budget
+### #26. Tighten the lints and the speed budget
 
 - **Summary:** Close the gaps in the lint scripts, and make the test budgets fail CI.
 - **Acceptance criteria:**
@@ -672,7 +672,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `Scripts/tests/test_lints.py` makes small source trees in a temporary folder: `a_database_with_no_path_fails`, `raw_defaults_in_app_fail`, `appletkit_may_not_import_platform`, `a_slow_test_fails_the_budget`, `a_fast_suite_passes`.
 - **Notes:** `swift test --xunit-output` also writes a `-swift-testing.xml` file with the time of each test. Give the lint scripts an optional root path, so tests can use them. If the cold run is over 10 minutes, split the `test` job into parallel jobs, and keep a last job with the name `test` that needs all of them. The ruleset requires that name.
 
-### 20. The applet contract
+### #27. The applet contract
 
 - **Summary:** Add the types in *The AppletKit contract*, and the registry that lists every applet.
 - **Acceptance criteria:**
@@ -680,9 +680,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - [ ] `orchard://`, `orchard://counter` and `orchard://counter/new?title=Coffee` parse, and print the same URL again.
   - [ ] The registry test fails for a repeated id, a bad id, or budgets over 64.
 - **Test plan:** `DeepLinkTests`: `parsesTheLauncher()`, `splitsTheAppletFromItsPath()`, `printsWhatItParsed()`, `rejectsAnotherScheme()`, `rejectsABadAppletID()`. `RegistryTests`: `everyManifestIsValid()` on the real registry, `findsRepeatedIDs()`, `findsBudgetsOver64()`.
-- **Notes:** `AppletManifest.violations(in:)` returns all problems as values. The contract says nothing about databases. `AppletRegistry.all` is empty until ticket 34. Add the `AppletRegistry` target here.
+- **Notes:** `AppletManifest.violations(in:)` returns all problems as values. The contract says nothing about databases. `AppletRegistry.all` is empty until ticket #41. Add the `AppletRegistry` target here.
 
-### 21. Sandbox directory, files and quarantine
+### #28. Sandbox directory, files and quarantine
 
 - **Summary:** Give each applet its own directory, safe file access, and a way to move data aside.
 - **Acceptance criteria:**
@@ -692,7 +692,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `AppletFilesTests`: `rejectsPathsOutsideTheSandbox()` with arguments, `writesAreAtomic()`, `replacingAFileKeepsTheOldOne()`, `twoAppletsNeverShareAPath()`, `givesAFileURLInsideTheSandbox()`. `QuarantineTests`: `movesTheWholeDirectory()`, `recordsTheReason()`, `twoMovesInOneSecondDoNotMeet()`.
 - **Notes:** Types: `AppletPaths(id:roots:)`, `AppletFiles`, `Quarantine`, `QuarantineRecord`. Timestamps come from `\.date` and look like `20261212T081000Z`. Add a short UUID to the folder name if it exists. Caches and scratch use the folders in section 2 of the spec.
 
-### 22. Key-value store, keychain and logger
+### #29. Key-value store, keychain and logger
 
 - **Summary:** Add the other scoped storage clients.
 - **Acceptance criteria:**
@@ -702,7 +702,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `KeyValueStoreTests`: `keepsAppletsApart()`, `keepsTheRawValueWhenDecodingFails()`, `roundTripsACodableValue()`. `SharedAppStorageTests`: `sharedValuesLandInTheAppletsSuite()`. `KeychainTests` with an in-memory backend: `onlyUsesItsOwnService()`, `replacingMovesTheOldValueAside()`, `usesThisDeviceOnlyAccess()`.
 - **Notes:** The `SecItem*` functions sit behind a struct of closures. Host tests must never touch the real login keychain. The bundle id is the constant `net.brianpartridge.orchard`, so the Mac smoke build uses the same names in its own container. iCloud key-value storage is not here. See *Later*. The keychain has no user in this milestone. It is here because section 2 of the spec lists it in the sandbox.
 
-### 23. Scoped notifications with a budget
+### #30. Scoped notifications with a budget
 
 - **Summary:** Add the `NotificationClient` that keeps each applet to its own notifications.
 - **Acceptance criteria:**
@@ -710,18 +710,18 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - [ ] A request over the budget throws and changes nothing. The same id again is a replacement, not a new request.
   - [ ] Each request has the prefix, the applet's thread id, and its link in `userInfo["orchard.link"]`.
 - **Test plan:** `NotificationIsolationTests`: `listShowsOnlyOwnRequests()`, `replacingKeepsTheOtherAppletsRequest()`, `cancelRemovesOneOwnRequest()`, `cancelAllLeavesTheOtherApplet()`. `NotificationBudgetTests`: `refusesARequestOverTheBudget()`, `replacingAtTheBudgetIsAllowed()`, `twoRequestsAtOnceCannotPassTheBudget()`. `NotificationRequestTests`: `carriesTheLinkAndTheThread()`.
-- **Notes:** `AppletNotification` has `id`, `title`, `body`, `dateComponents`, `link: URL` and an optional category. One actor per applet makes "count, then add" one step. Use the in-memory system center in tests. An applet with no notification capability has a budget of 0. Permission is in ticket 28. These tests are part of "tests the shell keeps".
+- **Notes:** `AppletNotification` has `id`, `title`, `body`, `dateComponents`, `link: URL` and an optional category. One actor per applet makes "count, then add" one step. Use the in-memory system center in tests. An applet with no notification capability has a budget of 0. Permission is in ticket #35. These tests are part of "tests the shell keeps".
 
-### 24. Design system components
+### #31. Design system components
 
 - **Summary:** Add the shared look: colours, type, the applet tile, the empty state, the banner, and the modifiers that hide platform differences.
 - **Acceptance criteria:**
   - [ ] Every component compiles on macOS, and no applet needs a platform check to use it.
   - [ ] Every control has an accessibility label, and pointer hover works on the Mac.
 - **Test plan:** `BadgeTextTests`: `showsNothingForZero()`, `showsLargeCountsAs99Plus()`.
-- **Notes:** Components: `AppletTile`, `EmptyState`, `Banner`, `Spacing`, and the modifiers `fullScreen(item:)`, `inlineTitle()`, `primaryToolbarItem`, `groupedListStyle()`, `reorderable(_:)`. Build only what tickets 26 to 48 use. `Platform` is not a dependency. Add the target here.
+- **Notes:** Components: `AppletTile`, `EmptyState`, `Banner`, `Spacing`, and the modifiers `fullScreen(item:)`, `inlineTitle()`, `primaryToolbarItem`, `groupedListStyle()`, `reorderable(_:)`. Build only what tickets #33 to #55 use. `Platform` is not a dependency. Add the target here.
 
-### 25. Applet host: one scope per applet
+### #32. Applet host: one scope per applet
 
 - **Summary:** Open an applet inside its own dependency scope, and never at app launch.
 - **Acceptance criteria:**
@@ -732,7 +732,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `AppletHostTests` with two test applets and temporary roots: `launchPreparesNoApplet()`, `openingAPreparesOnlyA()`, `clientsAreScopedToTheApplet()`, `theAppletsOwnDependenciesReachItsStore()`, `stateMadeLaterUsesTheAppletsDependencies()`, `preparesOncePerProcess()`, `openingTwiceReusesTheSession()`, `resetPreparesAgain()`.
 - **Notes:** The steps are in *How an applet opens*. `Platform` adds `DependencyValues.scope(to: AppletID)`. `Shell` adds `AppletHost`, a `@MainActor` class behind the dependency `\.appletHost`. It keeps the sessions, because a view and a closure cannot live in TCA state. Calls: `open(id)`, `view(for:)`, `send(link, to:)`, `close(id)`, `reset(id)`. `close` ends the session and keeps the scope. `reset` drops both, so that Settings can move the data aside. Nothing here may name a database. The first two tests are part of "tests the shell keeps".
 
-### 26. Launcher
+### #33. Launcher
 
 - **Summary:** Show the applet tiles, open an applet full screen, and close it again.
 - **Acceptance criteria:**
@@ -741,9 +741,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - [ ] An applet that leaves out the current platform does not appear.
   - [ ] The Mac build has a keyboard shortcut that closes the applet.
 - **Test plan:** `LauncherTests`: `pinnedAppletsComeFirst()`, `openingMovesAnAppletForward()`, `pinningSavesTheOrder()`, `hidesAppletsForAnotherPlatform()`. `AppTests`: `openingShowsTheApplet()`, `closingReturnsToTheLauncher()`.
-- **Notes:** The shell has its own suite, `net.brianpartridge.orchard.shell`, through `\.keyValueStore`, with the key `launcher.v1`. A long press on a tile opens a menu. It has Pin now, and ticket 33 adds Info. The badge number comes in ticket 28. The current platform is a dependency, so that tests can set it. Use fake applets in tests until ticket 34.
+- **Notes:** The shell has its own suite, `net.brianpartridge.orchard.shell`, through `\.keyValueStore`, with the key `launcher.v1`. A long press on a tile opens a menu. It has Pin now, and ticket #40 adds Info. The badge number comes in ticket #35. The current platform is a dependency, so that tests can set it. Use fake applets in tests until ticket #41.
 
-### 27. Deep links and the banner
+### #34. Deep links and the banner
 
 - **Summary:** Route every `orchard://` link to the right applet. Show "Link not recognised" for the others.
 - **Acceptance criteria:**
@@ -754,7 +754,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `DeepLinkRoutingTests`: `theLauncherLinkClosesTheApplet()`, `opensTheAppletThenSendsTheRoute()`, `anUnknownAppletShowsTheBanner()`, `anUnknownRouteShowsTheBannerInTheApplet()`, `aLinkDuringOpeningWaits()`, `aHiddenAppletOpens()`.
 - **Notes:** `AppView` sends `onOpenURL` to the store. `AppletContext.reportUnrecognizedLink()` is how an applet reports an id that it cannot find. The banner goes away after 4 seconds on the test clock, and it never blocks a tap.
 
-### 28. Notification permission, taps and badge
+### #35. Notification permission, taps and badge
 
 - **Summary:** Join the notification client to the shell: one delegate, one permission prompt, taps through the router, and one badge.
 - **Acceptance criteria:**
@@ -765,7 +765,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `NotificationShellTests`: `aTapGoesThroughTheRouter()`, `launchDoesNotAskForPermission()`, `theBadgeIsTheSum()`, `aTileShowsItsOwnCount()`, `aNotificationWithNoLinkOpensTheLauncher()`.
 - **Notes:** The delegate class is in `Platform`, because the lint keeps `UNUserNotificationCenter` there. It gives an `AsyncStream` of responses, and `Shell` reads it. Set the delegate in `OrchardShell.init`, or a cold-start tap is lost. Add the three new calls to `AppletContext`. Save the counts in the shell's suite, so the sum is right at launch. `NotificationClient` joins the scope in `AppletHost`.
 
-### 29. Background refresh
+### #36. Background refresh
 
 - **Summary:** Let an applet register one named background task, and run it inside the applet's scope.
 - **Acceptance criteria:**
@@ -774,9 +774,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - [ ] A run uses the applet's scope, and prepares it first if necessary. It plans the next run first.
   - [ ] If the system ends the run, the work is cancelled, and no data is lost.
 - **Test plan:** `BackgroundRefreshTests`: `plansTheNextRunBeforeTheWork()`, `runsInsideTheAppletsScope()`, `aFailedRunEndsTheTask()`, `expiryCancelsTheWork()`. `RegistryTests`: `infoPlistListsEveryTask()`.
-- **Notes:** Use `#if os(iOS)`, because `BGTaskScheduler` does not exist on macOS. `Applet` gets `static func refresh(task: String) async throws` with an empty default. Register every task in `OrchardShell.init`. The `Info.plist` list stays empty until ticket 40. The test finds the file from `#filePath`.
+- **Notes:** Use `#if os(iOS)`, because `BGTaskScheduler` does not exist on macOS. `Applet` gets `static func refresh(task: String) async throws` with an empty default. Register every task in `OrchardShell.init`. The `Info.plist` list stays empty until ticket #47. The test finds the file from `#filePath`.
 
-### 30. Settings: the Data screen and export
+### #37. Settings: the Data screen and export
 
 - **Summary:** Add Settings with a Data screen that lists every sandbox with its size, and exports one.
 - **Acceptance criteria:**
@@ -787,16 +787,16 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `DataScreenTests`: `listsHiddenAndRetiredApplets()`, `showsTheSizes()`. `ExportTests`: `theZipHasEveryFile()`, `exportLeavesTheSandboxAsItWas()`, `exportResetsTheOpenAppletFirst()`, `exportWorksForARetiredApplet()`.
 - **Notes:** `Platform` adds `DataInventory` and `SandboxExporter`. Call the host's `reset` first, so that nothing writes. Then copy the whole directory to the temporary folder, with every file as it is. Make the zip with `NSFileCoordinator` and `.forUploading`. Share it with `ShareLink`. Not drawn in Figma.
 
-### 31. Settings: quarantine and reset
+### #38. Settings: quarantine and reset
 
 - **Summary:** Let Brian move an applet's data aside, and see and export quarantined data.
 - **Acceptance criteria:**
   - [ ] "Move data aside" needs a confirmation. It moves the directory and the key-value suite to quarantine, and the applet starts empty.
   - [ ] Each quarantine entry shows its date, size and reason, and can be exported. It has no remove button.
 - **Test plan:** `MoveAsideTests`: `needsAConfirmation()`, `movesTheDirectoryAndTheSettings()`, `resetsTheOpenAppletFirst()`, `theAppletStartsEmpty()`. `QuarantineListTests`: `showsTheReason()`, `exportsAnEntry()`.
-- **Notes:** Use `Quarantine` from ticket 21 and the exporter from ticket 30. Pending notifications of the applet are cancelled on a move aside.
+- **Notes:** Use `Quarantine` from ticket #28 and the exporter from ticket #37. Pending notifications of the applet are cancelled on a move aside.
 
-### 32. Settings: About
+### #39. Settings: About
 
 - **Summary:** Show the version, the build and the git SHA.
 - **Acceptance criteria:**
@@ -804,7 +804,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `AboutTests`: `formatsTheBuildAndTheSHA()`, `copiesTheText()`.
 - **Notes:** The bug form asks for "Settings, About". Read the values through an `AppInfo` dependency.
 
-### 33. Applet info, hidden applets and search
+### #40. Applet info, hidden applets and search
 
 - **Summary:** Add the long-press info sheet, hide applets behind their flag, and show search with many applets.
 - **Acceptance criteria:**
@@ -812,18 +812,18 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - [ ] A hidden applet has no tile, but its data and its links work.
   - [ ] Search appears with more than 12 applets. It ignores case and accents.
 - **Test plan:** `AppletInfoTests`: `showsTheVersionAndTheSize()`, `usesTheSameActionsAsSettings()`. `LauncherTests`: `hiddenAppletsHaveNoTile()`, `searchAppearsAfterTwelveApplets()`, `searchIgnoresCaseAndAccents()`.
-- **Notes:** The menu from ticket 26 gets an Info item that opens the sheet. "Version" is Orchard's version. Use the reducers from tickets 30 and 31. Do not copy them.
+- **Notes:** The menu from ticket #33 gets an Info item that opens the sheet. "Version" is Orchard's version. Use the reducers from tickets #37 and #38. Do not copy them.
 
-### 34. Counter skeleton
+### #41. Counter skeleton
 
 - **Summary:** Add the `counter` applet: a tile, an empty root screen and a root link.
 - **Acceptance criteria:**
   - [ ] The Counter tile shows with `plus.forwardslash.minus` in orange, on iPhone, iPad and Mac.
   - [ ] `orchard://counter` opens it.
 - **Test plan:** `CounterRouteTests`: `theRootRoundTrips()`. `CounterRootTests`: `opensEmpty()`. `RegistryTests`: `counterIsRegistered()`.
-- **Notes:** Follow the `new-applet` skill. The database comes in ticket 35. The root shows `EmptyState` with the text "No counters yet". Write the applet's `README.md` and its row in `docs/applets.md`.
+- **Notes:** Follow the `new-applet` skill. The database comes in ticket #42. The root shows `EmptyState` with the text "No counters yet". Write the applet's `README.md` and its row in `docs/applets.md`.
 
-### 35. Counter data
+### #42. Counter data
 
 - **Summary:** Add Counter's own database: the `counters` table, its first migration and its fixture. Add the shared test helpers for schemas and fixtures.
 - **Acceptance criteria:**
@@ -839,7 +839,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - `OrchardTestSupport` gets two helpers that Quotes also uses: one returns the CloudKit rules that a schema breaks, and one records or copies a fixture. They return values and do not import `Testing`.
   - UUIDs are lower-case text, so use lower case in raw SQL.
 
-### 36. Counter links
+### #43. Counter links
 
 - **Summary:** Add the five Counter routes and what they do.
 - **Acceptance criteria:**
@@ -848,9 +848,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - [ ] An unknown or deleted id opens the list with the banner.
   - [ ] At the largest or smallest number, the link changes nothing.
 - **Test plan:** `CounterRouteTests`: `everyRouteRoundTrips()`, `rejectsABadID()`, `rejectsAnEmptyTitle()`. `CounterLinkTests`: `newAddsACounter()`, `incrementAddsOne()`, `decrementSubtractsOne()`, `anUnknownIDShowsTheBanner()`, `aDeletedIDShowsTheBanner()`, `incrementStopsAtTheLargestNumber()`.
-- **Notes:** Use URL conversions, not a custom `func print(`. The lint reads that as a log call. No route deletes, renames or resets. Write in one database transaction. Until ticket 37, the root shows the number of counters in place of the empty state, so that a link has a visible effect.
+- **Notes:** Use URL conversions, not a custom `func print(`. The lint reads that as a log call. No route deletes, renames or resets. Write in one database transaction. Until ticket #44, the root shows the number of counters in place of the empty state, so that a link has a visible effect.
 
-### 37. Counter list and edit sheet
+### #44. Counter list and edit sheet
 
 - **Summary:** Show the counters with their buttons, and add or rename one. **Starts in Design.**
 - **Acceptance criteria:**
@@ -862,7 +862,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `CounterListTests`: `incrementRaisesTheCount()`, `decrementGoesBelowZero()`, `buttonsTurnOffAtTheLimits()`. `CounterEditTests`: `addsACounterAtTheEnd()`, `renameKeepsTheCount()`, `anEmptyTitleCannotBeSaved()`.
 - **Notes:** `Root/RootFeature`, `Edit/EditFeature`. Read rows with `@FetchAll` in the state, never in a `body`. VoiceOver reads the title and the value together.
 
-### 38. Counter reorder, delete and restore
+### #45. Counter reorder, delete and restore
 
 - **Summary:** Reorder by drag, delete softly, and restore from Recently Deleted. **Starts in Design.**
 - **Acceptance criteria:**
@@ -872,20 +872,20 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `CounterReorderTests`: `movingSetsAPositionBetweenNeighbours()`, `movingToTheTopAndTheBottom()`, `renumbersWhenTheGapIsTooSmall()`. `RecentlyDeletedTests`: `deleteSetsDeletedAt()`, `restoreKeepsTheCount()`, `newestDeletionIsFirst()`.
 - **Notes:** Use `DesignSystem`'s `reorderable(_:)`. A move writes one row. Renumber only when two neighbours are closer than 0.000001.
 
-### 39. Curate the quotes
+### #46. Curate the quotes
 
 - **Summary:** Make the bundled list of at least 100 public-domain quotes, each with a source that Brian can check.
 - **Acceptance criteria:**
   - [ ] Each entry has a permanent id, the text, the author, the work, the year and a source URL.
   - [ ] Each work was published before 1931, and the text matches the source page.
   - [ ] No quote is there twice, and none is longer than 240 characters.
-- **Test plan:** The PR has a table of every quote with its source link. Ticket 41 adds the tests that read the file.
+- **Test plan:** The PR has a table of every quote with its source link. Ticket #48 adds the tests that read the file.
 - **Notes:**
   - **Brian starts this in a normal session.** The worker sandbox reaches GitHub only, so a worker could not check a source and might invent one.
   - The file is `OrchardKit/Sources/Applets/Quotes/Resources/quotes.json`, an array of `{"id","text","author","work","year","source"}`. Ids look like `austen-persuasion-01` and never change.
   - Use Project Gutenberg or Wikisource. A quote site is not a source.
 
-### 40. Quotes skeleton
+### #47. Quotes skeleton
 
 - **Summary:** Add the `quotes` applet with its capabilities: a tile, an empty root screen and a root link.
 - **Acceptance criteria:**
@@ -894,7 +894,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `QuotesRouteTests`: `theRootRoundTrips()`. `QuotesRootTests`: `opensOnToday()`. `RegistryTests`: `quotesIsRegistered()`. The test `infoPlistListsEveryTask()` now has a real task.
 - **Notes:** Follow the `new-applet` skill. The symbol is `quote.opening`, and the tint is indigo. Add `net.brianpartridge.orchard.quotes.refresh` and the background mode `fetch` to `App/Info.plist`. The root is a `TabView` with plain titles for Today, History and Settings.
 
-### 41. Choose the quote for a date
+### #48. Choose the quote for a date
 
 - **Summary:** Add the `QuoteProvider` and the rule that gives each date its quote.
 - **Acceptance criteria:**
@@ -907,7 +907,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - At first use, save `shuffle.v1` through `\.keyValueStore`: a seed and a list of rounds. A round has its first day and its shuffled ids. Make a new round when a date is after the last one, and shuffle it with the seed plus the round number.
   - The seed comes from `\.withRandomNumberGenerator`. Write a small seeded generator, because Swift's own one takes no seed. Never change its algorithm.
 
-### 42. Quotes data
+### #49. Quotes data
 
 - **Summary:** Add the `deliveries` table, its first migration and its fixture.
 - **Acceptance criteria:**
@@ -915,9 +915,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - [ ] Saving a date twice keeps one row, with its favourite and its opened time.
   - [ ] A damaged file, or one with a migration that this build does not know, stays unchanged. Quotes says that the data is safe.
 - **Test plan:** `QuotesSchemaTests`: `followsCloudKitsRules()`. `QuotesMigrationTests`: `versionOneFixtureKeepsItsRows()`. `DeliveryTests`: `savingADateTwiceKeepsOneRow()`, `updatingKeepsTheFavourite()`, `historyHidesFutureDays()`. `QuotesOpeningTests`: `anUnknownMigrationLeavesTheFileUnchanged()`, `aDamagedFileStaysInPlace()`.
-- **Notes:** All database code is in `Applets/Quotes/Persistence/`. Follow Counter's pattern and use its test helpers from ticket 35. The columns are in section 4 of the spec. The file is `quotes.sqlite`. `date` is text, such as `2026-12-11`. Look up the date and then insert or update, in one transaction. A date with a row always uses that row's quote. Ticket 41 gives the quote only for a new date. Migrations are in `QuotesMigrations.swift`.
+- **Notes:** All database code is in `Applets/Quotes/Persistence/`. Follow Counter's pattern and use its test helpers from ticket #42. The columns are in section 4 of the spec. The file is `quotes.sqlite`. `date` is text, such as `2026-12-11`. Look up the date and then insert or update, in one transaction. A date with a row always uses that row's quote. Ticket #48 gives the quote only for a new date. Migrations are in `QuotesMigrations.swift`.
 
-### 43. Quotes links
+### #50. Quotes links
 
 - **Summary:** Add the four Quotes routes.
 - **Acceptance criteria:**
@@ -925,9 +925,9 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
   - [ ] `day/2026-12-11` selects that day. A day with no quote shows the banner.
   - [ ] No route changes data, except that a delivered day gets its opened time.
 - **Test plan:** `QuotesRouteTests`: `everyRouteRoundTrips()`, `rejectsAnImpossibleDate()`. `QuotesLinkTests`: `aDayLinkSelectsTheDay()`, `aFutureDayShowsTheBanner()`, `aDayLinkSetsOpenedAtOnce()`, `historyAndSettingsSelectTheirTab()`.
-- **Notes:** Convert `QuoteDay` with a URL conversion. Ticket 44 prints its notification links from these routes.
+- **Notes:** Convert `QuoteDay` with a URL conversion. Ticket #51 prints its notification links from these routes.
 
-### 44. Schedule the 14-day window
+### #51. Schedule the 14-day window
 
 - **Summary:** Plan the next 14 daily notifications, and schedule them through the scoped client.
 - **Acceptance criteria:**
@@ -938,7 +938,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `DeliveryPlannerTests` with a fixed date, calendar and time zone: `startsTodayBeforeTheDeliveryTime()`, `startsTomorrowAfterIt()`, `keepsTheLocalTimeInTheSpringChange()`, `keepsTheLocalTimeInTheAutumnChange()`, `aMissingLocalTimeMovesForward()`. `SchedulerTests`: `fillsFourteenDays()`, `aSecondRunAddsNothing()`, `aNewTimeReplacesAll()`, `offCancelsOnlyQuotes()`, `staysInsideTheBudget()`, `eachNotificationLinksToItsDay()`.
 - **Notes:** `DeliverySettings` is `settings.v1`: `isOn` (false) and the time (08:00). `DeliveryPlanner` is pure. The trigger uses date components with no time zone, so it follows the device. Write the `deliveries` row before the request. Cancel ids that left the window first, then add, so the budget is never passed.
 
-### 45. Keep the window full
+### #52. Keep the window full
 
 - **Summary:** Run the scheduler at each moment that the spec names.
 - **Acceptance criteria:**
@@ -948,7 +948,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `TopUpTests`: `openingFillsTheWindow()`, `theForegroundFillsTheWindow()`, `aTimeZoneChangeFillsTheWindow()`, `theRefreshTaskFillsTheWindow()`, `offSchedulesNothing()`, `twoTopUpsAtOnceGiveOneWindow()`.
 - **Notes:** The root view sends `scenePhase` changes as actions. `TimeZoneChangesClient` in `Quotes/Clients/` gives the system notices as an `AsyncStream`. Make the top-up effect cancellable, so that a new one replaces the old one.
 
-### 46. Quotes Today screen
+### #53. Quotes Today screen
 
 - **Summary:** Show the quote of the day, with favourite and share. **Starts in Design.**
 - **Acceptance criteria:**
@@ -959,16 +959,16 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `TodayTests`: `showsTheQuoteForToday()`, `favouriteSaves()`, `theNextDayShowsTheNextQuote()`, `aLinkedPastDayShowsItsDate()`.
 - **Notes:** Move the day with the test clock. Today makes the day's row if it is missing. Use `ShareLink`. Link to Settings when notifications are off, if the approved wireframe has that link.
 
-### 47. Quotes History screen
+### #54. Quotes History screen
 
 - **Summary:** Show past quotes, newest first, with a favourites filter. **Starts in Design.**
 - **Acceptance criteria:**
   - [ ] Future days never show. The filter shows favourites only, and has its own empty state.
   - [ ] A tap opens that day. The screen matches the approved wireframes.
 - **Test plan:** `HistoryTests`: `newestIsFirst()`, `hidesFutureDays()`, `theFilterShowsFavourites()`, `aTapOpensTheDay()`.
-- **Notes:** A change of the date must refresh the list. Use the query from ticket 42.
+- **Notes:** A change of the date must refresh the list. Use the query from ticket #49.
 
-### 48. Quotes Settings screen
+### #55. Quotes Settings screen
 
 - **Summary:** Turn the morning quote on or off and set its time. Explain a denied permission. **Starts in Design.**
 - **Acceptance criteria:**
@@ -979,7 +979,7 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 - **Test plan:** `QuotesSettingsTests`: `turningOnAsksForPermission()`, `aDenialTurnsItOff()`, `aNewTimeFillsTheWindow()`, `turningOffCancels()`, `returningFromSettingsChecksAgain()`.
 - **Notes:** Use `AppletContext.requestNotificationPermission()` and `openSystemSettings()`. Wait half a second on the clock after the last time change before the window moves, so a spinning wheel makes one update.
 
-### 49. pear: choose Claude or Copilot as the PR reviewer
+### #57. pear: choose Claude or Copilot as the PR reviewer
 
 - **Summary:** Let the repo variable `PEAR_PR_REVIEWER` decide whether the Claude critic or GitHub Copilot reviews a PR after self-review.
 - **Acceptance criteria:**
@@ -1002,73 +1002,73 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 
 | Spec | Requirement | Where |
 | --- | --- | --- |
-| 1 | One app for iPhone, iPad and Mac, one bundle id, the name Orchard, the scheme `orchard` | 2 |
-| 1 | Tiles with symbol, name, tint and badge | 24, 26, 28 |
-| 1 | Pinned first, then recent. Search with more than 12 applets | 26, 33 |
-| 1 | Full screen with the shell's close button, one applet at a time | 26 |
-| 1 | Applet info on a long press | 33 |
-| 1 | Hidden applets keep their data and links | 27, 30, 33 |
-| 1 | Manifest, entry point and scoped dependencies | 20, 25 |
-| 1 | Capabilities checked against Info.plist and entitlements in CI | 29 |
-| 1 | Applets hidden on a platform that they leave out | 26 |
-| 1 | Deep links, the banner, and no link that destroys data | 20, 27, 36, 43 |
-| 1 | Links inside notifications | 23, 28, 44 |
-| 1 | Notification isolation, prefix, grouping and budget, with tests | 20, 23 |
+| 1 | One app for iPhone, iPad and Mac, one bundle id, the name Orchard, the scheme `orchard` | #9 |
+| 1 | Tiles with symbol, name, tint and badge | #31, #33, #35 |
+| 1 | Pinned first, then recent. Search with more than 12 applets | #33, #40 |
+| 1 | Full screen with the shell's close button, one applet at a time | #33 |
+| 1 | Applet info on a long press | #40 |
+| 1 | Hidden applets keep their data and links | #34, #37, #40 |
+| 1 | Manifest, entry point and scoped dependencies | #27, #32 |
+| 1 | Capabilities checked against Info.plist and entitlements in CI | #36 |
+| 1 | Applets hidden on a platform that they leave out | #33 |
+| 1 | Deep links, the banner, and no link that destroys data | #27, #34, #43, #50 |
+| 1 | Links inside notifications | #30, #35, #51 |
+| 1 | Notification isolation, prefix, grouping and budget, with tests | #27, #30 |
 | 1 | No "remove all" call anywhere | Done, `lint-sandbox.sh:65` |
-| 1 | Permission, delegate and badge in the shell. Categories named `<id>.<name>` | 23, 28 |
-| 1 | Background refresh | 29, 45 |
-| 1 | Data screen, export, move aside, quarantine | 30, 31 |
-| 1 | Diagnostics and the scoped logger | 22, 31, 32 |
-| 1 | Retired applets keep their data | 30 |
-| 2 | Sandbox directory, caches and scratch | 21 |
-| 2 | Key-value suite and keychain service | 22 |
-| 2 | One database per applet, opened by the applet | 35, 42 |
-| 2 | Raw storage only in `Platform` | Done in the lint, and 19 for `App/` |
-| 2 | Shell: isolation, and nothing opens early | 21, 22, 25 |
-| 2 | Shell: move aside, quarantine and export | 21, 30, 31 |
-| 2 | Shell: values that do not decode are kept, and atomic writes | 21, 22 |
-| 2 | Applet: migrations only add, and run when the applet opens | Done in the lint, and 35, 42 |
+| 1 | Permission, delegate and badge in the shell. Categories named `<id>.<name>` | #30, #35 |
+| 1 | Background refresh | #36, #52 |
+| 1 | Data screen, export, move aside, quarantine | #37, #38 |
+| 1 | Diagnostics and the scoped logger | #29, #38, #39 |
+| 1 | Retired applets keep their data | #37 |
+| 2 | Sandbox directory, caches and scratch | #28 |
+| 2 | Key-value suite and keychain service | #29 |
+| 2 | One database per applet, opened by the applet | #42, #49 |
+| 2 | Raw storage only in `Platform` | Done in the lint, and #26 for `App/` |
+| 2 | Shell: isolation, and nothing opens early | #28, #29, #32 |
+| 2 | Shell: move aside, quarantine and export | #28, #37, #38 |
+| 2 | Shell: values that do not decode are kept, and atomic writes | #28, #29 |
+| 2 | Applet: migrations only add, and run when the applet opens | Done in the lint, and #42, #49 |
 | 2 | Applet: back up before migrating | The principle is in the skill. No ticket, because no applet has a version 2 |
-| 2 | Applet: failed, unknown and damaged databases stay unchanged | 35, 42 |
-| 2 | Applet: soft deletes and Recently Deleted | 35, 38 |
-| 2 | Applet: user data in Application Support | 21, 35, 42 |
-| 2 | Applet: a fixture for each schema version | 35, 42 |
-| 2 | CloudKit's schema rules, with a test in each applet | 35, 42 |
-| 2 | On the Mac: move aside, never delete | Done in the guard and `pear-trash`, and 9, 10 |
+| 2 | Applet: failed, unknown and damaged databases stay unchanged | #42, #49 |
+| 2 | Applet: soft deletes and Recently Deleted | #42, #45 |
+| 2 | Applet: user data in Application Support | #28, #42, #49 |
+| 2 | Applet: a fixture for each schema version | #42, #49 |
+| 2 | CloudKit's schema rules, with a test in each applet | #42, #49 |
+| 2 | On the Mac: move aside, never delete | Done in the guard and `pear-trash`, and #16, #17 |
 | 2 | Sync engine, containers, account status, iCloud key-value storage | Later |
-| 3 | Xcode pin, deployment target, language mode, warnings as errors | 1, 2, 3 |
-| 3 | Workspace and package layout, module rules | 2, 3, 19, 20 |
-| 3 | TCA trait, dependencies, routing, persistence | 3, 20, 35 |
-| 3 | Host tests. Snapshot tests are on hold | 1, 2, 3 |
-| 3 | Under 60 seconds, under 1 second for each test, under 10 minutes for CI | 19 |
-| 3 | String Catalogs, labels, the largest text size | 3, 24 and each screen ticket |
-| 3 | Mac touches from `DesignSystem` | 24, 26. Extra windows: Later |
-| 3 | Mac build on every PR | 2 |
+| 3 | Xcode pin, deployment target, language mode, warnings as errors | #8, #9, #10 |
+| 3 | Workspace and package layout, module rules | #9, #10, #26, #27 |
+| 3 | TCA trait, dependencies, routing, persistence | #10, #27, #42 |
+| 3 | Host tests. Snapshot tests are on hold | #8, #9, #10 |
+| 3 | Under 60 seconds, under 1 second for each test, under 10 minutes for CI | #26 |
+| 3 | String Catalogs, labels, the largest text size | #10, #31 and each screen ticket |
+| 3 | Mac touches from `DesignSystem` | #31, #33. Extra windows: Later |
+| 3 | Mac build on every PR | #9 |
 | 3 | Launch under 500 ms, applet open under 150 ms | *Milestone exit*, by hand. A test: Later |
-| 4 | Counter: data, behaviour, screens, links | 34 to 38 |
-| 4 | Quotes: source and selection | 39, 41 |
-| 4 | Quotes: 14-day window, daylight saving, top-ups | 44, 45 |
-| 4 | Quotes: data, screens, links | 40, 42, 43, 46, 47, 48 |
-| 5 | Ready rules, review loop, push clears the reviews, auto-merge | 5, 7 |
-| 5 | Shaping, spec gate, plan gate and design gate | 11 |
-| 5 | Questions in the Claude app, and the check without a terminal | 14, 15 |
-| 5 | Release and Release Mac workflows | 18, and Brian's prerequisites |
+| 4 | Counter: data, behaviour, screens, links | #41 to #45 |
+| 4 | Quotes: source and selection | #46, #48 |
+| 4 | Quotes: 14-day window, daylight saving, top-ups | #51, #52 |
+| 4 | Quotes: data, screens, links | #47, #49, #50, #53, #54, #55 |
+| 5 | Ready rules, review loop, push clears the reviews, auto-merge | #12, #14 |
+| 5 | Shaping, spec gate, plan gate and design gate | #18 |
+| 5 | Questions in the Claude app, and the check without a terminal | #21, #22 |
+| 5 | Release and Release Mac workflows | #25, and Brian's prerequisites |
 | 5 | Tester notes | Done, `ci_post_xcodebuild.sh` |
-| 5 | "Shipped in build N", and the count of builds in the month | 17 |
-| 5 | TestFlight builds from a PR | 16 |
+| 5 | "Shipped in build N", and the count of builds in the month | #24 |
+| 5 | TestFlight builds from a PR | #23 |
 | 5 | Crashes and feedback go to the inbox | Later |
-| 6 | One query, leases, limits, worktrees, `claude -p` | 4, 5, 6, 7 |
-| 6 | Fable first, Opus as the fallback, `model:fallback` | 6, 7 |
-| 6 | Stuck detection and salvage | 10 |
+| 6 | One query, leases, limits, worktrees, `claude -p` | #11, #12, #13, #14 |
+| 6 | Fable first, Opus as the fallback, `model:fallback` | #13, #14 |
+| 6 | Stuck detection and salvage | #17 |
 | 6 | Watchdog and digest | Done, as Desktop scheduled tasks |
-| 6 | `status.json`, `pear status --json`, log tails, history | 12 |
-| 6 | The status page | 13, and 17 for its shipping part |
+| 6 | `status.json`, `pear status --json`, log tails, history | #19 |
+| 6 | The status page | #20, and #24 for its shipping part |
 | 6 | The Pear applet | Later |
-| 6 | The worker sandbox and the three checks | 8 |
-| 6 | pear-robot's token, its git identity and a clean environment | 6 |
+| 6 | The worker sandbox and the three checks | #15 |
+| 6 | pear-robot's token, its git identity and a clean environment | #13 |
 | 6 | Guard hook, deny rules, `pear-trash` | Done |
-| 6 | No simulator is ever erased or deleted. Build folders left out of Time Machine | 1, 6 |
-| 8 | The scaffold | Done, repaired by 1, 8, 18 and 19 |
+| 6 | No simulator is ever erased or deleted. Build folders left out of Time Machine | #8, #13 |
+| 8 | The scaffold | Done, repaired by #8, #15, #25 and #26 |
 | 9 | Phase 4 steps | *Brian's prerequisites*, *Start by hand, then hand over*, *Milestone exit* |
 | 10 | The table of gaps | Each gap is in a row above |
 
@@ -1076,23 +1076,23 @@ Priorities: tickets 1 to 8 are P0. Tickets 9, 10, 11, 18 to 38 and 49 are P1. Ti
 
 | Test | Ticket |
 | --- | --- |
-| A launch prepares no applet scope | 25 |
-| Opening A prepares only A, and leaves B untouched | 25 |
-| Notification isolation and the budget refusal | 23 |
-| The registry: valid manifests, one id each, budgets of 64 or less | 20 |
-| The Mac app starts and shows the launcher | 2 |
+| A launch prepares no applet scope | #32 |
+| Opening A prepares only A, and leaves B untouched | #32 |
+| Notification isolation and the budget refusal | #30 |
+| The registry: valid manifests, one id each, budgets of 64 or less | #27 |
+| The Mac app starts and shows the launcher | #9 |
 
 ## Filing
 
-- Create one epic, "Milestone 0: Orchard foundation", and 49 sub-issues in this order. Add the blockers after all issues exist, because tickets 16 and 17 wait for 18.
-- Tickets 37, 38, 46, 47 and 48 start in Design. The others start in Ready. pear waits for the blockers itself.
-- Assign tickets 1 to 8, 14 and 39 to Brian. pear skips a ticket with an assignee.
+- Create one epic, "Milestone 0: Orchard foundation", and 49 sub-issues in this order. Add the blockers after all issues exist, because tickets #23 and #24 wait for #25.
+- Tickets #44, #45, #53, #54 and #55 start in Design. The others start in Ready. pear waits for the blockers itself.
+- Assign tickets #8 to #15, #21 and #46 to Brian. pear skips a ticket with an assignee.
 - Use `--body-file` for every body. The guard hook blocks a `gh` command that has the text `approved:` in it.
 - Link each ticket to its section of this plan and to the parts of *Approach* that it names.
 
 ## Milestone exit
 
-Brian does these checks when ticket 48 ships.
+Brian does these checks when ticket #55 ships.
 
 - [ ] On the iPhone: three counters keep their values after a relaunch and after an update from TestFlight.
 - [ ] On the iPhone: a morning notification arrives, and a tap opens its day.
@@ -1106,12 +1106,12 @@ Brian does these checks when ticket 48 ships.
 - **A dev build touches Brian's real data on the Mac mini.** The test build has its own bundle id, so it has its own container. Brian's TestFlight app is never opened by a test.
 - **Nothing tests that the app starts.** The builds and the package tests can pass while the app fails at launch. Brian sees that only when he runs the app.
 - **Nothing tests how a screen looks.** Brian sees a visual mistake only in the app or in a TestFlight build.
-- **CI is too slow.** Cold builds of swift-syntax, TCA and GRDB run for three destinations. Ticket 3 measures the time, and ticket 19 splits the job if necessary.
+- **CI is too slow.** Cold builds of swift-syntax, TCA and GRDB run for three destinations. Ticket #10 measures the time, and ticket #26 splits the job if necessary.
 - **pear starts workers again and again.** The retry limit stops after two tries for the same commit. Brian can stop everything with `launchctl bootout`.
 - **Copilot uses up its credits.** The critic then takes over, and pear says so on the PR. GitHub gives estimates only, so Brian watches the usage of `pear-robot` in the trial.
 - **No one checks the shepherd's answer to Copilot.** Copilot does not read replies. The shepherd must prove that a serious comment is wrong before it resolves the thread.
-- **The disk fills up.** pear starts nothing below 20 GB free. Ticket 9 gives space back. Until then Brian removes merged worktrees himself.
-- **All reviews run on one model.** With no Fable credits and no Copilot, every `risk:high` review runs on Opus. Brian should read tickets 6, 10, 25, 35 and 42 himself.
+- **The disk fills up.** pear starts nothing below 20 GB free. Ticket #16 gives space back. Until then Brian removes merged worktrees himself.
+- **All reviews run on one model.** With no Fable credits and no Copilot, every `risk:high` review runs on Opus. Brian should read tickets #13, #17, #32, #42 and #49 himself.
 - **Many tickets touch `Shell` or `Platform`.** The overlap rule runs them one after the other. This is slower, but it prevents conflicts.
 
 ## Later

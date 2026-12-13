@@ -12,6 +12,10 @@ description: How the planner breaks an approved Orchard spec into sized, ordered
 - **Sized S or M.** S touches one module and roughly 200 changed lines, excluding tests and fixtures. M touches at most three modules and roughly 500 lines. Anything larger is split.
 - **Scoped by module:** it lists the modules it touches, which the dispatcher uses to avoid running two conflicting tickets at once.
 
+## Numbers
+
+A ticket has one number: its GitHub issue number, such as `#12`. Before the issues exist, the plan calls the tickets T1, T2 and so on. Never use a T number in an issue, a commit or a message to Brian.
+
 ## Order
 
 1. Skeleton (new applets only; see `new-applet`)
@@ -46,3 +50,4 @@ If the spec turns on iCloud sync, the plan names the applet's CloudKit container
 3. Record blockers with GitHub's "blocked by" issue relationships, and also list them in the ticket's "Blocked by" section, which `pear` reads.
 4. Add each issue to the Project (`gh project item-add`) and set its fields (`gh project item-edit`).
 5. Comment the list of created issues on the plan PR.
+6. Open one PR that changes every T number in the plan to its issue number, also in the headings and the "Blocked by" column. Change nothing else in it. Write the links from the issues to the plan's headings with the issue numbers.

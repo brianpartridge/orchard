@@ -11,11 +11,13 @@
 
 ## Tickets
 
-| # | Title | Size | Risk | Modules | Blocked by |
-| --- | --- | --- | --- | --- | --- |
-| 1 | | S | low | | none |
+<Use T1, T2 and so on until the issues exist. The planner then changes each one to its issue number.>
 
-### 1. <Title>
+| Issue | Title | Size | Risk | Modules | Blocked by |
+| --- | --- | --- | --- | --- | --- |
+| T1 | | S | low | | none |
+
+### T1. <Title>
 
 - **Summary:**
 - **Acceptance criteria:**
