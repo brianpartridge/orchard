@@ -1,0 +1,116 @@
+import Foundation
+
+/// What pear writes down about one run.
+public struct RunRecord: Codable, Equatable, Sendable {
+  /// It is also the name of the files of this run.
+  public var id: String
+  public var request: WorkerRequest
+  /// The folder that the worker works in.
+  public var worktree: String
+  public var prompt: String
+  public var isHighRisk: Bool
+  public var startedAt: Date
+  /// Nothing while the worker runs, and when the supervisor died.
+  public var endedAt: Date?
+  /// Nothing when `claude` did not start. The log then says why.
+  public var exitCode: Int32?
+  /// Fable refused the run, so Opus did it.
+  public var usedFallbackModel = false
+  /// What pear decided about the run after it ended.
+  public var outcome: Run.Outcome?
+
+  public init(
+    id: String,
+    request: WorkerRequest,
+    worktree: String,
+    prompt: String,
+    isHighRisk: Bool,
+    startedAt: Date
+  ) {
+    self.id = id
+    self.request = request
+    self.worktree = worktree
+    self.prompt = prompt
+    self.isHighRisk = isHighRisk
+    self.startedAt = startedAt
+  }
+}
+
+/// The run records on this Mac, and the locks that show which runs live.
+public struct RunStore: Sendable {
+  public var folder: URL
+
+  public init(folder: URL) {
+    self.folder = folder
+  }
+
+  public func save(_ record: RunRecord) throws {
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    // `.atomic` writes to a temporary name, then renames.
+    try encoder.encode(record).write(to: file(id: record.id, "json"), options: .atomic)
+  }
+
+  public func load(id: String) throws -> RunRecord {
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    return try decoder.decode(RunRecord.self, from: Data(contentsOf: file(id: id, "json")))
+  }
+
+  /// Nothing when another process has the lock.
+  public func lock(id: String) throws -> RunLock? {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return try RunLock(file: file(id: id, "lock"))
+  }
+
+  /// True while the supervisor of the run lives. This is also right after a restart
+  /// of the Mac, and when another process got the same process id.
+  public func isLive(id: String) throws -> Bool {
+    let lock = file(id: id, "lock")
+    guard FileManager.default.fileExists(atPath: lock.path) else { return false }
+    return try RunLock(file: lock) == nil
+  }
+
+  func file(id: String, _ type: String) -> URL {
+    folder.appending(path: "\(id).\(type)")
+  }
+}
+
+/// Holds a lock on a file until this value goes away, or the process ends.
+public final class RunLock: Sendable {
+  /// Where a supervisor finds the lock that its starter took for it.
+  static let inheritedDescriptor: Int32 = 3
+
+  let descriptor: Int32
+
+  init?(file: URL) throws {
+    descriptor = open(file.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+    guard descriptor >= 0 else { throw POSIXError.last }
+    guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+      let error = POSIXError.last
+      close(descriptor)
+      if error.code == .EWOULDBLOCK { return nil }
+      throw error
+    }
+  }
+
+  /// The lock that this process got from its starter. Nothing when it got none.
+  init?(inheritedFor file: URL) {
+    var inherited = stat()
+    var expected = stat()
+    guard
+      fstat(Self.inheritedDescriptor, &inherited) == 0, stat(file.path, &expected) == 0,
+      inherited.st_dev == expected.st_dev, inherited.st_ino == expected.st_ino,
+      flock(Self.inheritedDescriptor, LOCK_EX | LOCK_NB) == 0
+    else { return nil }
+    descriptor = Self.inheritedDescriptor
+  }
+
+  deinit { close(descriptor) }
+}
+
+extension POSIXError {
+  static var last: POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+}

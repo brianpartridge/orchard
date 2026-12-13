@@ -47,8 +47,9 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | Command | Use |
 | --- | --- |
 | `pear status` | Shows the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing. It changes nothing. |
+| `pear run-worker <run>` | Runs the worker of one saved run. `pear tick` will start it. Do not run it by hand. |
 
-To run it from the repo, without an install: `swift run --package-path OrchardKit pear status`.
+To run one from the repo, without an install: `swift run --package-path OrchardKit pear status`.
 
 ## How pear decides what runs next
 
@@ -63,24 +64,38 @@ To run it from the repo, without an install: `swift run --package-path OrchardKi
 
 ## How pear starts a worker
 
-Workers act on GitHub as `pear-robot`, never as Brian. `pear` reads pear-robot's token from Brian's login keychain (saved in setup phase 2 with `security add-generic-password -a pear-robot -s pear-robot-github -w`) and hands it to the worker in the environment:
+`Supervisor` in `PearCore` has the code. Nothing starts a worker yet. `pear tick` will.
+
+1. **The worktree.** The implementer and the shepherd use `~/Development/pear/worktrees/<issue>`, on the branch of the ticket. `pear` uses an existing one as it is. The reviewer and the critic use `worktrees/review-<pr>`, at the commit that they review. When that folder has changes, `pear` leaves it alone and reports an error.
+2. **The record.** `state/runs/<run>.json` says what runs, when it ended, the exit code, and if Opus did the work of Fable.
+3. **The supervisor.** `pear run-worker <run>` runs in its own session, so it goes on when `pear tick` ends. It holds a lock on `state/runs/<run>.lock` while it lives. A run with no lock and no end time is dead.
+4. **The log.** `logs/<issue>/<run>.log` gets each event as one line while the worker runs. It also says why a worker did not start.
+
+Workers act on GitHub as `pear-robot`, never as Brian. The supervisor reads pear-robot's token from Brian's login keychain (saved in setup phase 2 with `security add-generic-password -a pear-robot -s pear-robot-github -w`) and gives it to the worker in the environment. It writes `[token]` in place of the token in the log, because the end of a log can go into a comment on GitHub.
+
+The supervisor starts this command in the worktree:
 
 ```
-cd ~/Development/pear/worktrees/<issue>
-GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github -w)" \
-GH_CONFIG_DIR=~/Development/pear/state/gh \
-GIT_CONFIG_GLOBAL=~/Development/pear/state/gitconfig \
-GIT_CONFIG_NOSYSTEM=1 \
-PEAR_ROLE=<role> PEAR_WORKER=<worker> \
-claude -p \
-  --agent <role> \
-  --settings .claude/worker-settings.json \
-  --permission-mode dontAsk \
-  "Work on issue #<issue>. Follow AGENTS.md." \
-  >> ~/Development/pear/logs/<issue>/<timestamp>-<role>.log 2>&1
+claude -p --agent <role> --settings <settings> --permission-mode dontAsk \
+  --output-format stream-json --verbose --name "<role> #<issue or PR>" "<prompt>"
 ```
 
-`pear` writes `~/Development/pear/state/gitconfig` once:
+`<settings>` is the text of `.claude/worker-settings.json` on `origin/main`, not on the PR's branch. `claude -p` ignores settings that are not valid, so the supervisor checks first that they parse and that the sandbox is on. If not, no worker starts.
+
+The worker gets only these variables:
+
+| Variable | Value |
+| --- | --- |
+| `HOME`, `USER`, `PATH`, `TMPDIR`, `LANG` | The same as for `pear` |
+| `GH_TOKEN` | pear-robot's token |
+| `GH_CONFIG_DIR` | `~/Development/pear/state/gh`, to keep `gh` away from Brian's `~/.config/gh` |
+| `GIT_CONFIG_GLOBAL` | `~/Development/pear/state/gitconfig` |
+| `GIT_CONFIG_NOSYSTEM` | `1`, to skip the system config. It has the keychain helper, which knows Brian's GitHub login. |
+| `PEAR_ROLE`, `PEAR_WORKER` | The role, and the name of the worker |
+| `PEAR_OUTER_SANDBOX` | `1`, so that `make` starts no second sandbox |
+| `MISE_TRUSTED_CONFIG_PATHS` | `~/Development/pear/worktrees`, because mise refuses to run in a new folder |
+
+`pear` writes `state/gitconfig` only when it is missing:
 
 ```
 [user]
@@ -90,8 +105,6 @@ claude -p \
   helper = !gh auth git-credential
 ```
 
-`GIT_CONFIG_NOSYSTEM=1` skips the system git config, so the macOS keychain credential helper (and Brian's GitHub login stored there) is never consulted. `GH_CONFIG_DIR` keeps `gh` away from Brian's own `~/.config/gh`, which the sandbox also hides.
-
 ### Models and effort
 
 | Role | Normal run | When Claude Code refuses a Fable run |
@@ -100,6 +113,8 @@ claude -p \
 | reviewer, critic | the agent file: Opus, high effort | none needed |
 | reviewer, critic on `risk:high` | `--model fable`, with the agent file's high effort | the agent file, and the PR gets `model:fallback` |
 | designer, implementer, shepherd | the agent file | none needed |
+
+Fable refused a run when the result is an error and no tool ran before it. The second run goes into the same log.
 
 Command-line flags override an agent file's `model` and `effort`. The next run tries Fable first again. Check the flags against `claude --help` for the installed version when building `pear`.
 

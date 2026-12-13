@@ -25,6 +25,14 @@ public struct CommandResult: Equatable, Sendable {
     self.output = output
     self.errorOutput = errorOutput
   }
+
+  var text: String { Self.text(output) }
+  /// What the command said about a failure.
+  var message: String { Self.text(errorOutput) }
+
+  private static func text(_ data: Data) -> String {
+    String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+  }
 }
 
 /// Every command that pear runs goes through this, so tests can give fixed replies.

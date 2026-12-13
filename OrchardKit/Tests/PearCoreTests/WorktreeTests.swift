@@ -1,0 +1,143 @@
+import Foundation
+import Testing
+
+@testable import PearCore
+
+/// These use real `git`, with a folder on this Mac as the remote.
+@Suite struct WorktreeTests {
+  private let home: TemporaryFolder
+  private let folder: PearFolder
+  private let manager: WorktreeManager
+  private let branch = "pear/1-a-ticket"
+
+  init() async throws {
+    home = try TemporaryFolder()
+    folder = PearFolder(home: home.url)
+    manager = WorktreeManager(
+      folder: folder,
+      runner: CommandRunner { command in
+        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
+      }
+    )
+    let remote = home.url.appending(path: "remote.git").path
+    try await Self.git(["init", "--quiet", "--bare", "--initial-branch=main", remote])
+    try await Self.git(["clone", "--quiet", remote, folder.clone.path])
+    try await commit("First", in: folder.clone)
+    try await git("push", "--quiet", "origin", "HEAD:main")
+  }
+
+  @discardableResult
+  private static func git(_ arguments: [String]) async throws -> String {
+    let identity = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    let result = try await CommandRunner.live.run(Command("git", identity + arguments))
+    try #require(result.exitCode == 0, "\(result.message)")
+    return result.text
+  }
+
+  @discardableResult
+  private func git(_ arguments: String..., in directory: URL? = nil) async throws -> String {
+    try await Self.git(["-C", (directory ?? folder.clone).path] + arguments)
+  }
+
+  @discardableResult
+  private func commit(_ message: String, in directory: URL) async throws -> String {
+    try await git("commit", "--quiet", "--allow-empty", "-m", message, in: directory)
+    return try await git("rev-parse", "HEAD", in: directory)
+  }
+
+  private func review(_ sha: String) -> WorkerRequest { request(.reviewer, "review", sha: sha) }
+
+  @Test func createsABranchFromOriginMain() async throws {
+    // A commit that is only in the clone must not get into the branch.
+    let main = try await git("rev-parse", "origin/main")
+    try await commit("Local", in: folder.clone)
+
+    let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
+
+    #expect(worktree == folder.worktrees.appending(path: "1"))
+    #expect(try await git("branch", "--show-current", in: worktree) == branch)
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == main)
+    #expect(FileManager.default.fileExists(atPath: worktree.appending(path: "OrchardKit/.build").path))
+  }
+
+  @Test func reusesAnExistingWorktree() async throws {
+    let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
+    let file = worktree.appending(path: "work.txt")
+    try Data("not committed".utf8).write(to: file)
+    let head = try await commit("Not pushed", in: worktree)
+
+    let again = try await manager.prepare(request(.shepherd, "shepherd", sha: "aaa"), branch: branch)
+
+    #expect(again == worktree)
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == head)
+    #expect(try String(contentsOf: file, encoding: .utf8) == "not committed")
+  }
+
+  @Test func usesABranchThatExists() async throws {
+    let local = try await commit("Local", in: folder.clone)
+    try await git("branch", branch)
+    #expect(
+      try await git("rev-parse", "HEAD", in: manager.prepare(request(.implementer, "1"), branch: branch))
+        == local
+    )
+
+    try await git("push", "--quiet", "origin", "HEAD:refs/heads/pear/2-pushed")
+    let worktree = try await manager.prepare(request(.implementer, "1", ticket: 2), branch: "pear/2-pushed")
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == local)
+  }
+
+  @Test func reviewWorktreeIsDetachedAtTheHead() async throws {
+    let first = try await git("rev-parse", "HEAD")
+    let second = try await commit("Second", in: folder.clone)
+
+    let worktree = try await manager.prepare(review(first), branch: branch)
+    #expect(worktree == folder.worktrees.appending(path: "review-100"))
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == first)
+
+    _ = try await manager.prepare(review(second), branch: branch)
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == second)
+    #expect(try await git("branch", "--show-current", in: worktree) == "")
+  }
+
+  @Test func leavesADirtyReviewWorktreeAlone() async throws {
+    let first = try await git("rev-parse", "HEAD")
+    let second = try await commit("Second", in: folder.clone)
+    let worktree = try await manager.prepare(review(first), branch: branch)
+    let file = worktree.appending(path: "notes.txt")
+    try Data("notes".utf8).write(to: file)
+
+    await #expect(throws: WorktreeManager.Problem.hasChanges(worktree.path)) {
+      try await manager.prepare(review(second), branch: branch)
+    }
+
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == first)
+    #expect(try String(contentsOf: file, encoding: .utf8) == "notes")
+  }
+
+  @Test func leavesAFolderThatIsNotAWorktreeAlone() async throws {
+    // git finds this one from each folder in it.
+    try await Self.git(["init", "--quiet", home.url.path])
+    let path = folder.worktrees.appending(path: "1")
+    try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+
+    await #expect(throws: WorktreeManager.Problem.notAWorktree(path.path)) {
+      try await manager.prepare(request(.implementer, "1"), branch: branch)
+    }
+  }
+
+  @Test(
+    arguments: [
+      ("pear: decide what runs next", "pear/1-pear-decide-what-runs-next"),
+      ("Quotes: “Today” & más", "pear/1-quotes-today-m-s"),
+      ("--force", "pear/1-force"),
+      ("", "pear/1"),
+      (
+        "A title that is much longer than a branch name should ever be",
+        "pear/1-a-title-that-is-much-longer-than-a-branch-name"
+      ),
+    ]
+  )
+  func namesTheBranchAfterTheTitle(title: String, branch: String) {
+    #expect(WorktreeManager.branch(ticket: 1, title: title) == branch)
+  }
+}

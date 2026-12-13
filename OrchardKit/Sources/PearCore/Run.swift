@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Role: String, Sendable {
+public enum Role: String, Codable, Sendable {
   case implementer
   case reviewer
   case critic
@@ -18,13 +18,22 @@ public enum Role: String, Sendable {
 }
 
 /// One worker for pear to start.
-public struct WorkerRequest: Equatable, Sendable {
+public struct WorkerRequest: Codable, Equatable, Sendable {
   public var role: Role
   public var worker: String
   public var ticket: Int
   /// Nothing when the ticket has no PR yet. Then `headSHA` is nothing too.
   public var pullRequest: Int?
   public var headSHA: String?
+
+  /// What the worker gets to read first. Its agent file has the rest.
+  public var prompt: String {
+    switch (role, pullRequest) {
+    case (.reviewer, let number?), (.critic, let number?): "Review PR #\(number)."
+    case (.shepherd, let number?): "Work on PR #\(number) for issue #\(ticket). Follow AGENTS.md."
+    default: "Work on issue #\(ticket). Follow AGENTS.md."
+    }
+  }
 
   /// The same job. A new commit makes a new job. A PR that closes two tickets is
   /// one job, so the ticket counts only when there is no PR.
@@ -36,7 +45,7 @@ public struct WorkerRequest: Equatable, Sendable {
 
 /// A worker that pear started on this Mac.
 public struct Run: Equatable, Sendable {
-  public enum Outcome: String, Sendable {
+  public enum Outcome: String, Codable, Sendable {
     /// It did its job, so the next role can start.
     case finished
     /// It asked Brian a question and stopped.

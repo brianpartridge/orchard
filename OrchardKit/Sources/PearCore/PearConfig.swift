@@ -7,6 +7,8 @@ public struct PearConfig: Equatable, Sendable {
   public var gateLogin = "brianpartridge"
   /// The account of every worker. pear acts only on this account's PRs.
   public var robotLogin = "pear-robot"
+  /// The item in Brian's keychain that has the token of `robotLogin`.
+  public var tokenService = "pear-robot-github"
 
   public init() {}
 }

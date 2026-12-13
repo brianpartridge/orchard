@@ -39,11 +39,7 @@ extension GitHubClient {
         )
         // gh also fails when the reply has only a part of the data.
         guard result.exitCode == 0 else {
-          throw GitHubError(
-            exitCode: result.exitCode,
-            message: String(decoding: result.errorOutput, as: UTF8.self)
-              .trimmingCharacters(in: .whitespacesAndNewlines)
-          )
+          throw GitHubError(exitCode: result.exitCode, message: result.message)
         }
         return try Snapshot(graphQLResponse: result.output, projectNumber: config.projectNumber)
       }

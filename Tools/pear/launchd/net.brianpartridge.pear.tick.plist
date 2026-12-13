@@ -14,7 +14,7 @@
   <array>
     <string>/bin/zsh</string>
     <string>-lc</string>
-    <string>export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$HOME/Development/orchard/Tools/pear/.build/release:$PATH"; cd "$HOME/Development/orchard" &amp;&amp; exec pear tick &gt;&gt; "$HOME/Development/pear/logs/tick.log" 2&gt;&amp;1</string>
+    <string>export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$HOME/Development/orchard/OrchardKit/.build/release:$PATH"; cd "$HOME/Development/orchard" &amp;&amp; exec pear tick &gt;&gt; "$HOME/Development/pear/logs/tick.log" 2&gt;&amp;1</string>
   </array>
   <key>StartInterval</key>
   <integer>300</integer>

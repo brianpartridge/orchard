@@ -1,0 +1,37 @@
+import Foundation
+
+/// The folders that pear uses in a home folder.
+public struct PearFolder: Equatable, Sendable {
+  public var home: URL
+
+  public init(home: URL = URL.homeDirectory) {
+    self.home = home
+  }
+
+  /// The main clone. pear never changes its branch or files.
+  public var clone: URL { home.appending(path: "Development/orchard") }
+  public var root: URL { home.appending(path: "Development/pear") }
+  public var worktrees: URL { root.appending(path: "worktrees") }
+  public var runs: URL { root.appending(path: "state/runs") }
+  public var gitConfig: URL { root.appending(path: "state/gitconfig") }
+  public var gitHubConfig: URL { root.appending(path: "state/gh") }
+
+  public func log(of record: RunRecord) -> URL {
+    root.appending(path: "logs/\(record.request.ticket)/\(record.id).log")
+  }
+
+  /// Writes the `git` and `gh` config of pear-robot, only where they are missing.
+  public func makeConfig() throws {
+    try FileManager.default.createDirectory(at: gitHubConfig, withIntermediateDirectories: true)
+    guard !FileManager.default.fileExists(atPath: gitConfig.path) else { return }
+    let text = """
+      [user]
+      \tname = pear-robot
+      \temail = 368086097+pear-robot@users.noreply.github.com
+      [credential "https://github.com"]
+      \thelper = !gh auth git-credential
+
+      """
+    try Data(text.utf8).write(to: gitConfig, options: .withoutOverwriting)
+  }
+}
