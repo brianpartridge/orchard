@@ -10,6 +10,11 @@ extension Snapshot {
     tickets = repository.issues.nodes.filter(\.isTicket).map { Ticket($0, projectNumber: projectNumber) }
     pullRequests = repository.pullRequests.nodes.map { PullRequest($0, repo: repository.nameWithOwner) }
 
+    let main = repository.defaultBranchRef?.target
+    newestPearCommit =
+      ((main?.core.nodes ?? []) + (main?.tool.nodes ?? []))
+      .max { $0.committedDate < $1.committedDate }?.oid
+
     truncated = []
     if repository.issues.hasMore { truncated.append(Truncation(list: .openIssues)) }
     if repository.pullRequests.hasMore { truncated.append(Truncation(list: .openPullRequests)) }
@@ -138,7 +143,20 @@ private struct Response: Decodable {
   }
 
   struct Repository: Decodable {
+    struct Branch: Decodable { var target: Target? }
+
+    struct Target: Decodable {
+      struct Commit: Decodable {
+        var oid: String
+        var committedDate: Date
+      }
+
+      var core: Connection<Commit>
+      var tool: Connection<Commit>
+    }
+
     var nameWithOwner: String
+    var defaultBranchRef: Branch?
     var issues: Connection<Issue>
     var pullRequests: Connection<PullRequest>
   }

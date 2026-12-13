@@ -5,4 +5,5 @@ enum Label {
   static let changesRequested = "pear:changes-requested"
   static let stuck = "pear:stuck"
   static let needsBrian = "needs:brian"
+  static let modelFallback = "model:fallback"
 }

@@ -127,6 +127,13 @@ class Flags(Sandbox):
         self.assertIn("-onlyUsePackageVersionsFromResolvedFile", calls)
         self.assertIn("-IDEPackageSupportDisableManifestSandbox=1", calls)
 
+    def test_install_pear_writes_down_its_commit(self) -> None:
+        self.stub("swift", 'mkdir -p OrchardKit/.build/release')
+        self.stub("git", "echo abc123")
+        self.assertEqual(self.make("install-pear").returncode, 0)
+        self.assertEqual((self.root / "OrchardKit/.build/release/pear.commit").read_text(), "abc123\n")
+        self.assertIn("-- OrchardKit/Sources/PearCore OrchardKit/Sources/pear", self.recorded())
+
     def test_the_mac_build_stays_away_from_the_real_app(self) -> None:
         self.make("build-mac", PEAR_WORKER="w1")
         self.assertIn("ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-w1", self.recorded())

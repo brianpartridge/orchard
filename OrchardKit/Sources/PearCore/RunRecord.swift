@@ -5,6 +5,8 @@ public struct RunRecord: Codable, Equatable, Sendable {
   /// It is also the name of the files of this run.
   public var id: String
   public var request: WorkerRequest
+  /// The branch of the ticket. It stays the same when the title of the ticket changes.
+  public var branch: String
   /// The folder that the worker works in.
   public var worktree: String
   public var prompt: String
@@ -22,6 +24,7 @@ public struct RunRecord: Codable, Equatable, Sendable {
   public init(
     id: String,
     request: WorkerRequest,
+    branch: String,
     worktree: String,
     prompt: String,
     isHighRisk: Bool,
@@ -29,6 +32,7 @@ public struct RunRecord: Codable, Equatable, Sendable {
   ) {
     self.id = id
     self.request = request
+    self.branch = branch
     self.worktree = worktree
     self.prompt = prompt
     self.isHighRisk = isHighRisk
@@ -70,6 +74,15 @@ public struct RunStore: Sendable {
     // The id in the file names the log, so it must be the one that was checked.
     guard record.id == id else { throw Problem.badID(record.id) }
     return record
+  }
+
+  /// The ids of every run, oldest first for one ticket and role.
+  public func ids() throws -> [String] {
+    guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+    return try FileManager.default.contentsOfDirectory(atPath: folder.path)
+      .filter { $0.hasSuffix(".json") && !$0.hasPrefix(".") }
+      .map { String($0.dropLast(".json".count)) }
+      .sorted()
   }
 
   /// Nothing when another process has the lock.

@@ -1,0 +1,324 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import PearCore
+
+/// These use real `git`, with a folder on this Mac as the remote. Every other command
+/// gets a fixed reply.
+@Suite struct TickTests {
+  private let home: TemporaryFolder
+  private let folder: PearFolder
+  private let calls = Calls()
+  private let head: String
+
+  init() async throws {
+    home = try TemporaryFolder()
+    folder = PearFolder(home: home.url)
+    let remote = home.url.appending(path: "remote.git").path
+    let clone = folder.clone.path
+    let identity = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    for arguments in [
+      ["init", "--quiet", "--bare", "--initial-branch=main", remote],
+      ["clone", "--quiet", remote, clone],
+      identity + ["-C", clone, "commit", "--quiet", "--allow-empty", "-m", "First"],
+      ["-C", clone, "push", "--quiet", "origin", "HEAD:main"],
+      ["-C", clone, "push", "--quiet", "origin", "HEAD:refs/heads/pear/1-a-ticket"],
+    ] {
+      let result = try await CommandRunner.live.run(Command("git", arguments))
+      try #require(result.exitCode == 0, "\(result.message)")
+    }
+    head = try await CommandRunner.live.run(Command("git", ["-C", clone, "rev-parse", "HEAD"])).text
+  }
+
+  private var store: RunStore { RunStore(folder: folder.runs) }
+
+  /// - Parameter fails: Each `gh` command that contains this text fails.
+  private func tick(
+    _ tickets: [Ticket],
+    _ pullRequests: [PullRequest] = [],
+    newestPearCommit: String? = nil,
+    freeSpace: Int = 50_000_000_000,
+    fails: String? = nil
+  ) -> Tick {
+    Tick(
+      folder: folder,
+      runner: CommandRunner { [calls] command in
+        let line = command.arguments.joined(separator: " ")
+        switch command.executable {
+        case "git": return try await CommandRunner.live.run(command)
+        case "tmutil": return CommandResult()
+        case "security": return CommandResult(output: Data("token\n".utf8))
+        default:
+          calls.add("\(command.executable) \(line)", command)
+          if let fails, line.contains(fails) {
+            return CommandResult(exitCode: 1, errorOutput: Data("no".utf8))
+          }
+          if line.contains("check-runs") { return CommandResult(output: Data("7\n8\n".utf8)) }
+          if line.contains("--job 7") { return CommandResult(output: Data("lint failed\n".utf8)) }
+          if line.contains("--job 8") { return CommandResult(output: Data("test failed\n".utf8)) }
+          if line.hasPrefix("api graphql") { return CommandResult(output: Data(Self.project.utf8)) }
+          return CommandResult()
+        }
+      },
+      snapshot: { _ in
+        Snapshot(
+          tickets: tickets,
+          pullRequests: pullRequests,
+          truncated: [],
+          newestPearCommit: newestPearCommit
+        )
+      },
+      startSupervisor: { [calls, store] record in
+        // The record has to be there before the supervisor looks for it.
+        let saved = try store.load(id: record.id)
+        #expect(saved == record)
+        calls.add("start \(record.id)", nil)
+      },
+      freeSpace: { freeSpace },
+      builtFrom: "aaaaaaaaaa",
+      now: { minute(9) },
+      print: { [calls] in calls.print($0) }
+    )
+  }
+
+  private static let project = """
+    {"data": {"repository": {"issue": {"projectItems": {"nodes": [
+      {"id": "other", "project": {"id": "P9", "number": 9, "field": null}},
+      {"id": "item", "project": {"id": "P3", "number": 3, "field": {"id": "field", "options": [
+        {"id": "o1", "name": "Ready"}, {"id": "o2", "name": "In progress"}
+      ]}}}
+    ]}}}}}
+    """
+
+  private func save(
+    _ request: WorkerRequest,
+    id: String = "old",
+    branch: String = "pear/1-a-ticket",
+    _ change: (inout RunRecord) -> Void = { _ in }
+  ) throws {
+    var record = RunRecord(
+      id: id,
+      request: request,
+      branch: branch,
+      worktree: home.url.path,
+      prompt: request.prompt,
+      isHighRisk: false,
+      startedAt: minute(1)
+    )
+    change(&record)
+    try store.save(record)
+  }
+
+  @Test func claimsBeforeItStartsAWorker() async throws {
+    try await tick([readyTicket(1) { $0.risk = .high }]).run()
+
+    let issue = "gh api --silent -X POST repos/brianpartridge/orchard/issues/1"
+    #expect(
+      calls.lines == [
+        "\(issue)/labels -f labels[]=pear:claimed",
+        "gh api graphql -F query=@- -f owner=brianpartridge -f repo=orchard -F number=1",
+        "gh project item-edit --id item --project-id P3 --field-id field --single-select-option-id o2",
+        "\(issue)/comments -F body=@-",
+        "start 1-implementer-19700101T000900Z",
+      ]
+    )
+    #expect(
+      calls.commands[3].input == """
+        pear gave this ticket to the implementer 1, on the branch `pear/1-a-ticket`.
+
+        <!-- pear:lease {"branch":"pear/1-a-ticket","role":"implementer",\
+        "run":"1-implementer-19700101T000900Z","startedAt":"1970-01-01T00:09:00Z","worker":"1"} -->
+        """
+    )
+    // A comment from Brian's account would count as his answer.
+    #expect(calls.commands.allSatisfy { $0.environment == ["GH_TOKEN": "token"] })
+
+    let record = try store.load(id: "1-implementer-19700101T000900Z")
+    #expect(record.isHighRisk)
+    #expect(record.worktree == folder.worktrees.appending(path: "1").path)
+    #expect(FileManager.default.fileExists(atPath: record.worktree))
+    #expect(calls.printed.first == "1970-01-01T00:09:00Z 1 ready, 0 running, 0 PRs, 0 workers, 3 actions")
+    #expect(calls.printed.last == "Done: Start implementer 1 for #1")
+  }
+
+  @Test func aClaimWithNoRunStartsAgain() async throws {
+    try await tick([claimedTicket(1)]).run()
+
+    // The claim has its comment already.
+    #expect(calls.lines == ["start 1-implementer-19700101T000900Z"])
+  }
+
+  @Test func keepsTheBranchWhenTheTitleChanges() async throws {
+    try await tick([claimedTicket(1)]).run()
+    let first = try store.load(id: "1-implementer-19700101T000900Z")
+
+    var second = tick([claimedTicket(1) { $0.title = "Another title" }])
+    second.now = { minute(10) }
+    try await second.run()
+
+    #expect(first.branch == "pear/1-a-ticket")
+    #expect(try store.load(id: "1-implementer-19700101T001000Z").branch == "pear/1-a-ticket")
+  }
+
+  @Test func dryRunSendsNoCommand() async throws {
+    try await tick([readyTicket(1)]).run(isDryRun: true)
+
+    #expect(calls.lines == [])
+    #expect(
+      calls.printed.dropFirst() == [
+        "Plan: Add pear:claimed to #1",
+        "Plan: Set the Status of #1 to In progress",
+        "Plan: Start implementer 1 for #1",
+      ]
+    )
+    #expect(!FileManager.default.fileExists(atPath: folder.root.path))
+  }
+
+  @Test func secondTickStopsAtTheLock() async throws {
+    try FileManager.default.createDirectory(at: folder.runs, withIntermediateDirectories: true)
+    let lock = try #require(try RunLock(file: folder.tickLock))
+    defer { lock.unlock() }
+
+    try await tick([readyTicket(1)]).run()
+
+    #expect(calls.lines == [])
+    #expect(calls.printed == ["1970-01-01T00:09:00Z Another tick runs, so this one stops."])
+  }
+
+  @Test func lowDiskStartsNothing() async throws {
+    try save(request(.implementer, "1"))
+
+    try await tick([claimedTicket(1), readyTicket(2)], freeSpace: 19_999_999_999).run()
+
+    #expect(calls.lines == [])
+    #expect(
+      calls.printed.dropFirst() == [
+        "pear starts nothing: the disk has 19 GB free, and pear needs 20 GB.",
+        "Done: Run old ended before it did its job",
+      ]
+    )
+    #expect(try store.load(id: "old").outcome == .unfinished)
+  }
+
+  @Test func savesTheFailedCILogForTheShepherd() async throws {
+    let failed = reviewedPullRequest {
+      $0.headSHA = head
+      $0.checks["test"] = .failure
+    }
+
+    try await tick([claimedTicket(1)], [failed]).run()
+
+    let log = folder.ciLog(ticket: 1, sha: head)
+    #expect(try String(contentsOf: log, encoding: .utf8) == "lint failed\ntest failed\n")
+    let record = try store.load(id: "1-shepherd-19700101T000900Z")
+    #expect(record.prompt.hasSuffix("The log of the failed CI jobs is in \(log.path)."))
+  }
+
+  @Test func startsTheShepherdWhenGitHubHasNoLog() async throws {
+    let failed = reviewedPullRequest {
+      $0.headSHA = head
+      $0.checks["test"] = .failure
+    }
+
+    try await tick([claimedTicket(1)], [failed], fails: "--log-failed").run()
+
+    #expect(calls.printed.contains("Failed: save the CI log of #1: gh failed with code 1: no"))
+    let record = try store.load(id: "1-shepherd-19700101T000900Z")
+    #expect(record.prompt == record.request.prompt)
+  }
+
+  @Test func addsTheFallbackLabel() async throws {
+    try save(request(.critic, "critic", sha: head)) { $0.usedFallbackModel = true }
+    let reviewed = reviewedPullRequest {
+      $0.headSHA = head
+      $0.autoMergeIsOn = true
+    }
+
+    try await tick([claimedTicket(1)], [reviewed]).run()
+
+    #expect(
+      calls.lines == [
+        "gh api --silent -X POST repos/brianpartridge/orchard/issues/100/labels -f labels[]=model:fallback"
+      ]
+    )
+    #expect(try store.load(id: "old").outcome == .finished)
+  }
+
+  @Test func aRunIsJudgedAgainWhenItsLabelFails() async throws {
+    try save(request(.critic, "critic", sha: head)) { $0.usedFallbackModel = true }
+    let reviewed = reviewedPullRequest {
+      $0.headSHA = head
+      $0.autoMergeIsOn = true
+    }
+
+    try await tick([claimedTicket(1)], [reviewed], fails: "model:fallback").run()
+
+    #expect(try store.load(id: "old").outcome == nil)
+    #expect(calls.printed.last == "Skipped: Run old did its job")
+  }
+
+  @Test func oneFailedActionDoesNotStopTheOthers() async throws {
+    try await tick([readyTicket(1), readyTicket(2)], fails: "issues/1/labels").run()
+
+    #expect(
+      calls.printed.suffix(6) == [
+        "Failed: Add pear:claimed to #1: gh failed with code 1: no",
+        "Skipped: Set the Status of #1 to In progress",
+        "Skipped: Start implementer 1 for #1",
+        "Done: Add pear:claimed to #2",
+        "Done: Set the Status of #2 to In progress",
+        "Done: Start implementer 2 for #2",
+      ]
+    )
+    #expect(try store.ids() == ["2-implementer-19700101T000900Z"])
+  }
+
+  @Test func aLiveRunKeepsItsPlace() async throws {
+    try save(request(.implementer, "1"))
+    let lock = try #require(try store.lock(id: "old"))
+    defer { lock.unlock() }
+
+    try await tick([claimedTicket(1)]).run()
+
+    #expect(calls.lines == [])
+    #expect(calls.printed == ["1970-01-01T00:09:00Z 0 ready, 1 running, 0 PRs, 1 workers, 0 actions"])
+  }
+
+  @Test func saysWhenTheBuildIsOld() async throws {
+    try await tick([], newestPearCommit: "bbbbbbbbbb").run()
+    try await tick([], newestPearCommit: "aaaaaaaaaa").run()
+
+    #expect(
+      calls.printed.filter { $0.contains("older") } == [
+        "This pear is older than commit bbbbbbb on main. Run `make install-pear`."
+      ]
+    )
+  }
+
+  @Test func stopsAtARecordThatItCannotRead() async throws {
+    try FileManager.default.createDirectory(at: folder.runs, withIntermediateDirectories: true)
+    try Data("{".utf8).write(to: folder.runs.appending(path: "bad.json"))
+
+    await #expect(throws: (any Error).self) { try await tick([readyTicket(1)]).run() }
+
+    #expect(calls.lines == [])
+  }
+}
+
+private final class Calls: Sendable {
+  private let state = Mutex<(lines: [String], commands: [Command], printed: [String])>(([], [], []))
+
+  var lines: [String] { state.withLock { $0.lines } }
+  var commands: [Command] { state.withLock { $0.commands } }
+  var printed: [String] { state.withLock { $0.printed } }
+
+  func add(_ line: String, _ command: Command?) {
+    state.withLock {
+      $0.lines.append(line)
+      if let command { $0.commands.append(command) }
+    }
+  }
+
+  func print(_ line: String) { state.withLock { $0.printed.append(line) } }
+}

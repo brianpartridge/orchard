@@ -21,8 +21,12 @@ public struct GitHubError: Error, Equatable, CustomStringConvertible {
 }
 
 extension GitHubClient {
-  /// Uses the account that `gh` is signed in with, or the one in `GH_TOKEN`.
-  public static func live(config: PearConfig = PearConfig(), runner: CommandRunner = .live) -> GitHubClient {
+  /// - Parameter token: Without one, `gh` uses the account that it is signed in with.
+  public static func live(
+    config: PearConfig = PearConfig(),
+    runner: CommandRunner = .live,
+    token: String? = nil
+  ) -> GitHubClient {
     GitHubClient(
       snapshot: {
         let result = try await runner.run(
@@ -34,7 +38,8 @@ extension GitHubClient {
               "-f", "owner=\(config.owner)",
               "-f", "repo=\(config.repo)",
             ],
-            input: snapshotQuery
+            input: snapshotQuery,
+            environment: token.map { ["GH_TOKEN": $0] } ?? [:]
           )
         )
         // gh also fails when the reply has only a part of the data.

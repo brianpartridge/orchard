@@ -36,6 +36,13 @@ import Testing
     #expect(result.exitCode == 127)
   }
 
+  @Test func stopsACommandThatTakesTooLong() async throws {
+    let result = try await CommandRunner.live(timeLimit: .zero).run(Command("tail", ["-f", "/dev/null"]))
+
+    #expect(result.exitCode == 128 + SIGTERM)
+    #expect(result.errorOutput == Data("pear stopped the command after 0.0 seconds.\n".utf8))
+  }
+
   @Test func reportsASignal() async throws {
     let result = try await CommandRunner.live.run(Command("/bin/sh", ["-c", "kill -TERM $$"]))
 

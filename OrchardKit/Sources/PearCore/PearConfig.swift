@@ -10,5 +10,8 @@ public struct PearConfig: Equatable, Sendable {
   /// The item in Brian's keychain that has the token of `robotLogin`.
   public var tokenService = "pear-robot-github"
 
+  /// pear starts nothing below this many free bytes. One worktree needs about 5 GB.
+  public var neededSpace = 20_000_000_000
+
   public init() {}
 }

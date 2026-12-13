@@ -77,6 +77,46 @@ import Testing
     #expect(plan([ticket], runs: runs) == [.start(implementer)])
   }
 
+  @Test func marksStuckAfterThreeFinishedRunsOnOneCommit() {
+    let critic = request(.critic, "critic", sha: "aaa")
+    let failed = reviewedPullRequest { $0.statuses["pear/pr-review"] = status(.failure) }
+    let runs = [
+      run(critic, .judged(.finished), startedAt: minute(1)),
+      run(critic, .judged(.askedBrian), startedAt: minute(2)),
+      run(critic, .judged(.finished), startedAt: minute(3)),
+    ]
+    let third = run(critic, .judged(.finished), startedAt: minute(4))
+
+    #expect(plan([ticket], [failed], runs: runs) == [.start(critic)])
+    #expect(
+      plan([ticket], [failed], runs: runs + [third]) == [
+        .addLabel("pear:stuck", to: 1),
+        .comment(
+          """
+          The critic ran three times for the same commit, and the PR still needs it, so pear does not \
+          start it again. To try again, write a comment here, then remove the label `pear:stuck`.
+          """,
+          on: 1
+        ),
+      ]
+    )
+
+    let freed = claimedTicket(1) {
+      $0.comments = [Ticket.Comment(author: "brianpartridge", createdAt: minute(5), body: "Try again.")]
+    }
+    #expect(plan([freed], [failed], runs: runs + [third]) == [.start(critic)])
+    #expect(
+      plan(
+        [ticket],
+        [failed].map {
+          var new = $0; new.headSHA = "bbb"; return new
+        },
+        runs: runs + [third]
+      )
+        == [.start(request(.critic, "critic", sha: "bbb"))]
+    )
+  }
+
   @Test func restartsAnImplementerThatDiedAfterItOpenedThePR() {
     let runs = [run(implementer, .judged(.unfinished))]
 

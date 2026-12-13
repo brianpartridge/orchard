@@ -53,7 +53,14 @@ public struct CommandRunner: Sendable {
 }
 
 extension CommandRunner {
-  public static let live = CommandRunner { command in
+  /// A command that hangs would keep the lock of the tick, and then pear does nothing.
+  public static let live = live(timeLimit: .seconds(60))
+
+  public static func live(timeLimit: Duration) -> CommandRunner {
+    CommandRunner { try await run($0, timeLimit) }
+  }
+
+  private static func run(_ command: Command, _ timeLimit: Duration) async throws -> CommandResult {
     let input = try temporaryFile()
     try input.write(contentsOf: Data(command.input.utf8))
     try input.seek(toOffset: 0)
@@ -69,21 +76,34 @@ extension CommandRunner {
     process.standardOutput = output
     process.standardError = errorOutput
 
-    let exitCode = try await withCheckedThrowingContinuation { continuation in
-      process.terminationHandler = { process in
-        let signalOffset: Int32 = process.terminationReason == .uncaughtSignal ? 128 : 0
-        continuation.resume(returning: signalOffset + process.terminationStatus)
-      }
-      do {
-        try process.run()
-      } catch {
-        continuation.resume(throwing: error)
-      }
+    let (ends, end) = AsyncStream.makeStream(of: Int32.self)
+    process.terminationHandler = { process in
+      let signalOffset: Int32 = process.terminationReason == .uncaughtSignal ? 128 : 0
+      end.yield(signalOffset + process.terminationStatus)
+      end.finish()
     }
+    try process.run()
+    var isLate = false
+    var exitCode: Int32?
+    await withTaskGroup(of: Int32?.self) { group in
+      group.addTask { await ends.first { _ in true } }
+      group.addTask {
+        guard (try? await Task.sleep(for: timeLimit)) != nil else { return nil }
+        process.terminate()
+        return nil
+      }
+      while exitCode == nil, let result = await group.next() {
+        exitCode = result
+        isLate = isLate || result == nil
+      }
+      group.cancelAll()
+    }
+    guard let exitCode else { throw CancellationError() }
+    let note = isLate ? Data("pear stopped the command after \(timeLimit).\n".utf8) : Data()
     return CommandResult(
       exitCode: exitCode,
       output: try contents(of: output),
-      errorOutput: try contents(of: errorOutput)
+      errorOutput: try contents(of: errorOutput) + note
     )
   }
 
