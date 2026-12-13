@@ -185,51 +185,39 @@ class AllowsEverydayWork(unittest.TestCase):
         self.assertEqual(run_guard(mine_for_reviewer, env={"PEAR_ROLE": "shepherd"}), 2)
 
 
-class RedirectsNeverClobberUnrecoverableFiles(unittest.TestCase):
+class RedirectsNeverClobberFiles(unittest.TestCase):
     def setUp(self) -> None:
         # Not a temporary folder, because the guard allows everything there. A worker's
         # sandbox blocks the home folder, so this uses the folder for build products.
         builds = GUARD.parents[2] / ".build"
         builds.mkdir(exist_ok=True)
-        self.directory = tempfile.mkdtemp(dir=builds)
-        # The sandbox also blocks a new `.git/config`, so that part is in a temporary folder.
-        repository = tempfile.TemporaryDirectory()
-        self.addCleanup(repository.cleanup)
-        git = lambda *args: subprocess.run(["git", "-C", self.directory, *args], check=True, capture_output=True)
-        git("init", "-q", "--separate-git-dir", os.path.join(repository.name, "git"))
-        git("config", "user.email", "test@example.com")
-        git("config", "user.name", "Test")
-        Path(self.directory, "tracked.txt").write_text("v1\n")
-        git("add", "tracked.txt")
-        git("commit", "-q", "-m", "init")
-        Path(self.directory, "untracked.txt").write_text("precious\n")
-
-    def tearDown(self) -> None:
-        subprocess.run(["chmod", "-R", "u+w", self.directory])
-        for root, dirs, files in os.walk(self.directory, topdown=False):
-            for name in files:
-                os.unlink(os.path.join(root, name))
-            for name in dirs:
-                os.rmdir(os.path.join(root, name))
-        os.rmdir(self.directory)
+        directory = tempfile.TemporaryDirectory(dir=builds)
+        self.addCleanup(directory.cleanup)
+        self.directory = directory.name
+        Path(self.directory, "file.txt").write_text("precious\n")
 
     def test_new_file_is_fine(self) -> None:
         self.assertEqual(run_guard("echo hi > fresh.txt", cwd=self.directory), 0)
 
-    def test_clean_tracked_file_is_fine(self) -> None:
-        self.assertEqual(run_guard("echo v2 > tracked.txt", cwd=self.directory), 0)
+    def test_existing_file_is_blocked(self) -> None:
+        self.assertEqual(run_guard("echo x > file.txt", cwd=self.directory), 2)
+        self.assertEqual(run_guard("echo x 2>&1 > file.txt", cwd=self.directory), 2)
+        self.assertEqual(run_guard("echo x | tee file.txt", cwd=self.directory), 2)
 
-    def test_modified_tracked_file_is_blocked(self) -> None:
-        Path(self.directory, "tracked.txt").write_text("edited\n")
-        self.assertEqual(run_guard("echo v2 > tracked.txt", cwd=self.directory), 2)
-
-    def test_untracked_file_is_blocked(self) -> None:
-        self.assertEqual(run_guard("echo x > untracked.txt", cwd=self.directory), 2)
-        self.assertEqual(run_guard("echo x 2>&1 > untracked.txt", cwd=self.directory), 2)
-        self.assertEqual(run_guard("echo x | tee untracked.txt", cwd=self.directory), 2)
+    def test_starts_no_git_in_a_folder_that_a_worker_controls(self) -> None:
+        # git runs the program in `core.fsmonitor`, and the hook is outside the sandbox.
+        programs = tempfile.TemporaryDirectory()
+        self.addCleanup(programs.cleanup)
+        started = Path(programs.name, "started")
+        git = Path(programs.name, "git")
+        git.write_text(f'#!/bin/bash\ntouch "{started}"\n')
+        git.chmod(0o755)
+        path = f"{programs.name}:{os.environ['PATH']}"
+        self.assertEqual(run_guard("echo x > file.txt", cwd=self.directory, env={"PATH": path}), 2)
+        self.assertFalse(started.exists())
 
     def test_appending_is_fine(self) -> None:
-        self.assertEqual(run_guard("echo x >> untracked.txt", cwd=self.directory), 0)
+        self.assertEqual(run_guard("echo x >> file.txt", cwd=self.directory), 0)
 
 
 class IgnoresOtherTools(unittest.TestCase):

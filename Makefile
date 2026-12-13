@@ -34,6 +34,11 @@ SWIFTPM_FLAGS += --disable-sandbox
 WORKER_BUILDS := $(HOME)/Development/pear/builds/$(notdir $(CURDIR))
 DERIVED_DATA := $(WORKER_BUILDS)/xcode
 SWIFTPM_FLAGS += --scratch-path $(WORKER_BUILDS)/swiftpm
+# Workers share a package cache, but not with Brian's own builds: those run outside the
+# sandbox, and git starts the hooks of a cached repository.
+WORKER_CACHE := $(HOME)/Development/pear/builds/package-cache
+XCODE_PACKAGE_FLAGS += -packageCachePath $(WORKER_CACHE)
+SWIFTPM_FLAGS += --cache-path $(WORKER_CACHE)
 endif
 
 # pipefail keeps a failed build from hiding behind xcbeautify. It is set here

@@ -17,7 +17,9 @@ fi
 
 # A pear worker already runs in a sandbox, and macOS does not allow a second one.
 swiftpm_flags=()
-if [ "${PEAR_OUTER_SANDBOX:-}" = "1" ]; then swiftpm_flags+=(--disable-sandbox); fi
+if [ "${PEAR_OUTER_SANDBOX:-}" = "1" ]; then
+  swiftpm_flags+=(--disable-sandbox --cache-path "$HOME/Development/pear/builds/package-cache")
+fi
 
 violations="$(swift package --package-path "$package" ${swiftpm_flags[@]+"${swiftpm_flags[@]}"} dump-package | jq -r '
   def is_pear: IN("PearCore", "pear", "PearCoreTests");

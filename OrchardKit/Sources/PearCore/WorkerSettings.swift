@@ -8,8 +8,8 @@ struct WorkerSettings {
 
     var description: String {
       switch self {
-      case .unreadable(let reason): "The worker settings on origin/main are not readable: \(reason)"
-      case .noSandbox: "The worker settings on origin/main do not keep every command in the sandbox."
+      case .unreadable(let reason): "The worker settings on main are not readable: \(reason)"
+      case .noSandbox: "The worker settings on main do not keep every command in the sandbox."
       }
     }
   }
@@ -24,6 +24,7 @@ struct WorkerSettings {
         var enabled: Bool?
         var failIfUnavailable: Bool?
         var allowUnsandboxedCommands: Bool?
+        var excludedCommands: [String]?
       }
       var sandbox: Sandbox?
     }
@@ -37,15 +38,17 @@ struct WorkerSettings {
     // Without `allowUnsandboxedCommands`, `claude` lets a command run outside the sandbox.
     guard
       let sandbox = settings.sandbox, sandbox.enabled == true, sandbox.failIfUnavailable == true,
-      sandbox.allowUnsandboxedCommands == false
+      sandbox.allowUnsandboxedCommands == false, (sandbox.excludedCommands ?? []).isEmpty
     else { throw Problem.noSandbox }
     self.json = json
   }
 
-  /// Reads them from `main`, because a PR can change the file in its own branch.
-  static func onMain(clone: URL, runner: CommandRunner) async throws -> WorkerSettings {
-    let file = "origin/main:.claude/worker-settings.json"
-    let result = try await runner.run(Command("git", ["-C", clone.path, "show", file]))
+  /// Reads them from `main`, because a PR can change the file in its own branch. It asks
+  /// GitHub, because a worker can change the refs and the objects of the clone.
+  static func onMain(config: PearConfig, runner: CommandRunner) async throws -> WorkerSettings {
+    let file = "repos/\(config.owner)/\(config.repo)/contents/.claude/worker-settings.json"
+    let arguments = ["api", "-H", "Accept: application/vnd.github.raw+json", "\(file)?ref=refs/heads/main"]
+    let result = try await runner.run(Command("gh", arguments))
     guard result.exitCode == 0 else { throw Problem.unreadable(result.message) }
     return try WorkerSettings(json: String(decoding: result.output, as: UTF8.self))
   }

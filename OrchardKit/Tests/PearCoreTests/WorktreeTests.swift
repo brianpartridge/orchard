@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import PearCore
@@ -60,6 +61,35 @@ import Testing
     #expect(try await git("branch", "--show-current", in: worktree) == branch)
     #expect(try await git("rev-parse", "HEAD", in: worktree) == main)
     #expect(FileManager.default.fileExists(atPath: folder.builds.path))
+  }
+
+  @Test func aWorkerCannotChangeWhereABranchStarts() async throws {
+    let main = try await git("rev-parse", "refs/remotes/origin/main")
+    let forged = try await commit("Forged", in: folder.clone)
+    try await git("tag", "origin/main", forged)
+    try await git("replace", main, forged)
+
+    let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
+
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == main)
+    let subject = try await git("--no-replace-objects", "log", "-1", "--format=%s", in: worktree)
+    #expect(subject == "First")
+  }
+
+  @Test func leavesTheBuildsOutOfBackups() async throws {
+    let calls = CallLog()
+    let manager = WorktreeManager(
+      folder: folder,
+      runner: CommandRunner { command in
+        guard command.executable == "tmutil" else { return try await CommandRunner.live.run(command) }
+        calls.commands.withLock { $0.append(command) }
+        return CommandResult()
+      }
+    )
+
+    _ = try await manager.prepare(request(.implementer, "1"), branch: branch)
+
+    #expect(calls.commands.withLock { $0 } == [Command("tmutil", ["addexclusion", folder.builds.path])])
   }
 
   @Test func reusesAnExistingWorktree() async throws {
@@ -224,4 +254,8 @@ import Testing
   func namesTheBranchAfterTheTitle(title: String, branch: String) {
     #expect(WorktreeManager.branch(ticket: 1, title: title) == branch)
   }
+}
+
+private final class CallLog: Sendable {
+  let commands = Mutex<[Command]>([])
 }

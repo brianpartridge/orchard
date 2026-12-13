@@ -68,8 +68,9 @@ public struct WorktreeManager: Sendable {
     if try await hasBranch("refs/heads/\(branch)") {
       try await git(["worktree", "add", worktree.path, branch])
     } else {
-      let isPushed = try await hasBranch("refs/remotes/origin/\(branch)")
-      let start = isPushed ? "origin/\(branch)" : "origin/main"
+      // Full names: a worker can make a tag with the name `origin/main`, and git prefers tags.
+      let pushed = "refs/remotes/origin/\(branch)"
+      let start = try await hasBranch(pushed) ? pushed : "refs/remotes/origin/main"
       try await git(["worktree", "add", "--no-track", "-b", branch, worktree.path, start])
     }
   }
@@ -127,10 +128,11 @@ public struct WorktreeManager: Sendable {
     _ = try? await runner.run(Command("tmutil", ["addexclusion", folder.builds.path]))
   }
 
+  /// A worker can write `refs/replace` in the clone, and git then shows other content.
   @discardableResult
   private func git(_ arguments: [String], in directory: URL? = nil) async throws -> String {
     let path = (directory ?? folder.clone).path
-    let result = try await runner.run(Command("git", ["-C", path] + arguments))
+    let result = try await runner.run(Command("git", ["--no-replace-objects", "-C", path] + arguments))
     guard result.exitCode == 0 else { throw Problem.git(result.message) }
     return result.text
   }

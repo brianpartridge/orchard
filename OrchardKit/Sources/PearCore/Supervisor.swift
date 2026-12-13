@@ -82,7 +82,7 @@ public struct Supervisor: Sendable {
   }
 
   private func runWorker(_ record: inout RunRecord, _ file: FileHandle) async throws {
-    let settings = try await WorkerSettings.onMain(clone: folder.clone, runner: runner)
+    let settings = try await WorkerSettings.onMain(config: config, runner: runner)
     try folder.makeConfig()
     let token = try await token()
     let environment = WorkerEnvironment(
@@ -118,7 +118,7 @@ public struct Supervisor: Sendable {
     let arguments =
       [
         "-p", "--agent", record.request.role.rawValue,
-        // As text, not as a file: a worker can write to pear's folder.
+        // As text, not as a file, so nothing can change them between the check and the start.
         "--settings", settings.json,
         "--permission-mode", "dontAsk",
         // With the default output, the log is empty until the worker ends.
@@ -163,7 +163,8 @@ public struct Supervisor: Sendable {
       at: log.deletingLastPathComponent(),
       withIntermediateDirectories: true
     )
-    // A worker can write to the logs folder. A link there may not lead pear to another file.
+    // The sandbox keeps workers out of the logs folder. A link there still may not lead pear
+    // to another file.
     let flags = O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW_ANY
     let descriptor = open(log.path, flags, 0o600)
     guard descriptor >= 0 else { throw POSIXError.last }

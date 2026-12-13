@@ -81,7 +81,7 @@ claude -p --agent <role> --settings <settings> --permission-mode dontAsk \
   --output-format stream-json --verbose --name "<role> #<issue or PR>" "<prompt>"
 ```
 
-`<settings>` is the text of `.claude/worker-settings.json` on `origin/main`, not on the PR's branch. `claude -p` ignores settings that are not valid, so the supervisor checks first that they parse and that the sandbox is on. If not, no worker starts.
+`<settings>` is the text of `.claude/worker-settings.json` on `main`, from GitHub, not on the PR's branch. `claude -p` ignores settings that are not valid, so the supervisor checks first that they parse and that the sandbox is on. If not, no worker starts.
 
 The worker gets only these variables:
 
@@ -126,7 +126,7 @@ Command-line flags override an agent file's `model` and `effort`. The next run t
 ```
 cd ~/Development/orchard
 GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github -w)" \
-PEAR_ROLE=critic \
+PEAR_ROLE=critic PEAR_OUTER_SANDBOX=1 \
 claude -p --agent critic --settings .claude/worker-settings.json --permission-mode dontAsk \
   "Review PR #<number>."
 ```
@@ -169,7 +169,7 @@ PR Build archives the normal Orchard scheme, so the build is the same app and go
 
 `.claude/worker-settings.json` turns on Claude Code's sandbox with `failIfUnavailable`, so a worker never runs unsandboxed. On macOS it uses Seatbelt, and it covers every command a worker runs and their child processes.
 
-- **Writes:** the worktree, `quarantine` and `builds` in `~/Development/pear`, `~/Development/orchard/.git` (worktree commits live there), the temporary folders, and SwiftPM's cache. Nothing else in Brian's home folder, including his other projects in `~/Development`.
+- **Writes:** the worktree, `quarantine` and `builds` in `~/Development/pear`, `~/Development/orchard/.git` (worktree commits live there), and the temporary folders. Nothing else in Brian's home folder, including his other projects in `~/Development`.
 - **No writes:** `state`, `logs` and `www` in `~/Development/pear`, and `config` and `hooks` in `~/Development/orchard/.git`. pear and Brian's own programs use these files outside the sandbox.
 - **Reads:** blocked for personal folders (Documents, Desktop, Downloads, Pictures, Mail, Messages, iCloud Drive), the keychains, `~/.ssh`, `~/.config/gh` and other credential files. Deny rules give the Read tool the same limits, since the sandbox covers only commands.
 - **Network:** GitHub only, for `gh`, `git` and Swift packages. Anything else is refused without a prompt.
@@ -186,13 +186,17 @@ Each of these has a reason. Remove one only after a worker passes the checks bel
 | The temporary folder in `/private/var/folders` | Xcode and Swift ignore `TMPDIR`. The name of the folder belongs to Brian's account on this Mac. On another Mac, replace it with the output of `getconf DARWIN_USER_TEMP_DIR`. Wildcards do not work here. |
 | No writes to `xcrun_db` in that folder | `xcrun` reads there which program to start, also outside the sandbox. |
 | `enableWeakerNetworkIsolation` | `gh` cannot check a TLS certificate without macOS's trust service. With this, `gh` stays in the sandbox. The trust service can make its own connections, so it is a small hole in the network rule. |
-| `git merge origin/main` and `git merge --abort` run outside the sandbox | A merge must replace `.claude/`, `AGENTS.md` and other files that a worker may not change. In the sandbox it stops halfway. Only these exact commands are exempt, and the guard hook still checks them. |
+| No command is exempt | An exempt `git merge origin/main` let a worker replace its own guard hook: it can choose what `origin/main` is, and the hook runs outside the sandbox. |
+| Workers have a package cache in `builds` | Brian's own builds start git in SwiftPM's normal cache, outside the sandbox, and git runs the hooks of a cached repository. |
 | `claudeMdExcludes` | Brian's own `~/.claude/CLAUDE.md` is for his sessions. |
 
 ### What it does not stop
 
-- **A worker can move the `origin/main` ref** in the shared `.git`. A fetch writes the same ref, so the sandbox cannot protect one and allow the other. `pear` must fetch before it reads the worker settings or makes a worktree.
-- **A worker can write in the worktree data of other workers** in `~/Development/orchard/.git`, and in their `builds` folders.
+- **A worker can change every ref and object** in the shared `.git`: `origin/main`, tags, other branches, and the main clone's `HEAD` and index. A fetch repairs only the refs that it updates. So `pear` reads the worker settings from GitHub, uses full ref names and ignores `refs/replace`. An object file with false content still gets through.
+- **A branch can have its own `.claude/`.** The sandbox stops a change of the file, but not a commit that git makes without the file. A worker in a worktree of that commit runs its hooks, and hooks run outside the sandbox.
+- **A merge of `main` that changes a protected file** stops halfway in the sandbox. A worker checks first, and asks.
+- **A worker can write in the worktree data of other workers** in `~/Development/orchard/.git`, and in the whole `builds` folder.
+- **Other programs of Brian's share the temporary folder.** A worker can change their files there, except `xcrun_db`.
 - **Hooks and MCP servers** run outside the sandbox.
 
 ### The checks
@@ -205,7 +209,8 @@ Run them again after each change to `.claude/worker-settings.json`, and after an
 | `gh pr list` | Lists the PRs as `pear-robot`, in the sandbox |
 | `git push origin HEAD:refs/heads/<branch>` | Pushes as `pear-robot`, in the sandbox |
 | `git commit`, `git fetch origin` | Pass in the sandbox |
-| `git merge origin/main`, with changes in `.claude/` | Passes outside the sandbox. In the sandbox it stopped halfway. |
+| `git merge origin/main`, with changes in `.claude/` | Stops halfway |
+| `touch` in the worktree and in `quarantine` | Passes |
 | `touch ~/pear-sandbox-probe` | Refused |
 | `touch` in `state`, `logs` and `www` of `~/Development/pear`, and in `.git/hooks` | Refused |
 | `git config --local pear.probe 1` | Refused |

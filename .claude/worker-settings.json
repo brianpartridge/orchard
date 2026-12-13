@@ -18,15 +18,10 @@
       "Edit(OrchardKit/Tests/Fixtures/**)",
       "Bash(gh pr review --approve:*)",
       "Edit(~/Development/pear/state/**)",
-      "Write(~/Development/pear/state/**)",
       "Edit(~/Development/pear/logs/**)",
-      "Write(~/Development/pear/logs/**)",
       "Edit(~/Development/pear/www/**)",
-      "Write(~/Development/pear/www/**)",
       "Edit(~/Development/orchard/.git/config)",
-      "Write(~/Development/orchard/.git/config)",
       "Edit(~/Development/orchard/.git/hooks/**)",
-      "Write(~/Development/orchard/.git/hooks/**)",
       "Edit(~/.claude/**)",
       "Write(~/.claude/**)",
       "Edit(~/.config/**)",
@@ -52,13 +47,12 @@
     "failIfUnavailable": true,
     "allowUnsandboxedCommands": false,
     "enableWeakerNetworkIsolation": true,
-    "excludedCommands": ["git merge origin/main", "git merge --abort"],
+    "excludedCommands": [],
     "filesystem": {
       "allowWrite": [
         "~/Development/pear/quarantine",
         "~/Development/pear/builds",
         "~/Development/orchard/.git",
-        "~/Library/Caches/org.swift.swiftpm",
         "/private/var/folders/sd/cdtxzyzx0978bz18zkznx0wh0000gn/T"
       ],
       "denyWrite": [
