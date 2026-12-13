@@ -5,6 +5,8 @@ public struct WorktreeManager: Sendable {
   public enum Problem: Error, Equatable, CustomStringConvertible {
     case git(String)
     case notAWorktree(String)
+    case notAFolder(String)
+    case otherBranch(String, expected: String)
     case hasChanges(String)
     case noPullRequest
 
@@ -12,6 +14,8 @@ public struct WorktreeManager: Sendable {
       switch self {
       case .git(let message): "git failed: \(message)"
       case .notAWorktree(let path): "\(path) exists, but it is not a worktree of the clone."
+      case .notAFolder(let path): "\(path) is not a folder, or a link is in its path."
+      case .otherBranch(let path, let expected): "\(path) is not on the branch \(expected)."
       case .hasChanges(let path): "\(path) has work that is nowhere else, so pear leaves it alone."
       case .noPullRequest: "A review needs a PR."
       }
@@ -56,7 +60,11 @@ public struct WorktreeManager: Sendable {
 
   private func prepareWork(_ worktree: URL, _ branch: String) async throws {
     // It can have work that nobody pushed, so it stays as it is.
-    if try await exists(worktree) { return }
+    if try await exists(worktree) {
+      let current = try await git(["branch", "--show-current"], in: worktree)
+      guard current == branch else { throw Problem.otherBranch(worktree.path, expected: branch) }
+      return
+    }
     if try await hasBranch("refs/heads/\(branch)") {
       try await git(["worktree", "add", worktree.path, branch])
     } else {
@@ -79,10 +87,7 @@ public struct WorktreeManager: Sendable {
   }
 
   private func exists(_ worktree: URL) async throws -> Bool {
-    let attributes = try? FileManager.default.attributesOfItem(atPath: worktree.path)
-    guard let type = attributes?[.type] as? FileAttributeType else { return false }
-    // A link can lead to the main clone, or to a worktree of someone else.
-    guard type == .typeDirectory else { throw Problem.notAWorktree(worktree.path) }
+    guard try isFolder(worktree) else { return false }
     let commonFolder = ["--path-format=absolute", "--git-common-dir"]
     let clone = try await git(["rev-parse"] + commonFolder)
     // git looks in the parent folders too. `--show-cdup` is empty only at the top.
@@ -90,6 +95,22 @@ public struct WorktreeManager: Sendable {
     let result = try await runner.run(Command("git", arguments))
     guard result.exitCode == 0, result.text == clone else { throw Problem.notAWorktree(worktree.path) }
     return true
+  }
+
+  /// False when nothing is there. A link anywhere in the path is an error, because it
+  /// can lead to the main clone or out of pear's folder.
+  private func isFolder(_ url: URL) throws -> Bool {
+    let descriptor = open(url.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW_ANY)
+    guard descriptor < 0 else {
+      close(descriptor)
+      return true
+    }
+    let error = POSIXError.last
+    switch error.code {
+    case .ENOENT: return false
+    case .ELOOP, .ENOTDIR: throw Problem.notAFolder(url.path)
+    default: throw error
+    }
   }
 
   private func hasBranch(_ name: String) async throws -> Bool {
@@ -100,7 +121,7 @@ public struct WorktreeManager: Sendable {
   /// Time Machine skips the build products. `tmutil` needs folders that exist.
   private func leaveOutOfBackups(_ worktree: URL) async throws {
     let builds = [".build", "OrchardKit/.build"].map { worktree.appending(path: $0) }
-    for build in builds {
+    for build in builds where try !isFolder(build) {
       try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
     }
     // A failure only makes the backup larger, so the work goes on.

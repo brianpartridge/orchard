@@ -66,7 +66,7 @@ To run one from the repo, without an install: `swift run --package-path OrchardK
 
 `Supervisor` in `PearCore` has the code. Nothing starts a worker yet. `pear tick` will.
 
-1. **The worktree.** The implementer and the shepherd use `~/Development/pear/worktrees/<issue>`, on the branch of the ticket. `pear` uses an existing one as it is. The reviewer and the critic use `worktrees/review-<pr>`, at the commit that they review. When that folder has changes, or a commit that no branch has, `pear` leaves it alone and reports an error. To keep such a folder, move it with `git worktree move`. If you move it in another way, git still has the old path, and `pear` cannot make a new folder there.
+1. **The worktree.** The implementer and the shepherd use `~/Development/pear/worktrees/<issue>`, on the branch of the ticket. `pear` uses an existing one as it is. When it is on another branch, `pear` reports an error. The reviewer and the critic use `worktrees/review-<pr>`, at the commit that they review. When that folder has changes, or a commit that no branch has, `pear` leaves it alone and reports an error. To keep such a folder, move it with `git worktree move`. If you move it in another way, git still has the old path, and `pear` cannot make a new folder there.
 2. **The record.** `state/runs/<run>.json` says what runs, when it ended, the exit code, and if Opus did the work of Fable.
 3. **The supervisor.** `pear run-worker <run>` runs in its own session, so it goes on when `pear tick` ends. It holds a lock on `state/runs/<run>.lock` while it lives. A run with no lock and no end time is dead.
 4. **The log.** `logs/<issue>/<run>.log` gets each event as one line while the worker runs. It also says why a worker did not start.

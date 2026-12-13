@@ -145,12 +145,48 @@ import Testing
     #expect(try String(contentsOf: file, encoding: .utf8) == "mine")
   }
 
+  @Test func leavesAWorktreeOnAnotherBranchAlone() async throws {
+    let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
+    try await git("switch", "--quiet", "-c", "other", in: worktree)
+
+    await #expect(throws: WorktreeManager.Problem.otherBranch(worktree.path, expected: branch)) {
+      try await manager.prepare(request(.shepherd, "shepherd", sha: "aaa"), branch: branch)
+    }
+
+    #expect(try await git("branch", "--show-current", in: worktree) == "other")
+  }
+
+  @Test func doesNotFollowALinkInThePath() async throws {
+    let elsewhere = home.url.appending(path: "elsewhere")
+    try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: folder.root, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(at: folder.worktrees, withDestinationURL: elsewhere)
+    let path = folder.worktrees.appending(path: "1").path
+
+    await #expect(throws: WorktreeManager.Problem.notAFolder(path)) {
+      try await manager.prepare(request(.implementer, "1"), branch: branch)
+    }
+
+    #expect(try FileManager.default.contentsOfDirectory(atPath: elsewhere.path) == [])
+  }
+
+  @Test func doesNotFollowALinkToABuildFolder() async throws {
+    let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
+    let build = worktree.appending(path: ".build")
+    try FileManager.default.removeItem(at: build)
+    try FileManager.default.createSymbolicLink(at: build, withDestinationURL: folder.clone)
+
+    await #expect(throws: WorktreeManager.Problem.notAFolder(build.path)) {
+      try await manager.prepare(request(.implementer, "1"), branch: branch)
+    }
+  }
+
   @Test func doesNotFollowALinkToTheClone() async throws {
     let path = folder.worktrees.appending(path: "1")
     try FileManager.default.createDirectory(at: folder.worktrees, withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(at: path, withDestinationURL: folder.clone)
 
-    await #expect(throws: WorktreeManager.Problem.notAWorktree(path.path)) {
+    await #expect(throws: WorktreeManager.Problem.notAFolder(path.path)) {
       try await manager.prepare(request(.implementer, "1"), branch: branch)
     }
   }
