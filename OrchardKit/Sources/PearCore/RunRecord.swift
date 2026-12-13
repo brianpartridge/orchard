@@ -38,6 +38,16 @@ public struct RunRecord: Codable, Equatable, Sendable {
 
 /// The run records on this Mac, and the locks that show which runs live.
 public struct RunStore: Sendable {
+  public enum Problem: Error, Equatable, CustomStringConvertible {
+    case badID(String)
+
+    public var description: String {
+      switch self {
+      case .badID(let id): "\"\(id)\" is not the id of a run."
+      }
+    }
+  }
+
   public var folder: URL
 
   public init(folder: URL) {
@@ -50,31 +60,36 @@ public struct RunStore: Sendable {
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     // `.atomic` writes to a temporary name, then renames.
-    try encoder.encode(record).write(to: file(id: record.id, "json"), options: .atomic)
+    try encoder.encode(record).write(to: try file(id: record.id, "json"), options: .atomic)
   }
 
   public func load(id: String) throws -> RunRecord {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    return try decoder.decode(RunRecord.self, from: Data(contentsOf: file(id: id, "json")))
+    let record = try decoder.decode(RunRecord.self, from: Data(contentsOf: try file(id: id, "json")))
+    // The id in the file names the log, so it must be the one that was checked.
+    guard record.id == id else { throw Problem.badID(record.id) }
+    return record
   }
 
   /// Nothing when another process has the lock.
   public func lock(id: String) throws -> RunLock? {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    return try RunLock(file: file(id: id, "lock"))
+    return try RunLock(file: try file(id: id, "lock"))
   }
 
   /// True while the supervisor of the run lives. This is also right after a restart
   /// of the Mac, and when another process got the same process id.
   public func isLive(id: String) throws -> Bool {
-    let lock = file(id: id, "lock")
+    let lock = try file(id: id, "lock")
     guard FileManager.default.fileExists(atPath: lock.path) else { return false }
     return try RunLock(file: lock) == nil
   }
 
-  func file(id: String, _ type: String) -> URL {
-    folder.appending(path: "\(id).\(type)")
+  /// The id comes from the command line, so it may not lead out of the folder.
+  func file(id: String, _ type: String) throws -> URL {
+    guard !id.isEmpty, !id.hasPrefix("."), !id.contains("/") else { throw Problem.badID(id) }
+    return folder.appending(path: "\(id).\(type)")
   }
 }
 

@@ -11,7 +11,7 @@ public struct WorktreeManager: Sendable {
     public var description: String {
       switch self {
       case .git(let message): "git failed: \(message)"
-      case .notAWorktree(let path): "\(path) exists, but it is not a worktree."
+      case .notAWorktree(let path): "\(path) exists, but it is not a worktree of the clone."
       case .hasChanges(let path): "\(path) has changes that are not committed, so pear leaves it alone."
       case .noPullRequest: "A review needs a PR."
       }
@@ -79,11 +79,12 @@ public struct WorktreeManager: Sendable {
 
   private func exists(_ worktree: URL) async throws -> Bool {
     guard FileManager.default.fileExists(atPath: worktree.path) else { return false }
-    // git looks in the parent folders too, so ask for the top of this one.
-    let result = try await runner.run(
-      Command("git", ["-C", worktree.path, "rev-parse", "--show-cdup"])
-    )
-    guard result.exitCode == 0, result.text.isEmpty else { throw Problem.notAWorktree(worktree.path) }
+    let commonFolder = ["--path-format=absolute", "--git-common-dir"]
+    let clone = try await git(["rev-parse"] + commonFolder)
+    // git looks in the parent folders too. `--show-cdup` is empty only at the top.
+    let arguments = ["-C", worktree.path, "rev-parse", "--show-cdup"] + commonFolder
+    let result = try await runner.run(Command("git", arguments))
+    guard result.exitCode == 0, result.text == clone else { throw Problem.notAWorktree(worktree.path) }
     return true
   }
 
@@ -99,7 +100,7 @@ public struct WorktreeManager: Sendable {
       try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
     }
     // A failure only makes the backup larger, so the work goes on.
-    _ = try await runner.run(Command("tmutil", ["addexclusion"] + builds.map(\.path)))
+    _ = try? await runner.run(Command("tmutil", ["addexclusion"] + builds.map(\.path)))
   }
 
   @discardableResult

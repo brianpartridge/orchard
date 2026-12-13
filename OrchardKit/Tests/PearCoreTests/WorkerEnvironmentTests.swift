@@ -33,6 +33,16 @@ import Testing
     )
   }
 
+  @Test func workersThatStartTogetherAllGetTheConfig() async throws {
+    let home = try TemporaryFolder()
+    let folder = PearFolder(home: home.url)
+
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for _ in 1...20 { group.addTask { try folder.makeConfig() } }
+      try await group.waitForAll()
+    }
+  }
+
   @Test func writesTheConfigOnlyWhereItIsMissing() throws {
     let home = try TemporaryFolder()
     let folder = PearFolder(home: home.url)

@@ -64,7 +64,7 @@ public struct Supervisor: Sendable {
 
   /// Returns when the worker ended. The lock goes away when the process ends.
   public func run(id: String) async throws {
-    let inherited = RunLock(inheritedFor: store.file(id: id, "lock"))
+    let inherited = RunLock(inheritedFor: try store.file(id: id, "lock"))
     guard let lock = try inherited ?? store.lock(id: id) else { throw Problem.alreadyRuns(id) }
     defer { withExtendedLifetime(lock) {} }
 

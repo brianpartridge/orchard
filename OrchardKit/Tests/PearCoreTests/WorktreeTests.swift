@@ -16,7 +16,9 @@ import Testing
     manager = WorktreeManager(
       folder: folder,
       runner: CommandRunner { command in
-        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
+        // Work goes on when the Mac cannot leave a folder out of its backups.
+        if command.executable == "tmutil" { throw CocoaError(.executableNotLoadable) }
+        return try await CommandRunner.live.run(command)
       }
     )
     let remote = home.url.appending(path: "remote.git").path
@@ -122,6 +124,15 @@ import Testing
 
     await #expect(throws: WorktreeManager.Problem.notAWorktree(path.path)) {
       try await manager.prepare(request(.implementer, "1"), branch: branch)
+    }
+  }
+
+  @Test func leavesAnotherRepoAlone() async throws {
+    let path = folder.worktrees.appending(path: "review-100")
+    try await Self.git(["init", "--quiet", path.path])
+
+    await #expect(throws: WorktreeManager.Problem.notAWorktree(path.path)) {
+      try await manager.prepare(review("aaa"), branch: branch)
     }
   }
 

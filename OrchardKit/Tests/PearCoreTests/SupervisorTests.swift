@@ -198,6 +198,18 @@ import Testing
     #expect(!texts.contains { $0.contains("SECRET_OF_BRIAN") })
   }
 
+  @Test(arguments: ["", "..", ".hidden", "../run", "/run", "a/b"])
+  func refusesAnIDThatIsNotAFileName(id: String) async throws {
+    await #expect(throws: RunStore.Problem.badID(id)) { try await supervisor().run(id: id) }
+  }
+
+  @Test func refusesARecordWithTheIDOfAnotherRun() async throws {
+    _ = try save()
+    try FileManager.default.copyItem(at: store.file(id: "run", "json"), to: store.file(id: "copy", "json"))
+
+    await #expect(throws: RunStore.Problem.badID("run")) { try await supervisor().run(id: "copy") }
+  }
+
   @Test func doesNotRunTheSameRunTwice() async throws {
     _ = try save()
     try await supervisor().run(id: "run")

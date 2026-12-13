@@ -32,6 +32,7 @@ public struct PearFolder: Equatable, Sendable {
       \thelper = !gh auth git-credential
 
       """
-    try Data(text.utf8).write(to: gitConfig, options: .withoutOverwriting)
+    // Two supervisors can get here together. Each one puts the same whole file in place.
+    try Data(text.utf8).write(to: gitConfig, options: .atomic)
   }
 }
