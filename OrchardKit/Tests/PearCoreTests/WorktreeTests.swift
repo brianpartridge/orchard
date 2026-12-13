@@ -107,17 +107,27 @@ import Testing
     #expect(try String(contentsOf: file, encoding: .utf8) == "not committed")
   }
 
-  @Test func usesABranchThatExists() async throws {
+  @Test func usesALocalBranchThatIsOnTheRemote() async throws {
+    try await git("branch", branch)
+    let pushed = try await commit("Pushed", in: folder.clone)
+    try await git("push", "--quiet", "origin", "HEAD:refs/heads/\(branch)")
+
+    let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
+
+    #expect(try await git("branch", "--show-current", in: worktree) == branch)
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == pushed)
+  }
+
+  @Test func leavesALocalBranchWithOtherCommitsAlone() async throws {
     let local = try await commit("Local", in: folder.clone)
     try await git("branch", branch)
-    #expect(
-      try await git("rev-parse", "HEAD", in: manager.prepare(request(.implementer, "1"), branch: branch))
-        == local
-    )
 
-    try await git("push", "--quiet", "origin", "HEAD:refs/heads/pear/2-pushed")
-    let worktree = try await manager.prepare(request(.implementer, "1", ticket: 2), branch: "pear/2-pushed")
-    #expect(try await git("rev-parse", "HEAD", in: worktree) == local)
+    await #expect(throws: WorktreeManager.Problem.unknownCommits(branch)) {
+      try await manager.prepare(request(.implementer, "1"), branch: branch)
+    }
+
+    #expect(try await git("rev-parse", "refs/heads/\(branch)") == local)
+    #expect(!FileManager.default.fileExists(atPath: folder.worktrees.appending(path: "1").path))
   }
 
   @Test func startsFromCommitsThatTheCloneDoesNotHave() async throws {

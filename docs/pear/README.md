@@ -193,7 +193,7 @@ Each of these has a reason. Remove one only after a worker passes the checks bel
 
 ### What it does not stop
 
-- **A worker can change every ref and object** in the shared `.git`: `origin/main`, tags, other branches, and the main clone's `HEAD` and index. So `pear` asks GitHub for the worker settings and for the commit where a new worktree starts, and it ignores `refs/replace`. An object file with false content still gets through.
+- **A worker can change every ref and object** in the shared `.git`: `origin/main`, tags, other branches, and the main clone's `HEAD` and index. So `pear` asks GitHub for the worker settings and for the commit where a new worktree starts. It ignores `refs/replace`, and refuses a local branch with commits that are not on GitHub. An object file with false content still gets through.
 - **A branch can have its own `.claude/`.** The sandbox stops a change of the file, but not a commit that git makes without the file. A worker in a worktree of that commit runs its hooks, and hooks run outside the sandbox.
 - **A merge of `main` that changes a protected file** stops halfway in the sandbox. A worker checks first, and asks.
 - **A worker can write in the worktree data of other workers** in `~/Development/orchard/.git`, and in the whole `builds` folder.

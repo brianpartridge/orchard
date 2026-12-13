@@ -8,6 +8,7 @@ public struct WorktreeManager: Sendable {
     case notAFolder(String)
     case otherBranch(String, expected: String)
     case hasChanges(String)
+    case unknownCommits(String)
     case noPullRequest
     case noMain
 
@@ -18,6 +19,8 @@ public struct WorktreeManager: Sendable {
       case .notAFolder(let path): "\(path) is not a folder, or a link is in its path."
       case .otherBranch(let path, let expected): "\(path) is not on the branch \(expected)."
       case .hasChanges(let path): "\(path) has work that is nowhere else, so pear leaves it alone."
+      case .unknownCommits(let branch):
+        "The local branch \(branch) has commits that are not on GitHub, so pear leaves it alone."
       case .noPullRequest: "A review needs a PR."
       case .noMain: "The remote has no branch main."
       }
@@ -66,12 +69,15 @@ public struct WorktreeManager: Sendable {
       guard current == branch else { throw Problem.otherBranch(worktree.path, expected: branch) }
       return
     }
-    if try await hasBranch("refs/heads/\(branch)") {
-      try await git(["worktree", "add", worktree.path, branch])
-    } else {
-      let start = try await fetchStart(of: branch)
-      try await git(["worktree", "add", "--no-track", "-b", branch, worktree.path, start])
+    let start = try await fetchStart(of: branch)
+    let local = "refs/heads/\(branch)"
+    // The commits of a local branch can be work that nobody pushed, or come from another worker.
+    if try await succeeds(["show-ref", "--verify", "--quiet", local]) {
+      let isOnRemote = try await succeeds(["merge-base", "--is-ancestor", local, start])
+      guard isOnRemote else { throw Problem.unknownCommits(branch) }
     }
+    // `-B` also moves a branch that exists. `start` has all of its commits.
+    try await git(["worktree", "add", "--no-track", "-B", branch, worktree.path, start])
   }
 
   /// The commit of the pushed branch, or of `main`. It comes from the remote, because a
@@ -127,9 +133,9 @@ public struct WorktreeManager: Sendable {
     }
   }
 
-  private func hasBranch(_ name: String) async throws -> Bool {
-    let arguments = ["-C", folder.clone.path, "show-ref", "--verify", "--quiet", name]
-    return try await runner.run(Command("git", arguments)).exitCode == 0
+  private func succeeds(_ arguments: [String]) async throws -> Bool {
+    let options = ["--no-replace-objects", "-C", folder.clone.path]
+    return try await runner.run(Command("git", options + arguments)).exitCode == 0
   }
 
   /// Time Machine skips the build products. `tmutil` needs a folder that exists.
