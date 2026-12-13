@@ -55,7 +55,7 @@ import Testing
     let snapshot = Snapshot(
       tickets: [ready, running, incomplete],
       pullRequests: [],
-      truncated: ["open issues"]
+      truncated: [Snapshot.Truncation(list: .openIssues)]
     )
 
     #expect(

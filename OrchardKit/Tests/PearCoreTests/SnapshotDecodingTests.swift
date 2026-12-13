@@ -32,7 +32,9 @@ import Testing
         "test": .success,
       ]
     )
-    #expect(pullRequest.statuses == ["pear/self-review": .success, "pear/pr-review": .success])
+    #expect(
+      pullRequest.statuses.mapValues(\.state) == ["pear/self-review": .success, "pear/pr-review": .success]
+    )
   }
 
   @Test func usesTheNewestRunOfACheck() throws {
@@ -53,7 +55,13 @@ import Testing
   @Test func aCheckNeverCountsAsAReviewStatus() throws {
     let pullRequest = try #require(recordedSnapshot().pullRequests.last)
 
-    #expect(pullRequest.statuses == ["pear/self-review": .pending, "pear/pr-review": .failure])
+    let createdAt = try Date("2026-12-12T21:00:00Z", strategy: .iso8601)
+    #expect(
+      pullRequest.statuses == [
+        "pear/self-review": PullRequest.CommitStatus(state: .pending, createdAt: createdAt),
+        "pear/pr-review": PullRequest.CommitStatus(state: .failure, createdAt: createdAt),
+      ]
+    )
     #expect(pullRequest.checks["pear/self-review"] == .success)
   }
 
@@ -154,7 +162,7 @@ import Testing
       with: #""hasPreviousPage":true"#
     )
 
-    #expect(snapshot.truncated == ["label events of #62", "label events of #64"])
+    #expect(snapshot.truncated.map(\.description) == ["label events of #62", "label events of #64"])
   }
 
   @Test func saysWhenGitHubHasMore() throws {
@@ -164,7 +172,7 @@ import Testing
     )
 
     #expect(
-      snapshot.truncated == [
+      snapshot.truncated.map(\.description) == [
         "open issues", "open PRs",
         "labels of #7",
         "labels of #11", "epic labels of #11", "blockers of #11", "Projects of #11",

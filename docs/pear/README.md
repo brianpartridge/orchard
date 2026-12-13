@@ -50,6 +50,17 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 
 To run it from the repo, without an install: `swift run --package-path OrchardKit pear status`.
 
+## How pear decides what runs next
+
+`Dispatcher.plan` in `PearCore` has the rules. It gets the GitHub state and the runs on this Mac, and returns a list of actions. `pear` does not call it yet. `pear tick` will.
+
+- **A ticket with an assignee** belongs to that person. `pear` starts nothing for it, also when it has `pear:claimed`. Its modules stay in use until its PR merges.
+- **A PR** counts only when `pear-robot` opened it in this repo and it closes the ticket.
+- **A worker that ends before it did its job** starts again once. After two such runs for the same commit, the ticket gets `pear:stuck` and a comment with the end of the log.
+- **To free a stuck ticket,** write a comment on it, then remove `pear:stuck`. The comment starts the count again.
+- **To answer a question,** comment on the ticket, not on the PR. `pear` then removes `needs:brian`, and the work goes on in the next tick.
+- **When GitHub cuts off a list,** `pear` leaves that ticket or PR alone. When a whole ticket or PR can be hidden, `pear` starts no new ticket.
+
 ## How pear starts a worker
 
 Workers act on GitHub as `pear-robot`, never as Brian. `pear` reads pear-robot's token from Brian's login keychain (saved in setup phase 2 with `security add-generic-password -a pear-robot -s pear-robot-github -w`) and hands it to the worker in the environment:

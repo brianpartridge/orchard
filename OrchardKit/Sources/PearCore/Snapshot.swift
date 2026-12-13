@@ -6,7 +6,29 @@ public struct Snapshot: Equatable, Sendable {
   public var pullRequests: [PullRequest]
   /// What GitHub has more of than one query returns. When this is not empty,
   /// the snapshot is not complete.
-  public var truncated: [String]
+  public var truncated: [Truncation]
+
+  /// A list that GitHub cut off.
+  public struct Truncation: Equatable, Sendable, CustomStringConvertible {
+    public enum List: String, Sendable {
+      case openIssues = "open issues"
+      case openPullRequests = "open PRs"
+      case labels
+      case epicLabels = "epic labels"
+      case blockers
+      case projects = "Projects"
+      case closingIssues = "closing issues"
+      case reviewThreads = "review threads"
+      case labelEvents = "label events"
+      case checks
+    }
+
+    public var list: List
+    /// The issue or PR that has the list. Nothing for the two lists of the repo.
+    public var number: Int?
+
+    public var description: String { list.rawValue + (number.map { " of #\($0)" } ?? "") }
+  }
 }
 
 extension Snapshot {

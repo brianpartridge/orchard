@@ -1,0 +1,293 @@
+import Foundation
+
+/// Decides what pear does next. It has no input or output.
+///
+/// The rules are in plan 0000, under "pear: what runs next".
+public enum Dispatcher {
+  /// - Parameter runs: Every run on this Mac, also the ones that ended.
+  public static func plan(snapshot: Snapshot, runs: [Run], config: PearConfig = PearConfig()) -> [Action] {
+    var planner = Planner(snapshot: snapshot, runs: runs, config: config)
+    planner.judgeEndedRuns()
+    planner.continueRunningTickets()
+    planner.startReadyTickets()
+    return planner.actions
+  }
+}
+
+private struct Planner {
+  let snapshot: Snapshot
+  let config: PearConfig
+  var runs: [Run]
+  /// The workers that live now, and the ones that this plan starts.
+  var live: [WorkerRequest]
+  var actions: [Action] = []
+
+  /// Highest priority first, then oldest.
+  let tickets: [Ticket]
+  /// The tickets and PRs with a cut-off list that the rules read. pear leaves them alone.
+  let incomplete: Set<Int>
+  /// When this is false, GitHub can have a running ticket or a PR that is not in
+  /// the snapshot. Then only a ticket with a PR goes on.
+  let showsEveryItem: Bool
+
+  init(snapshot: Snapshot, runs: [Run], config: PearConfig) {
+    self.snapshot = snapshot
+    self.runs = runs
+    self.config = config
+    live = runs.filter { $0.state == .live }.map(\.request)
+    tickets = snapshot.tickets.sorted {
+      ($0.priority?.rawValue ?? "P9", $0.number) < ($1.priority?.rawValue ?? "P9", $1.number)
+    }
+    let known = Set(snapshot.tickets.map(\.number) + snapshot.pullRequests.map(\.number))
+    incomplete = Set(
+      snapshot.truncated.filter { $0.list != .epicLabels && $0.list != .labelEvents }.compactMap(\.number)
+    )
+    showsEveryItem = snapshot.truncated.allSatisfy { truncation in
+      truncation.list != .closingIssues && truncation.number.map(known.contains) ?? false
+    }
+  }
+
+  // MARK: Runs
+
+  mutating func judgeEndedRuns() {
+    for index in runs.indices where runs[index].state == .ended {
+      guard let outcome = outcome(of: runs[index]) else { continue }
+      runs[index].state = .judged(outcome)
+      actions.append(.finishRun(id: runs[index].id, outcome))
+    }
+  }
+
+  /// Nothing when the snapshot does not show enough to judge the run.
+  func outcome(of run: Run) -> Run.Outcome? {
+    guard let ticket = tickets.first(where: { $0.number == run.request.ticket }) else {
+      // The ticket closed, so nobody waits for this run.
+      return showsEveryItem ? .finished : nil
+    }
+    let pullRequest = pullRequest(for: ticket)
+    guard isComplete(ticket, pullRequest) else { return nil }
+    if has(Label.needsBrian, ticket, pullRequest) { return .askedBrian }
+    guard let pullRequest else {
+      guard showsEveryItem else { return nil }
+      // An implementer has to open a PR. For every other role, the PR closed.
+      return run.request.role == .implementer ? .unfinished : .finished
+    }
+    return didItsJob(run, pullRequest) ? .finished : .unfinished
+  }
+
+  func didItsJob(_ run: Run, _ pullRequest: PullRequest) -> Bool {
+    func verdict(_ name: String) -> CheckState? {
+      pullRequest.statuses[name].flatMap {
+        $0.createdAt >= run.startedAt && $0.state != .pending ? $0.state : nil
+      }
+    }
+
+    switch run.request.role {
+    case .implementer:
+      return pullRequest.labels.contains(Label.needsSelfReview)
+    case .reviewer, .critic:
+      // A push came in, so nobody waits for a review of the older commit.
+      guard run.request.headSHA == pullRequest.headSHA else { return true }
+      if run.request.role == .critic { return verdict(Status.prReview) != nil }
+      guard let verdict = verdict(Status.selfReview) else { return false }
+      return !pullRequest.labels.contains(Label.needsSelfReview)
+        && (verdict == .success || pullRequest.labels.contains(Label.changesRequested))
+    case .shepherd:
+      // It pushed and asked for a new review, or turned on auto-merge, or answered
+      // every thread without a push.
+      return pullRequest.labels.contains(Label.needsSelfReview)
+        || pullRequest.autoMergeIsOn
+        || nextRole(for: pullRequest) == .critic
+    }
+  }
+
+  // MARK: Running tickets
+
+  mutating func continueRunningTickets() {
+    // A ticket with an assignee belongs to that person, also when it is claimed.
+    for ticket in tickets where ticket.isRunning && ticket.assignees.isEmpty {
+      let pullRequest = pullRequest(for: ticket)
+      guard isComplete(ticket, pullRequest), pullRequest != nil || showsEveryItem else { continue }
+      updateStatus(ticket, pullRequest)
+
+      if isBusy(ticket, pullRequest) { continue }
+      if has(Label.needsBrian, ticket, pullRequest) {
+        if hasAnswer(ticket) { removeLabel(Label.needsBrian, ticket, pullRequest) }
+        // The work goes on in the next tick, when the label is really gone.
+        continue
+      }
+      if has(Label.stuck, ticket, pullRequest) { continue }
+
+      guard let pullRequest else {
+        start(.implementer, ticket, nil)
+        continue
+      }
+      guard let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest) else { continue }
+      if role == .reviewer, pullRequest.labels.contains(Label.changesRequested) {
+        actions.append(.removeLabel(Label.changesRequested, from: pullRequest.number))
+      }
+      start(role, ticket, pullRequest)
+    }
+  }
+
+  mutating func updateStatus(_ ticket: Ticket, _ pullRequest: PullRequest?) {
+    let isInReview = pullRequest.map { !$0.isDraft } ?? false
+    switch ticket.status {
+    case .ready, .inProgress:
+      let status = isInReview ? Ticket.Status.inReview : .inProgress
+      if ticket.status != status { actions.append(.setStatus(status, ticket: ticket.number)) }
+    default:
+      break
+    }
+  }
+
+  /// The rows of the table in the plan, after the ones that wait for a run or for Brian.
+  func nextRole(for pullRequest: PullRequest) -> Role? {
+    let ci = [pullRequest.checks["lint"], pullRequest.checks["test"]]
+    let prReview = pullRequest.statuses[Status.prReview]?.state
+
+    if pullRequest.labels.contains(Label.needsSelfReview) { return .reviewer }
+    if pullRequest.labels.contains(Label.changesRequested) { return .implementer }
+    if pullRequest.statuses[Status.selfReview]?.state != .success { return nil }
+    if prReview == nil { return .critic }
+    if pullRequest.openThreadCount > 0 || ci.contains(.failure) || pullRequest.mergeability == .conflicting {
+      return .shepherd
+    }
+    if prReview == .failure { return .critic }
+    if ci.allSatisfy({ $0 == .success }), prReview == .success, !pullRequest.autoMergeIsOn {
+      return .shepherd
+    }
+    return nil
+  }
+
+  /// A worker can stop with a question, or die, before it adds the label that
+  /// starts the next role. No row of the table matches then, so it starts again.
+  func interruptedRole(_ ticket: Ticket, _ pullRequest: PullRequest) -> Role? {
+    guard
+      pullRequest.statuses[Status.selfReview]?.state != .success,
+      let last = runs.filter({ $0.request.ticket == ticket.number }).max(by: { $0.startedAt < $1.startedAt }),
+      last.state == .judged(.unfinished) || last.state == .judged(.askedBrian)
+    else { return nil }
+    switch last.request.role {
+    case .implementer, .shepherd: return last.request.role
+    case .reviewer: return last.request.headSHA == pullRequest.headSHA ? .reviewer : nil
+    case .critic: return nil
+    }
+  }
+
+  // MARK: Ready tickets
+
+  mutating func startReadyTickets() {
+    guard showsEveryItem else { return }
+    for ticket in tickets where ticket.isReady {
+      let pullRequest = pullRequest(for: ticket)
+      guard isComplete(ticket, pullRequest), !isBusy(ticket, pullRequest) else { continue }
+      let modules = modulesInUse(apartFrom: ticket)
+      guard modules.isDisjoint(with: ticket.body.modules.map { $0.lowercased() }) else { continue }
+      start(
+        .implementer,
+        ticket,
+        pullRequest,
+        first: [.addLabel(Label.claimed, to: ticket.number), .setStatus(.inProgress, ticket: ticket.number)]
+      )
+    }
+  }
+
+  func modulesInUse(apartFrom ticket: Ticket) -> Set<String> {
+    let others = tickets.filter { other in
+      // The label of an incomplete ticket can be one that GitHub cut off.
+      other.number != ticket.number
+        && (other.isRunning || isBusy(other, nil) || incomplete.contains(other.number))
+    }
+    return Set(others.flatMap(\.body.modules).map { $0.lowercased() })
+  }
+
+  // MARK: Parts
+
+  /// Starts one worker if its role has a free place, or marks the ticket stuck.
+  mutating func start(_ role: Role, _ ticket: Ticket, _ pullRequest: PullRequest?, first: [Action] = []) {
+    var request = WorkerRequest(
+      role: role,
+      worker: "",
+      ticket: ticket.number,
+      pullRequest: pullRequest?.number,
+      headSHA: pullRequest?.headSHA
+    )
+    // A comment from Brian starts the count again, so that he can free a stuck ticket.
+    let start = newestComment(on: ticket, by: config.gateLogin) ?? .distantPast
+    let failed = runs.filter {
+      $0.request.isSameJob(as: request) && $0.state == .judged(.unfinished) && $0.startedAt > start
+    }
+    if failed.count >= 2, let last = failed.max(by: { $0.startedAt < $1.startedAt }) {
+      actions.append(.addLabel(Label.stuck, to: ticket.number))
+      actions.append(.comment(stuckComment(last), on: ticket.number))
+      return
+    }
+
+    let taken = live.filter { $0.role == role }.map(\.worker)
+    guard let worker = role.workers.first(where: { !taken.contains($0) }) else { return }
+    request.worker = worker
+    live.append(request)
+    actions += first + [.start(request)]
+  }
+
+  func stuckComment(_ run: Run) -> String {
+    """
+    The \(run.request.role.rawValue) ended two times before it did its job, so pear does not start it again. \
+    To try again, write a comment here, then remove the label `\(Label.stuck)`.
+
+    The end of the log of run `\(run.id)`:
+
+    ~~~~~~
+    \(run.logTail)
+    ~~~~~~
+    """
+  }
+
+  mutating func removeLabel(_ label: String, _ ticket: Ticket, _ pullRequest: PullRequest?) {
+    if ticket.labels.contains(label) { actions.append(.removeLabel(label, from: ticket.number)) }
+    if let pullRequest, pullRequest.labels.contains(label) {
+      actions.append(.removeLabel(label, from: pullRequest.number))
+    }
+  }
+
+  /// The newest one, if a worker opened more than one.
+  func pullRequest(for ticket: Ticket) -> PullRequest? {
+    snapshot.pullRequests.last {
+      $0.author == config.robotLogin && !$0.isFromFork && $0.closingIssues.contains(ticket.number)
+    }
+  }
+
+  func isComplete(_ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
+    !incomplete.contains(ticket.number) && !(pullRequest.map { incomplete.contains($0.number) } ?? false)
+  }
+
+  /// One PR can close two tickets. Only one worker at a time may use it.
+  func isBusy(_ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
+    live.contains {
+      $0.ticket == ticket.number || (pullRequest != nil && $0.pullRequest == pullRequest?.number)
+    }
+  }
+
+  func has(_ label: String, _ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
+    ticket.labels.contains(label) || pullRequest?.labels.contains(label) ?? false
+  }
+
+  /// Brian wrote on the ticket after pear-robot's newest comment, which has the question.
+  func hasAnswer(_ ticket: Ticket) -> Bool {
+    guard
+      let question = newestComment(on: ticket, by: config.robotLogin),
+      let answer = newestComment(on: ticket, by: config.gateLogin)
+    else { return false }
+    return answer > question
+  }
+
+  func newestComment(on ticket: Ticket, by login: String) -> Date? {
+    ticket.comments.filter { $0.author == login }.map(\.createdAt).max()
+  }
+}
+
+/// The commit statuses that the review agents post.
+private enum Status {
+  static let selfReview = "pear/self-review"
+  static let prReview = "pear/pr-review"
+}
