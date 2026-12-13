@@ -227,6 +227,9 @@ private struct Executor {
     let time = startedAt.formatted(Date.ISO8601FormatStyle(dateSeparator: .omitted, timeSeparator: .omitted))
     let id = "\(request.ticket)-\(request.role.rawValue)-\(time)"
     let branch = pullRequest?.headBranch ?? branch(of: ticket)
+    let store = RunStore(folder: tick.folder.runs)
+    // Two ticks in one second get the same id. The retry limits need every record.
+    guard try !store.ids().contains(id) else { throw Problem(description: "The run \(id) exists.") }
 
     if needsLease(ticket) {
       let lease = Lease(
@@ -260,7 +263,7 @@ private struct Executor {
       isHighRisk: ticket.risk == .high || ticket.labels.contains("risk:high"),
       startedAt: startedAt
     )
-    try RunStore(folder: tick.folder.runs).save(record)
+    try store.save(record)
     try tick.startSupervisor(record)
   }
 

@@ -177,6 +177,15 @@ import Testing
     #expect(try store.load(id: "1-implementer-19700101T001000Z").branch == "pear/1-a-ticket")
   }
 
+  @Test func neverWritesOverTheRecordOfAnEarlierRun() async throws {
+    try await tick([claimedTicket(1)]).run()
+    try await tick([claimedTicket(1)]).run()
+
+    let id = "1-implementer-19700101T000900Z"
+    #expect(calls.printed.last == "Failed: Start implementer 1 for #1: The run \(id) exists.")
+    #expect(try store.load(id: id).outcome == .unfinished)
+  }
+
   @Test func dryRunSendsNoCommand() async throws {
     try await tick([readyTicket(1)]).run(isDryRun: true)
 

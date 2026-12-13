@@ -24,7 +24,6 @@ import Testing
     #expect(
       plan([ticket], runs: runs) == [
         .finishRun(id: "second", .unfinished),
-        .addLabel("pear:stuck", to: 1),
         .comment(
           """
           The implementer ended two times before it did its job, so pear does not start it again. \
@@ -38,6 +37,7 @@ import Testing
           """,
           on: 1
         ),
+        .addLabel("pear:stuck", to: 1),
       ]
     )
   }
@@ -90,7 +90,6 @@ import Testing
     #expect(plan([ticket], [failed], runs: runs) == [.start(critic)])
     #expect(
       plan([ticket], [failed], runs: runs + [third]) == [
-        .addLabel("pear:stuck", to: 1),
         .comment(
           """
           The critic ran three times for the same commit, and the PR still needs it, so pear does not \
@@ -98,6 +97,7 @@ import Testing
           """,
           on: 1
         ),
+        .addLabel("pear:stuck", to: 1),
       ]
     )
 
@@ -148,7 +148,9 @@ import Testing
     let actions = plan([ticket], [conflict], runs: runs)
 
     #expect(
-      actions.prefix(2) == [.finishRun(id: "second", .unfinished), .addLabel("pear:stuck", to: 1)]
+      [actions.first, actions.last] == [
+        .finishRun(id: "second", .unfinished), .addLabel("pear:stuck", to: 1),
+      ]
     )
     #expect(actions.count == 3)
   }
@@ -169,7 +171,7 @@ import Testing
 
     let actions = plan([ticket, claimedTicket(2)], [shared], runs: runs)
 
-    #expect(actions.first == .addLabel("pear:stuck", to: 1))
+    #expect(actions.last == .addLabel("pear:stuck", to: 1))
     #expect(actions.count == 2)
     #expect(plan([ticket, freed], [shared], runs: runs) == [.start(critic)])
   }

@@ -272,8 +272,10 @@ private struct Planner {
   }
 
   mutating func markStuck(_ ticket: Ticket, _ comment: String) {
-    actions.append(.addLabel(Label.stuck, to: ticket.number))
+    // The comment is first. pear skips a ticket with the label, so it would never try a
+    // comment that failed again.
     actions.append(.comment(comment, on: ticket.number))
+    actions.append(.addLabel(Label.stuck, to: ticket.number))
   }
 
   func loopComment(_ role: Role) -> String {
