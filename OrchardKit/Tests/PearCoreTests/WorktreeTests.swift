@@ -116,6 +116,45 @@ import Testing
     #expect(try String(contentsOf: file, encoding: .utf8) == "notes")
   }
 
+  @Test func leavesACommitInAReviewWorktreeAlone() async throws {
+    let first = try await git("rev-parse", "HEAD")
+    let worktree = try await manager.prepare(review(first), branch: branch)
+    let head = try await commit("Only here", in: worktree)
+
+    await #expect(throws: WorktreeManager.Problem.hasChanges(worktree.path)) {
+      try await manager.prepare(review(first), branch: branch)
+    }
+
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == head)
+  }
+
+  @Test func leavesAnIgnoredFileInAReviewWorktreeAlone() async throws {
+    let first = try await git("rev-parse", "HEAD")
+    try Data("theirs".utf8).write(to: folder.clone.appending(path: "notes.txt"))
+    try await git("add", "notes.txt")
+    let second = try await commit("Add notes", in: folder.clone)
+    try Data("notes.txt\n".utf8).write(to: folder.clone.appending(path: ".git/info/exclude"))
+    let worktree = try await manager.prepare(review(first), branch: branch)
+    let file = worktree.appending(path: "notes.txt")
+    try Data("mine".utf8).write(to: file)
+
+    await #expect(throws: WorktreeManager.Problem.self) {
+      try await manager.prepare(review(second), branch: branch)
+    }
+
+    #expect(try String(contentsOf: file, encoding: .utf8) == "mine")
+  }
+
+  @Test func doesNotFollowALinkToTheClone() async throws {
+    let path = folder.worktrees.appending(path: "1")
+    try FileManager.default.createDirectory(at: folder.worktrees, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(at: path, withDestinationURL: folder.clone)
+
+    await #expect(throws: WorktreeManager.Problem.notAWorktree(path.path)) {
+      try await manager.prepare(request(.implementer, "1"), branch: branch)
+    }
+  }
+
   @Test func leavesAFolderThatIsNotAWorktreeAlone() async throws {
     // git finds this one from each folder in it.
     try await Self.git(["init", "--quiet", home.url.path])

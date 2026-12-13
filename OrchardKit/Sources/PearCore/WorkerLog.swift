@@ -28,10 +28,6 @@ struct WorkerLog {
   }
 
   private func write(_ data: Data) throws {
-    var data = Data(data)
-    while !secret.isEmpty, let range = data.range(of: secret) {
-      data.replaceSubrange(range, with: Data("[token]".utf8))
-    }
-    try file.write(contentsOf: data)
+    try file.write(contentsOf: data.replacing(secret, with: Data("[token]".utf8)))
   }
 }

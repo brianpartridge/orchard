@@ -5,7 +5,12 @@ final class TemporaryFolder: Sendable {
   let url: URL
 
   init() throws {
-    url = FileManager.default.temporaryDirectory.appending(path: "pear-tests-\(UUID().uuidString)")
+    // The path of the temporary folder has a link in it, and pear refuses links.
+    guard let root = realpath(FileManager.default.temporaryDirectory.path, nil) else {
+      throw POSIXError(.ENOENT)
+    }
+    defer { free(root) }
+    url = URL(filePath: String(cString: root)).appending(path: "pear-tests-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
   }
 

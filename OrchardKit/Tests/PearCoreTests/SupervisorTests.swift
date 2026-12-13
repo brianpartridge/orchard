@@ -217,6 +217,31 @@ import Testing
     await #expect(throws: Supervisor.Problem.alreadyEnded("run")) { try await supervisor().run(id: "run") }
   }
 
+  @Test func doesNotFollowALinkToAnotherFile() async throws {
+    let record = try save()
+    let other = home.url.appending(path: "other.txt")
+    try Data("mine".utf8).write(to: other)
+    let log = folder.log(of: record)
+    try FileManager.default.createDirectory(
+      at: log.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try FileManager.default.createSymbolicLink(at: log, withDestinationURL: other)
+
+    await #expect(throws: POSIXError(.ELOOP)) { try await supervisor().run(id: "run") }
+
+    #expect(try String(contentsOf: other, encoding: .utf8) == "mine")
+    #expect(throws: CocoaError.self) { try arguments() }
+  }
+
+  @Test func endsWhenAProgramInTheBackgroundWritesWithoutEnd() async throws {
+    _ = try save()
+
+    try await supervisor(claude: "yes & exit 3").run(id: "run")
+
+    #expect(try store.load(id: "run").exitCode == 3)
+  }
+
   @Test func endsWhenTheWorkerLeavesAProgramBehind() async throws {
     let record = try save()
     try home.gate()
@@ -250,6 +275,42 @@ import Testing
       )
       #expect(try process.wait(0) == 0)
     }
+  }
+}
+
+@Suite struct ChildProcessSignalTests {
+  /// The test runs on a thread that blocks SIGTERM, as pear does.
+  @Test func aProgramCanBeStopped() async throws {
+    let output = Pipe()
+    let process = try ChildProcess.start(
+      "/bin/sh",
+      ["-c", "kill -TERM $$; echo it goes on"],
+      environment: [:],
+      output: output.fileHandleForWriting
+    )
+
+    #expect(try process.wait(0) == 128 + SIGTERM)
+  }
+
+  /// The second one does not stop, and writes more than a pipe holds.
+  @Test(arguments: ["yes", "trap '' TERM; echo first; head -c 300000 /dev/zero"])
+  func aFailedWriteStopsTheProgram(script: String) async throws {
+    let output = Pipe()
+    let process = try ChildProcess.start(
+      "/bin/sh",
+      ["-c", script],
+      environment: ["PATH": "/usr/bin:/bin"],
+      output: output.fileHandleForWriting
+    )
+    try output.fileHandleForWriting.close()
+
+    #expect(throws: POSIXError(.ENOSPC)) {
+      try process.copyOutput(from: output.fileHandleForReading.fileDescriptor) { _ in
+        throw POSIXError(.ENOSPC)
+      }
+    }
+    // The program is gone, so there is nothing to wait for.
+    #expect(throws: POSIXError(.ECHILD)) { try process.wait(0) }
   }
 }
 
@@ -290,5 +351,14 @@ import Testing
     try log.finish()
 
     #expect(file.fileHandleForReading.availableData == Data("a [token] b\nc\n".utf8))
+  }
+
+  @Test func removesATokenThatIsPartOfItsReplacement() throws {
+    let file = Pipe()
+    var log = WorkerLog(file: file.fileHandleForWriting, secret: "token")
+
+    try log.append(Data("tokentoken\n".utf8))
+
+    #expect(file.fileHandleForReading.availableData == Data("[token][token]\n".utf8))
   }
 }

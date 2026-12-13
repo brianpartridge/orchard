@@ -62,11 +62,11 @@ public struct Supervisor: Sendable {
 
   // MARK: The supervisor's side
 
-  /// Returns when the worker ended. The lock goes away when the process ends.
+  /// Returns when the worker ended.
   public func run(id: String) async throws {
     let inherited = RunLock(inheritedFor: try store.file(id: id, "lock"))
     guard let lock = try inherited ?? store.lock(id: id) else { throw Problem.alreadyRuns(id) }
-    defer { withExtendedLifetime(lock) {} }
+    defer { lock.unlock() }
 
     var record = try store.load(id: id)
     guard record.endedAt == nil else { throw Problem.alreadyEnded(id) }
@@ -74,7 +74,8 @@ public struct Supervisor: Sendable {
     do {
       try await runWorker(&record, log)
     } catch {
-      try log.write(contentsOf: Data("pear: \(error)\n".utf8))
+      // The disk can be full. The record still has to get its end.
+      try? log.write(contentsOf: Data("pear: \(error)\n".utf8))
     }
     record.endedAt = now()
     try store.save(record)
@@ -126,6 +127,8 @@ public struct Supervisor: Sendable {
       ] + model + [record.prompt]
 
     let pipe = Pipe()
+    // Without this, Swift can close the pipe during the copy.
+    defer { withExtendedLifetime(pipe) {} }
     let process = try ChildProcess.start(
       claude,
       arguments,
@@ -160,7 +163,9 @@ public struct Supervisor: Sendable {
       at: log.deletingLastPathComponent(),
       withIntermediateDirectories: true
     )
-    let descriptor = open(log.path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o600)
+    // A worker can write to the logs folder. A link there may not lead pear to another file.
+    let flags = O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW_ANY
+    let descriptor = open(log.path, flags, 0o600)
     guard descriptor >= 0 else { throw POSIXError.last }
     return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
   }

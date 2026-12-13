@@ -10,8 +10,8 @@ struct ChildProcess {
   ///   - executable: A name to find in `PATH`, or a full path.
   ///   - output: The file for the output and the error output.
   ///   - lock: A lock that the program keeps, also after this process ends.
-  ///   - startsSession: launchd stops every process in the session of its job. A
-  ///     program in its own session goes on.
+  ///   - startsSession: launchd stops every process in the group of its job. A program
+  ///     in its own session also has its own group, so it goes on.
   static func start(
     _ executable: String,
     _ arguments: [String],
@@ -41,7 +41,17 @@ struct ChildProcess {
     var attributes: posix_spawnattr_t?
     try check(posix_spawnattr_init(&attributes))
     defer { posix_spawnattr_destroy(&attributes) }
-    let flags = POSIX_SPAWN_CLOEXEC_DEFAULT | (startsSession ? POSIX_SPAWN_SETSID : 0)
+    // A program gets the blocked signals of the thread that starts it. The threads of
+    // Swift concurrency block SIGTERM, and then nobody could stop the program.
+    var none = sigset_t()
+    var all = sigset_t()
+    sigemptyset(&none)
+    sigfillset(&all)
+    try check(posix_spawnattr_setsigmask(&attributes, &none))
+    try check(posix_spawnattr_setsigdefault(&attributes, &all))
+    let flags =
+      POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
+      | (startsSession ? POSIX_SPAWN_SETSID : 0)
     try check(posix_spawnattr_setflags(&attributes, Int16(flags)))
 
     let argumentList = ([executable] + arguments).map { strdup($0) } + [nil]
@@ -56,35 +66,37 @@ struct ChildProcess {
   }
 
   /// Copies the output until the program ends, and returns its exit code. It blocks.
+  ///
+  /// When `write` fails, it stops the program, waits for its end, then throws the error.
   func copyOutput(from pipe: Int32, to write: (Data) throws -> Void) throws -> Int32 {
+    // A pipe holds no more than this.
     var buffer = [UInt8](repeating: 0, count: 65_536)
     var exitCode: Int32?
-    do {
-      while true {
-        // A program in the background can keep the pipe open after this one ends. So
-        // look at both, and then read only what is left.
-        var file = pollfd(fd: pipe, events: Int16(POLLIN), revents: 0)
-        let ready = poll(&file, 1, exitCode == nil ? 1000 : 0)
-        if ready < 0, errno != EINTR { throw POSIXError.last }
-        if ready > 0 {
-          let count = read(pipe, &buffer, buffer.count)
-          if count == 0 { break }
-          if count > 0 { try write(Data(buffer[..<count])) } else if errno != EINTR { throw POSIXError.last }
-        } else if exitCode != nil {
-          break
+    var failure: (any Error)?
+    while true {
+      // A program in the background can keep the pipe open after this one ends, and
+      // write more. So after the end, read one time, for what was in the pipe.
+      let isLast = exitCode != nil
+      var file = pollfd(fd: pipe, events: Int16(POLLIN), revents: 0)
+      if poll(&file, 1, isLast ? 0 : 1000) > 0 {
+        let count = read(pipe, &buffer, buffer.count)
+        if count == 0 { break }
+        // After a failure, go on to read. A full pipe would keep the program alive.
+        if count > 0, failure == nil {
+          do {
+            try write(Data(buffer[..<count]))
+          } catch {
+            failure = error
+            if !isLast { kill(id, SIGTERM) }
+          }
         }
-        if exitCode == nil { exitCode = try wait(WNOHANG) }
       }
-      if let exitCode { return exitCode }
-      while true { if let exitCode = try wait(0) { return exitCode } }
-    } catch {
-      // Nobody reads its output now, so it may not go on alone.
-      if exitCode == nil {
-        kill(id, SIGTERM)
-        _ = try? wait(0)
-      }
-      throw error
+      if isLast { break }
+      exitCode = try wait(WNOHANG)
     }
+    while exitCode == nil { exitCode = try wait(0) }
+    if let failure { throw failure }
+    return exitCode ?? 0
   }
 
   /// 128 plus the signal number when a signal stopped it. Nothing when it still runs.

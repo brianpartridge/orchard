@@ -12,7 +12,7 @@ public struct WorktreeManager: Sendable {
       switch self {
       case .git(let message): "git failed: \(message)"
       case .notAWorktree(let path): "\(path) exists, but it is not a worktree of the clone."
-      case .hasChanges(let path): "\(path) has changes that are not committed, so pear leaves it alone."
+      case .hasChanges(let path): "\(path) has work that is nowhere else, so pear leaves it alone."
       case .noPullRequest: "A review needs a PR."
       }
     }
@@ -71,14 +71,18 @@ public struct WorktreeManager: Sendable {
       try await git(["worktree", "add", "--detach", worktree.path, sha])
       return
     }
-    guard try await git(["status", "--porcelain"], in: worktree).isEmpty else {
-      throw Problem.hasChanges(worktree.path)
-    }
-    try await git(["switch", "--detach", sha], in: worktree)
+    let changes = try await git(["status", "--porcelain"], in: worktree)
+    // A commit that no branch has would be lost.
+    let branches = try await git(["for-each-ref", "--count=1", "--contains", "HEAD"], in: worktree)
+    guard changes.isEmpty, !branches.isEmpty else { throw Problem.hasChanges(worktree.path) }
+    try await git(["switch", "--no-overwrite-ignore", "--detach", sha], in: worktree)
   }
 
   private func exists(_ worktree: URL) async throws -> Bool {
-    guard FileManager.default.fileExists(atPath: worktree.path) else { return false }
+    let attributes = try? FileManager.default.attributesOfItem(atPath: worktree.path)
+    guard let type = attributes?[.type] as? FileAttributeType else { return false }
+    // A link can lead to the main clone, or to a worktree of someone else.
+    guard type == .typeDirectory else { throw Problem.notAWorktree(worktree.path) }
     let commonFolder = ["--path-format=absolute", "--git-common-dir"]
     let clone = try await git(["rev-parse"] + commonFolder)
     // git looks in the parent folders too. `--show-cdup` is empty only at the top.

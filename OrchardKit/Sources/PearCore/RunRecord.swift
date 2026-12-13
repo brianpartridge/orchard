@@ -83,7 +83,9 @@ public struct RunStore: Sendable {
   public func isLive(id: String) throws -> Bool {
     let lock = try file(id: id, "lock")
     guard FileManager.default.fileExists(atPath: lock.path) else { return false }
-    return try RunLock(file: lock) == nil
+    guard let free = try RunLock(file: lock) else { return true }
+    free.unlock()
+    return false
   }
 
   /// The id comes from the command line, so it may not lead out of the folder.
@@ -93,7 +95,7 @@ public struct RunStore: Sendable {
   }
 }
 
-/// Holds a lock on a file until this value goes away, or the process ends.
+/// Holds a lock on a file until `unlock`, or until each process that has it lets it go.
 public final class RunLock: Sendable {
   /// Where a supervisor finds the lock that its starter took for it.
   static let inheritedDescriptor: Int32 = 3
@@ -104,8 +106,9 @@ public final class RunLock: Sendable {
     descriptor = open(file.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
     guard descriptor >= 0 else { throw POSIXError.last }
     guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+      // `deinit` runs after this too, so it closes the file. A second close here could
+      // close a file that another thread opened in between.
       let error = POSIXError.last
-      close(descriptor)
       if error.code == .EWOULDBLOCK { return nil }
       throw error
     }
@@ -122,6 +125,11 @@ public final class RunLock: Sendable {
     else { return nil }
     descriptor = Self.inheritedDescriptor
   }
+
+  /// Lets the lock go for every process that has it. A starter never calls this.
+  ///
+  /// A close is not enough. A program that starts at that moment can have a copy.
+  func unlock() { flock(descriptor, LOCK_UN) }
 
   deinit { close(descriptor) }
 }
