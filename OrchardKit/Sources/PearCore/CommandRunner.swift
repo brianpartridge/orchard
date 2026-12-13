@@ -1,0 +1,86 @@
+import Foundation
+
+public struct Command: Equatable, Sendable {
+  /// A name to find in `PATH`, or a full path.
+  public var executable: String
+  public var arguments: [String]
+  /// Text for the command's standard input.
+  public var input: String
+
+  public init(_ executable: String, _ arguments: [String] = [], input: String = "") {
+    self.executable = executable
+    self.arguments = arguments
+    self.input = input
+  }
+}
+
+public struct CommandResult: Equatable, Sendable {
+  /// 128 plus the signal number when a signal stopped the command, as in a shell.
+  public var exitCode: Int32
+  public var output: Data
+  public var errorOutput: Data
+
+  public init(exitCode: Int32 = 0, output: Data = Data(), errorOutput: Data = Data()) {
+    self.exitCode = exitCode
+    self.output = output
+    self.errorOutput = errorOutput
+  }
+}
+
+/// Every command that pear runs goes through this, so tests can give fixed replies.
+public struct CommandRunner: Sendable {
+  public var run: @Sendable (Command) async throws -> CommandResult
+
+  public init(run: @escaping @Sendable (Command) async throws -> CommandResult) {
+    self.run = run
+  }
+}
+
+extension CommandRunner {
+  public static let live = CommandRunner { command in
+    let input = try temporaryFile()
+    try input.write(contentsOf: Data(command.input.utf8))
+    try input.seek(toOffset: 0)
+    // Files, not pipes: a full pipe stops a command until someone reads it.
+    let output = try temporaryFile()
+    let errorOutput = try temporaryFile()
+
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/bin/env")
+    process.arguments = [command.executable] + command.arguments
+    process.standardInput = input
+    process.standardOutput = output
+    process.standardError = errorOutput
+
+    let exitCode = try await withCheckedThrowingContinuation { continuation in
+      process.terminationHandler = { process in
+        let signalOffset: Int32 = process.terminationReason == .uncaughtSignal ? 128 : 0
+        continuation.resume(returning: signalOffset + process.terminationStatus)
+      }
+      do {
+        try process.run()
+      } catch {
+        continuation.resume(throwing: error)
+      }
+    }
+    return CommandResult(
+      exitCode: exitCode,
+      output: try contents(of: output),
+      errorOutput: try contents(of: errorOutput)
+    )
+  }
+
+  /// A file with no name. The system removes it when its last handle closes.
+  private static func temporaryFile() throws -> FileHandle {
+    guard let file = tmpfile() else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    defer { fclose(file) }
+    let descriptor = dup(fileno(file))
+    guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+  }
+
+  private static func contents(of file: FileHandle) throws -> Data {
+    try file.seek(toOffset: 0)
+    return try file.readToEnd() ?? Data()
+  }
+}

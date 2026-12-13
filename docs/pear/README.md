@@ -40,6 +40,16 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | `~/Development/pear/www/` | `status.json` and run log tails for the status page |
 | `~/Development/pear/state/` | Run history, and pear-robot's `gh` and git config |
 
+## Commands
+
+`pear` is an executable in `OrchardKit`. Its code is in `PearCore`, which the app never imports. `pear` finds `gh` in `PATH`, and uses the account that `gh` is signed in with, or the one in `GH_TOKEN`. That account needs the `read:project` scope.
+
+| Command | Use |
+| --- | --- |
+| `pear status` | Shows the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing. It changes nothing. |
+
+To run it from the repo, without an install: `swift run --package-path OrchardKit pear status`.
+
 ## How pear starts a worker
 
 Workers act on GitHub as `pear-robot`, never as Brian. `pear` reads pear-robot's token from Brian's login keychain (saved in setup phase 2 with `security add-generic-password -a pear-robot -s pear-robot-github -w`) and hands it to the worker in the environment:

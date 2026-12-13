@@ -1,0 +1,192 @@
+import Foundation
+import Testing
+
+@testable import PearCore
+
+/// `Fixtures/snapshot.json` is recorded from the live repo. #7, #11 and #62 are real.
+/// #12 and #64 are copies of #11 and #62, with values that the real ones do not have.
+@Suite struct SnapshotDecodingTests {
+  @Test func decodesTicketFieldsFromTheProject() throws {
+    let ticket = try #require(recordedSnapshot().tickets.first)
+
+    #expect(ticket.number == 11)
+    #expect(ticket.title == "pear: read the GitHub state")
+    #expect(ticket.status == .ready)
+    #expect(ticket.priority == .p0)
+    #expect(ticket.size == .medium)
+    #expect(ticket.risk == .low)
+    #expect(ticket.epic == Ticket.Epic(number: 7, labels: ["epic"]))
+    #expect(ticket.blockers == [Ticket.Blocker(number: 10, isClosed: true)])
+    #expect(ticket.assignees == ["brianpartridge"])
+    #expect(ticket.body.modules == ["pear", "CI"])
+    #expect(ticket.missing == [])
+  }
+
+  @Test func decodesChecksAndStatusesOnTheHeadCommit() throws {
+    let pullRequest = try #require(recordedSnapshot().pullRequests.first)
+
+    #expect(pullRequest.headSHA == "4be426a9a91d6551ff39bc572126106e31e3deab")
+    #expect(
+      pullRequest.checks == [
+        "lint": .success,
+        "test": .success,
+      ]
+    )
+    #expect(pullRequest.statuses == ["pear/self-review": .success, "pear/pr-review": .success])
+  }
+
+  @Test func usesTheNewestRunOfACheck() throws {
+    let pullRequest = try #require(recordedSnapshot().pullRequests.last)
+
+    #expect(pullRequest.checks["lint"] == .failure)
+    #expect(pullRequest.checks["test"] == .pending)
+  }
+
+  @Test func aSkippedCheckIsASuccess() throws {
+    let pullRequest = try #require(recordedSnapshot().pullRequests.last)
+
+    #expect(pullRequest.checks["docs"] == .success)
+    #expect(pullRequest.checks["links"] == .success)
+  }
+
+  /// #64 has a CI job with the name `pear/self-review`, and it passed.
+  @Test func aCheckNeverCountsAsAReviewStatus() throws {
+    let pullRequest = try #require(recordedSnapshot().pullRequests.last)
+
+    #expect(pullRequest.statuses == ["pear/self-review": .pending, "pear/pr-review": .failure])
+    #expect(pullRequest.checks["pear/self-review"] == .success)
+  }
+
+  /// Without this, every finished check would read as failed.
+  @Test func aReplyWithoutConclusionsIsAnError() {
+    #expect(throws: DecodingError.self) {
+      try recordedSnapshot(replacing: #""conclusion""#, with: #""other""#)
+    }
+  }
+
+  @Test func readsThatAPullRequestCanMerge() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""mergeable":"UNKNOWN""#,
+      with: #""mergeable":"MERGEABLE""#
+    )
+
+    #expect(snapshot.pullRequests.first?.mergeability == .mergeable)
+  }
+
+  @Test func ignoresChecksOfAnOlderCommit() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""headRefOid":"4be426a"#,
+      with: #""headRefOid":"0000000"#
+    )
+
+    #expect(snapshot.pullRequests.map(\.checks) == [[:], [:]])
+    #expect(snapshot.pullRequests.map(\.statuses) == [[:], [:]])
+  }
+
+  @Test func decodesThePullRequest() throws {
+    let pullRequests = try recordedSnapshot().pullRequests
+    let first = try #require(pullRequests.first)
+    let last = try #require(pullRequests.last)
+
+    #expect(first.author == "pear-robot")
+    #expect(first.headBranch == "pear/10-point-free-packages")
+    #expect(first.closingIssues == [10])
+    #expect(first.openThreadCount == 0)
+    #expect(!first.isDraft && !first.isFromFork && !first.autoMergeIsOn)
+    #expect(first.mergeability == .unknown)
+    #expect(first.reviewDecision == nil)
+
+    #expect(last.author == nil)
+    // #64 also closes #25 of another repo.
+    #expect(last.closingIssues == [10])
+    #expect(last.openThreadCount == 1)
+    #expect(last.isDraft && last.isFromFork && last.autoMergeIsOn)
+    #expect(last.mergeability == .conflicting)
+    #expect(last.reviewDecision == .reviewRequired)
+    #expect(last.labels == ["testflight"])
+    #expect(
+      last.labelEvents == [
+        PullRequest.LabelEvent(
+          kind: .added,
+          label: "testflight",
+          actor: "brianpartridge",
+          createdAt: Date(timeIntervalSince1970: 1_797_109_200)
+        ),
+        PullRequest.LabelEvent(
+          kind: .removed,
+          label: "needs:brian",
+          actor: "pear-robot",
+          createdAt: Date(timeIntervalSince1970: 1_797_109_260)
+        ),
+      ]
+    )
+  }
+
+  @Test func ignoresIssuesWithoutTheTicketLabel() throws {
+    #expect(try recordedSnapshot().tickets.map(\.number) == [11, 12])
+  }
+
+  /// #12 is also Ready in another Project, where Size is not a list of options.
+  @Test func reportsAnEmptyProjectStatus() throws {
+    let ticket = try #require(recordedSnapshot().tickets.last)
+
+    #expect(ticket.status == nil)
+    #expect(ticket.missing == ["Test plan", "Status in the Project"])
+  }
+
+  @Test func readsComments() throws {
+    let ticket = try #require(recordedSnapshot().tickets.last)
+
+    #expect(
+      ticket.comments == [
+        Ticket.Comment(
+          author: "pear-robot",
+          createdAt: Date(timeIntervalSince1970: 1_797_109_200),
+          body: "Which module?"
+        )
+      ]
+    )
+  }
+
+  @Test func saysWhenGitHubHasOlderLabelEvents() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""hasPreviousPage":false"#,
+      with: #""hasPreviousPage":true"#
+    )
+
+    #expect(snapshot.truncated == ["label events of #62", "label events of #64"])
+  }
+
+  @Test func saysWhenGitHubHasMore() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""hasNextPage":false"#,
+      with: #""hasNextPage":true"#
+    )
+
+    #expect(
+      snapshot.truncated == [
+        "open issues", "open PRs",
+        "labels of #7",
+        "labels of #11", "epic labels of #11", "blockers of #11", "Projects of #11",
+        "labels of #12", "epic labels of #12", "blockers of #12", "Projects of #12",
+        "labels of #62", "closing issues of #62", "review threads of #62", "checks of #62",
+        "labels of #64", "closing issues of #64", "review threads of #64", "checks of #64",
+      ]
+    )
+  }
+}
+
+func recordedReply() throws -> Data {
+  let url = try #require(
+    Bundle.module.url(forResource: "snapshot", withExtension: "json", subdirectory: "Fixtures")
+  )
+  return try Data(contentsOf: url)
+}
+
+private func recordedSnapshot(replacing old: String = "", with new: String = "") throws -> Snapshot {
+  var reply = try recordedReply()
+  if !old.isEmpty {
+    reply = Data(String(decoding: reply, as: UTF8.self).replacing(old, with: new).utf8)
+  }
+  return try Snapshot(graphQLResponse: reply, projectNumber: 3)
+}

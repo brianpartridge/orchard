@@ -1,0 +1,35 @@
+import Foundation
+import PearCore
+import Testing
+
+@Suite struct CommandRunnerTests {
+  @Test func returnsOutputAndExitCode() async throws {
+    let result = try await CommandRunner.live.run(
+      Command("/bin/sh", ["-c", "cat; echo problem >&2; exit 3"], input: "hello")
+    )
+
+    #expect(
+      result == CommandResult(exitCode: 3, output: Data("hello".utf8), errorOutput: Data("problem\n".utf8))
+    )
+  }
+
+  /// A pipe holds 64 KB, so this command would never end with one that nobody reads.
+  @Test func readsLargeOutput() async throws {
+    let result = try await CommandRunner.live.run(Command("head", ["-c", "1000000", "/dev/zero"]))
+
+    #expect(result.exitCode == 0)
+    #expect(result.output.count == 1_000_000)
+  }
+
+  @Test func reportsACommandThatDoesNotExist() async throws {
+    let result = try await CommandRunner.live.run(Command("pear-no-such-command"))
+
+    #expect(result.exitCode == 127)
+  }
+
+  @Test func reportsASignal() async throws {
+    let result = try await CommandRunner.live.run(Command("/bin/sh", ["-c", "kill -TERM $$"]))
+
+    #expect(result.exitCode == 143)
+  }
+}

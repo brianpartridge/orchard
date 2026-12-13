@@ -43,12 +43,18 @@ modules_except() {
 
 outside_platform=()
 while IFS= read -r directory; do outside_platform+=("$directory"); done < <(modules_except Platform)
+# PearCore and pear are a Mac tool that the app never imports, so the storage and
+# print rules are not for them.
+app_outside_platform=()
+while IFS= read -r directory; do app_outside_platform+=("$directory"); done < <(modules_except Platform PearCore pear)
 
+if [ "${#app_outside_platform[@]}" -gt 0 ]; then
+  check 'UserDefaults(\.standard|\(suiteName)' "Only Platform touches UserDefaults; use the injected KeyValueStore or @Shared(.appStorage)" "${app_outside_platform[@]}"
+  check 'NSUbiquitousKeyValueStore' "Only Platform touches iCloud key-value storage; use the scoped KeyValueStore" "${app_outside_platform[@]}"
+  check 'FileManager\.default' "Only Platform resolves directories; use AppletFileSystem" "${app_outside_platform[@]}"
+  check 'SecItem(Add|Update|CopyMatching|Delete)' "Only Platform touches the keychain; use KeychainClient" "${app_outside_platform[@]}"
+fi
 if [ "${#outside_platform[@]}" -gt 0 ]; then
-  check 'UserDefaults(\.standard|\(suiteName)' "Only Platform touches UserDefaults; use the injected KeyValueStore or @Shared(.appStorage)" "${outside_platform[@]}"
-  check 'NSUbiquitousKeyValueStore' "Only Platform touches iCloud key-value storage; use the scoped KeyValueStore" "${outside_platform[@]}"
-  check 'FileManager\.default' "Only Platform resolves directories; use AppletFileSystem" "${outside_platform[@]}"
-  check 'SecItem(Add|Update|CopyMatching|Delete)' "Only Platform touches the keychain; use KeychainClient" "${outside_platform[@]}"
   check 'UNUserNotificationCenter' "Only Platform talks to UNUserNotificationCenter; use NotificationClient" "${outside_platform[@]}"
   check 'BGTaskScheduler' "Only Platform registers background tasks" "${outside_platform[@]}"
 fi
@@ -83,7 +89,12 @@ check '#Preview|PreviewProvider|previewValue' "No SwiftUI previews" "$sources" "
 # Structured concurrency and logging.
 check '^import Combine' "No Combine; use structured concurrency" "$sources" "$tests"
 check 'DispatchQueue|Task\.detached|Timer\.' "No DispatchQueue, Task.detached or Timer; use structured concurrency and clocks" "$sources"
-check '(^|[^A-Za-z.])print\(' "No print; use the scoped os.Logger" "$sources"
+
+app_modules=()
+while IFS= read -r directory; do app_modules+=("$directory"); done < <(modules_except PearCore pear)
+if [ "${#app_modules[@]}" -gt 0 ]; then
+  check '(^|[^A-Za-z.])print\(' "No print; use the scoped os.Logger" "${app_modules[@]}"
+fi
 
 if [ -d "$tests" ]; then
   check 'Task\.sleep|(^|[^A-Za-z.])sleep\(|usleep\(' "Tests never sleep; advance a TestClock" "$tests"
