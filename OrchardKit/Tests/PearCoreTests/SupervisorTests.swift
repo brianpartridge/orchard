@@ -17,6 +17,9 @@ import Testing
   private static let sandbox =
     #"{"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false}}"#
 
+  private static let settingsOnMain =
+    "repos/brianpartridge/orchard/contents/.claude/worker-settings.json?ref=refs/heads/main"
+
   private func supervisor(
     claude: String = "echo started",
     settings: String = sandbox,
@@ -25,7 +28,14 @@ import Testing
     Supervisor(
       folder: folder,
       runner: CommandRunner { command in
-        command.executable == "security" ? token : CommandResult(output: Data(settings.utf8))
+        switch command.executable {
+        case "security": token
+        case "gh"
+        where command.arguments.last == Self.settingsOnMain
+          && command.environment == ["GH_TOKEN": "secret-123"]:
+          CommandResult(output: Data(settings.utf8))
+        default: throw CocoaError(.executableNotLoadable)
+        }
       },
       environment: ["PATH": "/usr/bin:/bin", "SECRET_OF_BRIAN": "1"],
       claude: try home.script("fake-claude.sh", "printf '%s\\n' \"$*\" >> \"$here/arguments\"\n\(claude)"),
@@ -161,6 +171,7 @@ import Testing
       #"{"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}}"#,
       #"{"sandbox": {"enabled": true, "failIfUnavailable": true}}"#,
       #"{"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": true}}"#,
+      #"{"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false, "excludedCommands": ["git"]}}"#,
     ]
   )
   func refusesSettingsWithoutASandbox(settings: String) async throws {
@@ -172,7 +183,7 @@ import Testing
     let ended = try store.load(id: "run")
     #expect(ended.endedAt == minute(9))
     #expect(ended.exitCode == nil)
-    #expect(try log(record).hasPrefix("pear: The worker settings on origin/main"))
+    #expect(try log(record).hasPrefix("pear: The worker settings on main"))
   }
 
   @Test func saysWhyThereIsNoToken() async throws {

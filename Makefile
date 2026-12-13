@@ -5,8 +5,7 @@ SHELL := /bin/bash
 PEAR_WORKER ?= local
 WORKSPACE ?= Orchard.xcworkspace
 SCHEME ?= Orchard
-# Build products stay inside the worktree, so parallel workers never share
-# DerivedData and the sandbox needs no extra write access.
+# Build products stay inside the worktree, so parallel builds never share DerivedData.
 DERIVED_DATA ?= .build/xcode
 PACKAGE := OrchardKit
 FORMAT_DIRS := $(wildcard App OrchardKit Tools)
@@ -27,7 +26,19 @@ endif
 # inside it. SwiftPM and Xcode then rely on the worker's sandbox.
 ifeq ($(PEAR_OUTER_SANDBOX),1)
 XCODE_PACKAGE_FLAGS += -IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1
+# The compiler starts each macro in a sandbox of its own.
+XCODE_PACKAGE_FLAGS += 'OTHER_SWIFT_FLAGS=$$(inherited) -disable-sandbox'
 SWIFTPM_FLAGS += --disable-sandbox
+# Packages are git repositories, and the worker's sandbox allows no new one inside the
+# worktree. So each worktree has a folder for its build products outside it.
+WORKER_BUILDS := $(HOME)/Development/pear/builds/$(notdir $(CURDIR))
+DERIVED_DATA := $(WORKER_BUILDS)/xcode
+SWIFTPM_FLAGS += --scratch-path $(WORKER_BUILDS)/swiftpm
+# Workers share a package cache, but not with Brian's own builds: those run outside the
+# sandbox, and git starts the hooks of a cached repository.
+WORKER_CACHE := $(HOME)/Development/pear/builds/package-cache
+XCODE_PACKAGE_FLAGS += -packageCachePath $(WORKER_CACHE)
+SWIFTPM_FLAGS += --cache-path $(WORKER_CACHE)
 endif
 
 # pipefail keeps a failed build from hiding behind xcbeautify. It is set here

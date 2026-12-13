@@ -9,7 +9,7 @@ description: Branches, commits, make verify, the PR template, labels and require
 
 - Branch `pear/<issue>-<slug>` from `origin/main` in your worktree. Spec and plan branches are `pear/spec-<slug>` and `pear/plan-<slug>`.
 - Commit subjects are imperative and under 72 characters ("Add soft delete to counters"). The body says why. Add `Refs #<issue>`.
-- Bring in `main` with `git merge origin/main` (or `gh pr update-branch`). Never rebase a pushed branch; force pushes are blocked.
+- Bring in `main` with `git merge origin/main`, after the check for protected files in `AGENTS.md`, *Environment*. Do not use `gh pr update-branch`: your worktree then cannot always follow the branch. Never rebase a pushed branch; force pushes are blocked.
 
 ## Before every push
 

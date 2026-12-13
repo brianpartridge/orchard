@@ -37,6 +37,7 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 | `OrchardKit/Sources/AppletRegistry` | The only list of every applet |
 | `OrchardKit/Sources/Applets/<Name>` | One module per applet, target `<Name>Applet`, with a `README.md` |
 | `OrchardKit/Tests/` | One test target per module; `Fixtures/<applet-id>/v<N>/`, a snapshot of the applet's sandbox directory, for every shipped schema |
+| `OrchardKit/Tests/OrchardTestSupport` | Helpers that more than one test target uses |
 | `Tools/pear` | pear's status page (`www/`) and launchd agents (`launchd/`) |
 | `mise.toml`, `mise.lock`, `.xcode-version` | Pinned versions of every command-line tool and of Xcode. Only Brian changes them. |
 | `docs/specs`, `docs/plans` | Specs and plans; Brian approves every change |
@@ -50,6 +51,8 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 | `make verify` | Everything CI runs: format check, lints, iOS and Mac Catalyst builds, package tests. It never starts a simulator or the app. Must pass before you open or update a PR. |
 | `make test-host` | Every test, on the Mac host with `swift test`. Seconds, not minutes; run it often. |
 | `make build`, `make build-mac` | The iOS and Mac Catalyst builds |
+| `make resolve` | Download the packages for SwiftPM and Xcode |
+| `make install-pear` | Build the `pear` tool. Only Brian runs it. |
 | `make format` | Apply `swift format` |
 | `make lint` | Sandbox lint, one manifest and one lockfile, module rules, fixture immutability, guard and Makefile tests |
 | `Scripts/pear-trash <path>…` | The only way to remove files |
@@ -107,8 +110,8 @@ Point-Free's skills (the Point-Free Way: ComposableArchitecture, SQLiteData, Dep
 
 ## Environment
 
-- A Mac mini, in Brian's own macOS account. Work only in your worktree (`~/Development/pear/worktrees/<issue>`) and `~/Development/pear/logs`. Never touch his other folders or projects, `~/.claude`, `~/Library` or his shell profile.
-- Workers run inside Claude Code's sandbox: commands can write only to the worktree, `~/Development/pear`, the repo's `.git` and Xcode's caches, and reach only GitHub. If the sandbox blocks a step the ticket needs, stop and ask; never look for a way around it.
+- A Mac mini, in Brian's own macOS account. Work only in your worktree (`~/Development/pear/worktrees/<issue>`). Never touch his other folders or projects, `~/.claude`, `~/Library` or his shell profile.
+- Workers run inside Claude Code's sandbox: commands can write only to the worktree, `quarantine` and `builds` in `~/Development/pear`, the repo's `.git` without its `config` and `hooks`, and the temporary folders, and reach only GitHub. Use `make` for each build, because it puts a worker's build products in `~/Development/pear/builds`. The sandbox stops a merge halfway when `main` changed a protected file. So before `git merge origin/main`, run `git diff --name-only HEAD...origin/main -- .claude .mcp.json .github/CODEOWNERS AGENTS.md Scripts/pear-trash mise.toml mise.lock OrchardKit/Tests/Fixtures`. If it prints a file, do not merge: stop and ask. If the sandbox blocks a step the ticket needs, stop and ask; never look for a way around it.
 - Xcode from `.xcode-version` (27.x, Swift 6.4) with the iOS 27 simulator runtime; command-line tools from `mise.toml`. Tests never need a simulator; never erase or delete any simulator.
 - GitHub access is the `pear-robot` account, with Write access only. `pear` sets `GH_TOKEN` and pear-robot's git config for you. Never log in, never read the keychain, never use another account.
 - `PEAR_ROLE`, `PEAR_WORKER` and `PEAR_SESSION` are set by the dispatcher. Never set them yourself.

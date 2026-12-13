@@ -448,7 +448,7 @@ What it shows:
 ### Guardrails on the Mac mini
 
 1. **Brian's own macOS account runs everything for now:** Claude Desktop, the launchd agent and every worker, with Claude Desktop allowed into `~/Development` only. A separate `pear` user would be a stronger wall; moving to one later changes no paths.
-2. **Workers run inside Claude Code's sandbox,** turned on in `.claude/worker-settings.json` with `failIfUnavailable` so it never quietly runs without it. macOS Seatbelt lets their commands write only to `~/Development` and Xcode's caches. It blocks reading personal folders such as Documents, Desktop, Mail, `~/.ssh` and `~/.config/gh`. Deny rules put the same limits on the Read and Edit tools, which the sandbox does not cover. If a build cannot run sandboxed, only its `make` target is exempted, and the guard hook still applies.
+2. **Workers run inside Claude Code's sandbox,** turned on in `.claude/worker-settings.json` with `failIfUnavailable` so it never quietly runs without it. macOS Seatbelt lets their commands write only to their worktree, the `quarantine` and `builds` folders of pear, the repo's `.git` without its `config` and `hooks`, and the temporary folders. It blocks reading personal folders such as Documents, Desktop, Mail, `~/.ssh` and `~/.config/gh`. Permission rules limit the Read, Edit and Write tools, which the sandbox does not cover. Builds run sandboxed, and no command is exempt.
 3. **Workers act on GitHub only as `pear-robot`.** `pear` reads pear-robot's token from Brian's keychain and starts workers with `GH_TOKEN`, a pear-robot git config in `GIT_CONFIG_GLOBAL`, and `GIT_CONFIG_NOSYSTEM=1`. So `gh` and `git push` never pick up Brian's own login, which is an admin on the repo. The guard hook also blocks `security find-*` and `security dump-keychain`.
 4. **Workers run in `dontAsk` permission mode** with an allowlist: unlisted tools are refused without a prompt. `.claude/worker-settings.json` also stops them editing their own rules or the migration fixtures, and turns off `bypassPermissions`.
 5. **A PreToolUse hook** (`.claude/hooks/guard-bash.py`, with its own tests) blocks destructive commands whatever the permission mode: `rm`, `git reset --hard`, `git clean`, `git restore` and `git checkout --` of uncommitted work, every force push, branch and tag deletion, `git stash drop` and `clear`, forced worktree removal, `simctl erase` and `delete`, `defaults delete`, `security delete-*`, `tmutil delete`, `diskutil erase*`, SQL `DROP`, `TRUNCATE` and `DELETE FROM`, `mv` or `cp` without `-n`, and `>` redirects onto files git cannot restore. It also stops agents adding `approved:*` labels or approving PRs.
@@ -564,7 +564,7 @@ Setup runs in four phases, in order, because each phase needs the accounts and m
 - [x] Create the factory folders and clone both repos with your own GitHub login:
 
   ```
-  mkdir -p ~/Development/pear/{worktrees,logs,quarantine,www,state}
+  mkdir -p ~/Development/pear/{worktrees,builds,logs,quarantine,www,state}
   cd ~/Development
   git clone https://github.com/brianpartridge/orchard.git
   git clone https://github.com/brianpartridge/orchard-inbox.git
@@ -584,7 +584,7 @@ Setup runs in four phases, in order, because each phase needs the accounts and m
   3. Click Options and exclude `~/Library/Developer/Xcode/DerivedData` and `~/Library/Developer/CoreSimulator`. In the file picker, ⌘⇧G lets you type a path.
   4. Click Back Up Now and wait for the first backup to finish.
 
-  `pear` excludes each worktree's `.build` folder itself, with `tmutil addexclusion`.
+  `pear` excludes its `builds` folder itself, with `tmutil addexclusion`.
 - [x] Start Remote Control once by hand, so it can ask its one-time questions:
 
   ```

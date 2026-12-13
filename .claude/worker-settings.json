@@ -1,5 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "claudeMdExcludes": ["/Users/*/.claude/CLAUDE.md"],
   "permissions": {
     "deny": [
       "Edit(.claude/**)",
@@ -16,12 +17,15 @@
       "Write(mise.lock)",
       "Edit(OrchardKit/Tests/Fixtures/**)",
       "Bash(gh pr review --approve:*)",
+      "Edit(~/Development/pear/state/**)",
+      "Edit(~/Development/pear/logs/**)",
+      "Edit(~/Development/pear/www/**)",
+      "Edit(~/Development/orchard/.git/config)",
+      "Edit(~/Development/orchard/.git/hooks/**)",
       "Edit(~/.claude/**)",
       "Write(~/.claude/**)",
       "Edit(~/.config/**)",
       "Write(~/.config/**)",
-      "Edit(~/Library/**)",
-      "Write(~/Library/**)",
       "Edit(~/.zshrc)",
       "Write(~/.zshrc)",
       "Edit(~/.zprofile)",
@@ -42,14 +46,20 @@
     "enabled": true,
     "failIfUnavailable": true,
     "allowUnsandboxedCommands": false,
+    "enableWeakerNetworkIsolation": true,
     "excludedCommands": [],
     "filesystem": {
       "allowWrite": [
-        "~/Development/pear",
+        "~/Development/pear/quarantine",
+        "~/Development/pear/builds",
         "~/Development/orchard/.git",
-        "~/Library/Developer",
-        "~/Library/Caches/org.swift.swiftpm",
-        "~/Library/org.swift.swiftpm"
+        "~/Library/Caches/org.swift.swiftpm/manifests/ManifestLoading",
+        "/private/var/folders/sd/cdtxzyzx0978bz18zkznx0wh0000gn/T"
+      ],
+      "denyWrite": [
+        "~/Development/orchard/.git/config",
+        "~/Development/orchard/.git/hooks",
+        "/private/var/folders/sd/cdtxzyzx0978bz18zkznx0wh0000gn/T/xcrun_db"
       ],
       "denyRead": [
         "~/Documents",

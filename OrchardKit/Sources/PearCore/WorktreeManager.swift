@@ -8,7 +8,9 @@ public struct WorktreeManager: Sendable {
     case notAFolder(String)
     case otherBranch(String, expected: String)
     case hasChanges(String)
+    case unknownCommits(String)
     case noPullRequest
+    case noMain
 
     public var description: String {
       switch self {
@@ -17,7 +19,10 @@ public struct WorktreeManager: Sendable {
       case .notAFolder(let path): "\(path) is not a folder, or a link is in its path."
       case .otherBranch(let path, let expected): "\(path) is not on the branch \(expected)."
       case .hasChanges(let path): "\(path) has work that is nowhere else, so pear leaves it alone."
+      case .unknownCommits(let branch):
+        "The local branch \(branch) has commits that are not on GitHub, so pear leaves it alone."
       case .noPullRequest: "A review needs a PR."
+      case .noMain: "The remote has no branch main."
       }
     }
   }
@@ -41,7 +46,6 @@ public struct WorktreeManager: Sendable {
     return "pear/\(ticket)\(slug)"
   }
 
-  /// Uses what the main clone fetched last.
   /// - Parameter branch: The branch of the ticket. A review does not use it.
   public func prepare(_ request: WorkerRequest, branch: String) async throws -> URL {
     let worktree: URL
@@ -54,7 +58,7 @@ public struct WorktreeManager: Sendable {
       worktree = folder.worktrees.appending(path: "review-\(number)")
       try await prepareReview(worktree, sha)
     }
-    try await leaveOutOfBackups(worktree)
+    try await leaveBuildsOutOfBackups()
     return worktree
   }
 
@@ -65,13 +69,29 @@ public struct WorktreeManager: Sendable {
       guard current == branch else { throw Problem.otherBranch(worktree.path, expected: branch) }
       return
     }
-    if try await hasBranch("refs/heads/\(branch)") {
-      try await git(["worktree", "add", worktree.path, branch])
-    } else {
-      let isPushed = try await hasBranch("refs/remotes/origin/\(branch)")
-      let start = isPushed ? "origin/\(branch)" : "origin/main"
-      try await git(["worktree", "add", "--no-track", "-b", branch, worktree.path, start])
+    let start = try await fetchStart(of: branch)
+    let local = "refs/heads/\(branch)"
+    // The commits of a local branch can be work that nobody pushed, or come from another worker.
+    if try await succeeds(["show-ref", "--verify", "--quiet", local]) {
+      let isOnRemote = try await succeeds(["merge-base", "--is-ancestor", local, start])
+      guard isOnRemote else { throw Problem.unknownCommits(branch) }
     }
+    // `-B` also moves a branch that exists. `start` has all of its commits.
+    try await git(["worktree", "add", "--no-track", "-B", branch, worktree.path, start])
+  }
+
+  /// The commit of the pushed branch, or of `main`. It comes from the remote, because a
+  /// worker can change each ref in the clone.
+  private func fetchStart(of branch: String) async throws -> String {
+    let names = [branch, "main"].map { "refs/heads/\($0)" }
+    var commits: [String: String] = [:]
+    for line in try await git(["ls-remote", "origin"] + names).split(separator: "\n") {
+      let fields = line.split(separator: "\t").map(String.init)
+      if fields.count == 2 { commits[fields[1]] = fields[0] }
+    }
+    guard let start = names.lazy.compactMap({ commits[$0] }).first else { throw Problem.noMain }
+    try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", start])
+    return start
   }
 
   private func prepareReview(_ worktree: URL, _ sha: String) async throws {
@@ -113,25 +133,25 @@ public struct WorktreeManager: Sendable {
     }
   }
 
-  private func hasBranch(_ name: String) async throws -> Bool {
-    let arguments = ["-C", folder.clone.path, "show-ref", "--verify", "--quiet", name]
-    return try await runner.run(Command("git", arguments)).exitCode == 0
+  private func succeeds(_ arguments: [String]) async throws -> Bool {
+    let options = ["--no-replace-objects", "-C", folder.clone.path]
+    return try await runner.run(Command("git", options + arguments)).exitCode == 0
   }
 
-  /// Time Machine skips the build products. `tmutil` needs folders that exist.
-  private func leaveOutOfBackups(_ worktree: URL) async throws {
-    let builds = [".build", "OrchardKit/.build"].map { worktree.appending(path: $0) }
-    for build in builds where try !isFolder(build) {
-      try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
+  /// Time Machine skips the build products. `tmutil` needs a folder that exists.
+  private func leaveBuildsOutOfBackups() async throws {
+    if try !isFolder(folder.builds) {
+      try FileManager.default.createDirectory(at: folder.builds, withIntermediateDirectories: true)
     }
     // A failure only makes the backup larger, so the work goes on.
-    _ = try? await runner.run(Command("tmutil", ["addexclusion"] + builds.map(\.path)))
+    _ = try? await runner.run(Command("tmutil", ["addexclusion", folder.builds.path]))
   }
 
+  /// A worker can write `refs/replace` in the clone, and git then shows other content.
   @discardableResult
   private func git(_ arguments: [String], in directory: URL? = nil) async throws -> String {
     let path = (directory ?? folder.clone).path
-    let result = try await runner.run(Command("git", ["-C", path] + arguments))
+    let result = try await runner.run(Command("git", ["--no-replace-objects", "-C", path] + arguments))
     guard result.exitCode == 0 else { throw Problem.git(result.message) }
     return result.text
   }

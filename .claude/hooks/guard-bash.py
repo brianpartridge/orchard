@@ -24,7 +24,6 @@ import json
 import os
 import re
 import shlex
-import subprocess
 import sys
 from dataclasses import dataclass, field
 
@@ -344,15 +343,6 @@ def is_temporary(path: str) -> bool:
     return any(real.startswith(root) or path.startswith(root) for root in roots)
 
 
-def is_tracked_and_clean(path: str) -> bool:
-    directory = os.path.dirname(path) or "."
-    def git(*arguments: str) -> int:
-        return subprocess.run(["git", "-C", directory, *arguments], capture_output=True).returncode
-    if git("ls-files", "--error-unmatch", "--", path) != 0:
-        return False
-    return git("diff", "--quiet", "HEAD", "--", path) == 0
-
-
 def check_overwrite_target(target: str) -> None:
     if target in SAFE_REDIRECT_TARGETS or target.startswith("/dev/fd/"):
         return
@@ -361,9 +351,9 @@ def check_overwrite_target(target: str) -> None:
         path = os.path.join(CWD, path)
     if not os.path.lexists(path) or is_temporary(path):
         return
-    if is_tracked_and_clean(path):
-        return  # git can bring it back
-    block(f"`> {target}` would overwrite an existing file that git cannot restore. Write to a new file, or append with >>.")
+    # This does not ask git if the file is committed. The hook runs outside the sandbox, and
+    # git starts programs that the repository's own config names.
+    block(f"`> {target}` would overwrite an existing file. Use the Edit tool, write to a new file, or append with >>.")
 
 
 # ---------------------------------------------------------------- entry

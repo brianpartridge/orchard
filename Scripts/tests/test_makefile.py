@@ -87,6 +87,16 @@ class Flags(Sandbox):
         self.assertIn("-IDEPackageSupportDisableManifestSandbox=1", calls)
         self.assertIn("-IDEPackageSupportDisablePluginExecutionSandbox=1", calls)
         self.assertIn("--disable-sandbox", calls)
+        self.assertIn("OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox", calls)
+
+    def test_a_worker_builds_outside_its_worktree(self) -> None:
+        self.make("build", PEAR_OUTER_SANDBOX="1", HOME="/home")
+        self.make("test-host", PEAR_OUTER_SANDBOX="1", HOME="/home")
+        calls = self.recorded()
+        self.assertIn("-derivedDataPath /home/Development/pear/builds/repo/xcode ", calls)
+        self.assertIn("--scratch-path /home/Development/pear/builds/repo/swiftpm", calls)
+        self.assertIn("-packageCachePath /home/Development/pear/builds/package-cache", calls)
+        self.assertIn("--cache-path /home/Development/pear/builds/package-cache", calls)
 
     def test_the_sandbox_stays_on_by_default(self) -> None:
         self.make("build")
@@ -95,7 +105,8 @@ class Flags(Sandbox):
         self.assertIn("xcodebuild", calls)
         self.assertIn("swift test", calls)
         self.assertNotIn("Sandbox=1", calls)
-        self.assertNotIn("--disable-sandbox", calls)
+        self.assertNotIn("-disable-sandbox", calls)
+        self.assertIn("-derivedDataPath .build/xcode ", calls)
 
     def test_the_lockfile_decides_the_versions(self) -> None:
         self.make("build")
@@ -140,11 +151,11 @@ class Flags(Sandbox):
         script = self.root / "Scripts" / "check-deps.sh"
         script.parent.mkdir()
         shutil.copy(ROOT / "Scripts" / "check-deps.sh", script)
-        path = {"PATH": f"{self.bin}:/usr/bin:/bin"}
+        path = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": "/home"}
         subprocess.run([str(script)], env=path, check=True, capture_output=True)
         self.assertNotIn("--disable-sandbox", self.recorded())
         subprocess.run([str(script)], env={**path, "PEAR_OUTER_SANDBOX": "1"}, check=True, capture_output=True)
-        self.assertIn("--disable-sandbox dump-package", self.recorded())
+        self.assertIn("--disable-sandbox --cache-path /home/Development/pear/builds/package-cache dump-package", self.recorded())
 
 
 class OnePackage(Sandbox):

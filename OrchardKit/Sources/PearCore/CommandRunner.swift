@@ -6,11 +6,19 @@ public struct Command: Equatable, Sendable {
   public var arguments: [String]
   /// Text for the command's standard input.
   public var input: String
+  /// Variables that the command gets on top of pear's own.
+  public var environment: [String: String]
 
-  public init(_ executable: String, _ arguments: [String] = [], input: String = "") {
+  public init(
+    _ executable: String,
+    _ arguments: [String] = [],
+    input: String = "",
+    environment: [String: String] = [:]
+  ) {
     self.executable = executable
     self.arguments = arguments
     self.input = input
+    self.environment = environment
   }
 }
 
@@ -56,6 +64,7 @@ extension CommandRunner {
     let process = Process()
     process.executableURL = URL(filePath: "/usr/bin/env")
     process.arguments = [command.executable] + command.arguments
+    process.environment = ProcessInfo.processInfo.environment.merging(command.environment) { $1 }
     process.standardInput = input
     process.standardOutput = output
     process.standardError = errorOutput
