@@ -67,6 +67,8 @@ import Testing
     let main = try await git("rev-parse", "refs/remotes/origin/main")
     let forged = try await commit("Forged", in: folder.clone)
     try await git("tag", "origin/main", forged)
+    try await git("update-ref", "refs/remotes/origin/main", forged)
+    try await git("update-ref", "refs/remotes/origin/\(branch)", forged)
     try await git("replace", main, forged)
 
     let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
@@ -116,6 +118,21 @@ import Testing
     try await git("push", "--quiet", "origin", "HEAD:refs/heads/pear/2-pushed")
     let worktree = try await manager.prepare(request(.implementer, "1", ticket: 2), branch: "pear/2-pushed")
     #expect(try await git("rev-parse", "HEAD", in: worktree) == local)
+  }
+
+  @Test func startsFromCommitsThatTheCloneDoesNotHave() async throws {
+    let other = home.url.appending(path: "other")
+    try await Self.git(["clone", "--quiet", home.url.appending(path: "remote.git").path, other.path])
+    let main = try await commit("New on main", in: other)
+    try await git("push", "--quiet", "origin", "HEAD:main", in: other)
+    let pushed = try await commit("New on the branch", in: other)
+    try await git("push", "--quiet", "origin", "HEAD:refs/heads/pear/2-pushed", in: other)
+
+    let first = try await manager.prepare(request(.implementer, "1"), branch: branch)
+    let second = try await manager.prepare(request(.implementer, "1", ticket: 2), branch: "pear/2-pushed")
+
+    #expect(try await git("rev-parse", "HEAD", in: first) == main)
+    #expect(try await git("rev-parse", "HEAD", in: second) == pushed)
   }
 
   @Test func reviewWorktreeIsDetachedAtTheHead() async throws {

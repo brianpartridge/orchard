@@ -9,6 +9,7 @@ public struct WorktreeManager: Sendable {
     case otherBranch(String, expected: String)
     case hasChanges(String)
     case noPullRequest
+    case noMain
 
     public var description: String {
       switch self {
@@ -18,6 +19,7 @@ public struct WorktreeManager: Sendable {
       case .otherBranch(let path, let expected): "\(path) is not on the branch \(expected)."
       case .hasChanges(let path): "\(path) has work that is nowhere else, so pear leaves it alone."
       case .noPullRequest: "A review needs a PR."
+      case .noMain: "The remote has no branch main."
       }
     }
   }
@@ -41,7 +43,6 @@ public struct WorktreeManager: Sendable {
     return "pear/\(ticket)\(slug)"
   }
 
-  /// Uses what the main clone fetched last.
   /// - Parameter branch: The branch of the ticket. A review does not use it.
   public func prepare(_ request: WorkerRequest, branch: String) async throws -> URL {
     let worktree: URL
@@ -68,11 +69,23 @@ public struct WorktreeManager: Sendable {
     if try await hasBranch("refs/heads/\(branch)") {
       try await git(["worktree", "add", worktree.path, branch])
     } else {
-      // Full names: a worker can make a tag with the name `origin/main`, and git prefers tags.
-      let pushed = "refs/remotes/origin/\(branch)"
-      let start = try await hasBranch(pushed) ? pushed : "refs/remotes/origin/main"
+      let start = try await fetchStart(of: branch)
       try await git(["worktree", "add", "--no-track", "-b", branch, worktree.path, start])
     }
+  }
+
+  /// The commit of the pushed branch, or of `main`. It comes from the remote, because a
+  /// worker can change each ref in the clone.
+  private func fetchStart(of branch: String) async throws -> String {
+    let names = [branch, "main"].map { "refs/heads/\($0)" }
+    var commits: [String: String] = [:]
+    for line in try await git(["ls-remote", "origin"] + names).split(separator: "\n") {
+      let fields = line.split(separator: "\t").map(String.init)
+      if fields.count == 2 { commits[fields[1]] = fields[0] }
+    }
+    guard let start = names.lazy.compactMap({ commits[$0] }).first else { throw Problem.noMain }
+    try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", start])
+    return start
   }
 
   private func prepareReview(_ worktree: URL, _ sha: String) async throws {
