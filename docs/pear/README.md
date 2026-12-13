@@ -81,7 +81,7 @@ claude -p --agent <role> --settings <settings> --permission-mode dontAsk \
   --output-format stream-json --verbose --name "<role> #<issue or PR>" "<prompt>"
 ```
 
-`<settings>` is the text of `.claude/worker-settings.json` on `main`, from GitHub, not on the PR's branch. `claude -p` ignores settings that are not valid, so the supervisor checks first that they parse and that the sandbox is on. If not, no worker starts.
+`<settings>` is the text of `.claude/worker-settings.json` on `main`, not on the PR's branch. The supervisor reads it from GitHub with pear-robot's token. `claude -p` ignores settings that are not valid, so the supervisor checks first that they parse and that the sandbox is on. If not, no worker starts.
 
 The worker gets only these variables:
 

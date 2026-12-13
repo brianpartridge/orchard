@@ -82,9 +82,9 @@ public struct Supervisor: Sendable {
   }
 
   private func runWorker(_ record: inout RunRecord, _ file: FileHandle) async throws {
-    let settings = try await WorkerSettings.onMain(config: config, runner: runner)
     try folder.makeConfig()
     let token = try await token()
+    let settings = try await WorkerSettings.onMain(config: config, token: token, runner: runner)
     let environment = WorkerEnvironment(
       request: record.request,
       folder: folder,

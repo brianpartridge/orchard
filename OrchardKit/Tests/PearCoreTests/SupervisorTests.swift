@@ -30,7 +30,9 @@ import Testing
       runner: CommandRunner { command in
         switch command.executable {
         case "security": token
-        case "gh" where command.arguments.last == Self.settingsOnMain:
+        case "gh"
+        where command.arguments.last == Self.settingsOnMain
+          && command.environment == ["GH_TOKEN": "secret-123"]:
           CommandResult(output: Data(settings.utf8))
         default: throw CocoaError(.executableNotLoadable)
         }

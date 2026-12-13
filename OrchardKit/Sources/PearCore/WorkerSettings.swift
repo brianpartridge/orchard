@@ -45,10 +45,11 @@ struct WorkerSettings {
 
   /// Reads them from `main`, because a PR can change the file in its own branch. It asks
   /// GitHub, because a worker can change the refs and the objects of the clone.
-  static func onMain(config: PearConfig, runner: CommandRunner) async throws -> WorkerSettings {
+  static func onMain(config: PearConfig, token: String, runner: CommandRunner) async throws -> WorkerSettings
+  {
     let file = "repos/\(config.owner)/\(config.repo)/contents/.claude/worker-settings.json"
     let arguments = ["api", "-H", "Accept: application/vnd.github.raw+json", "\(file)?ref=refs/heads/main"]
-    let result = try await runner.run(Command("gh", arguments))
+    let result = try await runner.run(Command("gh", arguments, environment: ["GH_TOKEN": token]))
     guard result.exitCode == 0 else { throw Problem.unreadable(result.message) }
     return try WorkerSettings(json: String(decoding: result.output, as: UTF8.self))
   }

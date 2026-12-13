@@ -185,7 +185,7 @@ claude -p --agent <role> --settings <settings> --permission-mode dontAsk \
 ```
 
 - **Stream output.** With the default output, `claude -p` writes nothing until the end. The log would look silent, and the 30-minute rule would stop good workers.
-- **Settings** come from `origin/main`, not from the PR's branch. pear writes them to `state/worker-settings.json`. `claude -p` ignores an invalid settings file without an error, so pear first checks that the file parses and that `sandbox.enabled` and `sandbox.failIfUnavailable` are true. If not, nothing starts.
+- **Settings** come from `main` on GitHub, not from the PR's branch or the clone, because a worker can change the refs of the clone. pear gives them to `claude` as text. `claude -p` ignores invalid settings without an error, so pear first checks that they parse, that the sandbox is on, and that no command is exempt. If not, nothing starts.
 - **Environment.** pear builds a new environment: `HOME`, `USER`, `PATH`, `TMPDIR`, `LANG`, `GH_TOKEN`, `GH_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM=1`, `PEAR_ROLE`, `PEAR_WORKER`, `PEAR_OUTER_SANDBOX=1` and `MISE_TRUSTED_CONFIG_PATHS=~/Development/pear/worktrees`. Without the last one, every mise tool refuses to run in a new worktree.
 - **Token.** `run-worker` reads pear-robot's token from the keychain. The token never goes into a file or a log.
 - **Git identity.** The commit email is `368086097+pear-robot@users.noreply.github.com`. The gate-test commit had quote marks in its email, so GitHub did not link it to pear-robot.
@@ -516,7 +516,7 @@ Priorities: tickets #8 to #15 are P0. Tickets #16, #17, #18, #25 to #45 and #57 
   - Write a run record to a temporary name, then rename it.
   - Worker names are `1` and `2` for the implementers, then `review`, `critic`, `shepherd`, `plan` and `design`.
   - Record one real refusal for the fixture: run `claude -p --model fable --output-format stream-json --verbose "hi"` while Fable has no credits. A refusal is an error result before any tool use.
-  - `mkdir -p` the folders `.build` and `OrchardKit/.build` in each worktree, then run `tmutil addexclusion` on them. The command needs an existing folder.
+  - `mkdir -p` the folder `~/Development/pear/builds`, then run `tmutil addexclusion` on it. The command needs an existing folder.
   - Write `state/gitconfig` and `state/gh/` only if they are missing.
   - Update the worker command in `docs/pear/README.md`.
 
@@ -543,6 +543,8 @@ Priorities: tickets #8 to #15 are P0. Tickets #16, #17, #18, #25 to #45 and #57 
   - [ ] A worker that starts with the command in *pear: how a worker starts* runs `make verify` with no failure.
   - [ ] The same worker lists PRs and pushes a throwaway branch as `pear-robot`.
   - [ ] The same worker cannot write `~/pear-sandbox-probe`, and cannot open a site that is not GitHub.
+  - [ ] The same worker can write its worktree and `quarantine`, but not `state` or `logs`.
+  - [ ] The same worker cannot change `config` or `hooks` in the shared `.git`. It can still commit, fetch and push.
   - [ ] `docs/pear/README.md` says what each check did and what is exempt, with the reason.
 - **Test plan:** The checks are the test. Paste the commands and the end of each log into the PR. `make lint` keeps the guard tests green.
 - **Notes:**
