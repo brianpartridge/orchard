@@ -94,7 +94,7 @@ Command-line flags override an agent file's `model` and `effort`. The next run t
 
 ### Reviews
 
-`pear` starts the reviewer when a PR has `pear:needs-self-review`, and the PR reviewer when `pear/self-review` turns success on the PR's head commit. The repo variable `PEAR_PR_REVIEWER` picks the PR reviewer: `claude`, which is also the default, or `copilot`. Until ticket 49 of plan 0000 merges, `pear` knows only the critic. The reviewer and the critic run with `PEAR_ROLE` set to their role, which is what lets the guard hook accept `pear/self-review` from the reviewer and `pear/pr-review` from the critic, and nothing else. To run the critic by hand, for example on the phase 3 gate test PR:
+`pear` starts the reviewer when a PR has `pear:needs-self-review`, and the PR reviewer when `pear/self-review` turns success on the PR's head commit. The repo variable `PEAR_PR_REVIEWER` picks the PR reviewer: `claude`, which is also the default, or `copilot`. Until issue #57 closes, `pear` knows only the critic. The reviewer and the critic run with `PEAR_ROLE` set to their role, which is what lets the guard hook accept `pear/self-review` from the reviewer and `pear/pr-review` from the critic, and nothing else. To run the critic by hand, for example on the phase 3 gate test PR:
 
 ```
 cd ~/Development/orchard

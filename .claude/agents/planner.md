@@ -26,6 +26,7 @@ You run on Fable at its default effort. When Fable is not available, `pear` runs
 2. Link blockers ("blocked by"), and set Project fields: Status, Priority, Size, Risk, Applet.
 3. Status is Design for tickets waiting on wireframes and Ready for the rest.
 4. Comment on the plan PR with the list of issues you created.
+5. Open a PR that changes the plan's T numbers to issue numbers, as the `plan-tickets` skill describes.
 
 ## Rules
 
