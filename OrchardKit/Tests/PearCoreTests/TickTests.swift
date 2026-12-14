@@ -226,6 +226,18 @@ import Testing
     #expect(try store.load(id: "old").outcome == .unfinished)
   }
 
+  @Test func namesACancelledCIJob() async throws {
+    let cancelled = reviewedPullRequest { $0.checks["test"] = .cancelled }
+
+    try await tick([claimedTicket(1)], [cancelled]).run()
+
+    #expect(
+      calls.printed.contains(
+        "PR #100 waits for you: GitHub cancelled the CI job test. Start it again."
+      )
+    )
+  }
+
   @Test func savesTheFailedCILogForTheShepherd() async throws {
     let failed = reviewedPullRequest {
       $0.headSHA = head
