@@ -1,0 +1,203 @@
+import Dependencies
+import Foundation
+
+/// File access for one applet, rooted at its sandbox directory.
+///
+/// Every path is relative to the sandbox, with `/` between folders. An absolute
+/// path, a `..` component or a symbolic link anywhere on the path throws
+/// ``AppletFilesError/outsideSandbox(_:)``, so no path leaves the sandbox.
+/// A file is never overwritten in place: a write goes to a scratch file and is
+/// renamed into place, and the file it replaces moves to quarantine first.
+public struct AppletFiles: Sendable {
+  private var _read: @Sendable (_ path: String) throws -> Data
+  private var _write: @Sendable (_ data: Data, _ path: String) throws -> Void
+  private var _list: @Sendable (_ directory: String) throws -> [String]
+  private var _moveAside: @Sendable (_ path: String, _ reason: String) throws -> Void
+  private var _url: @Sendable (_ path: String) throws -> URL
+
+  public init(
+    read: @escaping @Sendable (_ path: String) throws -> Data,
+    write: @escaping @Sendable (_ data: Data, _ path: String) throws -> Void,
+    list: @escaping @Sendable (_ directory: String) throws -> [String],
+    moveAside: @escaping @Sendable (_ path: String, _ reason: String) throws -> Void,
+    url: @escaping @Sendable (_ path: String) throws -> URL
+  ) {
+    self._read = read
+    self._write = write
+    self._list = list
+    self._moveAside = moveAside
+    self._url = url
+  }
+
+  /// The contents of the file at `path`.
+  public func read(_ path: String) throws -> Data {
+    try _read(path)
+  }
+
+  /// Writes `data` to `path`, making the folders on the way. An existing file
+  /// moves to quarantine before the new one takes its place.
+  public func write(_ data: Data, to path: String) throws {
+    try _write(data, path)
+  }
+
+  /// The paths of the items in `directory`, sorted, each relative to the
+  /// sandbox. The empty path lists the sandbox itself.
+  public func list(_ directory: String = "") throws -> [String] {
+    try _list(directory)
+  }
+
+  /// Moves the file or folder at `path` to quarantine. This is how an applet
+  /// removes a file.
+  public func moveAside(_ path: String, reason: String) throws {
+    try _moveAside(path, reason)
+  }
+
+  /// A file URL inside the sandbox, for a library that needs a path, such as
+  /// SQLite. The folders on the way exist when this returns.
+  public func url(for path: String) throws -> URL {
+    try _url(path)
+  }
+}
+
+public enum AppletFilesError: Error, Equatable, Sendable {
+  /// The path is absolute, climbs with `..`, or passes a symbolic link.
+  case outsideSandbox(String)
+  /// The path names no item, such as `""` or `.`, where an item is needed.
+  case emptyPath
+  /// A write needs a file, and the path is a folder.
+  case notAFile(String)
+  /// Nothing set up the files for an applet in this dependency scope.
+  case notScoped
+}
+
+extension AppletFiles {
+  /// The files of the applet at `paths`.
+  ///
+  /// Moves to quarantine take their timestamp from `\.date`, and scratch files
+  /// and quarantine names their ids from `\.uuid`, both as they are here.
+  public static func live(paths: AppletPaths) -> AppletFiles {
+    let files = LiveAppletFiles(paths: paths)
+    return AppletFiles(
+      read: { try files.read($0) },
+      write: { try files.write($0, to: $1) },
+      list: { try files.list($0) },
+      moveAside: { try files.moveAside($0, reason: $1) },
+      url: { try files.url(for: $0) }
+    )
+  }
+
+  /// Files that belong to no applet. Every call reports an issue and throws.
+  public static var unscoped: AppletFiles {
+    @Sendable func fail<Value>() throws -> Value {
+      reportIssue("AppletFiles was used outside an applet's dependency scope.")
+      throw AppletFilesError.notScoped
+    }
+    return AppletFiles(
+      read: { _ in try fail() },
+      write: { _, _ in try fail() },
+      list: { _ in try fail() },
+      moveAside: { _, _ in try fail() },
+      url: { _ in try fail() }
+    )
+  }
+}
+
+extension AppletFiles: DependencyKey {
+  /// The shell sets the real value in each applet's scope.
+  public static var liveValue: AppletFiles { .unscoped }
+  public static var testValue: AppletFiles { .unscoped }
+}
+
+extension DependencyValues {
+  public var appletFiles: AppletFiles {
+    get { self[AppletFiles.self] }
+    set { self[AppletFiles.self] = newValue }
+  }
+}
+
+private struct LiveAppletFiles: Sendable {
+  let paths: AppletPaths
+  let quarantine: Quarantine
+  @Dependency(\.uuid) var uuid
+
+  init(paths: AppletPaths) {
+    self.paths = paths
+    self.quarantine = Quarantine(paths: paths)
+  }
+
+  func read(_ path: String) throws -> Data {
+    try Data(contentsOf: url(of: components(of: path)))
+  }
+
+  func write(_ data: Data, to path: String) throws {
+    let components = try components(of: path)
+    let destination = url(of: components)
+    if isDirectory(destination) { throw AppletFilesError.notAFile(path) }
+    try FileManager.default.createDirectory(
+      at: destination.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try FileManager.default.createDirectory(at: paths.scratch, withIntermediateDirectories: true)
+    let scratch = paths.scratch.appending(component: "write-\(uuid().uuidString)")
+    try data.write(to: scratch, options: .withoutOverwriting)
+    if exists(destination) {
+      try quarantine.moveItem(components, reason: "A newer version of this file replaced it.")
+    }
+    try FileManager.default.moveItem(at: scratch, to: destination)
+  }
+
+  func list(_ directory: String) throws -> [String] {
+    let components = try components(of: directory, allowingSandbox: true)
+    let names = try FileManager.default.contentsOfDirectory(
+      atPath: url(of: components).path(percentEncoded: false)
+    )
+    return names.sorted().map { (components + [$0]).joined(separator: "/") }
+  }
+
+  func moveAside(_ path: String, reason: String) throws {
+    try quarantine.moveItem(components(of: path), reason: reason)
+  }
+
+  func url(for path: String) throws -> URL {
+    let url = try url(of: components(of: path))
+    try FileManager.default.createDirectory(
+      at: url.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    return url
+  }
+
+  /// The checked components of `path`, below the sandbox.
+  private func components(of path: String, allowingSandbox: Bool = false) throws -> [String] {
+    guard !path.hasPrefix("/") else { throw AppletFilesError.outsideSandbox(path) }
+    let components = path.split(separator: "/").map(String.init).filter { $0 != "." }
+    guard !components.contains("..") else { throw AppletFilesError.outsideSandbox(path) }
+    guard allowingSandbox || !components.isEmpty else { throw AppletFilesError.emptyPath }
+    var url = paths.sandbox
+    for component in components {
+      url.append(component: component)
+      if isSymbolicLink(url) { throw AppletFilesError.outsideSandbox(path) }
+    }
+    return components
+  }
+
+  private func url(of components: [String]) -> URL {
+    components.reduce(paths.sandbox) { $0.appending(component: $1) }
+  }
+
+  /// Looks at the item itself, and does not follow a link.
+  private func isSymbolicLink(_ url: URL) -> Bool {
+    let attributes = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
+    return attributes?[.type] as? FileAttributeType == .typeSymbolicLink
+  }
+
+  private func isDirectory(_ url: URL) -> Bool {
+    var isDirectory: ObjCBool = false
+    return FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory)
+      && isDirectory.boolValue
+  }
+
+  private func exists(_ url: URL) -> Bool {
+    FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+  }
+}

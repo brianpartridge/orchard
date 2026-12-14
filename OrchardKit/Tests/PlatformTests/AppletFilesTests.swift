@@ -1,0 +1,168 @@
+import Dependencies
+import Foundation
+import Platform
+import Testing
+
+@Suite struct AppletFilesTests {
+  let roots = StorageRoots.testValue
+
+  func files(for id: String) -> AppletFiles {
+    withDependencies {
+      $0.date.now = movedAt
+      $0.uuid = .incrementing
+    } operation: {
+      AppletFiles.live(paths: AppletPaths(id: appletID(id), roots: roots))
+    }
+  }
+
+  @Test(arguments: [
+    "/etc/hosts",
+    "..",
+    "../quotes/quotes.sqlite",
+    "notes/../../quotes/quotes.sqlite",
+    "./../quotes",
+    "outside",
+    "outside/secret.txt",
+    "secret-link",
+  ])
+  func rejectsPathsOutsideTheSandbox(path: String) throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let outside = roots.applicationSupport.appending(component: "Outside", directoryHint: .isDirectory)
+    try makeFile("secret.txt", in: outside, text: "secret")
+    try FileManager.default.createDirectory(at: paths.sandbox, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      at: paths.sandbox.appending(component: "outside"),
+      withDestinationURL: outside
+    )
+    try FileManager.default.createSymbolicLink(
+      at: paths.sandbox.appending(component: "secret-link"),
+      withDestinationURL: outside.appending(component: "secret.txt")
+    )
+    let files = files(for: "counter")
+
+    #expect(throws: AppletFilesError.outsideSandbox(path)) { try files.read(path) }
+    #expect(throws: AppletFilesError.outsideSandbox(path)) { try files.write(Data("new".utf8), to: path) }
+    #expect(throws: AppletFilesError.outsideSandbox(path)) { try files.list(path) }
+    #expect(throws: AppletFilesError.outsideSandbox(path)) { try files.moveAside(path, reason: "Test.") }
+    #expect(throws: AppletFilesError.outsideSandbox(path)) { try files.url(for: path) }
+    #expect(try fileTree(at: outside) == ["secret.txt": "secret"])
+    #expect(!exists(paths.quarantine))
+  }
+
+  @Test func writesAreAtomic() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let files = files(for: "counter")
+
+    try files.write(Data("one".utf8), to: "notes/today.txt")
+
+    #expect(try files.read("notes/today.txt") == Data("one".utf8))
+    #expect(try fileTree(at: paths.sandbox) == ["notes/today.txt": "one"])
+    #expect(try fileTree(at: paths.scratch) == [:])
+    #expect(!exists(paths.quarantine))
+  }
+
+  @Test func writingOverAFolderChangesNothing() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    try makeFile("notes/today.txt", in: paths.sandbox, text: "one")
+    let files = files(for: "counter")
+
+    #expect(throws: AppletFilesError.notAFile("notes")) { try files.write(Data("two".utf8), to: "notes") }
+    #expect(try fileTree(at: paths.sandbox) == ["notes/today.txt": "one"])
+    #expect(!exists(paths.quarantine))
+  }
+
+  @Test func replacingAFileKeepsTheOldOne() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let files = files(for: "counter")
+    try files.write(Data("one".utf8), to: "notes/today.txt")
+
+    try files.write(Data("two".utf8), to: "notes/today.txt")
+
+    let entry = paths.quarantine.appending(component: "20261212T081000Z")
+    #expect(try files.read("notes/today.txt") == Data("two".utf8))
+    #expect(try fileTree(at: entry.appending(component: "data")) == ["notes/today.txt": "one"])
+    #expect(
+      try QuarantineRecord(entry: entry)
+        == QuarantineRecord(
+          applet: "counter",
+          reason: "A newer version of this file replaced it.",
+          movedAt: movedAt,
+          item: "notes/today.txt"
+        )
+    )
+  }
+
+  @Test func movingAsideKeepsTheFile() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let files = files(for: "counter")
+    try files.write(Data("one".utf8), to: "notes/today.txt")
+
+    try files.moveAside("notes", reason: "The applet cleared its notes.")
+
+    let entry = paths.quarantine.appending(component: "20261212T081000Z")
+    #expect(try files.list() == [])
+    #expect(try fileTree(at: entry.appending(component: "data")) == ["notes/today.txt": "one"])
+    #expect(try QuarantineRecord(entry: entry).item == "notes")
+  }
+
+  @Test func listsPathsFromTheSandbox() throws {
+    let files = files(for: "counter")
+    try files.write(Data("b".utf8), to: "notes/b.txt")
+    try files.write(Data("a".utf8), to: "notes/a.txt")
+    try files.write(Data("c".utf8), to: "counter.json")
+
+    #expect(try files.list() == ["counter.json", "notes"])
+    #expect(try files.list("notes") == ["notes/a.txt", "notes/b.txt"])
+    #expect(try files.list("./notes/") == ["notes/a.txt", "notes/b.txt"])
+  }
+
+  @Test func twoAppletsNeverShareAPath() throws {
+    let counter = AppletPaths(id: appletID("counter"), roots: roots)
+    let quotes = AppletPaths(id: appletID("counter-quotes"), roots: roots)
+    #expect(
+      !quotes.sandbox.path(percentEncoded: false).hasPrefix(counter.sandbox.path(percentEncoded: false))
+    )
+    #expect(!quotes.caches.path(percentEncoded: false).hasPrefix(counter.caches.path(percentEncoded: false)))
+    #expect(
+      !quotes.scratch.path(percentEncoded: false).hasPrefix(counter.scratch.path(percentEncoded: false))
+    )
+    #expect(
+      !quotes.quarantine.path(percentEncoded: false).hasPrefix(counter.quarantine.path(percentEncoded: false))
+    )
+
+    try files(for: "counter").write(Data("counter".utf8), to: "data.json")
+    try files(for: "counter-quotes").write(Data("quotes".utf8), to: "data.json")
+
+    #expect(try files(for: "counter").read("data.json") == Data("counter".utf8))
+    #expect(try files(for: "counter-quotes").read("data.json") == Data("quotes".utf8))
+    #expect(!exists(counter.quarantine))
+    #expect(!exists(quotes.quarantine))
+  }
+
+  @Test func givesAFileURLInsideTheSandbox() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+
+    let url = try files(for: "counter").url(for: "Database/counter.sqlite")
+
+    #expect(url == paths.sandbox.appending(components: "Database", "counter.sqlite"))
+    #expect(exists(paths.sandbox.appending(component: "Database")))
+    #expect(!exists(url))
+  }
+
+  @Test func usesTheSectionTwoFolders() {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+
+    #expect(paths.sandbox == roots.applicationSupport.appending(components: "Applets", "counter/"))
+    #expect(paths.caches == roots.caches.appending(components: "Applets", "counter/"))
+    #expect(paths.scratch == roots.temporary.appending(components: "Applets", "counter/"))
+    #expect(paths.quarantine == roots.applicationSupport.appending(components: "Quarantine", "counter/"))
+  }
+
+  @Test func outsideAnAppletEveryCallFails() {
+    @Dependency(\.appletFiles) var files
+
+    withKnownIssue {
+      #expect(throws: AppletFilesError.notScoped) { try files.read("counter.json") }
+    }
+  }
+}
