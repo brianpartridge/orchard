@@ -66,6 +66,23 @@ To run one from the repo, without an install: `swift run --package-path OrchardK
 - **To answer a question,** comment on the ticket, not on the PR, also when the question is on the PR. `pear` then removes `needs:brian`, and the work goes on in the next tick.
 - **When GitHub cuts off a list,** `pear` leaves that ticket or PR alone. When a whole ticket or PR can be hidden, `pear` starts no new ticket.
 
+### Whose text counts
+
+The repo is public, so other people can write in it. `PearConfig.trustedLogins` has the only authors that `pear` listens to: `brianpartridge`, `pear-robot` and the bot `copilot-pull-request-reviewer`. A person with the login of the bot does not count.
+
+| Text from anyone else | What `pear` does |
+| --- | --- |
+| An issue with the label `ticket` | Never works on it, also when its Status is `Ready`. `pear status` names it. To use the idea, the owner writes a new issue. |
+| A PR | Ignores it |
+| A review thread on a PR of `pear-robot` | Starts no worker for it. It stops the merge, so `pear` waits until the owner resolves it. `pear status` names the PR. |
+| A comment on a ticket or in a trusted thread | Does not count it as an answer. Rule 9 in `AGENTS.md` tells the workers to ignore it. |
+
+Many issues or PRs from other people do not fill the lists that `pear` reads. More than 100 threads on one PR still make `pear` leave that PR alone.
+
+Rule 9 is only text for a model. The sandbox and the two reviews are the protection when a model does not follow it.
+
+A setting of the repo also lets only collaborators open PRs. A second one does the same for issues and comments, and GitHub ends it on 2027-06-14. Set it again in the repo's settings, under *Moderation options*, *Interaction limits*.
+
 ## What one tick does
 
 `Tick` in `PearCore` reads the runs on this Mac, then GitHub, then does the actions in order. A lock on `state/tick.lock` stops a second tick at the same time.

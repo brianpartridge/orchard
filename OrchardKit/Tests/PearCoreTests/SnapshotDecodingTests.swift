@@ -5,7 +5,7 @@ import Testing
 
 /// `Fixtures/snapshot.json` is recorded from the live repo. #7, #11 and #62 are real.
 /// #12 and #64 are copies of #11 and #62, with values that the real ones do not have.
-/// The commits of `defaultBranchRef` are written by hand.
+/// The commits of `defaultBranchRef`, `newestTickets` and the authors are written by hand.
 @Suite struct SnapshotDecodingTests {
   @Test func decodesTicketFieldsFromTheProject() throws {
     let ticket = try #require(recordedSnapshot().tickets.first)
@@ -135,6 +135,53 @@ import Testing
     )
   }
 
+  /// One open thread is from a person with the login of Copilot, and one from a deleted account.
+  @Test func countsOnlyTheThreadsOfTrustedAuthors() throws {
+    let pullRequest = try #require(recordedSnapshot().pullRequests.last)
+
+    #expect(pullRequest.openThreadCount == 1)
+    #expect(pullRequest.untrustedThreadCount == 2)
+  }
+
+  @Test func namesTheTicketsOfOtherPeople() throws {
+    let snapshot = try recordedSnapshot()
+
+    #expect(snapshot.untrustedTickets == [13, 14])
+    #expect(!snapshot.hasMoreUntrustedTickets)
+  }
+
+  @Test func saysWhenMoreTicketsCanBeFromOtherPeople() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""newestTickets":{"#,
+      with: #""newestTickets":{"pageInfo":{"hasPreviousPage":true},"#
+    )
+
+    #expect(snapshot.hasMoreUntrustedTickets)
+    // Other people cannot stop the work.
+    #expect(snapshot.truncated == [])
+  }
+
+  @Test func readsTheTicketsOfPearRobot() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""robotIssues":{"pageInfo":{"hasNextPage":false},"nodes":[]}"#,
+      with: #"""
+        "robotIssues":{"nodes":[{"number":8,"title":"","body":"","labels":{"nodes":[{"name":"ticket"}]},
+        "assignees":{"nodes":[]},"blockedBy":{"nodes":[]},"projectItems":{"nodes":[]},"comments":{"nodes":[]}}]}
+        """#
+    )
+
+    #expect(snapshot.tickets.map(\.number) == [8, 11, 12])
+  }
+
+  @Test func ignoresThePullRequestsInOtherRepos() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""repository":{"nameWithOwner":"brianpartridge/orchard"}"#,
+      with: #""repository":{"nameWithOwner":"someone/other"}"#
+    )
+
+    #expect(snapshot.pullRequests == [])
+  }
+
   @Test func ignoresIssuesWithoutTheTicketLabel() throws {
     #expect(try recordedSnapshot().tickets.map(\.number) == [11, 12])
   }
@@ -210,5 +257,5 @@ private func recordedSnapshot(replacing old: String = "", with new: String = "")
   if !old.isEmpty {
     reply = Data(String(decoding: reply, as: UTF8.self).replacing(old, with: new).utf8)
   }
-  return try Snapshot(graphQLResponse: reply, projectNumber: 3)
+  return try Snapshot(graphQLResponse: reply, config: PearConfig())
 }

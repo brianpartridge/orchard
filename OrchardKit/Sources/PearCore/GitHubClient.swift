@@ -37,6 +37,8 @@ extension GitHubClient {
               "-F", "query=@-",
               "-f", "owner=\(config.owner)",
               "-f", "repo=\(config.repo)",
+              "-f", "gate=\(config.gateLogin)",
+              "-f", "robot=\(config.robotLogin)",
             ],
             input: snapshotQuery,
             environment: token.map { ["GH_TOKEN": $0] } ?? [:]
@@ -46,7 +48,7 @@ extension GitHubClient {
         guard result.exitCode == 0 else {
           throw GitHubError(exitCode: result.exitCode, message: result.message)
         }
-        return try Snapshot(graphQLResponse: result.output, projectNumber: config.projectNumber)
+        return try Snapshot(graphQLResponse: result.output, config: config)
       }
     )
   }

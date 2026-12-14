@@ -7,6 +7,10 @@ public struct PearConfig: Equatable, Sendable {
   public var gateLogin = "brianpartridge"
   /// The account of every worker. pear acts only on this account's PRs.
   public var robotLogin = "pear-robot"
+  /// The bot that writes Copilot's reviews. No person can have a login with brackets.
+  public var copilotLogin = "copilot-pull-request-reviewer[bot]"
+  /// pear does nothing because of the text of anyone else.
+  var trustedLogins: Set<String> { [gateLogin, robotLogin, copilotLogin] }
   /// The item in Brian's keychain that has the token of `robotLogin`.
   public var tokenService = "pear-robot-github"
 

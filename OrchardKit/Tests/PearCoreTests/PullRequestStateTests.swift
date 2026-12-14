@@ -91,6 +91,19 @@ import Testing
     )
   }
 
+  @Test func aThreadFromAStrangerStartsNoShepherd() {
+    #expect(plan([ticket], [reviewedPullRequest { $0.untrustedThreadCount = 1 }]) == [])
+  }
+
+  @Test func aThreadFromAStrangerDoesNotStopAFix() {
+    let pullRequest = reviewedPullRequest {
+      $0.untrustedThreadCount = 1
+      $0.checks["lint"] = .failure
+    }
+
+    #expect(plan([ticket], [pullRequest]) == [.start(request(.shepherd, "shepherd", sha: "aaa"))])
+  }
+
   @Test func waitsWhenAutoMergeIsOn() {
     #expect(plan([ticket], [reviewedPullRequest { $0.autoMergeIsOn = true }]) == [])
   }

@@ -1,10 +1,11 @@
-/// One query for the whole snapshot. It costs 9 of the 5,000 points in an hour.
-/// A list inside a list inside a list costs the most, so add one with care.
+/// One query for the whole snapshot. It costs 65 of the 5,000 points in an hour.
+/// A list inside a list inside a list costs the most, so add one with care. The authors of
+/// the review threads cost 50.
 /// Each `first:` list asks for `hasNextPage`, so `Snapshot.truncated` can name it.
 /// `timelineItems` and `comments` read from the end, so they ask for `hasPreviousPage`.
 /// `assignees` does not need it, because one assignee is enough to skip a ticket.
 let snapshotQuery = """
-  query($owner: String!, $repo: String!) {
+  query($owner: String!, $repo: String!, $gate: String!, $robot: String!) {
     repository(owner: $owner, name: $repo) {
       nameWithOwner
       defaultBranchRef {
@@ -15,35 +16,28 @@ let snapshotQuery = """
           }
         }
       }
-      issues(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: ASC}) {
-        pageInfo { hasNextPage }
-        nodes {
-          number
-          title
-          body
-          labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
-          assignees(first: 5) { nodes { login } }
-          parent { number labels(first: 20) { pageInfo { hasNextPage } nodes { name } } }
-          blockedBy(first: 50) { pageInfo { hasNextPage } nodes { number state } }
-          projectItems(first: 20) {
-            pageInfo { hasNextPage }
-            nodes {
-              project { number }
-              status: fieldValueByName(name: "Status") { ...option }
-              priority: fieldValueByName(name: "Priority") { ...option }
-              size: fieldValueByName(name: "Size") { ...option }
-              risk: fieldValueByName(name: "Risk") { ...option }
-            }
-          }
-          comments(last: 50) { pageInfo { hasPreviousPage } nodes { author { login } createdAt body } }
-        }
+      # One list for each person who can write a ticket. Other people cannot fill them.
+      ownerIssues: issues(
+        states: OPEN, first: 100, filterBy: {createdBy: $gate}, orderBy: {field: CREATED_AT, direction: ASC}
+      ) { ...issues }
+      robotIssues: issues(
+        states: OPEN, first: 100, filterBy: {createdBy: $robot}, orderBy: {field: CREATED_AT, direction: ASC}
+      ) { ...issues }
+      # The ticket form gives the label to an issue from anyone. Only `pear status` reads this.
+      newestTickets: issues(states: OPEN, last: 100, labels: ["ticket"]) {
+        pageInfo { hasPreviousPage }
+        nodes { number author { ...account } }
       }
+    }
+    # Not the list of the repo, because anyone can fill that one.
+    robot: user(login: $robot) {
       pullRequests(states: OPEN, first: 50, orderBy: {field: CREATED_AT, direction: ASC}) {
         pageInfo { hasNextPage }
         nodes {
           number
           title
-          author { login }
+          repository { nameWithOwner }
+          author { ...account }
           isDraft
           isCrossRepository
           headRefName
@@ -53,7 +47,10 @@ let snapshotQuery = """
           autoMergeRequest { enabledAt }
           labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
           closingIssuesReferences(first: 10) { pageInfo { hasNextPage } nodes { number repository { nameWithOwner } } }
-          reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } }
+          reviewThreads(first: 100) {
+            pageInfo { hasNextPage }
+            nodes { isResolved comments(first: 1) { nodes { author { ...account } } } }
+          }
           timelineItems(last: 50, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
             pageInfo { hasPreviousPage }
             nodes {
@@ -83,6 +80,32 @@ let snapshotQuery = """
       }
     }
   }
+
+  fragment issues on IssueConnection {
+    pageInfo { hasNextPage }
+    nodes {
+      number
+      title
+      body
+      labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
+      assignees(first: 5) { nodes { login } }
+      parent { number labels(first: 20) { pageInfo { hasNextPage } nodes { name } } }
+      blockedBy(first: 50) { pageInfo { hasNextPage } nodes { number state } }
+      projectItems(first: 20) {
+        pageInfo { hasNextPage }
+        nodes {
+          project { number }
+          status: fieldValueByName(name: "Status") { ...option }
+          priority: fieldValueByName(name: "Priority") { ...option }
+          size: fieldValueByName(name: "Size") { ...option }
+          risk: fieldValueByName(name: "Risk") { ...option }
+        }
+      }
+      comments(last: 50) { pageInfo { hasPreviousPage } nodes { author { ...account } createdAt body } }
+    }
+  }
+
+  fragment account on Actor { login type: __typename }
 
   fragment option on ProjectV2ItemFieldSingleSelectValue { name }
   """
