@@ -27,7 +27,6 @@ import Testing
       ".claude/worker-settings.json": settings,
       ".claude/hooks/guard-bash.py": "import sys\nsys.exit(2)",
       ".claude/agents/implementer.md": "an agent",
-      ".claude/agents/reviewer.md": "an agent",
       ".claude/agents/critic.md": "an agent",
     ]
   }
@@ -197,7 +196,7 @@ import Testing
   }
 
   @Test func fallsBackWhenFableIsRefused() async throws {
-    let record = try save(.reviewer, isHighRisk: true)
+    let record = try save(.critic, isHighRisk: true)
     let refusal = try #require(
       Bundle.module.url(forResource: "fable-refusal", withExtension: "jsonl", subdirectory: "Fixtures")
     )
@@ -220,7 +219,7 @@ import Testing
   }
 
   @Test func doesNotFallBackAfterFableWorked() async throws {
-    _ = try save(.reviewer, isHighRisk: true)
+    _ = try save(.critic, isHighRisk: true)
 
     try await supervisor(
       claude: """
@@ -232,6 +231,20 @@ import Testing
 
     #expect(try !store.load(id: "run").usedFallbackModel)
     #expect(try arguments().count == 1)
+  }
+
+  @Test(arguments: [(1, minute(20)), (0, nil)] as [(Int, Date?)])
+  func recordsTheUsageLimitThatStoppedTheWorker(exitCode: Int, end: Date?) async throws {
+    _ = try save(.implementer)
+
+    try await supervisor(
+      claude: """
+        echo '{"rate_limit_info":{"status":"rejected","resetsAt":1200,"rateLimitType":"five_hour"}}'
+        exit \(exitCode)
+        """
+    ).run(id: "run")
+
+    #expect(try store.load(id: "run").usageLimitEndsAt == end)
   }
 
   @Test func releasesItsLockOnExit() async throws {

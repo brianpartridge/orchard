@@ -2,54 +2,54 @@ import Testing
 
 @testable import PearCore
 
-/// The first tests are the rows of the table in plan 0000, in its order.
+/// The first tests are the rows of the table in `docs/pear/README.md`, in its order.
 @Suite struct PullRequestStateTests {
-  private let ticket = claimedTicket(1)
+  private let ticket = claimedTicket(1) { $0.status = .inReview }
 
   @Test func waitsForALiveRun() {
-    let pullRequest = pullRequest { $0.labels = ["pear:needs-self-review"] }
-
-    #expect(plan([ticket], [pullRequest], runs: [run(request(.implementer, "1"), .live)]) == [])
+    #expect(plan([ticket], [reviewedPullRequest()], runs: [run(request(.implementer, "1"), .live)]) == [])
   }
 
   @Test(arguments: ["needs:brian", "pear:stuck"])
   func waitsForBrian(label: String) {
-    let labeledTicket = claimedTicket(1) { $0.labels.insert(label) }
-
-    #expect(plan([labeledTicket], [pullRequest { $0.labels = ["pear:needs-self-review"] }]) == [])
-    #expect(plan([ticket], [pullRequest { $0.labels = ["pear:needs-self-review", label] }]) == [])
-  }
-
-  @Test func startsTheReviewerAndRemovesALeftoverLabel() {
-    let pullRequest = pullRequest { $0.labels = ["pear:needs-self-review", "pear:changes-requested"] }
-
-    #expect(
-      plan([ticket], [pullRequest]) == [
-        .removeLabel("pear:changes-requested", from: 100),
-        .start(request(.reviewer, "review", sha: "aaa")),
-      ]
-    )
-  }
-
-  @Test func startsTheImplementerWhenChangesAreRequested() {
-    let pullRequest = pullRequest {
-      $0.labels = ["pear:changes-requested"]
-      $0.statuses = ["pear/self-review": status(.failure)]
+    let labeledTicket = claimedTicket(1) {
+      $0.labels.insert(label)
+      $0.status = .inReview
     }
 
-    #expect(plan([ticket], [pullRequest]) == [.start(request(.implementer, "1", sha: "aaa"))])
+    #expect(plan([labeledTicket], [reviewedPullRequest()]) == [])
+    #expect(plan([ticket], [reviewedPullRequest { $0.labels = [label] }]) == [])
   }
 
-  @Test func waitsWhenSelfReviewDidNotPass() {
-    #expect(plan([ticket], [pullRequest { $0.openThreadCount = 1 }]) == [])
+  @Test func leavesADraftAlone() {
+    let draft = reviewedPullRequest {
+      $0.isDraft = true
+      $0.checks["lint"] = .failure
+    }
+
+    #expect(plan([claimedTicket(1)], [draft]) == [])
+  }
+
+  @Test(
+    arguments: [
+      { $0.checks["lint"] = .failure },
+      { $0.mergeability = .conflicting },
+    ] as [@Sendable (inout PullRequest) -> Void]
+  )
+  func repairsThePRBeforeTheCriticReadsIt(change: @Sendable (inout PullRequest) -> Void) {
+    let pullRequest = reviewedPullRequest {
+      $0.statuses = [:]
+      change(&$0)
+    }
+
+    #expect(plan([ticket], [pullRequest]) == [.start(request(.shepherd, "shepherd", sha: "aaa"))])
   }
 
   @Test(arguments: [nil, status(.pending)])
-  func startsTheCriticAfterSelfReview(prReview: PullRequest.CommitStatus?) {
+  func startsTheCriticWhenThePRLeavesDraft(prReview: PullRequest.CommitStatus?) {
     let pullRequest = reviewedPullRequest {
       $0.statuses["pear/pr-review"] = prReview
-      // The critic is before the shepherd in the table.
-      $0.checks["lint"] = .failure
+      $0.checks["lint"] = .pending
     }
 
     #expect(plan([ticket], [pullRequest]) == [.start(request(.critic, "critic", sha: "aaa"))])
@@ -113,12 +113,9 @@ import Testing
   }
 
   @Test func movesTheTicketToInReviewWhenThePRLeavesDraft() {
-    let pullRequest = reviewedPullRequest {
-      $0.isDraft = false
-      $0.autoMergeIsOn = true
-    }
+    let pullRequest = reviewedPullRequest { $0.autoMergeIsOn = true }
 
-    #expect(plan([ticket], [pullRequest]) == [.setStatus(.inReview, ticket: 1)])
+    #expect(plan([claimedTicket(1)], [pullRequest]) == [.setStatus(.inReview, ticket: 1)])
   }
 
   @Test(
@@ -129,18 +126,15 @@ import Testing
     ] as [@Sendable (inout PullRequest) -> Void]
   )
   func ignoresAPRThatIsNotOfAWorker(change: @Sendable (inout PullRequest) -> Void) {
-    let pullRequest = pullRequest {
-      $0.labels = ["pear:needs-self-review"]
-      change(&$0)
-    }
+    let pullRequest = reviewedPullRequest(change)
 
-    #expect(plan([ticket], [pullRequest]) == [.start(request(.implementer, "1"))])
+    #expect(plan([claimedTicket(1)], [pullRequest]) == [.start(request(.implementer, "1"))])
   }
 
   @Test func usesTheNewestPR() {
-    let older = pullRequest {
+    let older = reviewedPullRequest {
       $0.number = 99
-      $0.labels = ["pear:needs-self-review"]
+      $0.statuses = [:]
     }
 
     #expect(
@@ -149,22 +143,20 @@ import Testing
   }
 
   @Test func startsOneWorkerForAPRThatClosesTwoTickets() {
-    let pullRequest = pullRequest {
-      $0.labels = ["pear:changes-requested"]
-      $0.closingIssues = [1, 2]
-    }
+    let pullRequest = reviewedPullRequest { $0.closingIssues = [1, 2] }
+    let other = claimedTicket(2) { $0.status = .inReview }
 
     #expect(
-      plan([ticket, claimedTicket(2)], [pullRequest]) == [.start(request(.implementer, "1", sha: "aaa"))]
+      plan([ticket, other], [pullRequest]) == [.start(request(.shepherd, "shepherd", sha: "aaa"))]
     )
   }
 
-  @Test func startsOneReviewerAtATime() {
+  @Test func startsOneCriticAtATime() {
     let other = claimedTicket(2)
-    let live = run(request(.reviewer, "review", ticket: 2), .live)
+    let live = run(request(.critic, "critic", ticket: 2), .live)
 
     #expect(
-      plan([ticket, other], [pullRequest { $0.labels = ["pear:needs-self-review"] }], runs: [live]) == []
+      plan([ticket, other], [reviewedPullRequest { $0.statuses = [:] }], runs: [live]) == []
     )
   }
 }

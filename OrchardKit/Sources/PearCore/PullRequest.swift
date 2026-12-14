@@ -65,7 +65,7 @@ public struct PullRequest: Equatable, Sendable {
   /// The newest state of each CI job on `headSHA`, by name. A job that has not
   /// reported yet is not here.
   public var checks: [String: CheckState]
-  /// The newest of each commit status on `headSHA`, such as `pear/self-review`.
+  /// The newest of each commit status on `headSHA`, such as `pear/pr-review`.
   /// They are apart from `checks`, because a PR can add a CI job with any name.
   public var statuses: [String: CommitStatus]
 }

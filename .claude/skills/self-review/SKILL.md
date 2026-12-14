@@ -1,6 +1,6 @@
 ---
 name: self-review
-description: The rubric, severities and reporting format the reviewer uses on Orchard PRs before the PR reviewer sees them, and how to set the pear/self-review status. Load when reviewing a PR.
+description: The rubric, severities and reporting format for a review of an Orchard change, used by the reviewer before the push and by the critic on the PR. Load when reviewing a change.
 ---
 
 # Self-review
@@ -30,17 +30,13 @@ Check each area. Every finding names the file and line and proposes a concrete f
 
 ## Reporting
 
-- One review comment: a verdict line ("Pass" or "Fail: 1 blocker, 2 majors"), then findings grouped by severity, each linking to its inline comment.
-- Inline comments for every blocker and major, with the fix.
-- Status on the head commit:
+The reviewer answers the agent that started it. It posts nothing.
 
-```
-gh api repos/brianpartridge/orchard/statuses/<head-sha> \
-  -f state=success -f context=pear/self-review -f description="Pass: 0 blockers, 0 majors"
-```
+- First a verdict line: "Pass" or "Fail: 1 blocker, 2 majors".
+- Then the findings, grouped by severity. Each one has the file, the line, the problem in one sentence and a concrete fix.
 
-Use `state=failure` and the counts when failing. Only the reviewer role may post this status; the guard hook enforces it.
+The critic posts its findings on the PR, as its agent file says.
 
-## Re-reviews
+## Later reviews
 
-Review only the commits after your last review, plus any code they affect. Close your earlier threads that are fixed; reply to the ones that are not.
+Review only the commits after the last review, plus any code they affect.

@@ -47,6 +47,11 @@ public struct PearFolder: Equatable, Sendable {
 
       """
     // Two supervisors can get here together. Each one puts the same whole file in place.
-    try Data(text.utf8).write(to: gitConfig, options: .atomic)
+    do {
+      try Data(text.utf8).write(to: gitConfig, options: .atomic)
+    } catch {
+      // macOS can refuse to put a file over one that arrived a moment ago.
+      guard FileManager.default.fileExists(atPath: gitConfig.path) else { throw error }
+    }
   }
 }

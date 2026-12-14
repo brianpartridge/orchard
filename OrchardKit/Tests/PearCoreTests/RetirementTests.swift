@@ -92,7 +92,7 @@ import Testing
     try await git("push", "--quiet", "origin", "HEAD:refs/heads/\(branch)", in: work)
     let head = try await git("rev-parse", "HEAD", in: work)
     mergedHead.withLock { $0 = head }
-    let review = try await manager.prepare(request(.reviewer, "review", sha: head), branch: branch)
+    let review = try await manager.prepare(request(.critic, "critic", sha: head), branch: branch)
     return (work, review)
   }
 
@@ -389,7 +389,7 @@ import Testing
   @Test func keepsTheReviewWorktreeOfAnOpenPR() async throws {
     let (_, _) = try await mergedWork()
     let open = WorkerRequest(
-      role: .reviewer,
+      role: .critic,
       worker: "review",
       ticket: 1,
       pullRequest: 101,

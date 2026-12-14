@@ -17,5 +17,11 @@ public struct PearConfig: Equatable, Sendable {
   /// pear starts nothing below this many free bytes. One worktree needs about 5 GB.
   public var neededSpace = 20_000_000_000
 
+  /// How many tickets pear works on at the same time. One that waits for the owner does not
+  /// count.
+  public var workingTickets = 1
+  /// pear takes no new ticket while this many are open, also when each one waits for the owner.
+  public var openTickets = 3
+
   public init() {}
 }

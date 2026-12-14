@@ -20,6 +20,7 @@ extension Action: CustomStringConvertible {
       case .finished: return "Run \(id) did its job"
       case .askedBrian: return "Run \(id) asked Brian"
       case .unfinished: return "Run \(id) ended before it did its job"
+      case .hitUsageLimit: return "Run \(id) stopped at the usage limit"
       }
     case .start(let request):
       let place = request.pullRequest.map { " on PR #\($0)" } ?? ""
