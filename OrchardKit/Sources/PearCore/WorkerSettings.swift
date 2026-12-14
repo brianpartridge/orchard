@@ -43,14 +43,35 @@ struct WorkerSettings {
     self.json = json
   }
 
-  /// Reads them from `main`, because a PR can change the file in its own branch. It asks
-  /// GitHub, because a worker can change the refs and the objects of the clone.
-  static func onMain(config: PearConfig, token: String, runner: CommandRunner) async throws -> WorkerSettings
-  {
-    let file = "repos/\(config.owner)/\(config.repo)/contents/.claude/worker-settings.json"
-    let arguments = ["api", "-H", "Accept: application/vnd.github.raw+json", "\(file)?ref=refs/heads/main"]
-    let result = try await runner.run(Command("gh", arguments, environment: ["GH_TOKEN": token]))
-    guard result.exitCode == 0 else { throw Problem.unreadable(result.message) }
-    return try WorkerSettings(json: String(decoding: result.output, as: UTF8.self))
+  /// The settings of the repo for every session, with the ones for workers on top. The only
+  /// hook is the guard, from a place that no worker can change.
+  init(project: Data, worker: Data, guardCommand: String) throws {
+    var settings = try Self.merge(Self.object(project), Self.object(worker))
+    settings["hooks"] = [
+      "PreToolUse": [["matcher": "Bash", "hooks": [["type": "command", "command": guardCommand]]]]
+    ]
+    let data = try JSONSerialization.data(
+      withJSONObject: settings,
+      options: [.sortedKeys, .withoutEscapingSlashes]
+    )
+    try self.init(json: String(decoding: data, as: UTF8.self))
+  }
+
+  private static func object(_ data: Data) throws -> [String: Any] {
+    guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+      throw Problem.unreadable("not a JSON object")
+    }
+    return object
+  }
+
+  /// As `claude` does it: lists get longer, and `top` wins for every other value.
+  private static func merge(_ base: [String: Any], _ top: [String: Any]) -> [String: Any] {
+    base.merging(top) { base, top in
+      switch (base, top) {
+      case (let base as [String: Any], let top as [String: Any]): merge(base, top)
+      case (let base as [Any], let top as [Any]): base + top
+      default: top
+      }
+    }
   }
 }

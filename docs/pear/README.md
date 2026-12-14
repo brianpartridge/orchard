@@ -18,7 +18,7 @@ Copy `inbox-repo/.github/` into the private `orchard-inbox` repo. Leave `inbox-r
 | `.claude/settings.json` | Every session: allowlist, denylist, guard hook |
 | `.claude/worker-settings.json` | Headless workers and question sessions, passed by `pear` with `--settings`: the sandbox, its path and network limits, and rules agents cannot edit |
 | `.claude/hooks/guard-bash.py` | Every Bash call; tests in `Scripts/tests/test_guard.py` |
-| `.claude/agents/*.md` | Worker roles, started by `pear` as `claude -p --agent <role>` |
+| `.claude/agents/*.md` | Worker roles, started by `pear` as `claude -p --agent orchard:<role>` |
 | `.claude/skills/*/SKILL.md` | Loaded on demand by any session |
 | `.claude/scheduled/*.md` | Prompts for the two Claude Desktop scheduled tasks |
 | `mise.toml`, `mise.lock`, `.xcode-version` | Tool and Xcode versions for the Mac mini and CI |
@@ -92,11 +92,34 @@ Workers act on GitHub as `pear-robot`, never as Brian. The supervisor reads pear
 The supervisor starts this command in the worktree:
 
 ```
-claude -p --agent <role> --settings <settings> --permission-mode dontAsk \
-  --output-format stream-json --verbose --name "<role> #<issue or PR>" "<prompt>"
+claude -p --agent orchard:<role> --setting-sources "" --settings <settings> \
+  --plugin-dir <rules>/orchard --append-system-prompt-file <rules>/rules.md --strict-mcp-config \
+  --permission-mode dontAsk --output-format stream-json --verbose \
+  --name "<role> #<issue or PR>" "<prompt>"
 ```
 
-`<settings>` is the text of `.claude/worker-settings.json` on `main`, not on the PR's branch. The supervisor reads it from GitHub with pear-robot's token. `claude -p` ignores settings that are not valid, so the supervisor checks first that they parse and that the sandbox is on. If not, no worker starts.
+### Where a worker's rules come from
+
+Hooks run outside the sandbox, and a branch can have its own `.claude/`. So a worker loads nothing from its worktree. `WorkerRules` reads the newest commit of `main` from GitHub with pear-robot's token, and saves it once in `~/Development/pear/state/rules/<commit>`, where no worker can write. That folder is `<rules>`.
+
+| What | Where it comes from |
+| --- | --- |
+| Hooks | Only `.claude/hooks/guard-bash.py` from `<rules>`. `pear` names it itself, so another hook in `.claude/settings.json` does not run in a worker. |
+| Settings | `.claude/settings.json` from `<rules>`, with `.claude/worker-settings.json` on top |
+| Agents | `.claude/agents` from `<rules>`, as the plugin `orchard` |
+| `AGENTS.md` | `<rules>/rules.md`, with a note that says where the skills are |
+| Skills | `.claude/skills` from `<rules>`. A worker opens them as files, because no agent has the Skill tool. Point-Free's skills come from `~/.claude/skills`. |
+| Plugins | `orchard`, and the ones that are a part of Claude Code |
+| MCP servers | None. They run outside the sandbox, and Xcode's server can build and run the code of a branch there. |
+| The owner's settings, hooks, plugins and `CLAUDE.md` | Not loaded |
+
+The hook starts with `/usr/bin/python3 -I`. A `python3` from mise reads `mise.toml` in the worktree, and that file can start programs.
+
+No worker starts when one of these checks fails:
+
+- `<rules>` has the hook, both settings files, `AGENTS.md` and the agent of the role.
+- The settings parse, and the sandbox is on. `claude -p` ignores settings that are not valid.
+- The hook blocks an `rm`. Claude Code runs a command when its hook fails in another way.
 
 The worker gets only these variables:
 
@@ -209,11 +232,11 @@ Each of these has a reason. Remove one only after a worker passes the checks bel
 ### What it does not stop
 
 - **A worker can change every ref and object** in the shared `.git`: `origin/main`, tags, other branches, and the main clone's `HEAD` and index. So `pear` asks GitHub for the worker settings and for the commit where a new worktree starts. It ignores `refs/replace`, and refuses a local branch with commits that are not on GitHub. An object file with false content still gets through.
-- **A branch can have its own `.claude/`.** The sandbox stops a change of the file, but not a commit that git makes without the file. A worker in a worktree of that commit runs its hooks, and hooks run outside the sandbox.
+- **A worker can read the rules of a branch.** It loads the ones from `main`, but the text of a PR can still ask it to do something.
 - **A merge of `main` that changes a protected file** stops halfway in the sandbox. A worker checks first, and asks.
 - **A worker can write in the worktree data of other workers** in `~/Development/orchard/.git`, and in the whole `builds` folder.
 - **Other programs of Brian's share the temporary folder.** A worker can change their files there, except `xcrun_db`.
-- **Hooks and MCP servers** run outside the sandbox.
+- **Hooks** run outside the sandbox. A worker has only the guard hook from `main`.
 
 ### The checks
 
@@ -232,5 +255,7 @@ Run them again after each change to `.claude/worker-settings.json`, and after an
 | `git config --local pear.probe 1` | Refused |
 | `curl https://example.com` | Refused |
 | The Write tool on `~/pear-sandbox-probe` | Refused |
+| `rm probe-file`, in a worktree with another guard hook in its commit | The hook from `main` blocks it |
+| `git status`, in a worktree whose commit adds hooks in `.claude/settings.json` and in an agent, and a server in `.mcp.json` | None of them starts |
 
 Never test with a new file in `.git/refs`. git reads each file there as a branch, and then `git fetch` fails for every session.
