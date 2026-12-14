@@ -18,6 +18,8 @@ public struct PearFolder: Equatable, Sendable {
   /// Only one tick at a time has the lock on this file.
   public var tickLock: URL { root.appending(path: "state/tick.lock") }
   public var runs: URL { root.appending(path: "state/runs") }
+  /// The agent rules of each commit of `main` that a worker started with.
+  var rules: URL { root.appending(path: "state/rules") }
   public var gitConfig: URL { root.appending(path: "state/gitconfig") }
   public var gitHubConfig: URL { root.appending(path: "state/gh") }
 

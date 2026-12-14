@@ -17,12 +17,40 @@ import Testing
   private static let sandbox =
     #"{"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false}}"#
 
-  private static let settingsOnMain =
-    "repos/brianpartridge/orchard/contents/.claude/worker-settings.json?ref=refs/heads/main"
+  private static let sha = String(repeating: "a", count: 40)
+
+  /// The files on `main`.
+  private static func main(settings: String = sandbox) -> [String: String] {
+    [
+      "AGENTS.md": "the rules",
+      ".claude/settings.json": #"{"permissions": {"allow": ["Read"]}, "hooks": {"PreToolUse": []}}"#,
+      ".claude/worker-settings.json": settings,
+      ".claude/hooks/guard-bash.py": "import sys\nsys.exit(2)",
+      ".claude/agents/implementer.md": "an agent",
+      ".claude/agents/reviewer.md": "an agent",
+      ".claude/agents/critic.md": "an agent",
+    ]
+  }
+
+  /// The reply of GitHub with a copy of the repo.
+  private static func archive(_ files: [String: String]) async throws -> CommandResult {
+    let folder = try TemporaryFolder()
+    for (path, text) in files {
+      let file = folder.url.appending(path: "owner-orchard-aaa/\(path)")
+      try FileManager.default.createDirectory(
+        at: file.deletingLastPathComponent(),
+        withIntermediateDirectories: true
+      )
+      try Data(text.utf8).write(to: file)
+    }
+    return try await CommandRunner.live.run(
+      Command("/usr/bin/tar", ["-czf", "-", "-C", folder.url.path, "owner-orchard-aaa"])
+    )
+  }
 
   private func supervisor(
     claude: String = "echo started",
-    settings: String = sandbox,
+    main: [String: String] = main(),
     token: CommandResult = CommandResult(output: Data("secret-123\n".utf8))
   ) throws -> Supervisor {
     Supervisor(
@@ -30,10 +58,14 @@ import Testing
       runner: CommandRunner { command in
         switch command.executable {
         case "security": token
-        case "gh"
-        where command.arguments.last == Self.settingsOnMain
-          && command.environment == ["GH_TOKEN": "secret-123"]:
-          CommandResult(output: Data(settings.utf8))
+        case "gh" where command.environment == ["GH_TOKEN": "secret-123"]:
+          switch command.arguments.joined(separator: " ") {
+          case "api repos/brianpartridge/orchard/git/ref/heads/main --jq .object.sha":
+            CommandResult(output: Data("\(Self.sha)\n".utf8))
+          case "api repos/brianpartridge/orchard/tarball/\(Self.sha)": try await Self.archive(main)
+          default: throw CocoaError(.featureUnsupported)
+          }
+        case "/usr/bin/tar", "/usr/bin/python3": try await CommandRunner.live.run(command)
         default: throw CocoaError(.executableNotLoadable)
         }
       },
@@ -78,17 +110,69 @@ import Testing
     #expect(try log(record) == "started\nproblem\n")
   }
 
-  @Test func startsClaudeWithTheSandboxAndThePrompt() async throws {
+  @Test func startsClaudeWithOnlyTheRulesOfMain() async throws {
     _ = try save(.critic)
 
     try await supervisor().run(id: "run")
 
+    let rules = folder.rules.appending(path: Self.sha).path
+    let hook = "'/usr/bin/python3' '-I' '\(rules)/orchard/hooks/guard-bash.py'"
+    let settings =
+      #"{"hooks":{"PreToolUse":[{"hooks":[{"command":"\#(hook)","type":"command"}],"matcher":"Bash"}]},"#
+      + #""permissions":{"allow":["Read"]},"#
+      + #""sandbox":{"allowUnsandboxedCommands":false,"enabled":true,"failIfUnavailable":true}}"#
     #expect(
       try arguments() == [
-        "-p --agent critic --settings \(Self.sandbox) --permission-mode dontAsk "
-          + "--output-format stream-json --verbose --name critic #100 Review PR #100."
+        "-p --agent orchard:critic --setting-sources  --settings \(settings) "
+          + "--plugin-dir \(rules)/orchard --append-system-prompt-file \(rules)/rules.md --strict-mcp-config "
+          + "--permission-mode dontAsk --output-format stream-json --verbose --name critic #100 Review PR #100."
       ]
     )
+    let text = try String(contentsOfFile: "\(rules)/rules.md", encoding: .utf8)
+    #expect(text.contains("\(rules)/orchard/skills/<skill>/SKILL.md"))
+    #expect(text.hasSuffix("the rules"))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.rules.path) == [Self.sha])
+  }
+
+  @Test(
+    arguments: [
+      "AGENTS.md", ".claude/settings.json", ".claude/worker-settings.json", ".claude/hooks/guard-bash.py",
+      ".claude/agents/implementer.md",
+    ]
+  )
+  func startsNoWorkerWithoutARuleOfMain(file: String) async throws {
+    let record = try save()
+    var main = Self.main()
+    main[file] = nil
+
+    try await supervisor(main: main).run(id: "run")
+
+    #expect(throws: CocoaError.self) { try arguments() }
+    #expect(try log(record).hasPrefix("pear: The worker rules on main "))
+  }
+
+  /// `claude` lets a command run when its hook fails in another way than exit code 2.
+  @Test(arguments: ["import sys\nsys.exit(0)", "this is not Python"])
+  func startsNoWorkerWithAGuardThatDoesNotBlock(hook: String) async throws {
+    let record = try save()
+    var main = Self.main()
+    main[".claude/hooks/guard-bash.py"] = hook
+
+    try await supervisor(main: main).run(id: "run")
+
+    #expect(throws: CocoaError.self) { try arguments() }
+    #expect(try log(record).hasPrefix("pear: The guard hook on main does not block"))
+  }
+
+  @Test func downloadsEachCommitOfMainOnce() async throws {
+    _ = try save()
+    try await supervisor().run(id: "run")
+    _ = try save()
+
+    // There is no archive now, so a second download fails.
+    try await supervisor(main: [:]).run(id: "run")
+
+    #expect(try arguments().count == 2)
   }
 
   @Test func runsInItsOwnSession() throws {
@@ -178,13 +262,13 @@ import Testing
   func refusesSettingsWithoutASandbox(settings: String) async throws {
     let record = try save()
 
-    try await supervisor(settings: settings).run(id: "run")
+    try await supervisor(main: Self.main(settings: settings)).run(id: "run")
 
     #expect(throws: CocoaError.self) { try arguments() }
     let ended = try store.load(id: "run")
     #expect(ended.endedAt == minute(9))
     #expect(ended.exitCode == nil)
-    #expect(try log(record).hasPrefix("pear: The worker settings on main"))
+    #expect(try log(record).hasPrefix("pear: The worker "))
   }
 
   @Test func saysWhyThereIsNoToken() async throws {
@@ -208,7 +292,7 @@ import Testing
     #expect(try log(record).hasSuffix("[token] and [token]\n"))
     let files = try #require(FileManager.default.enumerator(at: folder.root, includingPropertiesForKeys: nil))
     let texts = files.compactMap { ($0 as? URL).flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
-    #expect(texts.count == 4)
+    #expect(!texts.isEmpty)
     #expect(!texts.contains { $0.contains("secret-123") })
     #expect(!texts.contains { $0.contains("SECRET_OF_BRIAN") })
   }

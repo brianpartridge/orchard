@@ -82,7 +82,7 @@ public struct Supervisor: Sendable {
   private func runWorker(_ record: inout RunRecord, _ file: FileHandle) async throws {
     try folder.makeConfig()
     let token = try await RobotToken.read(config: config, runner: runner)
-    let settings = try await WorkerSettings.onMain(config: config, token: token, runner: runner)
+    let rules = try await WorkerRules.onMain(config: config, folder: folder, token: token, runner: runner)
     let environment = WorkerEnvironment(
       request: record.request,
       folder: folder,
@@ -94,7 +94,7 @@ public struct Supervisor: Sendable {
     for (index, model) in attempts.enumerated() {
       let start = try file.seekToEnd()
       var log = WorkerLog(file: file, secret: token)
-      let exitCode = try runClaude(record, model, settings, environment, &log)
+      let exitCode = try runClaude(record, model, rules, environment, &log)
       record.exitCode = exitCode
 
       guard exitCode != 0, index + 1 < attempts.count else { return }
@@ -108,16 +108,13 @@ public struct Supervisor: Sendable {
   private func runClaude(
     _ record: RunRecord,
     _ model: [String],
-    _ settings: WorkerSettings,
+    _ rules: WorkerRules,
     _ environment: WorkerEnvironment,
     _ log: inout WorkerLog
   ) throws -> Int32 {
     let number = record.request.pullRequest ?? record.request.ticket
     let arguments =
-      [
-        "-p", "--agent", record.request.role.rawValue,
-        // As text, not as a file, so nothing can change them between the check and the start.
-        "--settings", settings.json,
+      try ["-p"] + rules.arguments(for: record.request.role) + [
         "--permission-mode", "dontAsk",
         // With the default output, the log is empty until the worker ends.
         "--output-format", "stream-json", "--verbose",
