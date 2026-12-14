@@ -33,13 +33,16 @@ import Testing
 
   private var store: RunStore { RunStore(folder: folder.runs) }
 
-  /// - Parameter fails: Each `gh` command that contains this text fails.
+  /// - Parameters:
+  ///   - fails: Each `gh` command that contains this text fails.
+  ///   - replies: The output of a `gh` command, by its arguments.
   private func tick(
     _ tickets: [Ticket],
     _ pullRequests: [PullRequest] = [],
     newestPearCommit: String? = nil,
     freeSpace: Int = 50_000_000_000,
-    fails: String? = nil
+    fails: String? = nil,
+    replies: [String: String] = [:]
   ) -> Tick {
     Tick(
       folder: folder,
@@ -54,6 +57,7 @@ import Testing
           if let fails, line.contains(fails) {
             return CommandResult(exitCode: 1, errorOutput: Data("no".utf8))
           }
+          if let reply = replies[line] { return CommandResult(output: Data(reply.utf8)) }
           if line.contains("check-runs") { return CommandResult(output: Data("7\n8\n".utf8)) }
           if line.contains("--job 7") { return CommandResult(output: Data("lint failed\n".utf8)) }
           if line.contains("--job 8") { return CommandResult(output: Data("test failed\n".utf8)) }
@@ -333,6 +337,35 @@ import Testing
     )
   }
 
+  @Test func retiresAMergedWorktreeAfterTheActions() async throws {
+    let manager = WorktreeManager(
+      folder: folder,
+      runner: CommandRunner { command in
+        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
+      }
+    )
+    let review = try await manager.prepare(request(.reviewer, "review", sha: head), branch: "pear/1-a-ticket")
+    let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
+    var tick = tick(
+      [readyTicket(2)],
+      replies: [pullRequest: #"{"state": "MERGED", "headRefOid": "\#(head)"}"#]
+    )
+    // Like the real supervisor, the run is live before `startSupervisor` returns.
+    let locks = HeldLocks()
+    tick.startSupervisor = { [calls, store, locks] record in
+      locks.hold(try #require(try store.lock(id: record.id)))
+      calls.add("start \(record.id)", nil)
+    }
+    defer { locks.unlockAll() }
+
+    try await tick.run()
+
+    #expect(!FileManager.default.fileExists(atPath: review.path))
+    #expect(FileManager.default.fileExists(atPath: folder.worktrees.appending(path: "2").path))
+    #expect(calls.lines.suffix(2) == ["start 2-implementer-19700101T000900Z", "gh \(pullRequest)"])
+    #expect(calls.printed.last == "Done: Remove the worktree review-100, because its PR merged")
+  }
+
   @Test func stopsAtARecordThatItCannotRead() async throws {
     try FileManager.default.createDirectory(at: folder.runs, withIntermediateDirectories: true)
     try Data("{".utf8).write(to: folder.runs.appending(path: "bad.json"))
@@ -358,4 +391,12 @@ private final class Calls: Sendable {
   }
 
   func print(_ line: String) { state.withLock { $0.printed.append(line) } }
+}
+
+/// The locks of the runs that a fake supervisor started.
+private final class HeldLocks: Sendable {
+  private let locks = Mutex<[RunLock]>([])
+
+  func hold(_ lock: RunLock) { locks.withLock { $0.append(lock) } }
+  func unlockAll() { locks.withLock { $0.forEach { $0.unlock() } } }
 }

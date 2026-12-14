@@ -80,6 +80,20 @@ public struct Tick: Sendable {
     let plan = try await plan(token: token)
     var executor = Executor(tick: self, plan: plan, token: token)
     await executor.runAll()
+    await retire(plan.snapshot, token: token)
+  }
+
+  /// After the actions, so that it sees the runs that this tick started.
+  private func retire(_ snapshot: Snapshot, token: String) async {
+    let open = Set(
+      snapshot.tickets.map(\.number) + snapshot.untrustedTickets + snapshot.pullRequests.map(\.number)
+    )
+    do {
+      try await Retirement(folder: folder, config: config, runner: runner, token: token, print: print)
+        .run(open: open)
+    } catch {
+      print("Failed: retire the merged worktrees: \(error)")
+    }
   }
 
   // MARK: Plan
