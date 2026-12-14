@@ -134,6 +134,7 @@ public struct WorktreeManager: Sendable {
       [40, 64].contains(mergedHead.count) && mergedHead.allSatisfy { "0123456789abcdef".contains($0) }
     guard isCommitID else { throw Problem.notACommit(mergedHead) }
     guard try await exists(worktree) else { return }
+    guard try await !hidesChanges(worktree) else { throw Problem.hasChanges(worktree.path) }
     let changes = try await git(["status", "--porcelain", "--untracked-files=all"], in: worktree)
     guard changes.isEmpty else { throw Problem.hasChanges(worktree.path) }
     let ignoredArguments = ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]
@@ -157,6 +158,20 @@ public struct WorktreeManager: Sendable {
       throw Problem.notInThePullRequest(worktree.path)
     }
     try await git(["worktree", "remove", worktree.path])
+  }
+
+  /// Whether a file in the index has the skip-worktree or the assume-unchanged bit. A worker
+  /// can set them in the index of its worktree, and then neither `git status` nor
+  /// `git worktree remove` sees a change to that file.
+  private func hidesChanges(_ worktree: URL) async throws -> Bool {
+    let listing = try await run(["ls-files", "-v", "-z"], in: worktree)
+    guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
+    // Each entry is a tag, a space and the path. `S` is skip-worktree, a lowercase tag is
+    // assume-unchanged.
+    return listing.output.split(separator: 0).contains { entry in
+      entry.first.map { $0 == UInt8(ascii: "S") || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains($0) }
+        ?? false
+    }
   }
 
   /// The ignored folders that a build, Xcode or Claude Code makes again. `.cc-writes` holds

@@ -157,6 +157,31 @@ import Testing
     #expect(kept.count == 1)
   }
 
+  /// A worker can set these bits in the index of its worktree. git status then hides the change.
+  @Test(arguments: ["--skip-worktree", "--assume-unchanged"])
+  func keepsAWorktreeWithAHiddenChange(bit: String) async throws {
+    let work = try await manager.prepare(request(.implementer, "1"), branch: branch)
+    let file = work.appending(path: "notes.txt")
+    try Data("first".utf8).write(to: file)
+    try await git("add", "notes.txt", in: work)
+    try await git("commit", "--quiet", "-m", "Notes", in: work)
+    try await git("push", "--quiet", "origin", "HEAD:refs/heads/\(branch)", in: work)
+    let head = try await git("rev-parse", "HEAD", in: work)
+    mergedHead.withLock { $0 = head }
+    try Data("changed".utf8).write(to: file)
+    try await git("update-index", bit, "notes.txt", in: work)
+
+    try await retire()
+
+    #expect(try String(contentsOf: file, encoding: .utf8) == "changed")
+    #expect(
+      kept == [
+        "Kept: the worktree 1 of closed work. \(work.path) has work that is nowhere else, "
+          + "so pear leaves it alone."
+      ]
+    )
+  }
+
   @Test func keepsAWorktreeWithUnpushedCommits() async throws {
     let (work, review) = try await mergedWork()
     try await git("commit", "--quiet", "--allow-empty", "-m", "Not pushed", in: work)
