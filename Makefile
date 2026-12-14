@@ -66,6 +66,7 @@ lint:
 	Scripts/check-fixtures.sh
 	python3 Scripts/tests/test_guard.py
 	python3 Scripts/tests/test_makefile.py
+	python3 Scripts/tests/test_ci_scripts.py
 
 # Downloads the packages for SwiftPM and for Xcode, so CI can save them.
 resolve:
