@@ -22,6 +22,10 @@ Closes #
 - [ ] Schema changes have a migration test, a new fixture and a passing CloudKit schema test
 - [ ] Builds for iOS and Mac Catalyst (`make build build-mac`)
 
+## Early review
+
+<!-- Each finding of the reviewer agent, with the fix or the reason. Write "No findings" if it had none. -->
+
 ## Data safety
 
 - [ ] Nothing deletes, overwrites, truncates or resets user data

@@ -86,10 +86,14 @@ import Testing
 
   @Test(arguments: ["needs:brian", "pear:stuck"])
   func aLabelStopsEachTicketOfThePR(label: String) {
-    let waiting = claimedTicket(1) { $0.labels.insert(label) }
+    let waiting = claimedTicket(1) {
+      $0.labels.insert(label)
+      $0.status = .inReview
+    }
+    let other = claimedTicket(2) { $0.status = .inReview }
     let shared = reviewedPullRequest { $0.closingIssues = [1, 2] }
 
-    #expect(plan([waiting, claimedTicket(2)], [shared]) == [])
+    #expect(plan([waiting, other], [shared]) == [])
   }
 
   @Test func anAnswerFromAnotherAccountDoesNot() {

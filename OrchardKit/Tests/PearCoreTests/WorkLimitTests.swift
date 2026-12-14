@@ -1,0 +1,121 @@
+import Testing
+
+@testable import PearCore
+
+/// pear brings one ticket to its merge before it goes on with the next one.
+@Suite struct WorkLimitTests {
+  private func plan(
+    _ tickets: [Ticket],
+    _ pullRequests: [PullRequest] = [],
+    runs: [Run] = [],
+    _ change: (inout PearConfig) -> Void = { _ in }
+  ) -> [Action] {
+    var config = PearConfig()
+    change(&config)
+    return PearCoreTests.plan(tickets, pullRequests, runs: runs, config: config)
+  }
+
+  private func openTicket(_ number: Int, _ change: (inout Ticket) -> Void = { _ in }) -> Ticket {
+    claimedTicket(number) {
+      $0.status = .inReview
+      change(&$0)
+    }
+  }
+
+  /// The PR of a ticket, with 100 and the number of the ticket as its number.
+  private func reviewed(_ ticket: Int, _ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
+    reviewedPullRequest {
+      $0.number = 100 + ticket
+      $0.closingIssues = [ticket]
+      change(&$0)
+    }
+  }
+
+  private func shepherd(_ ticket: Int) -> Action {
+    .start(
+      WorkerRequest(
+        role: .shepherd,
+        worker: "shepherd",
+        ticket: ticket,
+        pullRequest: 100 + ticket,
+        headSHA: "aaa"
+      )
+    )
+  }
+
+  @Test func startsOneReadyTicket() {
+    #expect(plan([readyTicket(1), readyTicket(2)]) == claim(1, worker: "1"))
+  }
+
+  @Test func finishesAnOpenTicketBeforeItStartsANewOne() {
+    let ready = readyTicket(2) { $0.priority = .p0 }
+
+    #expect(plan([openTicket(1), ready], [reviewed(1)]) == [shepherd(1)])
+  }
+
+  @Test func worksOnTheOpenTicketWithTheHighestPriority() {
+    let urgent = openTicket(2) { $0.priority = .p0 }
+    let pullRequests = [reviewed(1) { $0.statuses = [:] }, reviewed(2)]
+
+    #expect(plan([openTicket(1), urgent], pullRequests) == [shepherd(2)])
+  }
+
+  @Test func aLiveRunKeepsThePlace() {
+    let live = run(request(.implementer, "1", ticket: 2), .live)
+
+    #expect(plan([openTicket(1), claimedTicket(2), readyTicket(3)], [reviewed(1)], runs: [live]) == [])
+  }
+
+  @Test func aPRThatWaitsForCIKeepsThePlace() {
+    let pullRequests = [reviewed(1) { $0.checks["test"] = .pending }, reviewed(2)]
+
+    #expect(plan([openTicket(1), openTicket(2), readyTicket(3)], pullRequests) == [])
+  }
+
+  @Test(
+    arguments: [
+      { $0.isDraft = true },
+      { $0.untrustedThreadCount = 1 },
+      { $0.checks["test"] = .cancelled },
+      // Every check is green, so GitHub waits for an approval.
+      { $0.autoMergeIsOn = true },
+      { $0.labels = ["needs:brian"] },
+      { $0.labels = ["pear:stuck"] },
+    ] as [@Sendable (inout PullRequest) -> Void]
+  )
+  func aPRThatWaitsForTheOwnerGivesItsPlaceAway(change: @Sendable (inout PullRequest) -> Void) {
+    let pullRequests = [reviewed(1, change), reviewed(2)]
+
+    #expect(plan([openTicket(1), openTicket(2)], pullRequests) == [shepherd(2)])
+    #expect(plan([openTicket(1), readyTicket(2)], [pullRequests[0]]) == claim(2, worker: "1"))
+  }
+
+  @Test func takesNoNewTicketWhenEnoughAreOpen() {
+    let open = (1...3).map { openTicket($0) }
+    let waiting = (1...3).map { reviewed($0) { $0.autoMergeIsOn = true } }
+
+    #expect(plan(open + [readyTicket(4)], waiting) == [])
+    #expect(plan(Array(open.dropLast()) + [readyTicket(4)], waiting) == claim(4, worker: "1"))
+  }
+
+  @Test func aTicketOfAPersonDoesNotCount() {
+    let paused = (1...3).map { openTicket($0) { $0.assignees = ["brianpartridge"] } }
+
+    #expect(plan(paused + [readyTicket(4)], (1...3).map { reviewed($0) }) == claim(4, worker: "1"))
+  }
+
+  @Test func aPRThatClosesTwoTicketsTakesOnePlace() {
+    let shared = reviewed(1) { $0.closingIssues = [1, 2] }
+
+    #expect(
+      plan([openTicket(1), openTicket(2), openTicket(3)], [shared, reviewed(3)]) {
+        $0.workingTickets = 2
+      } == [shepherd(1)]
+    )
+    #expect(
+      plan([openTicket(1), openTicket(2), openTicket(3)], [shared, reviewed(3) { $0.statuses = [:] }]) {
+        $0.workingTickets = 2
+      }.count == 2
+    )
+  }
+}

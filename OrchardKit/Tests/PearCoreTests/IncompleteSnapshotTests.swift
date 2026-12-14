@@ -38,7 +38,7 @@ import Testing
   @Test func aTicketWithAPRGoesOnWhenIssuesAreHidden() {
     #expect(
       plan(
-        [claimedTicket(1), readyTicket(2)],
+        [claimedTicket(1) { $0.status = .inReview }, readyTicket(2)],
         [reviewedPullRequest()],
         truncated: [Snapshot.Truncation(list: .openIssues)]
       ) == [.start(request(.shepherd, "shepherd", sha: "aaa"))]
@@ -60,7 +60,7 @@ import Testing
   @Test func leavesAnIncompletePRAlone() {
     #expect(
       plan(
-        [claimedTicket(1)],
+        [claimedTicket(1) { $0.status = .inReview }],
         [reviewedPullRequest()],
         runs: [ended],
         truncated: [Snapshot.Truncation(list: .reviewThreads, number: 100)]
@@ -71,7 +71,7 @@ import Testing
   @Test func listsThatTheRulesDoNotReadDoNotStopTheWork() {
     #expect(
       plan(
-        [claimedTicket(1)],
+        [claimedTicket(1) { $0.status = .inReview }],
         [reviewedPullRequest()],
         truncated: [
           Snapshot.Truncation(list: .epicLabels, number: 1),

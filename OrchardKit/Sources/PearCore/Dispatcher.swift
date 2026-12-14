@@ -29,6 +29,8 @@ private struct Planner {
   /// The workers that live now, and the ones that this plan starts.
   var live: [WorkerRequest]
   var actions: [Action] = []
+  /// The tickets that pear works on now, each by the number of its PR if it has one.
+  var working: Set<Int>
   /// The ready tickets that this plan claims.
   var claimed: Set<Int> = []
   /// The PRs that this plan has looked at. One PR can close two tickets.
@@ -48,6 +50,7 @@ private struct Planner {
     self.runs = runs
     self.config = config
     live = runs.filter { $0.state == .live }.map(\.request)
+    working = Set(live.map { $0.pullRequest ?? $0.ticket })
     tickets = snapshot.tickets.sorted {
       ($0.priority?.rawValue ?? "P9", $0.number) < ($1.priority?.rawValue ?? "P9", $1.number)
     }
@@ -94,34 +97,28 @@ private struct Planner {
     guard let pullRequest else {
       guard showsEveryItem else { return nil }
       // An implementer has to open a PR. For every other role, the PR closed.
-      return run.request.role == .implementer ? .unfinished : .finished
+      guard run.request.role == .implementer else { return .finished }
+      return run.hitUsageLimit ? .hitUsageLimit : .unfinished
     }
-    return didItsJob(run, pullRequest) ? .finished : .unfinished
+    if didItsJob(run, pullRequest) { return .finished }
+    return run.hitUsageLimit ? .hitUsageLimit : .unfinished
   }
 
   func didItsJob(_ run: Run, _ pullRequest: PullRequest) -> Bool {
-    func verdict(_ name: String) -> CheckState? {
-      pullRequest.statuses[name].flatMap {
-        $0.createdAt >= run.startedAt && $0.state != .pending ? $0.state : nil
-      }
-    }
-
     switch run.request.role {
     case .implementer:
-      return pullRequest.labels.contains(Label.needsSelfReview)
-    case .reviewer, .critic:
+      return !pullRequest.isDraft
+    case .reviewer:
+      return true
+    case .critic:
       // A push came in, so nobody waits for a review of the older commit.
       guard run.request.headSHA == pullRequest.headSHA else { return true }
-      if run.request.role == .critic { return verdict(Status.prReview) != nil }
-      guard let verdict = verdict(Status.selfReview) else { return false }
-      return !pullRequest.labels.contains(Label.needsSelfReview)
-        && (verdict == .success || pullRequest.labels.contains(Label.changesRequested))
+      guard let verdict = pullRequest.statuses[Status.prReview] else { return false }
+      return verdict.createdAt >= run.startedAt && verdict.state != .pending
     case .shepherd:
-      // It pushed and asked for a new review, or nothing is left for a shepherd.
+      // It pushed, so the PR needs a new review, or nothing is left for a shepherd.
       // Auto-merge alone proves nothing, because it can be on from an earlier run.
-      return pullRequest.labels.contains(Label.needsSelfReview)
-        || (pullRequest.statuses[Status.selfReview]?.state == .success
-          && nextRole(for: pullRequest) != .shepherd)
+      return run.request.headSHA != pullRequest.headSHA || nextRole(for: pullRequest) != .shepherd
     }
   }
 
@@ -143,16 +140,32 @@ private struct Planner {
       if has(Label.stuck, ticket, pullRequest) { continue }
 
       guard let pullRequest else {
-        start(.implementer, ticket, nil)
+        if takePlace(ticket.number) { start(.implementer, ticket, nil) }
         continue
       }
       guard handled.insert(pullRequest.number).inserted else { continue }
-      guard let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest) else { continue }
-      if role == .reviewer, pullRequest.labels.contains(Label.changesRequested) {
-        actions.append(.removeLabel(Label.changesRequested, from: pullRequest.number))
-      }
+      let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest)
+      if role == nil, waitsForOwner(pullRequest) { continue }
+      // A PR that waits for CI keeps its place, so that pear brings it to its merge first.
+      guard takePlace(pullRequest.number), let role else { continue }
       start(role, ticket, pullRequest)
     }
+  }
+
+  /// False when pear works on enough tickets already.
+  mutating func takePlace(_ number: Int) -> Bool {
+    if working.contains(number) { return true }
+    guard working.count < config.workingTickets else { return false }
+    working.insert(number)
+    return true
+  }
+
+  /// Only the owner can bring this PR forward. Ask this when no role has work.
+  func waitsForOwner(_ pullRequest: PullRequest) -> Bool {
+    let ci = [pullRequest.checks["lint"], pullRequest.checks["test"]]
+    return pullRequest.isDraft || pullRequest.untrustedThreadCount > 0 || ci.contains(.cancelled)
+      // GitHub merges such a PR at once, unless it needs an approval.
+      || pullRequest.autoMergeIsOn && ci.allSatisfy { $0 == .success }
   }
 
   mutating func updateStatus(_ ticket: Ticket, _ pullRequest: PullRequest?) {
@@ -166,19 +179,18 @@ private struct Planner {
     }
   }
 
-  /// The rows of the table in the plan, after the ones that wait for a run or for Brian.
+  /// The rows of the table in `docs/pear/README.md`, after the ones that wait for a run or for Brian.
   func nextRole(for pullRequest: PullRequest) -> Role? {
     let ci = [pullRequest.checks["lint"], pullRequest.checks["test"]]
     let prReview = pullRequest.statuses[Status.prReview]?.state
 
-    if pullRequest.labels.contains(Label.needsSelfReview) { return .reviewer }
-    if pullRequest.labels.contains(Label.changesRequested) { return .implementer }
-    if pullRequest.statuses[Status.selfReview]?.state != .success { return nil }
+    // The implementer takes the PR out of draft when its work is ready.
+    if pullRequest.isDraft { return nil }
+    // Before the critic, because the repair is a push, and each push needs a new review.
+    if ci.contains(.failure) || pullRequest.mergeability == .conflicting { return .shepherd }
     // A critic that died can leave `pending`.
     if prReview == nil || prReview == .pending { return .critic }
-    if pullRequest.openThreadCount > 0 || ci.contains(.failure) || pullRequest.mergeability == .conflicting {
-      return .shepherd
-    }
+    if pullRequest.openThreadCount > 0 { return .shepherd }
     if prReview == .failure { return .critic }
     // With a thread that no worker may answer, a shepherd could not finish.
     if ci.allSatisfy({ $0 == .success }), prReview == .success, !pullRequest.autoMergeIsOn,
@@ -189,32 +201,35 @@ private struct Planner {
     return nil
   }
 
-  /// A worker can stop with a question, or die, before it adds the label that
-  /// starts the next role. No row of the table matches then, so it starts again.
+  /// An implementer can stop with a question, or die, before it takes the PR out of
+  /// draft. No row of the table matches then, so it starts again.
   func interruptedRole(_ ticket: Ticket, _ pullRequest: PullRequest) -> Role? {
     let numbers = sharing(ticket, pullRequest).map(\.number)
     let runs = runs.filter { numbers.contains($0.request.ticket) }
     guard
-      pullRequest.statuses[Status.selfReview]?.state != .success,
-      let last = runs.max(by: { $0.startedAt < $1.startedAt }),
-      last.state == .judged(.unfinished) || last.state == .judged(.askedBrian)
+      pullRequest.isDraft, let last = runs.max(by: { $0.startedAt < $1.startedAt }),
+      last.request.role == .implementer, case .judged(let outcome) = last.state, outcome != .finished
     else { return nil }
-    switch last.request.role {
-    case .implementer, .shepherd: return last.request.role
-    case .reviewer: return last.request.headSHA == pullRequest.headSHA ? .reviewer : nil
-    case .critic: return nil
-    }
+    return .implementer
   }
 
   // MARK: Ready tickets
 
   mutating func startReadyTickets() {
     guard showsEveryItem else { return }
+    var open = Set(
+      tickets.filter { $0.isRunning && $0.assignees.isEmpty }.map {
+        pullRequest(for: $0)?.number ?? $0.number
+      }
+    )
     for ticket in tickets where ticket.isReady {
       let pullRequest = pullRequest(for: ticket)
       guard isComplete(ticket, pullRequest), !isBusy(ticket, pullRequest) else { continue }
       let modules = modulesInUse(apartFrom: ticket)
       guard modules.isDisjoint(with: ticket.body.modules.map { $0.lowercased() }) else { continue }
+      let number = pullRequest?.number ?? ticket.number
+      guard open.contains(number) || open.count < config.openTickets, takePlace(number) else { return }
+      open.insert(number)
       let claim: [Action] = [
         .addLabel(Label.claimed, to: ticket.number), .setStatus(.inProgress, ticket: ticket.number),
       ]
@@ -367,8 +382,7 @@ extension PullRequest {
   }
 }
 
-/// The commit statuses that the review agents post.
+/// The commit status that the critic posts.
 private enum Status {
-  static let selfReview = "pear/self-review"
   static let prReview = "pear/pr-review"
 }

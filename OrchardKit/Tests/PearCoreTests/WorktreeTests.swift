@@ -48,7 +48,7 @@ import Testing
     return try await git("rev-parse", "HEAD", in: directory)
   }
 
-  private func review(_ sha: String) -> WorkerRequest { request(.reviewer, "review", sha: sha) }
+  private func review(_ sha: String) -> WorkerRequest { request(.critic, "critic", sha: sha) }
 
   @Test func createsABranchFromOriginMain() async throws {
     // A commit that is only in the clone must not get into the branch.

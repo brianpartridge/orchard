@@ -21,22 +21,21 @@ description: Branches, commits, make verify, the PR template, labels and require
 
 - Draft, from `.github/pull_request_template.md`, titled like the ticket, with `Closes #<issue>`.
 - Fill every section: what changed, why, how it was tested (test names), data safety, what changes on screen.
-- Add `pear:needs-self-review`. `pear` runs the PR reviewer (the critic or Copilot) once self-review passes.
+- The early review by the `reviewer` agent comes before the push. List its findings under *Early review*.
+- Run `gh pr ready <number>` when all of this is done. `pear` then runs the PR reviewer (the critic or Copilot).
 
 ## Labels
 
 | Label | Set by | Meaning |
 | --- | --- | --- |
 | `pear:claimed` | dispatcher | A worker owns the ticket |
-| `pear:needs-self-review` | implementer, shepherd | The reviewer should look at the head commit |
-| `pear:changes-requested` | reviewer | The implementer has work to do |
-| `pear:stuck` | reviewer, watchdog | Needs re-planning or Brian |
+| `pear:stuck` | `pear`, watchdog | Needs re-planning or Brian |
 | `needs:brian` | any agent | A question is waiting on Brian |
 | `approved:*` | Brian only | A gate is passed |
 | `testflight` | Brian only | `pear` builds this PR and sends it to TestFlight as the same Orchard app |
-| `model:fallback` | `pear` | Fable was not available; the shaper, planner, high-risk reviewer or high-risk critic ran on Opus |
+| `model:fallback` | `pear` | Fable was not available; the shaper, planner or high-risk critic ran on Opus |
 | `risk:high`, `ui:small` | planner | High-risk review on Fable; small UI change without wireframes |
 
 ## Required to merge
 
-`lint`, `test`, `pear/self-review`, `pear/pr-review`, every conversation resolved, and Brian's review on code-owned paths (specs, plans, `Package.resolved`, agent rules, CI). The shepherd turns on auto-merge; nobody merges by hand.
+`lint`, `test`, `pear/pr-review`, every conversation resolved, and Brian's review on code-owned paths (specs, plans, `Package.resolved`, agent rules, CI). The shepherd turns on auto-merge; nobody merges by hand.

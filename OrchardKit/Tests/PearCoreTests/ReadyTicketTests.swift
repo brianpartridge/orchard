@@ -26,10 +26,7 @@ import Testing
       $0.status = .inReview
     }
     let waiting = readyTicket(2) { $0.body.sections[.modules] = "platform" }
-    let waitingForBrian = reviewedPullRequest {
-      $0.isDraft = false
-      $0.autoMergeIsOn = true
-    }
+    let waitingForBrian = reviewedPullRequest { $0.autoMergeIsOn = true }
 
     #expect(plan([running, waiting], [waitingForBrian]) == [])
     #expect(plan([waiting]) == claim(2, worker: "1"))

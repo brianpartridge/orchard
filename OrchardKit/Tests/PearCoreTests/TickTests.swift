@@ -42,10 +42,13 @@ import Testing
     newestPearCommit: String? = nil,
     freeSpace: Int = 50_000_000_000,
     fails: String? = nil,
-    replies: [String: String] = [:]
+    replies: [String: String] = [:],
+    config: PearConfig = .withoutWorkLimits,
+    ignoresUsageLimit: Bool = false
   ) -> Tick {
     Tick(
       folder: folder,
+      config: config,
       runner: CommandRunner { [calls] command in
         let line = command.arguments.joined(separator: " ")
         switch command.executable {
@@ -81,6 +84,7 @@ import Testing
       },
       freeSpace: { freeSpace },
       builtFrom: "aaaaaaaaaa",
+      ignoresUsageLimit: ignoresUsageLimit,
       now: { minute(9) },
       print: { [calls] in calls.print($0) }
     )
@@ -230,10 +234,41 @@ import Testing
     #expect(try store.load(id: "old").outcome == .unfinished)
   }
 
+  @Test func startsNothingUntilTheUsageLimitEnds() async throws {
+    try save(request(.implementer, "1"), id: "1") { $0.usageLimitEndsAt = minute(20) }
+
+    try await tick([claimedTicket(1)]).run()
+
+    #expect(calls.lines == [])
+    #expect(
+      calls.printed.dropFirst() == [
+        "pear starts nothing until 1970-01-01T00:20:00Z, because the usage limit of Claude stopped the "
+          + "last run. To start now, use --ignore-usage-limit.",
+        "Done: Run 1 stopped at the usage limit",
+      ]
+    )
+  }
+
+  @Test(
+    arguments: [
+      (end: 9, newerRun: false, ignores: false),
+      (end: 20, newerRun: true, ignores: false),
+      (end: 20, newerRun: false, ignores: true),
+    ]
+  )
+  func startsAgainAfterTheUsageLimit(end: Int, newerRun: Bool, ignores: Bool) async throws {
+    try save(request(.implementer, "1"), id: "1") { $0.usageLimitEndsAt = minute(end) }
+    if newerRun { try save(request(.critic, "critic", ticket: 2), id: "2") { $0.startedAt = minute(2) } }
+
+    try await tick([claimedTicket(1)], ignoresUsageLimit: ignores).run()
+
+    #expect(calls.lines.last == "start 1-implementer-19700101T000900Z")
+  }
+
   @Test func namesACancelledCIJob() async throws {
     let cancelled = reviewedPullRequest { $0.checks["test"] = .cancelled }
 
-    try await tick([claimedTicket(1)], [cancelled]).run()
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [cancelled]).run()
 
     #expect(
       calls.printed.contains(
@@ -248,7 +283,7 @@ import Testing
       $0.checks["test"] = .failure
     }
 
-    try await tick([claimedTicket(1)], [failed]).run()
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [failed]).run()
 
     let log = folder.ciLog(ticket: 1, sha: head)
     #expect(try String(contentsOf: log, encoding: .utf8) == "lint failed\ntest failed\n")
@@ -262,7 +297,7 @@ import Testing
       $0.checks["test"] = .failure
     }
 
-    try await tick([claimedTicket(1)], [failed], fails: "--log-failed").run()
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [failed], fails: "--log-failed").run()
 
     #expect(calls.printed.contains("Failed: save the CI log of #1: gh failed with code 1: no"))
     let record = try store.load(id: "1-shepherd-19700101T000900Z")
@@ -276,7 +311,7 @@ import Testing
       $0.autoMergeIsOn = true
     }
 
-    try await tick([claimedTicket(1)], [reviewed]).run()
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [reviewed]).run()
 
     #expect(
       calls.lines == [
@@ -293,7 +328,7 @@ import Testing
       $0.autoMergeIsOn = true
     }
 
-    try await tick([claimedTicket(1)], [reviewed], fails: "model:fallback").run()
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [reviewed], fails: "model:fallback").run()
 
     #expect(try store.load(id: "old").outcome == nil)
     #expect(calls.printed.last == "Skipped: Run old did its job")
@@ -344,7 +379,7 @@ import Testing
         command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
       }
     )
-    let review = try await manager.prepare(request(.reviewer, "review", sha: head), branch: "pear/1-a-ticket")
+    let review = try await manager.prepare(request(.critic, "critic", sha: head), branch: "pear/1-a-ticket")
     let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
     var tick = tick(
       [readyTicket(2)],
