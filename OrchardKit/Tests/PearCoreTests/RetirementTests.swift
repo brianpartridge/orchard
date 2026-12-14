@@ -13,6 +13,8 @@ import Testing
   private let ghCalls = Locked<[String]>([])
   /// The head of PR #100 of ticket 1, which merged.
   private let mergedHead = Locked("")
+  /// Each `gh` command that starts with this text fails.
+  private let fails = Locked<String?>(nil)
 
   init() async throws {
     home = try TemporaryFolder()
@@ -39,7 +41,7 @@ import Testing
   }
 
   private var runner: CommandRunner {
-    CommandRunner { [ghCalls, mergedHead] command in
+    CommandRunner { [ghCalls, mergedHead, fails] command in
       switch command.executable {
       case "git": return try await CommandRunner.live.run(command)
       case "tmutil": return CommandResult()
@@ -47,6 +49,9 @@ import Testing
         let line = command.arguments.joined(separator: " ")
         ghCalls.withLock { $0.append(line) }
         #expect(command.environment == ["GH_TOKEN": "token"])
+        if let failing = fails.withLock({ $0 }), line.hasPrefix(failing) {
+          return CommandResult(exitCode: 1, errorOutput: Data("no".utf8))
+        }
         let head = mergedHead.withLock { $0 }
         let reply =
           switch line {
@@ -93,7 +98,12 @@ import Testing
 
   private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
-  private var kept: [String] { (try? Retirement.statusLines(folder: folder)) ?? ["unreadable"] }
+  private var kept: [String] { Retirement.statusLines(folder: folder) }
+
+  /// Patterns that the clone and each of its worktrees ignore.
+  private func ignore(_ patterns: String) throws {
+    try Data(patterns.utf8).write(to: folder.clone.appending(path: ".git/info/exclude"))
+  }
 
   @Test func removesACleanMergedWorktree() async throws {
     let (work, review) = try await mergedWork()
@@ -124,7 +134,7 @@ import Testing
     #expect(try String(contentsOf: file, encoding: .utf8) == "notes")
     #expect(
       kept == [
-        "Kept: the worktree 1 after its PR merged. \(work.path) has work that is nowhere else, "
+        "Kept: the worktree 1 of closed work. \(work.path) has work that is nowhere else, "
           + "so pear leaves it alone."
       ]
     )
@@ -158,10 +168,140 @@ import Testing
     #expect(!exists(review))
     #expect(
       kept == [
-        "Kept: the worktree 1 after its PR merged. \(work.path) has commits that are not in the "
+        "Kept: the worktree 1 of closed work. \(work.path) has commits that are not in the "
           + "merged PR, so pear leaves it alone."
       ]
     )
+  }
+
+  @Test func graftsDoNotHideUnpushedCommits() async throws {
+    let (work, _) = try await mergedWork()
+    let merged = mergedHead.withLock { $0 }
+    let first = try await git("rev-parse", "HEAD~1", in: work)
+    try await git("commit", "--quiet", "--allow-empty", "-m", "Not pushed", in: work)
+    let unpushed = try await git("rev-parse", "HEAD", in: work)
+    // A worker can write this file. It makes the unpushed commit a parent of the merged one.
+    let grafts = folder.clone.appending(path: ".git/info/grafts")
+    try Data("\(merged) \(unpushed)\n\(unpushed) \(first)\n".utf8).write(to: grafts)
+
+    try await retire()
+
+    #expect(try await git("rev-parse", "HEAD", in: work) == unpushed)
+    #expect(
+      kept == [
+        "Kept: the worktree 1 of closed work. \(work.path) has commits that are not in the "
+          + "merged PR, so pear leaves it alone."
+      ]
+    )
+  }
+
+  @Test func keepsAWorktreeWithIgnoredFilesThatNoBuildMakes() async throws {
+    try ignore("CLAUDE.local.md\n.build/\n")
+    let (work, _) = try await mergedWork()
+    let file = work.appending(path: "CLAUDE.local.md")
+    try Data("notes".utf8).write(to: file)
+
+    try await retire()
+
+    #expect(try String(contentsOf: file, encoding: .utf8) == "notes")
+    #expect(
+      kept == [
+        "Kept: the worktree 1 of closed work. \(work.path) has ignored files that no build makes, "
+          + "such as CLAUDE.local.md, so pear leaves it alone."
+      ]
+    )
+  }
+
+  @Test func removesAWorktreeWithBuildProducts() async throws {
+    try ignore("CLAUDE.local.md\n.build/\n.DS_Store\n")
+    let (work, _) = try await mergedWork()
+    let build = work.appending(path: ".build/debug")
+    try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
+    try Data("product".utf8).write(to: build.appending(path: "product"))
+    try Data().write(to: work.appending(path: ".DS_Store"))
+
+    try await retire()
+
+    #expect(!exists(work))
+    #expect(kept == [])
+  }
+
+  @Test func keepsAWorktreeWhenGitHubNamesNoCommit() async throws {
+    let (work, review) = try await mergedWork()
+    mergedHead.withLock { $0 = "--upload-pack=touch" }
+
+    try await retire()
+
+    #expect(exists(work))
+    #expect(exists(review))
+    let reason = "GitHub named --upload-pack=touch as the merged commit, which is not a commit id."
+    #expect(
+      kept == [
+        "Kept: the worktree 1 of closed work. \(reason)",
+        "Kept: the worktree review-100 of closed work. \(reason)",
+      ]
+    )
+  }
+
+  @Test func keepsAFolderThatIsNotAWorktree() async throws {
+    let other = folder.worktrees.appending(path: "1")
+    try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+
+    try await retire()
+
+    #expect(exists(other))
+    #expect(
+      kept == [
+        "Kept: the worktree 1 of closed work. \(other.path) exists, but it is not a worktree of the clone."
+      ]
+    )
+  }
+
+  @Test func aGitHubFailureRemovesNothingAndGoesOn() async throws {
+    let (work, review) = try await mergedWork()
+    fails.withLock { $0 = "issue view 1" }
+
+    try await retire()
+
+    #expect(exists(work))
+    #expect(!exists(review))
+    #expect(
+      printed.withLock { $0 } == [
+        "Failed: find the merged PR of the worktree 1: gh failed with code 1: no",
+        "Done: Remove the worktree review-100, because its PR merged",
+      ]
+    )
+    #expect(kept == [])
+  }
+
+  @Test func aGitHubFailureKeepsTheNameFromTheLastTick() async throws {
+    let (work, _) = try await mergedWork()
+    try Data("notes".utf8).write(to: work.appending(path: "notes.txt"))
+    try await retire()
+    let before = kept
+    #expect(before.count == 1)
+
+    fails.withLock { $0 = "issue view 1" }
+    try await retire()
+
+    #expect(kept == before)
+  }
+
+  @Test func anUnreadableListIsOneLineOfTheStatus() async throws {
+    try FileManager.default.createDirectory(
+      at: folder.keptWorktrees.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try Data("{".utf8).write(to: folder.keptWorktrees)
+
+    #expect(kept.count == 1)
+    #expect(kept.first?.hasPrefix("Failed: read state/kept-worktrees.json: ") == true)
+
+    let (work, _) = try await mergedWork()
+    try await retire()
+
+    #expect(!exists(work))
+    #expect(kept == [])
   }
 
   @Test func keepsAnOpenTicketsWorktree() async throws {

@@ -334,11 +334,23 @@ import Testing
     )
     let review = try await manager.prepare(request(.reviewer, "review", sha: head), branch: "pear/1-a-ticket")
     let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
+    var tick = tick(
+      [readyTicket(2)],
+      replies: [pullRequest: #"{"state": "MERGED", "headRefOid": "\#(head)"}"#]
+    )
+    // Like the real supervisor, the run is live before `startSupervisor` returns.
+    let locks = HeldLocks()
+    tick.startSupervisor = { [calls, store, locks] record in
+      locks.hold(try #require(try store.lock(id: record.id)))
+      calls.add("start \(record.id)", nil)
+    }
+    defer { locks.unlockAll() }
 
-    try await tick([], replies: [pullRequest: #"{"state": "MERGED", "headRefOid": "\#(head)"}"#]).run()
+    try await tick.run()
 
     #expect(!FileManager.default.fileExists(atPath: review.path))
-    #expect(calls.lines == ["gh \(pullRequest)"])
+    #expect(FileManager.default.fileExists(atPath: folder.worktrees.appending(path: "2").path))
+    #expect(calls.lines.suffix(2) == ["start 2-implementer-19700101T000900Z", "gh \(pullRequest)"])
     #expect(calls.printed.last == "Done: Remove the worktree review-100, because its PR merged")
   }
 
@@ -367,4 +379,12 @@ private final class Calls: Sendable {
   }
 
   func print(_ line: String) { state.withLock { $0.printed.append(line) } }
+}
+
+/// The locks of the runs that a fake supervisor started.
+private final class HeldLocks: Sendable {
+  private let locks = Mutex<[RunLock]>([])
+
+  func hold(_ lock: RunLock) { locks.withLock { $0.append(lock) } }
+  func unlockAll() { locks.withLock { $0.forEach { $0.unlock() } } }
 }

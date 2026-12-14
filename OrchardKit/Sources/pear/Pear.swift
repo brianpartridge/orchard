@@ -51,6 +51,6 @@ struct Status: AsyncParsableCommand {
 
   func run() async throws {
     print(try await GitHubClient.live().snapshot().summary)
-    for line in try Retirement.statusLines(folder: PearFolder()) { print(line) }
+    for line in Retirement.statusLines(folder: PearFolder()) { print(line) }
   }
 }

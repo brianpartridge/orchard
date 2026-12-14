@@ -11,6 +11,8 @@ public struct WorktreeManager: Sendable {
     case hasChanges(String)
     case unknownCommits(String)
     case notInThePullRequest(String)
+    case ignoredFiles(String, first: String)
+    case notACommit(String)
     case noPullRequest
     case noMain
 
@@ -25,6 +27,9 @@ public struct WorktreeManager: Sendable {
         "The local branch \(branch) has commits that are not on GitHub, so pear leaves it alone."
       case .notInThePullRequest(let path):
         "\(path) has commits that are not in the merged PR, so pear leaves it alone."
+      case .ignoredFiles(let path, let first):
+        "\(path) has ignored files that no build makes, such as \(first), so pear leaves it alone."
+      case .notACommit(let text): "GitHub named \(text) as the merged commit, which is not a commit id."
       case .noPullRequest: "A review needs a PR."
       case .noMain: "The remote has no branch main."
       }
@@ -121,11 +126,24 @@ public struct WorktreeManager: Sendable {
   /// Brian approved this in decision 5 of the plan. It never forces, and the branch stays.
   ///
   /// git itself refuses a worktree with a changed or untracked file. pear checks that first,
-  /// to say why the worktree stays.
+  /// to say why the worktree stays. git deletes ignored files, so pear keeps a worktree with
+  /// an ignored file that a build does not make again, such as `CLAUDE.local.md`.
   func retire(_ worktree: URL, mergedHead: String) async throws {
+    // It goes to `git` as an argument.
+    let isCommitID =
+      [40, 64].contains(mergedHead.count) && mergedHead.allSatisfy { "0123456789abcdef".contains($0) }
+    guard isCommitID else { throw Problem.notACommit(mergedHead) }
     guard try await exists(worktree) else { return }
     let changes = try await git(["status", "--porcelain", "--untracked-files=all"], in: worktree)
     guard changes.isEmpty else { throw Problem.hasChanges(worktree.path) }
+    let ignoredArguments = ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]
+    let listing = try await run(ignoredArguments, in: worktree)
+    guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
+    // Not `text`, which trims the spaces at the ends of a name.
+    let ignored = String(decoding: listing.output, as: UTF8.self).split(separator: "\0").map(String.init)
+    if let first = ignored.first(where: { !Self.isBuildProduct($0) }) {
+      throw Problem.ignoredFiles(worktree.path, first: first)
+    }
     // From GitHub, because a worker can change each object and ref in the clone.
     try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", mergedHead])
     let head = try await git(["rev-parse", "--verify", "HEAD"], in: worktree)
@@ -135,13 +153,21 @@ public struct WorktreeManager: Sendable {
     try await git(["worktree", "remove", worktree.path])
   }
 
+  /// The ignored folders that a build or Xcode makes again, from `.gitignore`.
+  private static let buildFolders: Set<Substring> = [".build", ".swiftpm", "DerivedData", "xcuserdata"]
+
+  /// - Parameter path: A path that `git ls-files --directory` gives, relative to the worktree.
+  private static func isBuildProduct(_ path: String) -> Bool {
+    let components = path.split(separator: "/")
+    return components.contains { buildFolders.contains($0) } || components.last == ".DS_Store"
+  }
+
   private func exists(_ worktree: URL) async throws -> Bool {
     guard try isFolder(worktree) else { return false }
     let commonFolder = ["--path-format=absolute", "--git-common-dir"]
     let clone = try await git(["rev-parse"] + commonFolder)
     // git looks in the parent folders too. `--show-cdup` is empty only at the top.
-    let arguments = ["-C", worktree.path, "rev-parse", "--show-cdup"] + commonFolder
-    let result = try await runner.run(Command("git", arguments))
+    let result = try await run(["rev-parse", "--show-cdup"] + commonFolder, in: worktree)
     guard result.exitCode == 0, result.text == clone else { throw Problem.notAWorktree(worktree.path) }
     return true
   }
@@ -163,8 +189,7 @@ public struct WorktreeManager: Sendable {
   }
 
   private func succeeds(_ arguments: [String]) async throws -> Bool {
-    let options = ["--no-replace-objects", "-C", folder.clone.path]
-    return try await runner.run(Command("git", options + arguments)).exitCode == 0
+    try await run(arguments).exitCode == 0
   }
 
   /// Time Machine skips the build products. `tmutil` needs a folder that exists.
@@ -176,12 +201,21 @@ public struct WorktreeManager: Sendable {
     _ = try? await runner.run(Command("tmutil", ["addexclusion", folder.builds.path]))
   }
 
-  /// A worker can write `refs/replace` in the clone, and git then shows other content.
   @discardableResult
   private func git(_ arguments: [String], in directory: URL? = nil) async throws -> String {
-    let path = (directory ?? folder.clone).path
-    let result = try await runner.run(Command("git", ["--no-replace-objects", "-C", path] + arguments))
+    let result = try await run(arguments, in: directory)
     guard result.exitCode == 0 else { throw Problem.git(result.message) }
     return result.text
+  }
+
+  /// Every `git` command of the worktree manager goes through this. A worker can write
+  /// `refs/replace` and `info/grafts` in the clone, and git then shows other content or
+  /// other parents.
+  private func run(_ arguments: [String], in directory: URL? = nil) async throws -> CommandResult {
+    let path = (directory ?? folder.clone).path
+    let options = ["--no-replace-objects", "-C", path]
+    return try await runner.run(
+      Command("git", options + arguments, environment: ["GIT_GRAFT_FILE": "/dev/null"])
+    )
   }
 }

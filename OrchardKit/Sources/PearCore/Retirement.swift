@@ -10,7 +10,7 @@ public struct Retirement: Sendable {
     var name: String
     var reason: String
 
-    var description: String { "Kept: the worktree \(name) after its PR merged. \(reason)" }
+    var description: String { "Kept: the worktree \(name) of closed work. \(reason)" }
   }
 
   /// What a folder in `worktrees` is for. Any other folder stays.
@@ -48,10 +48,13 @@ public struct Retirement: Sendable {
 
   /// Removes each worktree of merged work that is safe to remove, and writes down the others.
   ///
-  /// - Parameter open: The open issues and PRs that pear knows of. It asks GitHub for no other.
+  /// - Parameter open: The open issues and PRs that pear knows of. pear does not ask GitHub
+  ///   about them, only about the other worktrees.
   func run(open: Set<Int>) async throws {
     let manager = WorktreeManager(folder: folder, runner: runner)
     let live = try liveWorktrees()
+    // An unreadable list only loses the names of a tick, and this tick writes them again.
+    let keptBefore = (try? Self.load(folder)) ?? []
     var kept: [Kept] = []
     for name in try names() {
       let worktree = folder.worktrees.appending(path: name)
@@ -60,8 +63,14 @@ public struct Retirement: Sendable {
       let mergedHead: String?
       do {
         mergedHead = try await self.mergedHead(of: owner, worktree, manager)
+      } catch let problem as WorktreeManager.Problem {
+        kept.append(Kept(name: name, reason: "\(problem)"))
+        print("Kept: the worktree \(name): \(problem)")
+        continue
       } catch {
-        // GitHub can fail for a moment. The next tick asks again.
+        // GitHub can fail for a moment. The next tick asks again, and `pear status` still
+        // names the worktree if the last tick kept it.
+        kept += keptBefore.filter { $0.name == name }
         print("Failed: find the merged PR of the worktree \(name): \(error)")
         continue
       }
@@ -77,11 +86,19 @@ public struct Retirement: Sendable {
     try save(kept)
   }
 
-  /// The lines of `pear status`: each worktree that the last tick kept.
-  public static func statusLines(folder: PearFolder) throws -> [String] {
+  /// The lines of `pear status`: each worktree that the last tick kept. One line says so
+  /// when the list cannot be read, so that the rest of the status still shows.
+  public static func statusLines(folder: PearFolder) -> [String] {
+    do {
+      return try load(folder).map(\.description)
+    } catch {
+      return ["Failed: read state/kept-worktrees.json: \(error)"]
+    }
+  }
+
+  private static func load(_ folder: PearFolder) throws -> [Kept] {
     guard FileManager.default.fileExists(atPath: folder.keptWorktrees.path) else { return [] }
     return try JSONDecoder().decode([Kept].self, from: Data(contentsOf: folder.keptWorktrees))
-      .map(\.description)
   }
 
   /// The folders in `worktrees`, in order.
