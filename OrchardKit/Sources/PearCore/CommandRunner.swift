@@ -94,9 +94,36 @@ extension CommandRunner {
       end.yield(signalOffset + process.terminationStatus)
       end.finish()
     }
+    try Task.checkCancellation()
     try process.run()
-    var isLate = false
-    var exitCode: Int32?
+
+    // A cancelled caller still waits for the end of the command. Without that, the tick can
+    // let its lock go while `git` still changes a worktree. A task of its own does this,
+    // because a cancelled task cannot wait.
+    let (cancellation, cancel) = AsyncStream.makeStream(of: Never.self)
+    let supervision = Task { await supervise(process, ends, cancellation, timeLimit, wait) }
+    let (exitCode, isLate) = await withTaskCancellationHandler {
+      await supervision.value
+    } onCancel: {
+      cancel.finish()
+    }
+    try Task.checkCancellation()
+    let note = isLate ? Data("pear stopped the command after \(timeLimit).\n".utf8) : Data()
+    return CommandResult(
+      exitCode: exitCode,
+      output: try contents(of: output),
+      errorOutput: try contents(of: errorOutput) + note
+    )
+  }
+
+  /// Waits for the end of a command. Stops it at the time limit or when `cancellation` ends.
+  private static func supervise(
+    _ process: Process,
+    _ ends: AsyncStream<Int32>,
+    _ cancellation: AsyncStream<Never>,
+    _ timeLimit: Duration,
+    _ wait: @escaping @Sendable (Duration) async throws -> Void
+  ) async -> (exitCode: Int32, isLate: Bool) {
     await withTaskGroup(of: Int32?.self) { group in
       group.addTask { await ends.first { _ in true } }
       group.addTask {
@@ -104,9 +131,18 @@ extension CommandRunner {
         process.terminate()
         return nil
       }
-      while exitCode == nil, let result = await group.next() {
-        exitCode = result
-        guard result == nil, !isLate else { continue }
+      group.addTask {
+        for await _ in cancellation {}
+        // The end of the command cancels this group, and then there is nothing to stop.
+        guard !Task.isCancelled else { return nil }
+        process.terminate()
+        return nil
+      }
+      defer { group.cancelAll() }
+      var isLate = false
+      while let result = await group.next() {
+        if let exitCode = result { return (exitCode, isLate) }
+        guard !isLate else { continue }
         isLate = true
         // A command can ignore the first signal.
         group.addTask {
@@ -115,15 +151,9 @@ extension CommandRunner {
           return nil
         }
       }
-      group.cancelAll()
+      // Not possible: the first task always gives the exit code.
+      return (128 + SIGKILL, isLate)
     }
-    guard let exitCode else { throw CancellationError() }
-    let note = isLate ? Data("pear stopped the command after \(timeLimit).\n".utf8) : Data()
-    return CommandResult(
-      exitCode: exitCode,
-      output: try contents(of: output),
-      errorOutput: try contents(of: errorOutput) + note
-    )
   }
 
   /// A file with no name. The system removes it when its last handle closes.

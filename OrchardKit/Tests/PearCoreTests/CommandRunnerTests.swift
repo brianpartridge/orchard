@@ -59,6 +59,35 @@ import Testing
     #expect(try await runner.run(Command(script, [])).exitCode == 128 + SIGKILL)
   }
 
+  @Test func stopsTheCommandBeforeACancelledCallerReturns() async throws {
+    let home = try TemporaryFolder()
+    try home.gate()
+    let script = try home.script(
+      "deaf.sh",
+      "trap '' TERM; echo $$ > \"$here/pid\"; read -r line < \"$here/gate\"; exec tail -f /dev/null"
+    )
+    let (starts, start) = AsyncStream.makeStream(of: Never.self)
+    let runner = CommandRunner.live(timeLimit: .seconds(60)) { duration in
+      guard duration == .seconds(60) else { return }
+      try home.release()
+      start.finish()
+      // The time limit never comes.
+      let (never, end) = AsyncStream.makeStream(of: Never.self)
+      for await _ in never {}
+      end.finish()
+      throw CancellationError()
+    }
+
+    let run = Task { try await runner.run(Command(script)) }
+    for await _ in starts {}
+    run.cancel()
+
+    await #expect(throws: CancellationError.self) { try await run.value }
+    let text = try String(contentsOf: home.url.appending(path: "pid"), encoding: .utf8)
+    let id = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+    #expect(kill(id, 0) == -1)
+  }
+
   @Test func reportsASignal() async throws {
     let result = try await CommandRunner.live.run(Command("/bin/sh", ["-c", "kill -TERM $$"]))
 

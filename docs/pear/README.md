@@ -73,7 +73,7 @@ To run one from the repo, without an install: `swift run --package-path OrchardK
 - **The output** goes to `logs/tick.log`. It has one line for the state and one line for each action. An action is `Done`, `Failed` or `Skipped`.
 - **When an action fails,** `pear` skips the later actions for that ticket and its PR. The other tickets go on. The next tick tries again.
 - **Labels, comments and the Status** come from `pear-robot`. A comment from Brian's account counts as an answer from Brian.
-- **The end of a log in a comment** has only what the worker said, the names of its tools and the errors. It has no output of commands, no home folder path and no email address.
+- **The end of a log in a comment** has only what the worker said, the names of its tools and the result. Errors of `pear` and `claude` stay in the log on the Mac, because they can have the output of a command. The comment has no output of commands, no home folder path and no email address.
 - **When CI failed,** `pear` saves the failed steps in `logs/<issue>/ci-<sha>.log` before it starts the shepherd, because the sandbox stops that download.
 - **With less than 20 GB free,** `pear` starts no worker and says so.
 - **When `main` has newer code of `pear`** than the installed build, each tick says so. Run `make install-pear`.
