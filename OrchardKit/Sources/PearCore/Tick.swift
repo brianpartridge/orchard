@@ -48,9 +48,12 @@ public struct Tick: Sendable {
       snapshot: { try await GitHubClient.live(token: $0).snapshot() },
       startSupervisor: { try Supervisor(folder: folder).start($0, pear: pear.path) },
       freeSpace: {
-        let values = try folder.home.resourceValues(forKeys: [.volumeAvailableCapacityKey])
-        guard let space = values.volumeAvailableCapacity else { throw CocoaError(.fileReadUnknown) }
-        return space
+        // With the space that macOS frees when a program needs it, such as old snapshots.
+        let values = try folder.home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        guard let space = values.volumeAvailableCapacityForImportantUsage else {
+          throw CocoaError(.fileReadUnknown)
+        }
+        return Int(space)
       },
       builtFrom: builtFrom?.trimmingCharacters(in: .whitespacesAndNewlines),
       // `print` keeps text in memory when the output is a file.
@@ -110,6 +113,7 @@ public struct Tick: Sendable {
           + "\(config.neededSpace / gigabyte) GB."
       )
     }
+    for line in snapshot.cancelledJobs { print(line) }
     if let newest = snapshot.newestPearCommit, newest != builtFrom {
       print("This pear is older than commit \(newest.prefix(7)) on main. Run `make install-pear`.")
     }

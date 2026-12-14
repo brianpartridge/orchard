@@ -91,6 +91,10 @@ import Testing
     )
   }
 
+  @Test func aCancelledJobStartsNoShepherd() {
+    #expect(plan([ticket], [reviewedPullRequest { $0.checks["test"] = .cancelled }]) == [])
+  }
+
   @Test func aThreadFromAStrangerStartsNoShepherd() {
     #expect(plan([ticket], [reviewedPullRequest { $0.untrustedThreadCount = 1 }]) == [])
   }

@@ -2,6 +2,7 @@
 .build/
 DerivedData/
 *.xcresult
+*.profraw
 
 # Each person's own Xcode and SwiftPM state
 xcuserdata/

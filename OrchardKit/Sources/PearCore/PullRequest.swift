@@ -4,6 +4,8 @@ public enum CheckState: Equatable, Sendable {
   case pending
   case success
   case failure
+  /// GitHub stopped the job, for example because it had no Mac for it. No worker can repair that.
+  case cancelled
 }
 
 public struct PullRequest: Equatable, Sendable {

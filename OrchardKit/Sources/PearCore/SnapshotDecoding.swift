@@ -322,6 +322,7 @@ private struct Response: Decodable {
           switch try container.decode(String?.self, forKey: .conclusion) {
           // GitHub lets a PR merge with each of these.
           case "SUCCESS", "NEUTRAL", "SKIPPED": checkState = .success
+          case "CANCELLED": checkState = .cancelled
           default: checkState = .failure
           }
         } else {

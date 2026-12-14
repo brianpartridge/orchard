@@ -54,7 +54,12 @@ import Testing
     incomplete.status = nil
     let snapshot = Snapshot(
       tickets: [ready, running, incomplete],
-      pullRequests: [pullRequest { $0.untrustedThreadCount = 1 }],
+      pullRequests: [
+        pullRequest {
+          $0.untrustedThreadCount = 1
+          $0.checks["lint"] = .cancelled
+        }
+      ],
       truncated: [Snapshot.Truncation(list: .openIssues)],
       untrustedTickets: [22],
       hasMoreUntrustedTickets: true
@@ -69,6 +74,7 @@ import Testing
         Ignored: the author of ticket #22 is not trusted
         Ignored: more tickets can have an author who is not trusted
         PR #100 waits for you: the author of an open thread is not trusted
+        PR #100 waits for you: GitHub cancelled the CI job lint. Start it again.
         Not complete: GitHub has more open issues than pear reads
         """
     )

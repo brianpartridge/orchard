@@ -539,7 +539,7 @@ Setup runs in four phases, in order, because each phase needs the accounts and m
 - [x] **GitHub:** create the public repo `orchard` and the private repo `orchard-inbox`.
 - [x] **GitHub:** create the machine account `pear-robot` with its own email and two-factor auth. Invite it with Write access to both repos.
 - [x] **GitHub:** create the Project "Pear Programming" with fields Status, Priority, Size, Risk and Applet, and give `pear-robot` write access to it.
-- [x] **GitHub, as `pear-robot`:** create a classic token with `repo`, `project` and `workflow` scopes. The account can reach only these two repos, which limits what the token can do.
+- [x] **GitHub, as `pear-robot`:** create a classic token with `repo`, `project`, `workflow`, `read:org` and `read:discussion` scopes. The account can reach only these two repos, which limits what the token can do.
 - [ ] **Figma:** move to the Professional plan with one Full seat. Create the team project "Orchard" and the file "Orchard Wireframes".
 - [x] **Point-Free:** confirm the membership is active (the `pfw` CLI signs in with it).
 - [x] **Claude:** set a monthly cap on usage credits, which Fable may draw on.

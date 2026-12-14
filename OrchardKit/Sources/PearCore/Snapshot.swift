@@ -40,6 +40,15 @@ public struct Snapshot: Equatable, Sendable {
 }
 
 extension Snapshot {
+  /// One line for each CI job that a person must start again.
+  var cancelledJobs: [String] {
+    pullRequests.flatMap { pullRequest in
+      ["lint", "test"].filter { pullRequest.checks[$0] == .cancelled }.map {
+        "PR #\(pullRequest.number) waits for you: GitHub cancelled the CI job \($0). Start it again."
+      }
+    }
+  }
+
   /// The text of `pear status`.
   public var summary: String {
     var lines = [
@@ -57,6 +66,7 @@ extension Snapshot {
     lines += pullRequests.filter { $0.untrustedThreadCount > 0 }.map {
       "PR #\($0.number) waits for you: the author of an open thread is not trusted"
     }
+    lines += cancelledJobs
     lines += truncated.map { "Not complete: GitHub has more \($0) than pear reads" }
     return lines.joined(separator: "\n")
   }
