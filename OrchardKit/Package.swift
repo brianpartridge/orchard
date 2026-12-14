@@ -79,6 +79,7 @@ let package = Package(
     .target(
       name: "Platform",
       dependencies: [
+        "AppletKit",
         .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "Sharing", package: "swift-sharing"),
       ],
