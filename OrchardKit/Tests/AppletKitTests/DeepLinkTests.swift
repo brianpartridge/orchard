@@ -36,6 +36,23 @@ struct DeepLinkTests {
     #expect(DeepLink(url: url)?.url?.absoluteString == link)
   }
 
+  @Test
+  func printsOnlyThePathAndQuery() throws {
+    var request = URLRequestData(path: "new", query: ["title": ["Coffee"]])
+    request.scheme = "https"
+    request.user = "brian"
+    request.password = "secret"
+    request.host = "example.com"
+    request.port = 8080
+    request.fragment = "top"
+    let url = try #require(DeepLink.applet("counter", request).url)
+
+    #expect(url.absoluteString == "orchard://counter/new?title=Coffee")
+    #expect(
+      DeepLink(url: url) == .applet("counter", URLRequestData(path: "new", query: ["title": ["Coffee"]]))
+    )
+  }
+
   @Test(arguments: ["https://counter", "orchard-smoke-1://counter", "counter"])
   func rejectsAnotherScheme(link: String) throws {
     let url = try #require(URL(string: link))

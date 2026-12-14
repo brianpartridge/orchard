@@ -32,13 +32,19 @@ public enum DeepLink: Equatable, Sendable {
 
   /// The link as a URL. It is `nil` only for an id from a string literal that
   /// breaks the rule, which already reported an issue.
+  ///
+  /// It prints only the path and the query of an applet's link, the two parts
+  /// that `init?(url:)` keeps, so the URL always parses again.
   public var url: URL? {
     var components: URLComponents
     switch self {
     case .launcher:
       components = URLComponents()
       components.host = ""
-    case .applet(let id, let link):
+    case .applet(let id, let request):
+      var link = URLRequestData()
+      link.path = request.path
+      link.query = request.query
       components = URLComponents(data: link)
       components.host = id.rawValue
       if link.path.isEmpty {
