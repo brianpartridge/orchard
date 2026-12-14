@@ -49,7 +49,12 @@ XCODEBUILD = set -o pipefail; xcodebuild -workspace $(WORKSPACE) -scheme $(SCHEM
 MAC_SETTINGS := CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
   ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-$(PEAR_WORKER) ORCHARD_URL_SCHEME=orchard-smoke-$(PEAR_WORKER)
 
-.PHONY: verify format format-check lint resolve build build-mac test test-host install-pear
+# Release archives with no signing. Xcode Cloud signs its own; these show that the
+# app archives for both platforms. They are not part of verify.
+ARCHIVES = $(DERIVED_DATA)/Archives
+ARCHIVE_SETTINGS := CODE_SIGNING_ALLOWED=NO
+
+.PHONY: verify format format-check lint resolve build build-mac archive archive-mac test test-host install-pear
 
 verify: format-check lint build build-mac test
 
@@ -66,6 +71,7 @@ lint:
 	Scripts/check-fixtures.sh
 	python3 Scripts/tests/test_guard.py
 	python3 Scripts/tests/test_makefile.py
+	python3 Scripts/tests/test_ci_scripts.py
 
 # Downloads the packages for SwiftPM and for Xcode, so CI can save them.
 resolve:
@@ -83,6 +89,12 @@ build-mac:
 	@if [ -d $(WORKSPACE) ]; then \
 	  $(XCODEBUILD) build -destination 'generic/platform=macOS,variant=Mac Catalyst' $(MAC_SETTINGS) $(BEAUTIFY); \
 	else echo "build-mac: no $(WORKSPACE) yet"; fi
+
+archive:
+	$(XCODEBUILD) archive -destination 'generic/platform=iOS' -archivePath $(ARCHIVES)/Orchard-iOS.xcarchive $(ARCHIVE_SETTINGS) $(BEAUTIFY)
+
+archive-mac:
+	$(XCODEBUILD) archive -destination 'generic/platform=macOS,variant=Mac Catalyst' -archivePath $(ARCHIVES)/Orchard-Mac.xcarchive $(ARCHIVE_SETTINGS) $(BEAUTIFY)
 
 test: test-host
 

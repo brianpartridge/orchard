@@ -9,6 +9,12 @@ PRODUCT_BUNDLE_IDENTIFIER = $(ORCHARD_BUNDLE_ID)
 MARKETING_VERSION = 0.1
 CURRENT_PROJECT_VERSION = 1
 
+// The commit the app was built from, in Info.plist as OrchardGitSHA. On Xcode Cloud,
+// ci_scripts/ci_post_clone.sh writes Generated.xcconfig with the commit and
+// Xcode Cloud's build number. Without that file, a build shows `local`.
+ORCHARD_GIT_SHA = local
+#include? "Generated.xcconfig"
+
 DEVELOPMENT_TEAM = 9KPG7E3KNT
 CODE_SIGN_STYLE = Automatic
 CODE_SIGN_ENTITLEMENTS = App/Orchard.entitlements
