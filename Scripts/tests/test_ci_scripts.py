@@ -9,7 +9,6 @@ A stub `defaults` stands in for the real one, so no test changes Xcode's setting
 from __future__ import annotations
 
 import json
-import os
 import plistlib
 import shutil
 import struct
@@ -34,10 +33,12 @@ class PostClone(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.repo = Path(temporary.name) / "repo"
         self.bin = Path(temporary.name) / "bin"
+        self.home = Path(temporary.name) / "home"
         self.calls = Path(temporary.name) / "calls"
         (self.repo / "App" / "Config").mkdir(parents=True)
         (self.repo / "ci_scripts").mkdir()
         self.bin.mkdir()
+        self.home.mkdir()
         self.calls.touch()
         shutil.copy(POST_CLONE, self.repo / "ci_scripts")
         defaults = self.bin / "defaults"
@@ -45,9 +46,12 @@ class PostClone(unittest.TestCase):
         defaults.chmod(0o755)
 
     def run_post_clone(self, **variables: str) -> subprocess.CompletedProcess[str]:
+        # zsh reads .zshenv from ZDOTDIR, or else HOME, for every shell. An empty
+        # home means no startup file can put the real `defaults` before the stub.
         env = {
             "PATH": f"{self.bin}:/usr/bin:/bin",
-            "HOME": os.environ["HOME"],
+            "HOME": str(self.home),
+            "ZDOTDIR": str(self.home),
             "CI_PRIMARY_REPOSITORY_PATH": str(self.repo),
             **variables,
         }
