@@ -181,6 +181,10 @@ class AllowsEverydayWork(unittest.TestCase):
             with self.subTest(context=context):
                 command = f"gh api repos/o/r/statuses/abc -f state=success -f context={context}"
                 self.assertEqual(run_guard(command, env={"PEAR_ROLE": "critic"}), 2)
+        for rest in ("", " -f context=", " -f context=pear/pr-review -f context=lint", " --input status.json"):
+            with self.subTest(rest=rest):
+                command = "gh api repos/o/r/statuses/abc -f state=success" + rest
+                self.assertEqual(run_guard(command, env={"PEAR_ROLE": "critic"}), 2)
 
 
 class RedirectsNeverClobberFiles(unittest.TestCase):

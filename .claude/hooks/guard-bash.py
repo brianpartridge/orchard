@@ -265,7 +265,9 @@ def check_gh(args: list[str]) -> None:
         if any("/statuses/" in arg for arg in args):
             if os.environ.get("PEAR_ROLE") != "critic":
                 block("Only the critic posts commit statuses.")
-            if any(arg.partition("context=")[2] not in ("", STATUS_CONTEXT) for arg in args):
+            # Without a context, GitHub gives the status the name "default".
+            contexts = [arg.partition("context=")[2] for arg in args if "context=" in arg]
+            if contexts != [STATUS_CONTEXT]:
                 block(f"The critic posts only {STATUS_CONTEXT}.")
 
 

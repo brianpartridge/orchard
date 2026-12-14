@@ -99,8 +99,11 @@ public struct Supervisor: Sendable {
 
       guard exitCode != 0 else { return }
       let output = Data(try Data(contentsOf: folder.log(of: record)).dropFirst(Int(start)))
-      record.usageLimitEndsAt = UsageLimit.end(output: output)
-      guard index + 1 < attempts.count, ModelPolicy.isRefusal(output: output) else { return }
+      guard index + 1 < attempts.count, ModelPolicy.isRefusal(output: output) else {
+        // Only for the last try. When Opus did the work, the limit of Fable stopped nothing.
+        record.usageLimitEndsAt = UsageLimit.end(output: output)
+        return
+      }
       record.usedFallbackModel = true
       try store.save(record)
     }

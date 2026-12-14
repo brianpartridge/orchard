@@ -218,6 +218,24 @@ import Testing
     #expect(try log(record).hasSuffix("reviewed\n"))
   }
 
+  @Test func aLimitOfFableDoesNotCountWhenOpusDidTheWork() async throws {
+    _ = try save(.critic, isHighRisk: true)
+
+    try await supervisor(
+      claude: """
+        case "$*" in *"--model fable"*)
+          echo '{"rate_limit_info":{"status":"rejected","resetsAt":1200,"rateLimitType":"seven_day"}}'
+          echo '{"type":"result","is_error":true}'
+          exit 1 ;;
+        esac
+        """
+    ).run(id: "run")
+
+    let ended = try store.load(id: "run")
+    #expect(ended.usedFallbackModel)
+    #expect(ended.usageLimitEndsAt == nil)
+  }
+
   @Test func doesNotFallBackAfterFableWorked() async throws {
     _ = try save(.critic, isHighRisk: true)
 
