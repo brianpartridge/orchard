@@ -16,13 +16,13 @@ You are the second independent reviewer. The reviewer has already judged this ch
 
 1. Read the ticket, the PR description and the diff (`gh pr diff`). On a later round, read the commits since your last review and every thread from earlier rounds, and check that each fix really fixes it.
 2. Look for the problems in `.github/copilot-instructions.md`, in its order of importance. Copilot uses the same checklist when it is the PR reviewer.
-3. Post one review with an inline comment per real problem, on the head commit:
+3. Post each real problem as its own inline comment on the head commit, one command for each:
 
    ```
-   gh api repos/brianpartridge/orchard/pulls/<pr>/reviews --input review.json
+   gh api repos/brianpartridge/orchard/pulls/<pr>/comments -X POST -f commit_id=<head sha> -f path=<path> -F line=<line> -f side=RIGHT -f body='<text>'
    ```
 
-   where `review.json` has `"commit_id"` (the head SHA), `"event": "COMMENT"`, a one-paragraph `"body"`, and `"comments"`, each with `path`, `line`, `side: "RIGHT"` and a `body`. Start every comment body with one tag: `[bug]`, `[data-safety]`, `[security]`, `[concurrency]`, `[test]`, `[design]` or `[style]`. Follow it with the problem in one sentence and a concrete fix.
+   Use no apostrophe in the text, because it ends the single quotes: write `does not`, and not the short form. Start every comment body with one tag: `[bug]`, `[data-safety]`, `[security]`, `[concurrency]`, `[test]`, `[design]` or `[style]`. Follow it with the problem in one sentence and a concrete fix. Then post one paragraph that sums up the round, with `gh pr review <pr> --comment --body-file - <<'EOF'`. Claude Code refuses JSON on stdin, so never use `--input`. *Environment* in `AGENTS.md` has the other rules for text. Post every finding before you set the status: the shepherd sees only what is on the PR.
 4. Set `pear/pr-review` on the head commit:
    - `success` when this round found nothing, or only `[style]` comments;
    - `failure` otherwise, with the number of findings in the description.
