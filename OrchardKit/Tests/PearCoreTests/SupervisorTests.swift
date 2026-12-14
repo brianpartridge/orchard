@@ -48,6 +48,7 @@ import Testing
     let record = RunRecord(
       id: "run",
       request: request,
+      branch: "pear/1-a-ticket",
       worktree: home.url.path,
       prompt: request.prompt,
       isHighRisk: isHighRisk,

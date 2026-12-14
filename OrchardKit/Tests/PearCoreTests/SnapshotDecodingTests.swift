@@ -5,6 +5,7 @@ import Testing
 
 /// `Fixtures/snapshot.json` is recorded from the live repo. #7, #11 and #62 are real.
 /// #12 and #64 are copies of #11 and #62, with values that the real ones do not have.
+/// The commits of `defaultBranchRef` are written by hand.
 @Suite struct SnapshotDecodingTests {
   @Test func decodesTicketFieldsFromTheProject() throws {
     let ticket = try #require(recordedSnapshot().tickets.first)
@@ -20,6 +21,10 @@ import Testing
     #expect(ticket.assignees == ["brianpartridge"])
     #expect(ticket.body.modules == ["pear", "CI"])
     #expect(ticket.missing == [])
+  }
+
+  @Test func findsTheNewestCommitOfPear() throws {
+    #expect(try recordedSnapshot().newestPearCommit == "0ad97c42a663f70f911f71601fa023e39b5553b0")
   }
 
   @Test func decodesChecksAndStatusesOnTheHeadCommit() throws {

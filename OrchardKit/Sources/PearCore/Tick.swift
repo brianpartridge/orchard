@@ -1,0 +1,344 @@
+import Foundation
+
+/// One pass of pear: read the runs and GitHub, plan, then act. launchd starts it every
+/// 5 minutes. It stops between two steps without harm, because the next tick plans again.
+public struct Tick: Sendable {
+  var folder: PearFolder
+  var config: PearConfig
+  var runner: CommandRunner
+  /// Gets pear-robot's token, or nothing in a dry run.
+  var snapshot: @Sendable (_ token: String?) async throws -> Snapshot
+  var startSupervisor: @Sendable (RunRecord) throws -> Void
+  var freeSpace: @Sendable () throws -> Int
+  /// The newest commit of pear's code when Brian built this program.
+  var builtFrom: String?
+  var now: @Sendable () -> Date
+  var print: @Sendable (String) -> Void
+
+  public init(
+    folder: PearFolder = PearFolder(),
+    config: PearConfig = PearConfig(),
+    runner: CommandRunner = .live,
+    snapshot: @escaping @Sendable (_ token: String?) async throws -> Snapshot,
+    startSupervisor: @escaping @Sendable (RunRecord) throws -> Void,
+    freeSpace: @escaping @Sendable () throws -> Int,
+    builtFrom: String?,
+    now: @escaping @Sendable () -> Date = { Date() },
+    print: @escaping @Sendable (String) -> Void
+  ) {
+    self.folder = folder
+    self.config = config
+    self.runner = runner
+    self.snapshot = snapshot
+    self.startSupervisor = startSupervisor
+    self.freeSpace = freeSpace
+    self.builtFrom = builtFrom
+    self.now = now
+    self.print = print
+  }
+
+  /// - Parameter pear: The full path of this program, to start the supervisors with.
+  public static func live(pear: URL) -> Tick {
+    let folder = PearFolder()
+    // `make install-pear` writes this file next to the program.
+    let stamp = pear.deletingLastPathComponent().appending(path: "pear.commit")
+    let builtFrom = try? String(contentsOf: stamp, encoding: .utf8)
+    return Tick(
+      folder: folder,
+      snapshot: { try await GitHubClient.live(token: $0).snapshot() },
+      startSupervisor: { try Supervisor(folder: folder).start($0, pear: pear.path) },
+      freeSpace: {
+        let values = try folder.home.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        guard let space = values.volumeAvailableCapacity else { throw CocoaError(.fileReadUnknown) }
+        return space
+      },
+      builtFrom: builtFrom?.trimmingCharacters(in: .whitespacesAndNewlines),
+      // `print` keeps text in memory when the output is a file.
+      print: { try? FileHandle.standardOutput.write(contentsOf: Data("\($0)\n".utf8)) }
+    )
+  }
+
+  public func run(isDryRun: Bool = false) async throws {
+    guard !isDryRun else {
+      for action in try await plan(token: nil).actions { print("Plan: \(action)") }
+      return
+    }
+    try FileManager.default.createDirectory(
+      at: folder.tickLock.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    guard let lock = try RunLock(file: folder.tickLock) else {
+      print("\(now().formatted(.iso8601)) Another tick runs, so this one stops.")
+      return
+    }
+    defer { lock.unlock() }
+
+    let token = try await RobotToken.read(config: config, runner: runner)
+    let plan = try await plan(token: token)
+    var executor = Executor(tick: self, plan: plan, token: token)
+    await executor.runAll()
+  }
+
+  // MARK: Plan
+
+  struct Plan {
+    var snapshot: Snapshot
+    var records: [RunRecord]
+    var actions: [Action]
+  }
+
+  private func plan(token: String?) async throws -> Plan {
+    // Before the snapshot: a worker that ends between the two would look like a failure.
+    let (records, runs) = try readRuns()
+    let snapshot = try await snapshot(token)
+    let space = try freeSpace()
+    let canStart = space >= config.neededSpace
+    let actions = Dispatcher.plan(snapshot: snapshot, runs: runs, canStart: canStart, config: config)
+
+    let counts = [
+      "\(snapshot.tickets.count(where: \.isReady)) ready",
+      "\(snapshot.tickets.count(where: \.isRunning)) running",
+      "\(snapshot.pullRequests.count) PRs",
+      "\(runs.count { $0.state == .live }) workers",
+      "\(actions.count) actions",
+    ]
+    print("\(now().formatted(.iso8601)) \(counts.joined(separator: ", "))")
+    if !canStart {
+      let gigabyte = 1_000_000_000
+      print(
+        "pear starts nothing: the disk has \(space / gigabyte) GB free, and pear needs "
+          + "\(config.neededSpace / gigabyte) GB."
+      )
+    }
+    if let newest = snapshot.newestPearCommit, newest != builtFrom {
+      print("This pear is older than commit \(newest.prefix(7)) on main. Run `make install-pear`.")
+    }
+    return Plan(snapshot: snapshot, records: records, actions: actions)
+  }
+
+  private func readRuns() throws -> ([RunRecord], [Run]) {
+    let store = RunStore(folder: folder.runs)
+    var records: [RunRecord] = []
+    var runs: [Run] = []
+    for id in try store.ids() {
+      // Before the record: the supervisor writes the end, then lets the lock go.
+      let isLive = try store.isLive(id: id)
+      let record = try store.load(id: id)
+      let state: Run.State = isLive ? .live : record.outcome.map { .judged($0) } ?? .ended
+      let showsLog = state == .ended || state == .judged(.unfinished)
+      records.append(record)
+      runs.append(
+        Run(
+          id: id,
+          request: record.request,
+          startedAt: record.startedAt,
+          state: state,
+          logTail: showsLog ? LogTail.text(of: folder.log(of: record), home: folder.home) : "",
+          usedFallbackModel: record.usedFallbackModel
+        )
+      )
+    }
+    return (records, runs)
+  }
+}
+
+/// Does the actions of one plan.
+private struct Executor {
+  struct Problem: Error, CustomStringConvertible {
+    var description: String
+  }
+
+  let tick: Tick
+  let plan: Tick.Plan
+  let github: GitHubWriter
+  /// The issues and PRs with an action that failed. Their later actions wait for the next tick.
+  var failed: Set<Int> = []
+  /// The tickets that this plan claims.
+  var claimed: Set<Int> = []
+
+  init(tick: Tick, plan: Tick.Plan, token: String) {
+    self.tick = tick
+    self.plan = plan
+    github = GitHubWriter(config: tick.config, runner: tick.runner, token: token)
+  }
+
+  mutating func runAll() async {
+    if plan.actions.contains(where: { if case .start = $0 { true } else { false } }) {
+      await fetch()
+    }
+    for action in plan.actions {
+      let numbers = related(to: action)
+      guard failed.isDisjoint(with: numbers) else {
+        tick.print("Skipped: \(action)")
+        continue
+      }
+      do {
+        try await run(action)
+        tick.print("Done: \(action)")
+      } catch {
+        failed.formUnion(numbers)
+        tick.print("Failed: \(action): \(error)")
+      }
+    }
+  }
+
+  /// Gets the commits that the reviews need. It changes no branch and no file of the clone.
+  private func fetch() async {
+    do {
+      let result = try await tick.runner.run(
+        Command("git", ["-C", tick.folder.clone.path, "fetch", "--quiet", "origin"])
+      )
+      if result.exitCode != 0 { throw Problem(description: result.message) }
+    } catch {
+      // A worktree that needs a missing commit fails by itself, and says so.
+      tick.print("Failed: git fetch: \(error)")
+    }
+  }
+
+  private mutating func run(_ action: Action) async throws {
+    switch action {
+    case .finishRun(let id, let outcome):
+      let store = RunStore(folder: tick.folder.runs)
+      var record = try store.load(id: id)
+      record.outcome = outcome
+      try store.save(record)
+    case .start(let request):
+      try await start(request)
+    case .addLabel(let label, let number):
+      try await github.addLabel(label, to: number)
+      if label == Label.claimed { claimed.insert(number) }
+    case .removeLabel(let label, let number):
+      try await github.removeLabel(label, from: number)
+    case .comment(let text, let number):
+      try await github.comment(text, on: number)
+    case .setStatus(let status, let ticket):
+      try await github.setStatus(status, ticket: ticket)
+    }
+  }
+
+  /// The order is important. After a stop between two steps, the next tick sees a claim
+  /// with no run, and starts it again.
+  private func start(_ request: WorkerRequest) async throws {
+    guard let ticket = plan.snapshot.tickets.first(where: { $0.number == request.ticket }) else {
+      throw Problem(description: "#\(request.ticket) is not in the snapshot.")
+    }
+    let pullRequest = plan.snapshot.pullRequests.first { $0.number == request.pullRequest }
+    let startedAt = tick.now()
+    let time = startedAt.formatted(Date.ISO8601FormatStyle(dateSeparator: .omitted, timeSeparator: .omitted))
+    let id = "\(request.ticket)-\(request.role.rawValue)-\(time)"
+    let branch = pullRequest?.headBranch ?? branch(of: ticket)
+    let store = RunStore(folder: tick.folder.runs)
+    // Two ticks in one second get the same id. The retry limits need every record.
+    guard try !store.ids().contains(id) else { throw Problem(description: "The run \(id) exists.") }
+
+    if needsLease(ticket) {
+      let lease = Lease(
+        run: id,
+        worker: request.worker,
+        role: request.role,
+        branch: branch,
+        startedAt: startedAt
+      )
+      try await github.comment(try lease.comment, on: ticket.number)
+    }
+    var prompt = request.prompt
+    if request.role == .shepherd {
+      do {
+        if let log = try await saveFailedLog(ticket, pullRequest) {
+          prompt += " The log of the failed CI jobs is in \(log.path)."
+        }
+      } catch {
+        // GitHub can have no log for a job. The shepherd can still start that job again.
+        tick.print("Failed: save the CI log of #\(ticket.number): \(error)")
+      }
+    }
+    let worktree = try await WorktreeManager(folder: tick.folder, runner: tick.runner)
+      .prepare(request, branch: branch)
+    let record = RunRecord(
+      id: id,
+      request: request,
+      branch: branch,
+      worktree: worktree.path,
+      prompt: prompt,
+      isHighRisk: ticket.risk == .high || ticket.labels.contains("risk:high"),
+      startedAt: startedAt
+    )
+    try store.save(record)
+    try tick.startSupervisor(record)
+  }
+
+  /// A stop after the label leaves a claim with no comment. The next tick adds it.
+  private func needsLease(_ ticket: Ticket) -> Bool {
+    claimed.contains(ticket.number)
+      || !plan.records.contains { $0.request.ticket == ticket.number }
+        && !ticket.comments.contains {
+          $0.author == tick.config.robotLogin && $0.body.contains(Lease.marker)
+        }
+  }
+
+  /// Brian can change the title of a ticket after the first run.
+  private func branch(of ticket: Ticket) -> String {
+    plan.records.filter { $0.request.ticket == ticket.number }
+      .max { $0.startedAt < $1.startedAt }?.branch
+      ?? WorktreeManager.branch(ticket: ticket.number, title: ticket.title)
+  }
+
+  private func saveFailedLog(_ ticket: Ticket, _ pullRequest: PullRequest?) async throws -> URL? {
+    guard
+      let pullRequest, [pullRequest.checks["lint"], pullRequest.checks["test"]].contains(.failure),
+      let log = try await github.failedLog(sha: pullRequest.headSHA)
+    else { return nil }
+    let file = tick.folder.ciLog(ticket: ticket.number, sha: pullRequest.headSHA)
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try log.write(to: file, options: .atomic)
+    return file
+  }
+
+  /// The numbers of the action, with each PR of a ticket and each ticket of a PR.
+  private func related(to action: Action) -> Set<Int> {
+    var numbers: Set<Int>
+    switch action {
+    case .finishRun(let id, _):
+      let request = plan.records.first { $0.id == id }?.request
+      numbers = Set([request?.ticket, request?.pullRequest].compactMap(\.self))
+    case .start(let request):
+      numbers = Set([request.ticket, request.pullRequest].compactMap(\.self))
+    case .addLabel(_, let number), .removeLabel(_, let number), .comment(_, let number),
+      .setStatus(_, let number):
+      numbers = [number]
+    }
+    for pullRequest in plan.snapshot.pullRequests where pullRequest.isFromWorker(tick.config) {
+      let group = Set(pullRequest.closingIssues + [pullRequest.number])
+      if !group.isDisjoint(with: numbers) { numbers.formUnion(group) }
+    }
+    return numbers
+  }
+}
+
+/// Says on GitHub which worker has a ticket. The second line is for programs.
+private struct Lease: Encodable {
+  static let marker = "<!-- pear:lease"
+
+  var run: String
+  var worker: String
+  var role: Role
+  var branch: String
+  var startedAt: Date
+
+  var comment: String {
+    get throws {
+      let encoder = JSONEncoder()
+      encoder.dateEncodingStrategy = .iso8601
+      encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+      let json = String(decoding: try encoder.encode(self), as: UTF8.self)
+      return """
+        pear gave this ticket to the \(role.rawValue) \(worker), on the branch `\(branch)`.
+
+        \(Self.marker) \(json) -->
+        """
+    }
+  }
+}

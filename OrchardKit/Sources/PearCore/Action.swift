@@ -10,3 +10,24 @@ public enum Action: Equatable, Sendable {
   case comment(String, on: Int)
   case setStatus(Ticket.Status, ticket: Int)
 }
+
+extension Action: CustomStringConvertible {
+  /// One line of the output of `pear tick`.
+  public var description: String {
+    switch self {
+    case .finishRun(let id, let outcome):
+      switch outcome {
+      case .finished: return "Run \(id) did its job"
+      case .askedBrian: return "Run \(id) asked Brian"
+      case .unfinished: return "Run \(id) ended before it did its job"
+      }
+    case .start(let request):
+      let place = request.pullRequest.map { " on PR #\($0)" } ?? ""
+      return "Start \(request.role.rawValue) \(request.worker) for #\(request.ticket)\(place)"
+    case .addLabel(let label, let number): return "Add \(label) to #\(number)"
+    case .removeLabel(let label, let number): return "Remove \(label) from #\(number)"
+    case .comment(_, let number): return "Comment on #\(number)"
+    case .setStatus(let status, let ticket): return "Set the Status of #\(ticket) to \(status.rawValue)"
+    }
+  }
+}

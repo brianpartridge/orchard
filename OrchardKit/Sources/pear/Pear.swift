@@ -1,4 +1,5 @@
 import ArgumentParser
+import Foundation
 import PearCore
 
 @main
@@ -6,8 +7,27 @@ struct Pear: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "pear",
     abstract: "Runs the Pear Programming workers on this Mac.",
-    subcommands: [Status.self, RunWorker.self]
+    subcommands: [TickCommand.self, Status.self, RunWorker.self]
   )
+}
+
+struct TickCommand: AsyncParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "tick",
+    abstract: "Takes the next steps once. launchd runs it every 5 minutes."
+  )
+
+  @Flag(help: "Show the steps and change nothing.") var dryRun = false
+
+  func run() async throws {
+    guard let pear = Bundle.main.executableURL else { throw CocoaError(.fileNoSuchFile) }
+    do {
+      try await Tick.live(pear: pear).run(isDryRun: dryRun)
+    } catch {
+      print("\(Date().formatted(.iso8601)) The tick failed: \(error)")
+      throw ExitCode.failure
+    }
+  }
 }
 
 struct RunWorker: AsyncParsableCommand {

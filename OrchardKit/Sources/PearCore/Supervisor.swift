@@ -5,13 +5,11 @@ public struct Supervisor: Sendable {
   public enum Problem: Error, Equatable, CustomStringConvertible {
     case alreadyRuns(String)
     case alreadyEnded(String)
-    case noToken(String)
 
     public var description: String {
       switch self {
       case .alreadyRuns(let id): "Run \(id) has a supervisor already."
       case .alreadyEnded(let id): "Run \(id) ended already."
-      case .noToken(let reason): "The token of pear-robot is not in the keychain: \(reason)"
       }
     }
   }
@@ -83,7 +81,7 @@ public struct Supervisor: Sendable {
 
   private func runWorker(_ record: inout RunRecord, _ file: FileHandle) async throws {
     try folder.makeConfig()
-    let token = try await token()
+    let token = try await RobotToken.read(config: config, runner: runner)
     let settings = try await WorkerSettings.onMain(config: config, token: token, runner: runner)
     let environment = WorkerEnvironment(
       request: record.request,
@@ -143,17 +141,6 @@ public struct Supervisor: Sendable {
     }
     try log.finish()
     return exitCode
-  }
-
-  private func token() async throws -> String {
-    let result = try await runner.run(
-      Command(
-        "security",
-        ["find-generic-password", "-a", config.robotLogin, "-s", config.tokenService, "-w"]
-      )
-    )
-    guard result.exitCode == 0, !result.text.isEmpty else { throw Problem.noToken(result.message) }
-    return result.text
   }
 
   /// Each write goes to the end, because the starter and the supervisor both write.

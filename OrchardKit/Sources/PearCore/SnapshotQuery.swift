@@ -7,6 +7,14 @@ let snapshotQuery = """
   query($owner: String!, $repo: String!) {
     repository(owner: $owner, name: $repo) {
       nameWithOwner
+      defaultBranchRef {
+        target {
+          ... on Commit {
+            core: history(first: 1, path: "OrchardKit/Sources/PearCore") { nodes { oid committedDate } }
+            tool: history(first: 1, path: "OrchardKit/Sources/pear") { nodes { oid committedDate } }
+          }
+        }
+      }
       issues(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: ASC}) {
         pageInfo { hasNextPage }
         nodes {

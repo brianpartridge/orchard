@@ -53,7 +53,26 @@ public struct CommandRunner: Sendable {
 }
 
 extension CommandRunner {
-  public static let live = CommandRunner { command in
+  /// A command that hangs would keep the lock of the tick, and then pear does nothing.
+  public static let live = live(timeLimit: .seconds(60))
+
+  public static func live(timeLimit: Duration) -> CommandRunner {
+    live(timeLimit: timeLimit) { try await Task.sleep(for: $0) }
+  }
+
+  /// - Parameter wait: Tests give their own, so they do not wait.
+  static func live(
+    timeLimit: Duration,
+    wait: @escaping @Sendable (Duration) async throws -> Void
+  ) -> CommandRunner {
+    CommandRunner { try await run($0, timeLimit, wait) }
+  }
+
+  private static func run(
+    _ command: Command,
+    _ timeLimit: Duration,
+    _ wait: @escaping @Sendable (Duration) async throws -> Void
+  ) async throws -> CommandResult {
     let input = try temporaryFile()
     try input.write(contentsOf: Data(command.input.utf8))
     try input.seek(toOffset: 0)
@@ -69,22 +88,72 @@ extension CommandRunner {
     process.standardOutput = output
     process.standardError = errorOutput
 
-    let exitCode = try await withCheckedThrowingContinuation { continuation in
-      process.terminationHandler = { process in
-        let signalOffset: Int32 = process.terminationReason == .uncaughtSignal ? 128 : 0
-        continuation.resume(returning: signalOffset + process.terminationStatus)
-      }
-      do {
-        try process.run()
-      } catch {
-        continuation.resume(throwing: error)
-      }
+    let (ends, end) = AsyncStream.makeStream(of: Int32.self)
+    process.terminationHandler = { process in
+      let signalOffset: Int32 = process.terminationReason == .uncaughtSignal ? 128 : 0
+      end.yield(signalOffset + process.terminationStatus)
+      end.finish()
     }
+    try Task.checkCancellation()
+    try process.run()
+
+    // A cancelled caller still waits for the end of the command. Without that, the tick can
+    // let its lock go while `git` still changes a worktree. A task of its own does this,
+    // because a cancelled task cannot wait.
+    let (cancellation, cancel) = AsyncStream.makeStream(of: Never.self)
+    let supervision = Task { await supervise(process, ends, cancellation, timeLimit, wait) }
+    let (exitCode, isLate) = await withTaskCancellationHandler {
+      await supervision.value
+    } onCancel: {
+      cancel.finish()
+    }
+    try Task.checkCancellation()
+    let note = isLate ? Data("pear stopped the command after \(timeLimit).\n".utf8) : Data()
     return CommandResult(
       exitCode: exitCode,
       output: try contents(of: output),
-      errorOutput: try contents(of: errorOutput)
+      errorOutput: try contents(of: errorOutput) + note
     )
+  }
+
+  /// Waits for the end of a command. Stops it at the time limit or when `cancellation` ends.
+  private static func supervise(
+    _ process: Process,
+    _ ends: AsyncStream<Int32>,
+    _ cancellation: AsyncStream<Never>,
+    _ timeLimit: Duration,
+    _ wait: @escaping @Sendable (Duration) async throws -> Void
+  ) async -> (exitCode: Int32, isLate: Bool) {
+    await withTaskGroup(of: Int32?.self) { group in
+      group.addTask { await ends.first { _ in true } }
+      group.addTask {
+        guard (try? await wait(timeLimit)) != nil else { return nil }
+        process.terminate()
+        return nil
+      }
+      group.addTask {
+        for await _ in cancellation {}
+        // The end of the command cancels this group, and then there is nothing to stop.
+        guard !Task.isCancelled else { return nil }
+        process.terminate()
+        return nil
+      }
+      defer { group.cancelAll() }
+      var isLate = false
+      while let result = await group.next() {
+        if let exitCode = result { return (exitCode, isLate) }
+        guard !isLate else { continue }
+        isLate = true
+        // A command can ignore the first signal.
+        group.addTask {
+          guard (try? await wait(.seconds(5))) != nil, process.isRunning else { return nil }
+          kill(process.processIdentifier, SIGKILL)
+          return nil
+        }
+      }
+      // Not possible: the first task always gives the exit code.
+      return (128 + SIGKILL, isLate)
+    }
   }
 
   /// A file with no name. The system removes it when its last handle closes.

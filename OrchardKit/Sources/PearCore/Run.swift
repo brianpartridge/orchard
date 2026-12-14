@@ -69,4 +69,6 @@ public struct Run: Equatable, Sendable {
   public var state: State
   /// The end of its log. pear shows this in a public comment.
   public var logTail: String
+  /// Fable refused the run, so Opus did it.
+  public var usedFallbackModel = false
 }

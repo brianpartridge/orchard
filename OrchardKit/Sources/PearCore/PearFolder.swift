@@ -15,12 +15,19 @@ public struct PearFolder: Equatable, Sendable {
   /// The build products of each worktree. The sandbox of a worker allows no new git
   /// repository in the worktree, and Swift packages are git repositories.
   public var builds: URL { root.appending(path: "builds") }
+  /// Only one tick at a time has the lock on this file.
+  public var tickLock: URL { root.appending(path: "state/tick.lock") }
   public var runs: URL { root.appending(path: "state/runs") }
   public var gitConfig: URL { root.appending(path: "state/gitconfig") }
   public var gitHubConfig: URL { root.appending(path: "state/gh") }
 
   public func log(of record: RunRecord) -> URL {
     root.appending(path: "logs/\(record.request.ticket)/\(record.id).log")
+  }
+
+  /// The log of the failed CI jobs for one commit. The sandbox stops a worker that downloads it.
+  func ciLog(ticket: Int, sha: String) -> URL {
+    root.appending(path: "logs/\(ticket)/ci-\(sha).log")
   }
 
   /// Writes the `git` and `gh` config of pear-robot, only where they are missing.

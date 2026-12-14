@@ -7,6 +7,8 @@ public struct Snapshot: Equatable, Sendable {
   /// What GitHub has more of than one query returns. When this is not empty,
   /// the snapshot is not complete.
   public var truncated: [Truncation]
+  /// The newest commit on `main` that changed the code of pear.
+  public var newestPearCommit: String?
 
   /// A list that GitHub cut off.
   public struct Truncation: Equatable, Sendable, CustomStringConvertible {

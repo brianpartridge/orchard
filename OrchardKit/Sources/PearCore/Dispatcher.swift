@@ -4,9 +4,16 @@ import Foundation
 ///
 /// The rules are in plan 0000, under "pear: what runs next".
 public enum Dispatcher {
-  /// - Parameter runs: Every run on this Mac, also the ones that ended.
-  public static func plan(snapshot: Snapshot, runs: [Run], config: PearConfig = PearConfig()) -> [Action] {
-    var planner = Planner(snapshot: snapshot, runs: runs, config: config)
+  /// - Parameters:
+  ///   - runs: Every run on this Mac, also the ones that ended.
+  ///   - canStart: When this is false, the plan starts no worker. Everything else goes on.
+  public static func plan(
+    snapshot: Snapshot,
+    runs: [Run],
+    canStart: Bool = true,
+    config: PearConfig = PearConfig()
+  ) -> [Action] {
+    var planner = Planner(snapshot: snapshot, runs: runs, canStart: canStart, config: config)
     planner.judgeEndedRuns()
     planner.continueRunningTickets()
     planner.startReadyTickets()
@@ -16,6 +23,7 @@ public enum Dispatcher {
 
 private struct Planner {
   let snapshot: Snapshot
+  let canStart: Bool
   let config: PearConfig
   var runs: [Run]
   /// The workers that live now, and the ones that this plan starts.
@@ -34,8 +42,9 @@ private struct Planner {
   /// the snapshot. Then only a ticket with a PR goes on.
   let showsEveryItem: Bool
 
-  init(snapshot: Snapshot, runs: [Run], config: PearConfig) {
+  init(snapshot: Snapshot, runs: [Run], canStart: Bool, config: PearConfig) {
     self.snapshot = snapshot
+    self.canStart = canStart
     self.runs = runs
     self.config = config
     live = runs.filter { $0.state == .live }.map(\.request)
@@ -62,6 +71,14 @@ private struct Planner {
     for index in runs.indices where runs[index].state == .ended {
       guard let outcome = outcome(of: runs[index]) else { continue }
       runs[index].state = .judged(outcome)
+      // Before `finishRun`: if this fails, the next tick judges the run again.
+      if runs[index].usedFallbackModel,
+        let pullRequest = snapshot.pullRequests.first(where: { $0.number == runs[index].request.pullRequest }
+        ),
+        !pullRequest.labels.contains(Label.modelFallback)
+      {
+        actions.append(.addLabel(Label.modelFallback, to: pullRequest.number))
+      }
       actions.append(.finishRun(id: runs[index].id, outcome))
     }
   }
@@ -234,20 +251,38 @@ private struct Planner {
     let start =
       sharing(ticket, pullRequest).compactMap { newestComment(on: $0, by: config.gateLogin) }.max()
       ?? .distantPast
-    let failed = runs.filter {
-      $0.request.isSameJob(as: request) && $0.state == .judged(.unfinished) && $0.startedAt > start
-    }
+    let earlier = runs.filter { $0.request.isSameJob(as: request) && $0.startedAt > start }
+    let failed = earlier.filter { $0.state == .judged(.unfinished) }
     if failed.count >= 2, let last = failed.max(by: { $0.startedAt < $1.startedAt }) {
-      actions.append(.addLabel(Label.stuck, to: ticket.number))
-      actions.append(.comment(stuckComment(last), on: ticket.number))
+      markStuck(ticket, stuckComment(last))
+      return
+    }
+    // Each run did its job, but the PR needs the same job again. More runs do not help.
+    if earlier.count(where: { $0.state == .judged(.finished) }) >= 3 {
+      markStuck(ticket, loopComment(role))
       return
     }
 
+    guard canStart else { return }
     let taken = live.filter { $0.role == role }.map(\.worker)
     guard let worker = role.workers.first(where: { !taken.contains($0) }) else { return }
     request.worker = worker
     live.append(request)
     actions += first + [.start(request)]
+  }
+
+  mutating func markStuck(_ ticket: Ticket, _ comment: String) {
+    // The comment is first. pear skips a ticket with the label, so it would never try a
+    // comment that failed again.
+    actions.append(.comment(comment, on: ticket.number))
+    actions.append(.addLabel(Label.stuck, to: ticket.number))
+  }
+
+  func loopComment(_ role: Role) -> String {
+    """
+    The \(role.rawValue) ran three times for the same commit, and the PR still needs it, so pear does not \
+    start it again. To try again, write a comment here, then remove the label `\(Label.stuck)`.
+    """
   }
 
   func stuckComment(_ run: Run) -> String {
@@ -325,7 +360,7 @@ private struct Planner {
 
 extension PullRequest {
   /// pear acts only on a PR that a worker opened in this repo.
-  fileprivate func isFromWorker(_ config: PearConfig) -> Bool {
+  func isFromWorker(_ config: PearConfig) -> Bool {
     author == config.robotLogin && !isFromFork
   }
 }

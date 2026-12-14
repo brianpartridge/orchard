@@ -92,5 +92,7 @@ test-host:
 	@if [ -f $(PACKAGE)/Package.swift ]; then swift test --package-path $(PACKAGE) --no-parallel $(SWIFTPM_FLAGS); else echo "test-host: no package yet"; fi
 
 # Builds the dispatcher for this Mac. Brian runs it; pear never updates itself.
+# The second file lets pear see that main has newer code than this build.
 install-pear:
 	swift build -c release --package-path $(PACKAGE) --product pear $(SWIFTPM_FLAGS)
+	git log -1 --format=%H -- $(PACKAGE)/Sources/PearCore $(PACKAGE)/Sources/pear >$(PACKAGE)/.build/release/pear.commit

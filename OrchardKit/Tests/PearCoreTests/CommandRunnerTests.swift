@@ -1,6 +1,7 @@
 import Foundation
-import PearCore
 import Testing
+
+@testable import PearCore
 
 @Suite struct CommandRunnerTests {
   @Test func returnsOutputAndExitCode() async throws {
@@ -34,6 +35,57 @@ import Testing
     let result = try await CommandRunner.live.run(Command("pear-no-such-command"))
 
     #expect(result.exitCode == 127)
+  }
+
+  @Test func stopsACommandThatTakesTooLong() async throws {
+    let result = try await CommandRunner.live(timeLimit: .zero).run(Command("tail", ["-f", "/dev/null"]))
+
+    #expect(result.exitCode == 128 + SIGTERM)
+    #expect(result.errorOutput == Data("pear stopped the command after 0.0 seconds.\n".utf8))
+  }
+
+  @Test func killsACommandThatIgnoresTheFirstSignal() async throws {
+    let home = try TemporaryFolder()
+    try home.gate()
+    let script = try home.script(
+      "deaf.sh",
+      "trap '' TERM; read -r line < \"$here/gate\"; exec tail -f /dev/null"
+    )
+    let runner = CommandRunner.live(timeLimit: .zero) { duration in
+      // The script reads the gate only after it ignores the signal.
+      if duration == .zero { try home.release() }
+    }
+
+    #expect(try await runner.run(Command(script, [])).exitCode == 128 + SIGKILL)
+  }
+
+  @Test func stopsTheCommandBeforeACancelledCallerReturns() async throws {
+    let home = try TemporaryFolder()
+    try home.gate()
+    let script = try home.script(
+      "deaf.sh",
+      "trap '' TERM; echo $$ > \"$here/pid\"; read -r line < \"$here/gate\"; exec tail -f /dev/null"
+    )
+    let (starts, start) = AsyncStream.makeStream(of: Never.self)
+    let runner = CommandRunner.live(timeLimit: .seconds(60)) { duration in
+      guard duration == .seconds(60) else { return }
+      try home.release()
+      start.finish()
+      // The time limit never comes.
+      let (never, end) = AsyncStream.makeStream(of: Never.self)
+      for await _ in never {}
+      end.finish()
+      throw CancellationError()
+    }
+
+    let run = Task { try await runner.run(Command(script)) }
+    for await _ in starts {}
+    run.cancel()
+
+    await #expect(throws: CancellationError.self) { try await run.value }
+    let text = try String(contentsOf: home.url.appending(path: "pid"), encoding: .utf8)
+    let id = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+    #expect(kill(id, 0) == -1)
   }
 
   @Test func reportsASignal() async throws {
