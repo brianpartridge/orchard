@@ -19,6 +19,7 @@ let package = Package(
   ],
   products: [
     .library(name: "AppletKit", targets: ["AppletKit"]),
+    .library(name: "AppletRegistry", targets: ["AppletRegistry"]),
     .library(name: "Platform", targets: ["Platform"]),
     // The dispatcher, a Mac tool. PearCore has no product, so the app cannot link it.
     .executable(name: "pear", targets: ["pear"]),
@@ -40,13 +41,25 @@ let package = Package(
     .target(
       name: "AppletKit",
       dependencies: [
-        .product(name: "URLRouting", package: "swift-url-routing")
+        .product(name: "Dependencies", package: "swift-dependencies"),
+        .product(name: "DependenciesMacros", package: "swift-dependencies"),
+        .product(name: "URLRouting", package: "swift-url-routing"),
       ],
       swiftSettings: swiftSettings
     ),
     .testTarget(
       name: "AppletKitTests",
       dependencies: ["AppletKit"],
+      swiftSettings: swiftSettings
+    ),
+    .target(
+      name: "AppletRegistry",
+      dependencies: ["AppletKit"],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "AppletRegistryTests",
+      dependencies: ["AppletRegistry"],
       swiftSettings: swiftSettings
     ),
     // Helpers for test targets only, so it has no product.
