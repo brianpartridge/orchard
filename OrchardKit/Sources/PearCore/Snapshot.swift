@@ -1,14 +1,16 @@
 /// Everything that pear knows about the repo at one moment.
 public struct Snapshot: Equatable, Sendable {
-  /// The open issues with the label `ticket`, oldest first.
+  /// The open issues with the label `ticket` from a trusted person, oldest first.
   public var tickets: [Ticket]
-  /// The open PRs, oldest first.
+  /// The open PRs of pear-robot, oldest first.
   public var pullRequests: [PullRequest]
   /// What GitHub has more of than one query returns. When this is not empty,
   /// the snapshot is not complete.
   public var truncated: [Truncation]
   /// The newest commit on `main` that changed the code of pear.
   public var newestPearCommit: String?
+  /// Open issues with the label `ticket` from anyone else. pear never works on them.
+  public var untrustedTickets: [Int] = []
 
   /// A list that GitHub cut off.
   public struct Truncation: Equatable, Sendable, CustomStringConvertible {
@@ -44,6 +46,10 @@ extension Snapshot {
     ]
     lines += tickets.filter { !$0.missing.isEmpty }.map { ticket in
       "#\(ticket.number) has no \(ticket.missing.joined(separator: ", "))"
+    }
+    lines += untrustedTickets.map { "Ignored: the author of ticket #\($0) is not trusted" }
+    lines += pullRequests.filter { $0.untrustedThreadCount > 0 }.map {
+      "PR #\($0.number) waits for you: the author of an open thread is not trusted"
     }
     lines += truncated.map { "Not complete: GitHub has more \($0) than pear reads" }
     return lines.joined(separator: "\n")

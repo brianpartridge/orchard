@@ -57,7 +57,6 @@ private struct Planner {
         .filter { ![.epicLabels, .labelEvents, .comments].contains($0.list) }
         .compactMap(\.number)
     )
-    // Anyone can open a PR with a long list of issues. It must not stop the work.
     let workerPRs = Set(snapshot.pullRequests.filter { $0.isFromWorker(config) }.map(\.number))
     showsEveryItem = snapshot.truncated.allSatisfy { truncation in
       guard let number = truncation.number, known.contains(number) else { return false }
@@ -181,7 +180,10 @@ private struct Planner {
       return .shepherd
     }
     if prReview == .failure { return .critic }
-    if ci.allSatisfy({ $0 == .success }), prReview == .success, !pullRequest.autoMergeIsOn {
+    // With a thread that no worker may answer, a shepherd could not finish.
+    if ci.allSatisfy({ $0 == .success }), prReview == .success, !pullRequest.autoMergeIsOn,
+      pullRequest.untrustedThreadCount == 0
+    {
       return .shepherd
     }
     return nil

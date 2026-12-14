@@ -54,7 +54,10 @@ public struct PullRequest: Equatable, Sendable {
   public var labels: Set<String>
   /// The issues of this repo that close when this PR merges.
   public var closingIssues: [Int]
+  /// The open threads that a trusted person or bot started. A shepherd answers these.
   public var openThreadCount: Int
+  /// The other open threads. They stop the merge until the owner resolves them.
+  public var untrustedThreadCount = 0
   /// The last 50, oldest first.
   public var labelEvents: [LabelEvent]
   /// The newest state of each CI job on `headSHA`, by name. A job that has not

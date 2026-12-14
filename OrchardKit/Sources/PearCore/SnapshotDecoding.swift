@@ -2,13 +2,22 @@ import Foundation
 
 extension Snapshot {
   /// Reads the reply to `snapshotQuery`.
-  init(graphQLResponse: Data, projectNumber: Int) throws {
+  init(graphQLResponse: Data, config: PearConfig) throws {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    let repository = try decoder.decode(Response.self, from: graphQLResponse).data.repository
+    let data = try decoder.decode(Response.self, from: graphQLResponse).data
+    let repository = data.repository
+    let issueLists = [repository.ownerIssues, repository.robotIssues]
+    let issues = issueLists.flatMap(\.nodes).sorted { $0.number < $1.number }
+    let repo = repository.nameWithOwner
+    // pear-robot can have PRs in other repos.
+    let openPullRequests = data.robot.pullRequests.nodes.filter { $0.repository.nameWithOwner == repo }
 
-    tickets = repository.issues.nodes.filter(\.isTicket).map { Ticket($0, projectNumber: projectNumber) }
-    pullRequests = repository.pullRequests.nodes.map { PullRequest($0, repo: repository.nameWithOwner) }
+    tickets = issues.filter(\.isTicket).map { Ticket($0, projectNumber: config.projectNumber) }
+    pullRequests = openPullRequests.map { PullRequest($0, repo: repo, trusted: config.trustedLogins) }
+    untrustedTickets = repository.newestTickets.nodes
+      .filter { !config.trustedLogins.contains($0.author?.name ?? "") }
+      .map(\.number)
 
     let main = repository.defaultBranchRef?.target
     newestPearCommit =
@@ -16,12 +25,12 @@ extension Snapshot {
       .max { $0.committedDate < $1.committedDate }?.oid
 
     truncated = []
-    if repository.issues.hasMore { truncated.append(Truncation(list: .openIssues)) }
-    if repository.pullRequests.hasMore { truncated.append(Truncation(list: .openPullRequests)) }
-    for issue in repository.issues.nodes {
+    if issueLists.contains(where: \.hasMore) { truncated.append(Truncation(list: .openIssues)) }
+    if data.robot.pullRequests.hasMore { truncated.append(Truncation(list: .openPullRequests)) }
+    for issue in issues {
       truncated += issue.truncated.map { Truncation(list: $0, number: issue.number) }
     }
-    for pullRequest in repository.pullRequests.nodes {
+    for pullRequest in openPullRequests {
       truncated += pullRequest.truncated.map { Truncation(list: $0, number: pullRequest.number) }
     }
   }
@@ -70,7 +79,7 @@ extension Ticket {
       epic: issue.parent.map { Epic(number: $0.number, labels: $0.labels.names) },
       blockers: issue.blockedBy.nodes.map { Blocker(number: $0.number, isClosed: $0.state == "CLOSED") },
       comments: issue.comments.nodes.map {
-        Comment(author: $0.author?.login, createdAt: $0.createdAt, body: $0.body)
+        Comment(author: $0.author?.name, createdAt: $0.createdAt, body: $0.body)
       },
       status: item?.status?.name.flatMap { Status(rawValue: $0) },
       priority: item?.priority?.name.flatMap { Priority(rawValue: $0) },
@@ -81,14 +90,17 @@ extension Ticket {
 }
 
 extension PullRequest {
-  fileprivate init(_ node: Response.PullRequest, repo: String) {
+  fileprivate init(_ node: Response.PullRequest, repo: String, trusted: Set<String>) {
     let commit = node.commits.nodes.last?.commit
     // A push can arrive while GitHub answers. Checks of an older commit do not count.
     let contexts = (commit?.oid == node.headRefOid ? commit?.statusCheckRollup?.contexts.nodes : nil) ?? []
+    let openThreads = node.reviewThreads.nodes.filter { !$0.isResolved }
+    // An account that no longer exists has no name, so nobody knows who it was.
+    let trustedThreads = openThreads.filter { trusted.contains($0.comments.nodes.first?.author?.name ?? "") }
     self.init(
       number: node.number,
       title: node.title,
-      author: node.author?.login,
+      author: node.author?.name,
       isDraft: node.isDraft,
       isFromFork: node.isCrossRepository,
       headBranch: node.headRefName,
@@ -100,7 +112,8 @@ extension PullRequest {
       closingIssues: node.closingIssuesReferences.nodes.filter { $0.repository.nameWithOwner == repo }.map(
         \.number
       ),
-      openThreadCount: node.reviewThreads.nodes.count { !$0.isResolved },
+      openThreadCount: trustedThreads.count,
+      untrustedThreadCount: openThreads.count - trustedThreads.count,
       labelEvents: node.timelineItems.nodes.map {
         LabelEvent(
           kind: $0.type == "LabeledEvent" ? .added : .removed,
@@ -139,10 +152,20 @@ private struct Response: Decodable {
   var data: Payload
 
   struct Payload: Decodable {
+    struct Robot: Decodable { var pullRequests: Connection<PullRequest> }
+
     var repository: Repository
+    var robot: Robot
   }
 
+  struct RepositoryName: Decodable { var nameWithOwner: String }
+
   struct Repository: Decodable {
+    struct AuthoredIssue: Decodable {
+      var number: Int
+      var author: Author?
+    }
+
     struct Branch: Decodable { var target: Target? }
 
     struct Target: Decodable {
@@ -157,8 +180,9 @@ private struct Response: Decodable {
 
     var nameWithOwner: String
     var defaultBranchRef: Branch?
-    var issues: Connection<Issue>
-    var pullRequests: Connection<PullRequest>
+    var ownerIssues: Connection<Issue>
+    var robotIssues: Connection<Issue>
+    var newestTickets: Connection<AuthoredIssue>
   }
 
   struct Connection<Node: Decodable>: Decodable {
@@ -175,6 +199,15 @@ private struct Response: Decodable {
   }
 
   struct Account: Decodable { var login: String }
+
+  /// GitHub gives the login of a bot without `[bot]`, and a person can have that login.
+  struct Author: Decodable {
+    var login: String
+    var type: String
+
+    var name: String { type == "Bot" ? "\(login)[bot]" : login }
+  }
+
   struct Named: Decodable { var name: String }
   struct Numbered: Decodable { var number: Int }
 
@@ -202,7 +235,7 @@ private struct Response: Decodable {
     }
 
     struct Comment: Decodable {
-      var author: Account?
+      var author: Author?
       var createdAt: Date
       var body: String
     }
@@ -222,13 +255,16 @@ private struct Response: Decodable {
     struct AutoMerge: Decodable {}
 
     struct ClosingIssue: Decodable {
-      struct Repository: Decodable { var nameWithOwner: String }
-
       var number: Int
-      var repository: Repository
+      var repository: RepositoryName
     }
 
-    struct ReviewThread: Decodable { var isResolved: Bool }
+    struct ReviewThread: Decodable {
+      struct Comment: Decodable { var author: Author? }
+
+      var isResolved: Bool
+      var comments: Connection<Comment>
+    }
 
     struct LabelEvent: Decodable {
       var type: String
@@ -248,7 +284,8 @@ private struct Response: Decodable {
 
     var number: Int
     var title: String
-    var author: Account?
+    var repository: RepositoryName
+    var author: Author?
     var isDraft: Bool
     var isCrossRepository: Bool
     var headRefName: String
