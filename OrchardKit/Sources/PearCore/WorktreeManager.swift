@@ -1,6 +1,7 @@
 import Foundation
 
-/// Makes the folder that a worker works in. It never deletes or resets one.
+/// Makes the folder that a worker works in. It never resets one, and removes one only
+/// when all of its work is in a merged PR.
 public struct WorktreeManager: Sendable {
   public enum Problem: Error, Equatable, CustomStringConvertible {
     case git(String)
@@ -9,6 +10,7 @@ public struct WorktreeManager: Sendable {
     case otherBranch(String, expected: String)
     case hasChanges(String)
     case unknownCommits(String)
+    case notInThePullRequest(String)
     case noPullRequest
     case noMain
 
@@ -21,6 +23,8 @@ public struct WorktreeManager: Sendable {
       case .hasChanges(let path): "\(path) has work that is nowhere else, so pear leaves it alone."
       case .unknownCommits(let branch):
         "The local branch \(branch) has commits that are not on GitHub, so pear leaves it alone."
+      case .notInThePullRequest(let path):
+        "\(path) has commits that are not in the merged PR, so pear leaves it alone."
       case .noPullRequest: "A review needs a PR."
       case .noMain: "The remote has no branch main."
       }
@@ -104,6 +108,31 @@ public struct WorktreeManager: Sendable {
     let branches = try await git(["for-each-ref", "--count=1", "--contains", "HEAD"], in: worktree)
     guard changes.isEmpty, !branches.isEmpty else { throw Problem.hasChanges(worktree.path) }
     try await git(["switch", "--no-overwrite-ignore", "--detach", sha], in: worktree)
+  }
+
+  /// The branch of a worktree. Nothing when it has none, or is not there.
+  func branch(of worktree: URL) async throws -> String? {
+    guard try await exists(worktree) else { return nil }
+    let branch = try await git(["branch", "--show-current"], in: worktree)
+    return branch.isEmpty ? nil : branch
+  }
+
+  /// Removes a worktree whose work is all in `mergedHead`, the head commit of a merged PR.
+  /// Brian approved this in decision 5 of the plan. It never forces, and the branch stays.
+  ///
+  /// git itself refuses a worktree with a changed or untracked file. pear checks that first,
+  /// to say why the worktree stays.
+  func retire(_ worktree: URL, mergedHead: String) async throws {
+    guard try await exists(worktree) else { return }
+    let changes = try await git(["status", "--porcelain", "--untracked-files=all"], in: worktree)
+    guard changes.isEmpty else { throw Problem.hasChanges(worktree.path) }
+    // From GitHub, because a worker can change each object and ref in the clone.
+    try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", mergedHead])
+    let head = try await git(["rev-parse", "--verify", "HEAD"], in: worktree)
+    guard try await succeeds(["merge-base", "--is-ancestor", head, mergedHead]) else {
+      throw Problem.notInThePullRequest(worktree.path)
+    }
+    try await git(["worktree", "remove", worktree.path])
   }
 
   private func exists(_ worktree: URL) async throws -> Bool {
