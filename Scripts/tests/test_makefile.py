@@ -148,6 +148,22 @@ class Flags(Sandbox):
             self.assertIn(" build -destination 'generic/", line)
         self.assertNotIn("simctl", commands)
 
+    def test_archives_need_no_signing(self) -> None:
+        self.assertEqual(self.make("archive").returncode, 0)
+        self.assertEqual(self.make("archive-mac").returncode, 0)
+        archives = [line for line in self.recorded().splitlines() if " archive " in line]
+        self.assertEqual(len(archives), 2)
+        self.assertIn("-destination generic/platform=iOS -archivePath .build/xcode/Archives/Orchard-iOS.xcarchive", archives[0])
+        self.assertIn("-destination generic/platform=macOS,variant=Mac Catalyst -archivePath .build/xcode/Archives/Orchard-Mac.xcarchive", archives[1])
+        for line in archives:
+            self.assertIn("CODE_SIGNING_ALLOWED=NO", line)
+
+    def test_a_failed_archive_fails_make(self) -> None:
+        self.stub("xcodebuild", "exit 65")
+        self.stub("xcbeautify", "cat")
+        self.assertNotEqual(self.make("archive").returncode, 0)
+        self.assertNotEqual(self.make("archive-mac").returncode, 0)
+
     def test_host_tests_run_one_at_a_time(self) -> None:
         self.make("test-host")
         self.assertIn("swift test --package-path OrchardKit --no-parallel", self.recorded())
