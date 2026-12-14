@@ -33,13 +33,16 @@ import Testing
 
   private var store: RunStore { RunStore(folder: folder.runs) }
 
-  /// - Parameter fails: Each `gh` command that contains this text fails.
+  /// - Parameters:
+  ///   - fails: Each `gh` command that contains this text fails.
+  ///   - replies: The output of a `gh` command, by its arguments.
   private func tick(
     _ tickets: [Ticket],
     _ pullRequests: [PullRequest] = [],
     newestPearCommit: String? = nil,
     freeSpace: Int = 50_000_000_000,
-    fails: String? = nil
+    fails: String? = nil,
+    replies: [String: String] = [:]
   ) -> Tick {
     Tick(
       folder: folder,
@@ -54,6 +57,7 @@ import Testing
           if let fails, line.contains(fails) {
             return CommandResult(exitCode: 1, errorOutput: Data("no".utf8))
           }
+          if let reply = replies[line] { return CommandResult(output: Data(reply.utf8)) }
           if line.contains("check-runs") { return CommandResult(output: Data("7\n8\n".utf8)) }
           if line.contains("--job 7") { return CommandResult(output: Data("lint failed\n".utf8)) }
           if line.contains("--job 8") { return CommandResult(output: Data("test failed\n".utf8)) }
@@ -319,6 +323,23 @@ import Testing
         "This pear is older than commit bbbbbbb on main. Run `make install-pear`."
       ]
     )
+  }
+
+  @Test func retiresAMergedWorktreeAfterTheActions() async throws {
+    let manager = WorktreeManager(
+      folder: folder,
+      runner: CommandRunner { command in
+        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
+      }
+    )
+    let review = try await manager.prepare(request(.reviewer, "review", sha: head), branch: "pear/1-a-ticket")
+    let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
+
+    try await tick([], replies: [pullRequest: #"{"state": "MERGED", "headRefOid": "\#(head)"}"#]).run()
+
+    #expect(!FileManager.default.fileExists(atPath: review.path))
+    #expect(calls.lines == ["gh \(pullRequest)"])
+    #expect(calls.printed.last == "Done: Remove the worktree review-100, because its PR merged")
   }
 
   @Test func stopsAtARecordThatItCannotRead() async throws {

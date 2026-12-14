@@ -47,7 +47,7 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 
 | Command | Use |
 | --- | --- |
-| `pear status` | Shows the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing. It changes nothing. |
+| `pear status` | Shows the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing, and each worktree of merged work that the last tick kept. It changes nothing. |
 | `pear tick` | Takes the next steps once, and exits. launchd runs it every 5 minutes. |
 | `pear tick --dry-run` | Shows the steps and changes nothing. |
 | `pear run-worker <run>` | Runs the worker of one saved run. `pear tick` starts it. Do not run it by hand. |
@@ -94,6 +94,7 @@ A setting of the repo also lets only collaborators open PRs. A second one does t
 - **When CI failed,** `pear` saves the failed steps in `logs/<issue>/ci-<sha>.log` before it starts the shepherd, because the sandbox stops that download.
 - **With less than 20 GB free,** `pear` starts no worker and says so.
 - **When `main` has newer code of `pear`** than the installed build, each tick says so. Run `make install-pear`.
+- **After the actions, `pear` retires merged worktrees** (decision 5 of the plan). It removes `worktrees/<issue>` when the issue is closed and a PR from its branch merged, and `worktrees/review-<pr>` when that PR merged. Each one must have no live run, no changed or untracked file, and a `HEAD` that is in the head commit of the merged PR. `pear` fetches that commit from GitHub, because a worker can change the refs of the clone. Then `pear` runs `git worktree remove` with no force flag. The branch, the logs, the run records and `builds/<worktree>` stay. A worktree that fails a check stays, the tick says why, and `pear status` names it until a later tick removes it. The list is in `state/kept-worktrees.json`. A dry run retires nothing.
 
 ## How pear starts a worker
 
