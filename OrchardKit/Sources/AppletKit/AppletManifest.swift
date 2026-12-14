@@ -1,0 +1,104 @@
+import SwiftUI
+
+/// Everything the shell knows about an applet before it opens it.
+public struct AppletManifest: Sendable {
+  public var id: AppletID
+  /// The name on the applet's tile.
+  public var displayName: LocalizedStringResource
+  /// The SF Symbol on the applet's tile.
+  public var symbol: String
+  public var tint: Color
+  public var capabilities: [AppletCapability]
+  /// The launcher hides the applet on a platform that is not here.
+  public var platforms: Set<AppletPlatform>
+  public var visibility: AppletVisibility
+
+  public init(
+    id: AppletID,
+    displayName: LocalizedStringResource,
+    symbol: String,
+    tint: Color,
+    capabilities: [AppletCapability] = [],
+    platforms: Set<AppletPlatform> = Set(AppletPlatform.allCases),
+    visibility: AppletVisibility = .visible
+  ) {
+    self.id = id
+    self.displayName = displayName
+    self.symbol = symbol
+    self.tint = tint
+    self.capabilities = capabilities
+    self.platforms = platforms
+    self.visibility = visibility
+  }
+
+  /// How many pending local notifications the applet may keep. With no
+  /// notification capability, it is 0.
+  public var notificationBudget: Int {
+    capabilities.reduce(0) { total, capability in
+      guard case .localNotifications(let budget) = capability else { return total }
+      return total + budget
+    }
+  }
+}
+
+/// A system service that an applet must declare before the shell lets it use it.
+public enum AppletCapability: Hashable, Sendable {
+  /// Up to `budget` pending local notifications at a time.
+  case localNotifications(budget: Int)
+  /// A background refresh task named `net.brianpartridge.orchard.<id>.<task>`.
+  case backgroundRefresh(task: String)
+}
+
+public enum AppletPlatform: Hashable, Sendable, CaseIterable {
+  case iPhone
+  case iPad
+  case mac
+}
+
+/// A hidden applet is not on the launcher, but keeps its data and its links.
+public enum AppletVisibility: Hashable, Sendable {
+  case visible
+  case hidden
+}
+
+extension AppletManifest {
+  /// iOS keeps at most this many pending local notifications for the whole app,
+  /// and silently drops the rest. Every applet shares them.
+  public static let notificationLimit = 64
+
+  /// A rule that a set of manifests breaks.
+  public enum Violation: Hashable, Sendable {
+    case badID(String)
+    case repeatedID(AppletID)
+    case negativeNotificationBudget(AppletID)
+    /// The budgets of every applet add up to more than `notificationLimit`.
+    case notificationBudgetsOverLimit(total: Int)
+  }
+
+  /// Every rule that `manifests` break together, in the order of the manifests.
+  /// A repeated id is named once.
+  public static func violations(in manifests: [AppletManifest]) -> [Violation] {
+    var violations: [Violation] = []
+    var seen: Set<AppletID> = []
+    var repeated: Set<AppletID> = []
+    var total = 0
+    for manifest in manifests {
+      if AppletID(rawValue: manifest.id.rawValue) == nil {
+        violations.append(.badID(manifest.id.rawValue))
+      }
+      if !seen.insert(manifest.id).inserted, repeated.insert(manifest.id).inserted {
+        violations.append(.repeatedID(manifest.id))
+      }
+      let budget = manifest.notificationBudget
+      if budget < 0 {
+        violations.append(.negativeNotificationBudget(manifest.id))
+      } else {
+        total += budget
+      }
+    }
+    if total > notificationLimit {
+      violations.append(.notificationBudgetsOverLimit(total: total))
+    }
+    return violations
+  }
+}
