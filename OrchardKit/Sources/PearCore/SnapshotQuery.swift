@@ -24,7 +24,8 @@ let snapshotQuery = """
         states: OPEN, first: 100, filterBy: {createdBy: $robot}, orderBy: {field: CREATED_AT, direction: ASC}
       ) { ...issues }
       # The ticket form gives the label to an issue from anyone. Only `pear status` reads this.
-      newestTickets: issues(states: OPEN, last: 20, labels: ["ticket"]) {
+      newestTickets: issues(states: OPEN, last: 100, labels: ["ticket"]) {
+        pageInfo { hasPreviousPage }
         nodes { number author { ...account } }
       }
     }

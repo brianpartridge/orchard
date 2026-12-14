@@ -18,6 +18,7 @@ extension Snapshot {
     untrustedTickets = repository.newestTickets.nodes
       .filter { !config.trustedLogins.contains($0.author?.name ?? "") }
       .map(\.number)
+    hasMoreUntrustedTickets = repository.newestTickets.hasMore
 
     let main = repository.defaultBranchRef?.target
     newestPearCommit =

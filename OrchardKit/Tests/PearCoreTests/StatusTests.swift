@@ -56,7 +56,8 @@ import Testing
       tickets: [ready, running, incomplete],
       pullRequests: [pullRequest { $0.untrustedThreadCount = 1 }],
       truncated: [Snapshot.Truncation(list: .openIssues)],
-      untrustedTickets: [22]
+      untrustedTickets: [22],
+      hasMoreUntrustedTickets: true
     )
 
     #expect(
@@ -66,6 +67,7 @@ import Testing
         Open PRs: 1
         #21 has no Test plan, Status in the Project
         Ignored: the author of ticket #22 is not trusted
+        Ignored: more tickets can have an author who is not trusted
         PR #100 waits for you: the author of an open thread is not trusted
         Not complete: GitHub has more open issues than pear reads
         """

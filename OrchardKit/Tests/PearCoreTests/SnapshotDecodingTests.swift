@@ -144,7 +144,21 @@ import Testing
   }
 
   @Test func namesTheTicketsOfOtherPeople() throws {
-    #expect(try recordedSnapshot().untrustedTickets == [13, 14])
+    let snapshot = try recordedSnapshot()
+
+    #expect(snapshot.untrustedTickets == [13, 14])
+    #expect(!snapshot.hasMoreUntrustedTickets)
+  }
+
+  @Test func saysWhenMoreTicketsCanBeFromOtherPeople() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""newestTickets":{"#,
+      with: #""newestTickets":{"pageInfo":{"hasPreviousPage":true},"#
+    )
+
+    #expect(snapshot.hasMoreUntrustedTickets)
+    // Other people cannot stop the work.
+    #expect(snapshot.truncated == [])
   }
 
   @Test func readsTheTicketsOfPearRobot() throws {

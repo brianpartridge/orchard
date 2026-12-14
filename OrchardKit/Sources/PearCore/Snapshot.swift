@@ -11,6 +11,9 @@ public struct Snapshot: Equatable, Sendable {
   public var newestPearCommit: String?
   /// Open issues with the label `ticket` from anyone else. pear never works on them.
   public var untrustedTickets: [Int] = []
+  /// GitHub has older tickets than the ones in `untrustedTickets`. This is not in `truncated`,
+  /// because anyone can cause it, and it must not stop the work.
+  public var hasMoreUntrustedTickets = false
 
   /// A list that GitHub cut off.
   public struct Truncation: Equatable, Sendable, CustomStringConvertible {
@@ -48,6 +51,9 @@ extension Snapshot {
       "#\(ticket.number) has no \(ticket.missing.joined(separator: ", "))"
     }
     lines += untrustedTickets.map { "Ignored: the author of ticket #\($0) is not trusted" }
+    if hasMoreUntrustedTickets {
+      lines.append("Ignored: more tickets can have an author who is not trusted")
+    }
     lines += pullRequests.filter { $0.untrustedThreadCount > 0 }.map {
       "PR #\($0.number) waits for you: the author of an open thread is not trusted"
     }
