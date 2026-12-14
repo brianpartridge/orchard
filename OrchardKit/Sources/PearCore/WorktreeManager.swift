@@ -141,7 +141,13 @@ public struct WorktreeManager: Sendable {
     guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
     // Not `text`, which trims the spaces at the ends of a name.
     let ignored = String(decoding: listing.output, as: UTF8.self).split(separator: "\0").map(String.init)
-    if let first = ignored.first(where: { !Self.isBuildProduct($0) }) {
+    // git also lists each untracked folder above an ignored path, such as `Sources/X/.claude/`
+    // above `Sources/X/.claude/.cc-writes/`. The paths below such a folder decide. A folder
+    // with nothing below it in the list is ignored as a whole, and decides itself.
+    let leaves = ignored.filter { path in
+      !(path.hasSuffix("/") && ignored.contains { $0 != path && $0.hasPrefix(path) })
+    }
+    if let first = leaves.first(where: { !Self.isBuildProduct($0) }) {
       throw Problem.ignoredFiles(worktree.path, first: first)
     }
     // From GitHub, because a worker can change each object and ref in the clone.
@@ -153,13 +159,20 @@ public struct WorktreeManager: Sendable {
     try await git(["worktree", "remove", worktree.path])
   }
 
-  /// The ignored folders that a build or Xcode makes again, from `.gitignore`.
-  private static let buildFolders: Set<Substring> = [".build", ".swiftpm", "DerivedData", "xcuserdata"]
+  /// The ignored folders that a build, Xcode or Claude Code makes again. `.cc-writes` holds
+  /// Claude Code's empty markers of the files that it wrote.
+  private static let buildFolders: Set<Substring> = [
+    ".build", ".swiftpm", "DerivedData", "xcuserdata", ".cc-writes",
+  ]
 
   /// - Parameter path: A path that `git ls-files --directory` gives, relative to the worktree.
+  ///   A folder ends with `/`.
   private static func isBuildProduct(_ path: String) -> Bool {
     let components = path.split(separator: "/")
-    return components.contains { buildFolders.contains($0) } || components.last == ".DS_Store"
+    let isBuildFolder = components.contains { buildFolders.contains($0) || $0.hasSuffix(".xcresult") }
+    // The host tests write `default.profraw`.
+    let isBuildFile = components.last.map { $0 == ".DS_Store" || $0.hasSuffix(".profraw") } ?? false
+    return isBuildFolder || isBuildFile
   }
 
   private func exists(_ worktree: URL) async throws -> Bool {
@@ -209,11 +222,12 @@ public struct WorktreeManager: Sendable {
   }
 
   /// Every `git` command of the worktree manager goes through this. A worker can write
-  /// `refs/replace` and `info/grafts` in the clone, and git then shows other content or
-  /// other parents.
+  /// `refs/replace`, `info/grafts` and `objects/info/commit-graph` in the clone, and git
+  /// then shows other content or other parents. git does not check the commit-graph's
+  /// checksum when it reads it.
   private func run(_ arguments: [String], in directory: URL? = nil) async throws -> CommandResult {
     let path = (directory ?? folder.clone).path
-    let options = ["--no-replace-objects", "-C", path]
+    let options = ["--no-replace-objects", "-c", "core.commitGraph=false", "-C", path]
     return try await runner.run(
       Command("git", options + arguments, environment: ["GIT_GRAFT_FILE": "/dev/null"])
     )

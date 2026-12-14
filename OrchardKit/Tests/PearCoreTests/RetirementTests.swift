@@ -212,13 +212,49 @@ import Testing
     )
   }
 
-  @Test func removesAWorktreeWithBuildProducts() async throws {
-    try ignore("CLAUDE.local.md\n.build/\n.DS_Store\n")
+  @Test func keepsAWorktreeWithIgnoredFilesInANewFolder() async throws {
+    try ignore("CLAUDE.local.md\n.build/\n")
     let (work, _) = try await mergedWork()
-    let build = work.appending(path: ".build/debug")
-    try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
-    try Data("product".utf8).write(to: build.appending(path: "product"))
+    let notes = work.appending(path: "Notes/More")
+    try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(
+      at: notes.appending(path: ".build"),
+      withIntermediateDirectories: true
+    )
+    try Data("product".utf8).write(to: notes.appending(path: ".build/product"))
+    try Data("notes".utf8).write(to: notes.appending(path: "CLAUDE.local.md"))
+
+    try await retire()
+
+    #expect(exists(work))
+    #expect(
+      kept == [
+        "Kept: the worktree 1 of closed work. \(work.path) has ignored files that no build makes, "
+          + "such as Notes/More/CLAUDE.local.md, so pear leaves it alone."
+      ]
+    )
+  }
+
+  /// The ignored files of a worktree where a worker ran `make verify`.
+  @Test func removesAWorktreeWithBuildProducts() async throws {
+    try ignore(
+      "CLAUDE.local.md\n.build/\n.swiftpm/\n.DS_Store\n*.profraw\n*.xcresult\n**/.claude/.cc-writes/\n"
+    )
+    let (work, _) = try await mergedWork()
+    for folder in [
+      ".build/debug", "OrchardKit/.build/debug", "OrchardKit/.swiftpm/configuration",
+      ".claude/.cc-writes", "OrchardKit/Sources/PearCore/.claude/.cc-writes", "Test.xcresult",
+    ] {
+      try FileManager.default.createDirectory(
+        at: work.appending(path: folder),
+        withIntermediateDirectories: true
+      )
+    }
+    try Data("product".utf8).write(to: work.appending(path: ".build/debug/product"))
+    try Data("product".utf8).write(to: work.appending(path: "OrchardKit/.build/debug/product"))
+    try Data("result".utf8).write(to: work.appending(path: "Test.xcresult/Info.plist"))
     try Data().write(to: work.appending(path: ".DS_Store"))
+    try Data().write(to: work.appending(path: "default.profraw"))
 
     try await retire()
 
