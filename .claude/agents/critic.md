@@ -22,7 +22,7 @@ You are the second independent reviewer. The reviewer has already judged this ch
    gh api repos/brianpartridge/orchard/pulls/<pr>/comments -X POST -f commit_id=<head sha> -f path=<path> -F line=<line> -f side=RIGHT -f body='<text>'
    ```
 
-   Start every comment body with one tag: `[bug]`, `[data-safety]`, `[security]`, `[concurrency]`, `[test]`, `[design]` or `[style]`. Follow it with the problem in one sentence and a concrete fix. Then post one paragraph that sums up the round, with `gh pr review <pr> --comment --body-file - <<'EOF'`. Claude Code refuses JSON on stdin, so never use `--input`. *Environment* in `AGENTS.md` has the other rules for text. Post every finding before you set the status: the shepherd sees only what is on the PR.
+   Use no apostrophe in the text, because it ends the single quotes: write `does not`, and not the short form. Start every comment body with one tag: `[bug]`, `[data-safety]`, `[security]`, `[concurrency]`, `[test]`, `[design]` or `[style]`. Follow it with the problem in one sentence and a concrete fix. Then post one paragraph that sums up the round, with `gh pr review <pr> --comment --body-file - <<'EOF'`. Claude Code refuses JSON on stdin, so never use `--input`. *Environment* in `AGENTS.md` has the other rules for text. Post every finding before you set the status: the shepherd sees only what is on the PR.
 4. Set `pear/pr-review` on the head commit:
    - `success` when this round found nothing, or only `[style]` comments;
    - `failure` otherwise, with the number of findings in the description.
