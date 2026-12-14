@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld new" : {
+      "comment" : "VoiceOver value of an applet tile with a badge."
+    }
+  },
+  "version" : "1.0"
+}
