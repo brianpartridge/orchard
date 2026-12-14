@@ -77,6 +77,18 @@ import Testing
     }
   }
 
+  /// GitHub does this when no Mac is free for the job.
+  @Test func aCancelledJobIsNotAFailure() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""conclusion":"FAILURE""#,
+      with: #""conclusion":"CANCELLED""#
+    )
+
+    let states = snapshot.pullRequests.flatMap(\.checks.values)
+    #expect(states.contains(.cancelled))
+    #expect(!states.contains(.failure))
+  }
+
   @Test func readsThatAPullRequestCanMerge() throws {
     let snapshot = try recordedSnapshot(
       replacing: #""mergeable":"UNKNOWN""#,

@@ -73,7 +73,7 @@ struct GitHubWriter {
 
 private let failedJobs = """
   .check_runs[] | select(.name == "lint" or .name == "test") | select(.status == "completed") \
-  | select(.conclusion | IN("success", "neutral", "skipped") | not) | .id
+  | select(.conclusion | IN("success", "neutral", "skipped", "cancelled") | not) | .id
   """
 
 private let statusQuery = """

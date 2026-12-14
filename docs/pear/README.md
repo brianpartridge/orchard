@@ -92,7 +92,8 @@ A setting of the repo also lets only collaborators open PRs. A second one does t
 - **Labels, comments and the Status** come from `pear-robot`. A comment from Brian's account counts as an answer from Brian.
 - **The end of a log in a comment** has only what the worker said, the names of its tools and the result. Errors of `pear` and `claude` stay in the log on the Mac, because they can have the output of a command. The comment has no output of commands, no home folder path and no email address.
 - **When CI failed,** `pear` saves the failed steps in `logs/<issue>/ci-<sha>.log` before it starts the shepherd, because the sandbox stops that download.
-- **With less than 20 GB free,** `pear` starts no worker and says so.
+- **With less than 20 GB free,** `pear` starts no worker and says so. The space that macOS can free when a program needs it counts as free.
+- **When GitHub cancels a CI job,** for example because no Mac is free, `pear` starts no shepherd for it. Each tick and `pear status` name the job. Start it again with `gh run rerun <run> --failed`.
 - **When `main` has newer code of `pear`** than the installed build, each tick says so. Run `make install-pear`.
 
 ## How pear starts a worker
@@ -104,7 +105,7 @@ A setting of the repo also lets only collaborators open PRs. A second one does t
 3. **The supervisor.** `pear run-worker <run>` runs in its own session, so it goes on when `pear tick` ends. It holds a lock on `state/runs/<run>.lock` while it lives. A run with no lock and no end time is dead.
 4. **The log.** `logs/<issue>/<run>.log` gets each event as one line while the worker runs. It also says why a worker did not start.
 
-Workers act on GitHub as `pear-robot`, never as Brian. The supervisor reads pear-robot's token from Brian's login keychain (saved in setup phase 2 with `security add-generic-password -a pear-robot -s pear-robot-github -w`) and gives it to the worker in the environment. It writes `[token]` in place of the token in the log, because the end of a log can go into a comment on GitHub.
+Workers act on GitHub as `pear-robot`, never as Brian. The supervisor reads pear-robot's token from Brian's login keychain (saved in setup phase 2 with `security add-generic-password -a pear-robot -s pear-robot-github -w`) and gives it to the worker in the environment. The token is a classic one with the scopes `repo`, `project`, `workflow`, `read:org` and `read:discussion`. Without the last two, `gh project item-edit` and some `gh pr` commands fail. It writes `[token]` in place of the token in the log, because the end of a log can go into a comment on GitHub.
 
 The supervisor starts this command in the worktree:
 
