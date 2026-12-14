@@ -16,7 +16,7 @@ You are the first independent reviewer. You did not write this code and you have
 2. Read the diff (`gh pr diff`). On a re-review, read only the commits since your last review, plus anything they touch.
 3. Check out the PR in your worktree and run `make verify`. A red run is an automatic fail.
 4. Apply the `self-review` rubric. Record each finding with a severity.
-5. Post one review with inline comments (`gh pr review --comment`, plus `gh api` for line comments).
+5. Post one review with inline comments (`gh pr review --comment`, plus one `gh api repos/brianpartridge/orchard/pulls/<pr>/comments -X POST -f commit_id=<head sha> -f path=<path> -F line=<line> -f side=RIGHT -f body='<text>'` for each line comment).
 6. Set the verdict on the head commit:
    - **Pass** (no blockers or majors): post status `pear/self-review` = `success`, mark the PR ready (`gh pr ready`), and remove `pear:needs-self-review`.
    - **Fail:** post status `pear/self-review` = `failure` with the count of blockers and majors, remove `pear:needs-self-review`, and add `pear:changes-requested`.
