@@ -20,6 +20,7 @@ let package = Package(
   products: [
     .library(name: "AppletKit", targets: ["AppletKit"]),
     .library(name: "AppletRegistry", targets: ["AppletRegistry"]),
+    .library(name: "DesignSystem", targets: ["DesignSystem"]),
     .library(name: "Platform", targets: ["Platform"]),
     // The dispatcher, a Mac tool. PearCore has no product, so the app cannot link it.
     .executable(name: "pear", targets: ["pear"]),
@@ -60,6 +61,16 @@ let package = Package(
     .testTarget(
       name: "AppletRegistryTests",
       dependencies: ["AppletRegistry"],
+      swiftSettings: swiftSettings
+    ),
+    // SwiftUI only. It hides the differences between iOS, Mac Catalyst and macOS.
+    .target(
+      name: "DesignSystem",
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "DesignSystemTests",
+      dependencies: ["DesignSystem"],
       swiftSettings: swiftSettings
     ),
     // Helpers for test targets only, so it has no product.
@@ -107,6 +118,7 @@ let package = Package(
       name: "Shell",
       dependencies: [
         "AppletKit",
+        "DesignSystem",
         "Platform",
         .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
       ],
