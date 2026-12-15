@@ -78,7 +78,9 @@ struct ChildProcess {
       // write more. So after the end, read one time, for what was in the pipe.
       let isLast = exitCode != nil
       var file = pollfd(fd: pipe, events: Int16(POLLIN), revents: 0)
-      if poll(&file, 1, isLast ? 0 : 1000) > 0 {
+      // A quiet pipe can hide the end for this long. A short wait keeps that out of
+      // the tests' 1-second budget, and ten checks a second cost nothing.
+      if poll(&file, 1, isLast ? 0 : 100) > 0 {
         let count = read(pipe, &buffer, buffer.count)
         if count == 0 { break }
         // After a failure, go on to read. A full pipe would keep the program alive.
