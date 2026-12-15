@@ -141,10 +141,16 @@ private struct LiveAppletFiles: Sendable {
     try FileManager.default.createDirectory(at: paths.scratch, withIntermediateDirectories: true)
     let scratch = paths.scratch.appending(component: "write-\(uuid().uuidString)")
     try data.write(to: scratch, options: .withoutOverwriting)
-    let handle = try FileHandle(forWritingTo: scratch)
-    try handle.synchronize()
-    try handle.close()
+    try synchronize(scratch)
     try replace(destination, with: scratch)
+  }
+
+  /// Flushes the file at `url` to storage, so a crash after the rename cannot
+  /// leave an empty file at the path.
+  private func synchronize(_ url: URL) throws {
+    let handle = try FileHandle(forWritingTo: url)
+    defer { try? handle.close() }
+    try handle.synchronize()
   }
 
   /// Renames `source` over `destination` in one step, with `rename(2)`. The

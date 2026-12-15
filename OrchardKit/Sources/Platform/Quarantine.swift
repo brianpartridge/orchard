@@ -40,8 +40,9 @@ public struct Quarantine: Sendable {
   @discardableResult
   func moveItem(_ relativePath: [String], reason: String) throws -> URL {
     let source = relativePath.reduce(paths.sandbox) { $0.appending(component: $1) }
-    guard (try? FileManager.default.attributesOfItem(atPath: source.path(percentEncoded: false))) != nil
-    else {
+    do {
+      _ = try FileManager.default.attributesOfItem(atPath: source.path(percentEncoded: false))
+    } catch CocoaError.fileReadNoSuchFile {
       throw QuarantineError.nothingToMove
     }
     let movedAt = now
