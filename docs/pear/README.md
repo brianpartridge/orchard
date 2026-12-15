@@ -39,7 +39,7 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | `~/Development/pear/logs/<issue>/` | Run logs |
 | `~/Development/pear/quarantine/` | Everything `Scripts/pear-trash` and salvage moved aside |
 | `~/Development/pear/www/` | `status.json` and run log tails for the status page |
-| `~/Development/pear/state/` | Run history, and pear-robot's `gh` and git config |
+| `~/Development/pear/state/` | Run records, run history, and pear-robot's `gh` and git config |
 
 ## Commands
 
@@ -48,6 +48,7 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | Command | Use |
 | --- | --- |
 | `pear status` | Shows the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing, and each worktree of merged work that the last tick kept. It changes nothing. |
+| `pear status --json` | Prints the data of `www/status.json`, with the runs of now. It changes nothing, so the last tick and the history are the ones on the disk. |
 | `pear tick` | Takes the next steps once, and exits. launchd runs it every 5 minutes. |
 | `pear tick --dry-run` | Shows the steps and changes nothing. |
 | `pear run-worker <run>` | Runs the worker of one saved run. `pear tick` starts it. Do not run it by hand. |
@@ -117,6 +118,16 @@ A setting of the repo also lets only collaborators open PRs. A second one does t
 - **When GitHub cancels a CI job,** for example because no Mac is free, `pear` starts no shepherd for it. Each tick and `pear status` name the job. Start it again with `gh run rerun <run> --failed`.
 - **When `main` has newer code of `pear`** than the installed build, each tick says so. Run `make install-pear`.
 - **After the actions, `pear` retires merged worktrees** (decision 5 of the plan). It removes `worktrees/<issue>` when the issue is closed and a PR from its branch merged, and `worktrees/review-<pr>` when that PR merged. Each one must have no live run, no changed or untracked file, no file in the index with the skip-worktree or assume-unchanged bit (git does not look at such a file, so it would delete a change to it), no ignored file except build products (anything in `.build`, `.swiftpm`, `DerivedData`, `xcuserdata`, `*.xcresult` or Claude Code's `.cc-writes`, and the files `.DS_Store` and `*.profraw`), and a `HEAD` that is in the head commit of the merged PR. git deletes ignored files, so this keeps files such as `CLAUDE.local.md`. `pear` fetches that commit from GitHub, because a worker can change the refs of the clone, and it runs git without `refs/replace`, `info/grafts` or the commit-graph, because a worker can write those too. Then `pear` runs `git worktree remove` with no force flag. The branch, the logs, the run records and `builds/<worktree>` stay. A worktree that fails a check stays, the tick says why, and `pear status` names it until a later tick removes it. The list is in `state/kept-worktrees.json`. When GitHub fails, the tick skips the worktree, and the list keeps what the last tick said about it. A dry run retires nothing.
+
+### The status file and the run history
+
+Last in each tick, `StatusReport` writes the files that the status page reads. A failure there does not stop the tick, which says `Failed: write the status`. A dry run writes nothing.
+
+- **`state/history/<date>.jsonl`** gets one line for each run that `pear` judged, in the file of the day when it ended, in the time zone of the Mac. A run whose supervisor died has no end time, so it goes into the file of the day of the tick. `pear` only adds lines. It never changes or removes one, and it adds no run that a file already has. If a crash left half a line, the half line stays, and the next line starts on a line of its own. The first tick with this code adds every judged run that is already in `state/runs`.
+- **`www/runs/<run>.txt`** has the last 200 lines of each running log, and of a run that ended in this tick. They are the same parts as in a comment: what the worker said, the names of its tools and the result, read from the last 1 MB of the log. A note at the end says when the log on the Mac has more lines. `pear` never removes these files.
+- **`www/status.json`** is the type `StatusFile` in `PearCore`, with `schemaVersion` 1. The page and the later Pear applet decode it. Its parts are `now` (the time of the tick and each running worker, with its model and last line), `waitingOnBrian` (each ticket and PR with `needs:brian`), `pullRequests` (the stage of each open PR of `pear-robot`, its review rounds, CI and auto-merge), `queue` (ready tickets in the order in which `pear` takes them, tickets in Ready with open blockers, and stuck tickets with the first paragraph of pear-robot's newest comment), `shipping` (empty until issue #24) and `history` (the runs of the last seven days, newest first). A field with no value is left out. `OrchardKit/Tests/PearCoreTests/Fixtures/status.json` has an example of each part.
+
+The tail and the status file go to a temporary name first, then replace the old file, so the page never reads half a file. Each text in them, also the titles from GitHub, has `~` for the home folder, `[email]` for an email address and `[token]` for a GitHub token. The model is the one that `claude` names when it starts, so a run that fell back from Fable shows Opus.
 
 ## What runs next
 
