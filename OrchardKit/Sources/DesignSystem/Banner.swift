@@ -40,12 +40,16 @@ extension View {
     systemImage: String = "exclamationmark.triangle"
   ) -> some View {
     overlay(alignment: .top) {
-      if isPresented {
-        Banner(message, systemImage: systemImage)
-          .padding(.top, Spacing.small)
-          .transition(.move(edge: .top).combined(with: .opacity))
+      // The animation sits inside the overlay, so it moves only the banner and
+      // never other changes to this view in the same update.
+      ZStack {
+        if isPresented {
+          Banner(message, systemImage: systemImage)
+            .padding(.top, Spacing.small)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
       }
+      .animation(.default, value: isPresented)
     }
-    .animation(.default, value: isPresented)
   }
 }

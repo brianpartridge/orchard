@@ -56,6 +56,7 @@ public struct AppletTile: View {
       }
       .frame(maxWidth: .infinity)
       .padding(Spacing.small)
+      .contentShape(.rect(cornerRadius: Spacing.cornerRadius))
     }
     .buttonStyle(.plain)
     .pointerHover()
@@ -76,13 +77,17 @@ public struct AppletTile: View {
 private struct BadgeView: View {
   let text: String
 
+  @ScaledMetric(relativeTo: .caption2) private var horizontalPadding = Spacing.xSmall + Spacing.xxSmall
+  @ScaledMetric(relativeTo: .caption2) private var verticalPadding = Spacing.xxSmall
+  @ScaledMetric(relativeTo: .caption2) private var minWidth: CGFloat = 20
+
   var body: some View {
     Text(verbatim: text)
       .font(.badge)
       .foregroundStyle(.badgeText)
-      .padding(.horizontal, Spacing.xSmall + 2)
-      .padding(.vertical, 2)
-      .frame(minWidth: 20)
+      .padding(.horizontal, horizontalPadding)
+      .padding(.vertical, verticalPadding)
+      .frame(minWidth: minWidth)
       .background(.badgeFill, in: .capsule)
   }
 }
