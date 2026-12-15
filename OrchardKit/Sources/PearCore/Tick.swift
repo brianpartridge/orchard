@@ -277,27 +277,34 @@ private struct Executor {
     case .setStatus(let status, let ticket):
       try await github.setStatus(status, ticket: ticket)
     case .stopRun(let id, let reason):
+      guard let session = try liveSession(of: id) else { return }
       // Before the signal: the next tick knows of the stop, also when this one ends here.
       try store.saveStop(RunStore.Stop(at: tick.now(), reason: reason), id: id)
-      try await signal("TERM", run: id)
+      try await signal("TERM", session: session)
     case .killRun(let id):
-      try await signal("KILL", run: id)
+      guard let session = try liveSession(of: id) else { return }
+      try await signal("KILL", session: session)
     case .salvageRun(let id):
       try await salvage(id)
     }
   }
 
-  /// Sends a signal to every process in the session of a live run. The supervisor ignores
-  /// SIGTERM, so that it can write down the end of `claude`.
+  /// The session of a run that pear can stop, or nothing when the run ended.
   ///
   /// The lock of the run proves that the supervisor still lives. After its end, another
   /// program can get its process id, and then the signal would go to that program.
-  private func signal(_ name: String, run id: String) async throws {
+  private func liveSession(of id: String) throws -> Int32? {
     let record = try store.load(id: id)
     guard let session = record.session else {
+      // Checked before the stop is saved: a run that pear cannot signal is never stopped.
       throw Problem(description: "Run \(id) has no session of its own, so pear cannot stop it.")
     }
-    guard try store.isLive(id: id) else { return }
+    return try store.isLive(id: id) ? session : nil
+  }
+
+  /// Sends a signal to every process in the session of a live run. The supervisor ignores
+  /// SIGTERM, so that it can write down the end of `claude`.
+  private func signal(_ name: String, session: Int32) async throws {
     let result = try await tick.runner.run(Command("pkill", ["-\(name)", "-s", "\(session)"]))
     // 1 means that no process was left.
     guard [0, 1].contains(result.exitCode) else { throw Problem(description: result.message) }
@@ -437,8 +444,13 @@ struct Lease: Encodable {
     """
     pear claimed this ticket again. The state of PR #\(pullRequest) decides the next worker.
 
-    \(marker) {"pullRequest":\(pullRequest)} -->
+    \(claimMarker(pullRequest: pullRequest)) -->
     """
+  }
+
+  /// What the claim lease of a PR holds.
+  static func claimMarker(pullRequest: Int) -> String {
+    "\(marker) {\"pullRequest\":\(pullRequest)}"
   }
 
   var run: String

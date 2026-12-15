@@ -95,8 +95,11 @@ private struct Planner {
 
   /// Saves the work of each stopped worker that ended. When that fails, the ticket is stuck,
   /// because a retry would start without the work.
+  ///
+  /// Only the implementer and the shepherd make work. A review worktree holds the PR head,
+  /// which GitHub has already, and the next review prepares it again.
   mutating func salvageStoppedRuns() {
-    for run in runs where run.state != .live && run.stoppedAt != nil {
+    for run in runs where run.state != .live && run.stoppedAt != nil && run.request.role.makesWork {
       guard let salvage = run.salvage else {
         actions.append(.salvageRun(id: run.id))
         continue
@@ -301,9 +304,12 @@ private struct Planner {
       // Each claim has one lease comment. A ticket that is ready again after two of them came
       // back to Ready two times.
       let since = lastWordOfBrian(ticket, pullRequest)
-      let claims = ticket.comments.count {
+      let leases = ticket.comments.filter {
         $0.author == config.robotLogin && $0.body.contains(Lease.marker) && $0.createdAt > since
       }
+      let unusedClaim = pullRequest.map { unusedClaimLease(ticket, $0, in: leases) } ?? false
+      // The claim of an unused lease did not finish, so the ticket did not come back.
+      let claims = leases.count - (unusedClaim ? 1 : 0)
       if claims >= config.readyReturnLimit {
         markStuck(ticket, readyReturnComment())
         continue
@@ -319,13 +325,24 @@ private struct Planner {
       if let pullRequest {
         // The state of the PR decides the role, in the next tick. The lease comes now, because
         // the start in the next tick adds none, and each claim needs one for the count above.
-        // It comes first: a stop after it can only add a lease too many, which is stricter.
+        // It comes first, and a claim whose labels failed uses it again in the next tick.
         claimed.insert(ticket.number)
-        actions += [.comment(Lease.claimComment(pullRequest: pullRequest.number), on: ticket.number)] + claim
+        let lease: [Action] =
+          unusedClaim ? [] : [.comment(Lease.claimComment(pullRequest: pullRequest.number), on: ticket.number)]
+        actions += lease + claim
       } else {
         start(.implementer, ticket, nil, first: claim)
       }
     }
+  }
+
+  /// Whether the newest lease is a claim of this PR that no run of the ticket followed. Then the
+  /// claim stopped before its labels, and the ticket never left Ready.
+  func unusedClaimLease(_ ticket: Ticket, _ pullRequest: PullRequest, in leases: [Ticket.Comment]) -> Bool {
+    guard let newest = leases.max(by: { $0.createdAt < $1.createdAt }),
+      newest.body.contains(Lease.claimMarker(pullRequest: pullRequest.number))
+    else { return false }
+    return !runs.contains { $0.request.ticket == ticket.number && $0.startedAt >= newest.createdAt }
   }
 
   func modulesInUse(apartFrom ticket: Ticket) -> Set<String> {

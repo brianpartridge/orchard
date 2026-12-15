@@ -172,6 +172,17 @@ import Testing
     )
   }
 
+  /// A review worktree holds only the PR head, which GitHub has already.
+  @Test func doesNotSaveTheWorktreeOfAStoppedCritic() {
+    var critic = run(request(.critic, "critic", sha: "aaa"), .ended, startedAt: minute(1))
+    critic.stoppedAt = minute(31)
+
+    let actions = plan([ticket], [pullRequest()], runs: [critic], now: minute(40))
+
+    #expect(!actions.contains(.salvageRun(id: "run")))
+    #expect(actions.contains(.finishRun(id: "run", .unfinished)))
+  }
+
   // MARK: Red CI
 
   @Test func twoRedPushesStartTheShepherd() {
@@ -311,6 +322,33 @@ import Testing
     let ready = readyTicket(1) { $0.comments = [lease(at: 1), lease(at: 2)] }
 
     #expect(plan([ready], [pullRequest()]).last == .addLabel("pear:stuck", to: 1))
+  }
+
+  private func claimLease(at time: Int) -> Ticket.Comment {
+    comment(by: "pear-robot", at: time, Lease.claimComment(pullRequest: 100))
+  }
+
+  /// The labels of the claim failed after its lease, so the ticket is still in Ready.
+  @Test func aClaimWhoseLabelsFailedUsesItsLeaseAgain() {
+    let ready = readyTicket(1) { $0.comments = [lease(at: 1), claimLease(at: 5)] }
+    let runs = [run(implementer, .judged(.unfinished), startedAt: minute(1))]
+
+    #expect(
+      plan([ready], [pullRequest()], runs: runs, now: minute(6)) == [
+        .addLabel("pear:claimed", to: 1),
+        .setStatus(.inProgress, ticket: 1),
+      ]
+    )
+  }
+
+  @Test func aClaimLeaseThatARunFollowedCountsAsAReturn() {
+    let ready = readyTicket(1) { $0.comments = [lease(at: 1), claimLease(at: 5)] }
+    let runs = [
+      run(implementer, .judged(.unfinished), id: "first", startedAt: minute(1)),
+      run(shepherd, .judged(.finished), id: "second", startedAt: minute(6)),
+    ]
+
+    #expect(plan([ready], [pullRequest()], runs: runs, now: minute(9)).last == .addLabel("pear:stuck", to: 1))
   }
 
   @Test func aCommentFromBrianStartsTheReadyCountAgain() {

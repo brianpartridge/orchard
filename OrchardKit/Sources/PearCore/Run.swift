@@ -16,6 +16,11 @@ public enum Role: String, Codable, Sendable {
     case .shepherd: ["shepherd"]
     }
   }
+
+  /// Whether the worktree of this role holds work that is not on GitHub yet.
+  var makesWork: Bool {
+    [.implementer, .shepherd].contains(self)
+  }
 }
 
 /// One worker for pear to start.

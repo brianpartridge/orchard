@@ -457,6 +457,8 @@ import Testing
       calls.printed.last == "Failed: Stop run old, because it was silent for too long: "
         + "Run old has no session of its own, so pear cannot stop it."
     )
+    // A stop that sent no signal would make later ticks kill and salvage the run.
+    #expect(try store.loadStop(id: "old") == nil)
   }
 
   /// A worktree of ticket 1 with a file that nobody committed, and a run that pear stopped.
