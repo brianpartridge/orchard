@@ -59,6 +59,14 @@ struct GitHubWriter {
     return log.isEmpty ? nil : log
   }
 
+  /// The bytes of a file on `main`.
+  func file(_ path: String) async throws -> Data {
+    let repo = "\(config.owner)/\(config.repo)"
+    return try await gh(
+      ["api", "-H", "Accept: application/vnd.github.raw+json", "repos/\(repo)/contents/\(path)?ref=main"]
+    )
+  }
+
   @discardableResult
   private func gh(_ arguments: [String], input: String = "") async throws -> Data {
     let result = try await runner.run(
