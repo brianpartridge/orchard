@@ -619,21 +619,26 @@ import Testing
     let locked = review.appending(path: "debug")
     try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
     let deleting = folder.root.appending(path: "state/deleting")
+    // So that the temporary folder can go, also when the test fails.
+    defer {
+      let moved = (try? FileManager.default.contentsOfDirectory(atPath: deleting.path)) ?? []
+      for path in [locked.path] + moved.map({ deleting.appending(path: "\($0)/debug").path }) {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+      }
+    }
 
     try await retire()
 
     let left = try FileManager.default.contentsOfDirectory(atPath: deleting.path)
     let moved = deleting.appending(path: try #require(left.first))
-    // So that the temporary folder can go.
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0o755],
-      ofItemAtPath: moved.appending(path: "debug").path
-    )
     #expect(!exists(review))
     #expect(exists(moved.appending(path: "debug/product")))
+    let lines = printed.withLock { $0 }
+    #expect(lines.count == 1)
     #expect(
-      printed.withLock { $0 }.first?.hasPrefix(
-        "Kept: pear moved the folder to \(moved.path), but could not delete all of it there: "
+      lines.first?.hasPrefix(
+        "Failed: delete builds/review-100: pear moved the folder to \(moved.path), "
+          + "but could not delete all of it there: "
       ) == true
     )
   }
