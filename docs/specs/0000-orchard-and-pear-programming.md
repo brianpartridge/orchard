@@ -133,7 +133,7 @@ Only the `Platform` module may call `UserDefaults.standard`, `UserDefaults(suite
 2. **Nothing opens early.** Launching Orchard opens no applet. The shell prepares an applet's scope the first time something opens it: the launcher, a deep link, a notification action or a background task.
 3. **Move aside, never delete.** "Move data aside" moves the whole directory (not copied and deleted) to `Application Support/Quarantine/<id>/<timestamp>/` with a `reason.json`. Quarantined data stays exportable.
 4. **Undecodable values are kept.** If a stored value no longer decodes, the raw value moves to `__quarantine.<key>.<timestamp>` in the same suite and the default is used.
-5. **Writes are atomic.** The scoped file client writes to a temporary name and renames into place. An existing user file is never overwritten in place.
+5. **Writes are atomic.** The scoped file client writes to a temporary name and renames it over the old file in one step. A file is never written in place, so a crash leaves the old file or the new one. The client keeps no copy of the old file.
 
 ### Principles for an applet's own data
 
@@ -141,13 +141,14 @@ Each applet applies these itself, in its own module. Reviewers check them. The s
 
 1. **Migrations only add.** Migrations may add tables, columns and indexes. Renames copy into a new table and keep the old one as `_legacy_<name>_v<N>`. `DROP`, destructive `ALTER`, and `eraseDatabaseOnSchemaChange` are banned by lint, including in DEBUG builds.
 2. **Migrate when the applet opens.** An applet opens its database and runs its pending migrations when the shell prepares its scope, never at Orchard launch. Its sync engine, if any, starts after that.
-3. **Back up before migrating.** Before it migrates a database that already holds data, the applet keeps a copy inside its own sandbox directory. It never prunes copies on its own.
+3. **Back up before a risky change.** Before a step that can lose or damage data, such as a migration of a database that holds data, the applet makes a backup inside its own sandbox directory. If the backup fails, the step does not run. The applet keeps one backup for each kind of step, not a series. A new backup replaces the old one only when it is complete.
 4. **A failed migration changes nothing.** Each migration runs in a transaction. If one fails, the applet says that the data is safe, logs the error and leaves the file as it is.
 5. **Never write to a database you do not know.** If the database holds migrations this build does not know, such as one applied by a PR build that never merged, the applet leaves it unchanged and says so.
-6. **Never replace a damaged database.** If the file will not open, the applet leaves it in place and says so. It starts empty only after Brian moves the data aside.
-7. **User deletes are soft.** Deleting an item sets `deletedAt`; a "Recently Deleted" list restores it.
-8. **Everything that matters is in Application Support,** which iOS includes in device backups. Only regenerable data goes in Caches.
-9. **Every build opens every earlier database.** Each shipped schema version leaves a snapshot of its sandbox directory in `Tests/Fixtures/<id>/v<N>/`. The applet's tests migrate each fixture to the current schema and check that the rows survive.
+6. **Quarantine what cannot be opened.** Before the applet replaces or discards a file or value that it cannot open or decode, it moves it to quarantine, because it can still hold good data. Quarantine is not a history: a file that opens normally is replaced without a copy.
+7. **Never replace a damaged database.** If the file will not open, the applet leaves it in place and says so. It starts empty only after Brian moves the data aside.
+8. **User deletes are soft.** Deleting an item sets `deletedAt`; a "Recently Deleted" list restores it.
+9. **Everything that matters is in Application Support,** which iOS includes in device backups. Only regenerable data goes in Caches.
+10. **Every build opens every earlier database.** Each shipped schema version leaves a snapshot of its sandbox directory in `Tests/Fixtures/<id>/v<N>/`. The applet's tests migrate each fixture to the current schema and check that the rows survive.
 
 ### CloudKit sync, ready from day one
 

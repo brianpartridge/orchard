@@ -76,7 +76,7 @@ Every client is a dependency with a live and a test value. The test value fails 
 | Dependency | Ticket | Contract |
 | --- | --- | --- |
 | `\.storageRoots` | #10 | `applicationSupport`, `caches`, `temporary`. Only the live value asks `FileManager`. Tests use a new temporary directory. |
-| `\.appletFiles` | #28 | `read`, `write`, `list`, `moveAside`, and `url(for:)` for a library that needs a file path, such as SQLite. Paths are relative. An absolute path or `..` throws. A write goes to a temporary name, then a rename. The old file moves to quarantine first. |
+| `\.appletFiles` | #28 | `read`, `write`, `list`, `moveAside`, and `url(for:)` for a library that needs a file path, such as SQLite. Paths are relative. An absolute path or `..` throws. A write goes to a temporary name, then a rename over the old file. No copy of the old file is kept. An applet calls `moveAside` for a file that it cannot open. |
 | `Quarantine` | #28 | Moves `Applets/<id>/` to `Quarantine/<id>/<timestamp>/data/` and writes `reason.json` beside `data/` |
 | `\.keyValueStore` | #29 | Codable values in the suite `net.brianpartridge.orchard.applet.<id>`. An undecodable value moves to `__quarantine.<key>.<timestamp>`. |
 | `\.defaultAppStorage` | #29 | Sharing's own dependency, set to the same suite. Its keys may not contain a full stop, so `settings.v1` keys use `keyValueStore`. |
@@ -691,9 +691,9 @@ Priorities: tickets #8 to #15 are P0. Tickets #16, #17, #18, #25 to #45 and #57 
 - **Summary:** Give each applet its own directory, safe file access, and a way to move data aside.
 - **Acceptance criteria:**
   - [ ] No path from an applet can leave its sandbox directory. This includes `..`, absolute paths and symbolic links.
-  - [ ] A write that replaces a file keeps the old file in quarantine.
+  - [ ] A write that replaces a file is atomic: a crash leaves the old file or the new one. No copy of the old file is kept.
   - [ ] Quarantine moves the whole directory and writes a `reason.json`. Nothing is deleted.
-- **Test plan:** `AppletFilesTests`: `rejectsPathsOutsideTheSandbox()` with arguments, `writesAreAtomic()`, `replacingAFileKeepsTheOldOne()`, `twoAppletsNeverShareAPath()`, `givesAFileURLInsideTheSandbox()`. `QuarantineTests`: `movesTheWholeDirectory()`, `recordsTheReason()`, `twoMovesInOneSecondDoNotMeet()`.
+- **Test plan:** `AppletFilesTests`: `rejectsPathsOutsideTheSandbox()` with arguments, `writesAreAtomic()`, `replacingAFileKeepsNoCopy()`, `movingAsideKeepsTheFile()`, `twoAppletsNeverShareAPath()`, `givesAFileURLInsideTheSandbox()`. `QuarantineTests`: `movesTheWholeDirectory()`, `recordsTheReason()`, `twoMovesInOneSecondDoNotMeet()`.
 - **Notes:** Types: `AppletPaths(id:roots:)`, `AppletFiles`, `Quarantine`, `QuarantineRecord`. Timestamps come from `\.date` and look like `20261212T081000Z`. Add a short UUID to the folder name if it exists. Caches and scratch use the folders in section 2 of the spec.
 
 ### #29. Key-value store, keychain and logger
