@@ -42,13 +42,17 @@ public struct Tick: Sendable {
   }
 
   /// - Parameter pear: The full path of this program, to start the supervisors with.
-  public static func live(pear: URL, ignoresUsageLimit: Bool) -> Tick {
+  /// - Parameter workerCount: How many tickets pear works on at the same time.
+  public static func live(pear: URL, ignoresUsageLimit: Bool, workerCount: Int = 1) -> Tick {
     let folder = PearFolder()
+    var config = PearConfig()
+    config.workingTickets = workerCount
     // `make install-pear` writes this file next to the program.
     let stamp = pear.deletingLastPathComponent().appending(path: "pear.commit")
     let builtFrom = try? String(contentsOf: stamp, encoding: .utf8)
     return Tick(
       folder: folder,
+      config: config,
       snapshot: { try await GitHubClient.live(token: $0).snapshot() },
       startSupervisor: { try Supervisor(folder: folder).start($0, pear: pear.path) },
       freeSpace: {

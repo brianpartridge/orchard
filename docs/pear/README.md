@@ -101,7 +101,7 @@ A setting of the repo also lets only collaborators open PRs. A second one does t
 
 `Dispatcher` in `PearCore` has these rules.
 
-**Limits.** `pear` works on one ticket at a time (`PearConfig.workingTickets`) and brings it to its merge before it goes on. Open tickets come before ready ones. In each group, the highest priority comes first, then the lowest number. So set P0 to move a ticket to the front.
+**Limits.** `pear` works on one ticket at a time and brings it to its merge before it goes on. `pear tick --worker-count 2` works on two, in modules that do not overlap. It can be at most the limit of open tickets. Open tickets come before ready ones. In each group, the highest priority comes first, then the lowest number. So set P0 to move a ticket to the front.
 
 - A ticket keeps its place while a worker runs, while a role has work for it, and while CI runs.
 - A ticket that waits for Brian gives its place away: a question, `pear:stuck`, a draft, a thread of a stranger, a cancelled CI job, or a green PR that needs his approval.
