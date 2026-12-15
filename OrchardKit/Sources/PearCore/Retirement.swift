@@ -1,8 +1,9 @@
 import Foundation
 
 /// Gives back the disk space of merged work. It removes a worktree only when its PR merged,
-/// every commit of it is in that PR, and git finds no change in it. It never removes a
-/// branch, a log or a run record.
+/// every commit of it is in that PR, and git finds no change in it. When the worktree is gone,
+/// it deletes the build products of the worktree. It never removes a branch, a log or a run
+/// record.
 public struct Retirement: Sendable {
   /// A worktree of merged work that pear did not remove.
   struct Kept: Codable, Equatable, Sendable, CustomStringConvertible {
@@ -34,6 +35,14 @@ public struct Retirement: Sendable {
       }
     }
 
+    /// The name of the folder that pear makes for it.
+    var name: String {
+      switch self {
+      case .ticket(let number): "\(number)"
+      case .review(let number): "review-\(number)"
+      }
+    }
+
     private static func number(_ text: String) -> Int? {
       guard !text.isEmpty, text.allSatisfy(\.isASCII), text.allSatisfy(\.isNumber) else { return nil }
       return Int(text)
@@ -47,22 +56,28 @@ public struct Retirement: Sendable {
   var print: @Sendable (String) -> Void
 
   /// Removes each worktree of merged work that is safe to remove, and writes down the others.
+  /// Then deletes the build products of merged work whose worktree is gone.
   ///
   /// - Parameter open: The open issues and PRs that pear knows of. pear does not ask GitHub
   ///   about them, only about the other worktrees.
   func run(open: Set<Int>) async throws {
     let manager = WorktreeManager(folder: folder, runner: runner)
-    let live = try liveWorktrees()
+    let records = try RunStore(folder: folder.runs).records()
+    // The worktrees of the runs that live now, also of the runs that this tick started.
+    let live = Set(records.filter(\.isLive).map(\.record.worktree))
     // An unreadable list only loses the names of a tick, and this tick writes them again.
     let keptBefore = (try? Self.load(folder)) ?? []
     var kept: [Kept] = []
-    for name in try names() {
+    var retired: Set<String> = []
+    for name in try names(in: folder.worktrees) {
       let worktree = folder.worktrees.appending(path: name)
       guard let owner = Owner(name: name), !open.contains(owner.number), !live.contains(worktree.path)
       else { continue }
       let mergedHead: String?
       do {
-        mergedHead = try await self.mergedHead(of: owner, worktree, manager)
+        mergedHead = try await self.mergedHead(of: owner) {
+          try await manager.branch(of: worktree).map { [$0] } ?? []
+        }
       } catch let problem as WorktreeManager.Problem {
         kept.append(Kept(name: name, reason: "\(problem)"))
         print("Kept: the worktree \(name): \(problem)")
@@ -77,6 +92,7 @@ public struct Retirement: Sendable {
       guard let mergedHead else { continue }
       do {
         try await manager.retire(worktree, mergedHead: mergedHead)
+        retired.insert(name)
         print("Done: Remove the worktree \(name), because its PR merged")
       } catch {
         kept.append(Kept(name: name, reason: "\(error)"))
@@ -84,6 +100,49 @@ public struct Retirement: Sendable {
       }
     }
     try save(kept)
+    try await deleteBuilds(open: open, live: live, retired: retired, records: records.map(\.record))
+  }
+
+  /// Deletes the build products of each worktree of merged work that is gone: the worktree
+  /// that this tick removed, and the one that an earlier tick removed.
+  ///
+  /// - Parameter retired: The worktrees that this tick removed, because their PR merged.
+  private func deleteBuilds(open: Set<Int>, live: Set<String>, retired: Set<String>, records: [RunRecord])
+    async throws
+  {
+    let products = BuildProducts(folder: folder)
+    for name in try names(in: folder.builds) {
+      let worktree = folder.worktrees.appending(path: name)
+      // Only the exact names that pear gives, so not `package-cache` or `0042`.
+      guard let owner = Owner(name: name), owner.name == name, !open.contains(owner.number),
+        !live.contains(worktree.path), !hasEntry(worktree)
+      else { continue }
+      if !retired.contains(name) {
+        do {
+          // The run records name the branches of a ticket whose worktree is gone.
+          let branches = Set(records.filter { $0.request.ticket == owner.number }.map(\.branch)).sorted()
+          guard try await mergedHead(of: owner, branches: { branches }) != nil else { continue }
+        } catch {
+          // The next tick asks again.
+          print("Failed: find the merged PR of \(BuildProducts.path(name)): \(error)")
+          continue
+        }
+      }
+      do {
+        guard let size = try products.delete(name) else { continue }
+        // One locale, so that the log reads the same on every Mac.
+        let space = size.formatted(.byteCount(style: .file).locale(Locale(identifier: "en_US_POSIX")))
+        print("Done: Delete \(BuildProducts.path(name)), because its PR merged. That gave back \(space).")
+      } catch {
+        print("Kept: \(BuildProducts.path(name)): \(error)")
+      }
+    }
+  }
+
+  /// Whether anything has this path: a folder, a file or a link, also a link that leads nowhere.
+  private func hasEntry(_ url: URL) -> Bool {
+    var info = stat()
+    return lstat(url.path, &info) == 0 || POSIXError.last.code != .ENOENT
   }
 
   /// The lines of `pear status`: each worktree that the last tick kept. One line says so
@@ -101,27 +160,17 @@ public struct Retirement: Sendable {
     return try JSONDecoder().decode([Kept].self, from: Data(contentsOf: folder.keptWorktrees))
   }
 
-  /// The folders in `worktrees`, in order.
-  private func names() throws -> [String] {
-    guard FileManager.default.fileExists(atPath: folder.worktrees.path) else { return [] }
-    return try FileManager.default.contentsOfDirectory(atPath: folder.worktrees.path).sorted()
+  /// The entries of a folder of pear, in order.
+  private func names(in url: URL) throws -> [String] {
+    guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+    return try FileManager.default.contentsOfDirectory(atPath: url.path).sorted()
   }
 
-  /// The worktrees of the runs that live now, also of the runs that this tick started.
-  private func liveWorktrees() throws -> Set<String> {
-    let store = RunStore(folder: folder.runs)
-    var paths: Set<String> = []
-    for id in try store.ids() where try store.isLive(id: id) {
-      paths.insert(try store.load(id: id).worktree)
-    }
-    return paths
-  }
-
-  /// The head commit of the merged PR of the worktree. Nothing while its ticket or PR is open,
+  /// The head commit of the merged PR of a worktree. Nothing while its ticket or PR is open,
   /// or when no PR merged.
-  private func mergedHead(of owner: Owner, _ worktree: URL, _ manager: WorktreeManager) async throws
-    -> String?
-  {
+  ///
+  /// - Parameter branches: The branches of the ticket. Only a closed ticket asks for them.
+  private func mergedHead(of owner: Owner, branches: () async throws -> [String]) async throws -> String? {
     let repo = "\(config.owner)/\(config.repo)"
     switch owner {
     case .ticket(let number):
@@ -129,14 +178,17 @@ public struct Retirement: Sendable {
         IssueReply.self,
         try await gh(["issue", "view", "\(number)", "-R", repo, "--json", "state"])
       )
-      guard issue.state == "CLOSED", let branch = try await manager.branch(of: worktree) else { return nil }
-      let arguments = ["pr", "list", "-R", repo, "--head", branch, "--state", "merged"]
-      let merged = try decode(
-        [PullRequestReply].self,
-        try await gh(arguments + ["--json", "headRefOid,isCrossRepository"])
-      )
-      // The newest first. A PR from a fork can have a branch with the same name.
-      return merged.first { $0.isCrossRepository == false }?.headRefOid
+      guard issue.state == "CLOSED" else { return nil }
+      for branch in try await branches() {
+        let arguments = ["pr", "list", "-R", repo, "--head", branch, "--state", "merged"]
+        let merged = try decode(
+          [PullRequestReply].self,
+          try await gh(arguments + ["--json", "headRefOid,isCrossRepository"])
+        )
+        // The newest first. A PR from a fork can have a branch with the same name.
+        if let head = merged.first(where: { $0.isCrossRepository == false })?.headRefOid { return head }
+      }
+      return nil
     case .review(let number):
       let arguments = ["pr", "view", "\(number)", "-R", repo, "--json", "state,headRefOid"]
       let pullRequest = try decode(PullRequestReply.self, try await gh(arguments))

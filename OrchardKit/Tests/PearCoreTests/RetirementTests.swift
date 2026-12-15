@@ -449,6 +449,182 @@ import Testing
     #expect(!exists(work))
     #expect(kept == [])
   }
+
+  // MARK: Build products
+
+  /// A folder in `builds` with a product of 100,000 bytes, which takes 102,400 on the disk.
+  @discardableResult
+  private func builds(_ name: String) throws -> URL {
+    let url = folder.builds.appending(path: name)
+    try FileManager.default.createDirectory(
+      at: url.appending(path: "debug"),
+      withIntermediateDirectories: true
+    )
+    try Data(count: 100_000).write(to: url.appending(path: "debug/product"))
+    return url
+  }
+
+  /// The record of an ended run of ticket 1, whose worktree an earlier tick removed.
+  private func saveEndedRun(ticket: Int = 1, branch: String = "pear/1-a-ticket") throws {
+    try RunStore(folder: folder.runs).save(
+      RunRecord(
+        id: "\(ticket)-implementer",
+        request: request(.implementer, "1", ticket: ticket),
+        branch: branch,
+        worktree: folder.worktrees.appending(path: "\(ticket)").path,
+        prompt: "",
+        isHighRisk: false,
+        startedAt: minute(1)
+      )
+    )
+  }
+
+  @Test func deletesTheBuildsOfMergedWork() async throws {
+    _ = try await mergedWork()
+    let work = try builds("1")
+    let review = try builds("review-100")
+
+    try await retire()
+
+    #expect(!exists(work))
+    #expect(!exists(review))
+    #expect(exists(folder.builds))
+    #expect(
+      printed.withLock { $0 } == [
+        "Done: Remove the worktree 1, because its PR merged",
+        "Done: Remove the worktree review-100, because its PR merged",
+        "Done: Delete builds/1, because its PR merged. That gave back 102 kB.",
+        "Done: Delete builds/review-100, because its PR merged. That gave back 102 kB.",
+      ]
+    )
+  }
+
+  @Test func deletesTheBuildsWhenAnEarlierTickRemovedTheWorktree() async throws {
+    try saveEndedRun()
+    let work = try builds("1")
+    let review = try builds("review-100")
+
+    try await retire()
+
+    #expect(!exists(work))
+    #expect(!exists(review))
+    #expect(
+      ghCalls.withLock { $0 } == [
+        "issue view 1 -R brianpartridge/orchard --json state",
+        "pr list -R brianpartridge/orchard --head pear/1-a-ticket --state merged "
+          + "--json headRefOid,isCrossRepository",
+        "pr view 100 -R brianpartridge/orchard --json state,headRefOid",
+      ]
+    )
+    // Nothing is left in the folder where pear deletes.
+    let deleting = folder.root.appending(path: "state/deleting")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: deleting.path) == [])
+  }
+
+  @Test func keepsTheBuildsOfAnOpenIssue() async throws {
+    try saveEndedRun(ticket: 2, branch: "pear/2-other")
+    let closedButOpenInTheSnapshot = try builds("1")
+    let openIssue = try builds("2")
+    let openPullRequest = try builds("review-101")
+
+    try await retire(open: [1])
+
+    #expect(exists(closedButOpenInTheSnapshot))
+    #expect(exists(openIssue))
+    #expect(exists(openPullRequest))
+    #expect(
+      ghCalls.withLock { $0 } == [
+        "issue view 2 -R brianpartridge/orchard --json state",
+        "pr view 101 -R brianpartridge/orchard --json state,headRefOid",
+      ]
+    )
+    #expect(printed.withLock { $0 } == [])
+  }
+
+  @Test func keepsTheBuildsOfAClosedIssueWithNoMergedPR() async throws {
+    let work = try builds("1")
+
+    try await retire()
+
+    #expect(exists(work))
+    #expect(ghCalls.withLock { $0 } == ["issue view 1 -R brianpartridge/orchard --json state"])
+  }
+
+  @Test func keepsTheBuildsOfALiveRun() async throws {
+    try saveEndedRun()
+    let lock = try #require(try RunStore(folder: folder.runs).lock(id: "1-implementer"))
+    defer { lock.unlock() }
+    let work = try builds("1")
+
+    try await retire()
+
+    #expect(exists(work))
+    #expect(ghCalls.withLock { $0 } == [])
+  }
+
+  @Test func keepsTheBuildsOfAKeptWorktree() async throws {
+    let (work, _) = try await mergedWork()
+    try Data("notes".utf8).write(to: work.appending(path: "notes.txt"))
+    let workBuilds = try builds("1")
+    let reviewBuilds = try builds("review-100")
+
+    try await retire()
+
+    #expect(exists(work))
+    #expect(exists(workBuilds))
+    #expect(!exists(reviewBuilds))
+  }
+
+  @Test func keepsThePackageCache() async throws {
+    try saveEndedRun()
+    let others = try ["package-cache", "01", "review-0100", "review-", "1a", "notes"].map(builds)
+
+    try await retire()
+
+    for other in others { #expect(exists(other)) }
+    #expect(ghCalls.withLock { $0 } == [])
+    #expect(printed.withLock { $0 } == [])
+  }
+
+  @Test func neverFollowsALink() async throws {
+    try saveEndedRun()
+    let outside = home.url.appending(path: "outside")
+    try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+    let file = outside.appending(path: "notes.txt")
+    try Data("notes".utf8).write(to: file)
+    try FileManager.default.createDirectory(at: folder.builds, withIntermediateDirectories: true)
+    let link = folder.builds.appending(path: "1")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+    let review = try builds("review-100")
+    try FileManager.default.createSymbolicLink(
+      at: review.appending(path: "outside"),
+      withDestinationURL: outside
+    )
+
+    try await retire()
+
+    #expect(try String(contentsOf: file, encoding: .utf8) == "notes")
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == outside.path)
+    #expect(!exists(review))
+    #expect(
+      printed.withLock { $0 } == [
+        "Kept: builds/1: builds/1 is not a folder, or a link is in its path, so pear leaves it alone.",
+        "Done: Delete builds/review-100, because its PR merged. That gave back 102 kB.",
+      ]
+    )
+  }
+
+  @Test func neverFollowsALinkInPlaceOfTheBuildsFolder() async throws {
+    let outside = home.url.appending(path: "outside")
+    try builds("review-100")
+    try FileManager.default.moveItem(at: folder.builds, to: outside)
+    try FileManager.default.createSymbolicLink(at: folder.builds, withDestinationURL: outside)
+
+    try await retire()
+
+    #expect(exists(outside.appending(path: "review-100/debug/product")))
+    #expect(printed.withLock { $0 }.first?.hasPrefix("Kept: builds/review-100: ") == true)
+  }
 }
 
 /// A value that the test and the runner share.

@@ -225,6 +225,31 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: folder.root.path))
   }
 
+  @Test func dryRunDeletesNoBuilds() async throws {
+    let builds = folder.builds.appending(path: "review-100")
+    try FileManager.default.createDirectory(at: builds, withIntermediateDirectories: true)
+    let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
+
+    try await tick([], replies: [pullRequest: #"{"state": "MERGED", "headRefOid": "\#(head)"}"#])
+      .run(isDryRun: true)
+
+    #expect(FileManager.default.fileExists(atPath: builds.path))
+    #expect(calls.lines == [])
+  }
+
+  @Test func deletesTheBuildsOfMergedWorkAfterTheActions() async throws {
+    let builds = folder.builds.appending(path: "review-100")
+    try FileManager.default.createDirectory(at: builds, withIntermediateDirectories: true)
+    let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
+
+    try await tick([], replies: [pullRequest: #"{"state": "MERGED", "headRefOid": "\#(head)"}"#]).run()
+
+    #expect(!FileManager.default.fileExists(atPath: builds.path))
+    #expect(
+      calls.printed.last == "Done: Delete builds/review-100, because its PR merged. That gave back Zero kB."
+    )
+  }
+
   @Test func secondTickStopsAtTheLock() async throws {
     try FileManager.default.createDirectory(at: folder.runs, withIntermediateDirectories: true)
     let lock = try #require(try RunLock(file: folder.tickLock))
