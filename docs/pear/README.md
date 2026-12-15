@@ -136,6 +136,8 @@ The tail and the status file go to a temporary name first, then replace the old 
 
 The launchd agent `net.brianpartridge.pear.status` serves `www` at `http://<mac-mini>.local:8765`. The page reads `status.json` at once, every 15 seconds, and when Safari brings it back to the front. It shows the six parts of the spec: now, waiting on Brian, the PR pipeline, the queue, shipping and history. A banner says when `status.json` is missing, cannot be read, has a schema version other than 1, or is older than 15 minutes. It follows the light or dark mode of the device.
 
+Each list shows its first 10 rows. When a list has more, a "Show more" button under it says how many rows are hidden and shows the next 10. A refresh keeps the number of rows that you opened, until you reload the page.
+
 Text from GitHub reaches the screen only as text: the script builds every element with `createElement`, `textContent` and `setAttribute`, and links only to `https://github.com/` and to `runs/<run>.txt`. Its content security policy lets the page load nothing but `status.json`, and with Trusted Types the browser refuses to turn a string into markup or code. `StatusPageTests.thePageUsesNoInnerHTML()` fails when the page uses one of those ways.
 
 ## What runs next

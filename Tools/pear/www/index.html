@@ -87,6 +87,12 @@
   .chip.warn { background: var(--orange-fill); color: var(--orange); }
   .chip.bad { background: var(--red-fill); color: var(--red); }
   .chip.info { background: var(--blue-fill); color: var(--blue); }
+  button.more {
+    display: block; width: 100%; margin-top: 8px; padding: 10px 12px; min-height: 44px;
+    border: none; border-radius: 10px; background: var(--grey-fill); color: var(--link);
+    font: inherit; font-weight: 600; cursor: pointer;
+  }
+  li:focus { outline: 2px solid var(--link); outline-offset: 2px; }
   #banner { display: none; border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; font-weight: 600; }
   #banner.shown { display: block; }
   #banner.warn { background: var(--orange-fill); color: var(--orange); }
@@ -113,12 +119,15 @@
 const REFRESH_SECONDS = 15;
 const STALE_MINUTES = 15;
 const SCHEMA_VERSION = 1;
+const PAGE_SIZE = 10;
 // The owner and repo of PearConfig. GitHub sends a PR number on to its PR.
 const ISSUES = "https://github.com/brianpartridge/orchard/issues/";
 
 let status = null;
 let problem = null;
 let lastRead = null;
+// The number of rows that each list shows, by its key, when the owner opened more than PAGE_SIZE.
+const shown = {};
 
 // Builds an element. Each child is a node, text that stays text, or a list of them.
 function el(tag, attributes, ...children) {
@@ -159,9 +168,29 @@ function chip(text, tone) {
   return el("span", { class: tone ? "chip " + tone : "chip" }, text);
 }
 
-function list(items, empty, render) {
+// A list shows its first PAGE_SIZE rows, and "Show more" shows the next PAGE_SIZE. The key
+// names the list in `shown`, so a refresh keeps the rows that the owner opened.
+function list(key, items, empty, render) {
   if (!Array.isArray(items) || items.length === 0) return el("p", { class: "muted" }, empty);
-  return el("ul", {}, ...items.map((item) => el("li", {}, ...render(item))));
+  const count = shown[key] || PAGE_SIZE;
+  const rows = el("ul", { "data-list": key }, ...items.slice(0, count).map((item) => el("li", {}, ...render(item))));
+  const hidden = items.length - count;
+  if (hidden <= 0) return rows;
+  const button = el("button", { type: "button", class: "more" },
+    "Show more (" + hidden + (hidden === 1 ? " row hidden)" : " rows hidden)"));
+  button.addEventListener("click", () => showMore(key, count));
+  return el("div", {}, rows, button);
+}
+
+// Shows the next rows of a list, then moves the focus to the first new row.
+function showMore(key, count) {
+  shown[key] = count + PAGE_SIZE;
+  render();
+  const row = document.querySelector('ul[data-list="' + key + '"]')?.children[count];
+  if (row) {
+    row.setAttribute("tabindex", "-1");
+    row.focus();
+  }
 }
 
 function parseDate(text) {
@@ -218,7 +247,7 @@ function renderNow(now) {
   const tick = now && now.lastTick ? "Last tick " + time(now.lastTick) + " (" + age(now.lastTick) + ")" : "No tick yet";
   return [
     el("p", { class: "muted" }, tick),
-    list(workers, "No worker runs.", (worker) => [
+    list("workers", workers, "No worker runs.", (worker) => [
       el("div", {}, el("strong", {}, worker.role + " " + worker.worker), " on ", issueLink(worker.ticket),
         Number.isInteger(worker.pullRequest) ? [" · PR ", issueLink(worker.pullRequest)] : null),
       el("div", { class: "chips" },
@@ -232,7 +261,7 @@ function renderNow(now) {
 
 function renderWaiting(items) {
   return [
-    list(items, "Nothing waits on you.", (item) => [
+    list("waiting", items, "Nothing waits on you.", (item) => [
       el("div", {}, chip(item.kind === "pullRequest" ? "PR" : "Ticket", "warn"), " ",
         link(item.url, "#" + item.number + " " + item.title)),
       el("div", { class: "muted" }, item.since ? "Since " + age(item.since) : "Since unknown"),
@@ -242,7 +271,7 @@ function renderWaiting(items) {
 
 function renderPipeline(items) {
   return [
-    list(items, "No open PR.", (item) => {
+    list("pipeline", items, "No open PR.", (item) => {
       const tickets = Array.isArray(item.tickets) ? item.tickets : [];
       return [
         el("div", {}, link(item.url, "#" + item.number + " " + item.title)),
@@ -267,17 +296,17 @@ function renderQueue(queue) {
   const parts = queue || {};
   return [
     el("h3", {}, "Ready, in dispatch order"),
-    list(parts.ready, "No ticket is ready.", (ticket) => [
+    list("ready", parts.ready, "No ticket is ready.", (ticket) => [
       el("div", {}, link(ticket.url, "#" + ticket.number + " " + ticket.title)),
       el("div", { class: "chips" }, ticket.priority ? chip(ticket.priority, "info") : null, ticket.size ? chip("Size " + ticket.size) : null),
     ]),
     el("h3", {}, "Blocked"),
-    list(parts.blocked, "No ticket is blocked.", (ticket) => [
+    list("blocked", parts.blocked, "No ticket is blocked.", (ticket) => [
       el("div", {}, link(ticket.url, "#" + ticket.number + " " + ticket.title)),
       el("div", { class: "muted" }, "Waits for ", ...joined((ticket.blockers || []).map(issueLink))),
     ]),
     el("h3", {}, "Stuck"),
-    list(parts.stuck, "No ticket is stuck.", (ticket) => [
+    list("stuck", parts.stuck, "No ticket is stuck.", (ticket) => [
       el("div", {}, chip("Stuck", "bad"), " ", link(ticket.url, "#" + ticket.number + " " + ticket.title)),
       el("div", { class: "line" }, ticket.reason || "No reason given."),
     ]),
@@ -291,7 +320,7 @@ function renderShipping(shipping) {
 
 function renderHistory(entries) {
   return [
-    list(entries, "No run ended in the last 7 days.", (entry) => [
+    list("history", entries, "No run ended in the last 7 days.", (entry) => [
       el("div", {}, el("strong", {}, entry.role + " " + entry.worker), " on ", issueLink(entry.ticket),
         Number.isInteger(entry.pullRequest) ? [" · PR ", issueLink(entry.pullRequest)] : null),
       el("div", { class: "chips" },
