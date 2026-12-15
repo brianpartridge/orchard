@@ -60,9 +60,7 @@ private struct Planner {
     self.config = config
     live = runs.filter { $0.state == .live }.map(\.request)
     working = Set(live.map { $0.pullRequest ?? $0.ticket })
-    tickets = snapshot.tickets.sorted {
-      ($0.priority?.rawValue ?? "P9", $0.number) < ($1.priority?.rawValue ?? "P9", $1.number)
-    }
+    tickets = snapshot.tickets.sorted(by: Ticket.dispatchOrder)
     let known = Set(snapshot.tickets.map(\.number) + snapshot.pullRequests.map(\.number))
     incomplete = Set(
       snapshot.truncated
@@ -535,6 +533,6 @@ extension PullRequest {
 }
 
 /// The commit status that the critic posts.
-private enum Status {
+enum Status {
   static let prReview = "pear/pr-review"
 }

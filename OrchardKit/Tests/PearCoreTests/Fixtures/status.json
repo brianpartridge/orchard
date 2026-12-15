@@ -1,0 +1,126 @@
+{
+  "generatedAt" : "2026-12-15T12:00:00Z",
+  "history" : [
+    {
+      "durationSeconds" : 3300,
+      "endedAt" : "2026-12-15T11:35:00Z",
+      "model" : "claude-opus-4-5",
+      "outcome" : "finished",
+      "role" : "implementer",
+      "run" : "19-implementer-20261215T104000Z",
+      "startedAt" : "2026-12-15T10:40:00Z",
+      "ticket" : 19,
+      "worker" : "1"
+    },
+    {
+      "outcome" : "unfinished",
+      "role" : "implementer",
+      "run" : "21-implementer-20261214T090000Z",
+      "startedAt" : "2026-12-14T09:00:00Z",
+      "stopped" : "silent",
+      "ticket" : 21,
+      "worker" : "2"
+    }
+  ],
+  "now" : {
+    "lastTick" : "2026-12-15T12:00:00Z",
+    "workers" : [
+      {
+        "lastLine" : "Tool: Read",
+        "model" : "claude-opus-4-5",
+        "pullRequest" : 90,
+        "role" : "critic",
+        "run" : "19-critic-20261215T114000Z",
+        "startedAt" : "2026-12-15T11:40:00Z",
+        "tail" : "runs/19-critic-20261215T114000Z.txt",
+        "ticket" : 19,
+        "worker" : "critic"
+      }
+    ]
+  },
+  "pullRequests" : [
+    {
+      "autoMerge" : false,
+      "ci" : "pending",
+      "number" : 90,
+      "openThreads" : 0,
+      "prReview" : "success",
+      "reviewRounds" : 2,
+      "stage" : "ci",
+      "tickets" : [
+        19
+      ],
+      "title" : "pear: status file and run history",
+      "url" : "https://github.com/brianpartridge/orchard/pull/90"
+    },
+    {
+      "autoMerge" : false,
+      "ci" : "success",
+      "number" : 91,
+      "openThreads" : 0,
+      "reviewRounds" : 0,
+      "stage" : "draft",
+      "tickets" : [
+        20
+      ],
+      "title" : "pear: status page",
+      "url" : "https://github.com/brianpartridge/orchard/pull/91"
+    }
+  ],
+  "queue" : {
+    "blocked" : [
+      {
+        "blockers" : [
+          41
+        ],
+        "number" : 42,
+        "title" : "Counter data",
+        "url" : "https://github.com/brianpartridge/orchard/issues/42"
+      }
+    ],
+    "ready" : [
+      {
+        "number" : 47,
+        "priority" : "P0",
+        "size" : "M",
+        "title" : "Quotes skeleton",
+        "url" : "https://github.com/brianpartridge/orchard/issues/47"
+      },
+      {
+        "number" : 41,
+        "priority" : "P1",
+        "size" : "S",
+        "title" : "Counter skeleton",
+        "url" : "https://github.com/brianpartridge/orchard/issues/41"
+      }
+    ],
+    "stuck" : [
+      {
+        "number" : 21,
+        "reason" : "The implementer ended two times before it did its job, so pear does not start it again.",
+        "title" : "Check a Remote Control session",
+        "url" : "https://github.com/brianpartridge/orchard/issues/21"
+      }
+    ]
+  },
+  "schemaVersion" : 1,
+  "shipping" : {
+
+  },
+  "waitingOnBrian" : [
+    {
+      "kind" : "ticket",
+      "number" : 20,
+      "since" : "2026-12-15T10:30:00Z",
+      "title" : "pear: status page",
+      "url" : "https://github.com/brianpartridge/orchard/issues/20"
+    },
+    {
+      "kind" : "pullRequest",
+      "number" : 91,
+      "since" : "2026-12-15T10:40:00Z",
+      "title" : "pear: status page",
+      "url" : "https://github.com/brianpartridge/orchard/pull/91"
+    }
+  ]
+}

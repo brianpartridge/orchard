@@ -24,12 +24,20 @@ public struct PearFolder: Equatable, Sendable {
   var keptWorktrees: URL { root.appending(path: "state/kept-worktrees.json") }
   /// The agent rules of each commit of `main` that a worker started with.
   var rules: URL { root.appending(path: "state/rules") }
+  /// One file of finished runs for each day. pear only adds lines to them.
+  var history: URL { root.appending(path: "state/history") }
+  /// What the status page shows. Every tick writes the files again.
+  var www: URL { root.appending(path: "www") }
+  public var statusFile: URL { www.appending(path: "status.json") }
   public var gitConfig: URL { root.appending(path: "state/gitconfig") }
   public var gitHubConfig: URL { root.appending(path: "state/gh") }
 
   public func log(of record: RunRecord) -> URL {
     root.appending(path: "logs/\(record.request.ticket)/\(record.id).log")
   }
+
+  /// The end of the log of a run, for the status page. `StatusFile` names it with this path.
+  static func tailPath(of run: String) -> String { "runs/\(run).txt" }
 
   /// The log of the failed CI jobs for one commit. The sandbox stops a worker that downloads it.
   func ciLog(ticket: Int, sha: String) -> URL {

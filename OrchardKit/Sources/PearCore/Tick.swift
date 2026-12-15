@@ -15,6 +15,8 @@ public struct Tick: Sendable {
   /// Brian can know that a usage limit ended early.
   var ignoresUsageLimit: Bool
   var now: @Sendable () -> Date
+  /// The day of each history file begins at midnight in this time zone.
+  var timeZone: TimeZone
   var print: @Sendable (String) -> Void
 
   public init(
@@ -27,6 +29,7 @@ public struct Tick: Sendable {
     builtFrom: String?,
     ignoresUsageLimit: Bool = false,
     now: @escaping @Sendable () -> Date = { Date() },
+    timeZone: TimeZone = .current,
     print: @escaping @Sendable (String) -> Void
   ) {
     self.folder = folder
@@ -38,6 +41,7 @@ public struct Tick: Sendable {
     self.builtFrom = builtFrom
     self.ignoresUsageLimit = ignoresUsageLimit
     self.now = now
+    self.timeZone = timeZone
     self.print = print
   }
 
@@ -90,6 +94,20 @@ public struct Tick: Sendable {
     var executor = Executor(tick: self, plan: plan, token: token)
     await executor.runAll()
     await retire(plan.snapshot, token: token)
+    writeStatus(plan.snapshot)
+  }
+
+  /// Last, so that it shows the runs that this tick started and judged. The tickets and PRs are
+  /// the ones that the plan read.
+  private func writeStatus(_ snapshot: Snapshot) {
+    do {
+      try StatusReport(folder: folder, config: config, timeZone: timeZone).write(
+        snapshot: snapshot,
+        now: now()
+      )
+    } catch {
+      print("Failed: write the status: \(error)")
+    }
   }
 
   /// After the actions, so that it sees the runs that this tick started.

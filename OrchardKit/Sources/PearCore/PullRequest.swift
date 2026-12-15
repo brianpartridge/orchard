@@ -1,6 +1,6 @@
 import Foundation
 
-public enum CheckState: Equatable, Sendable {
+public enum CheckState: String, Codable, Equatable, Sendable {
   case pending
   case success
   case failure

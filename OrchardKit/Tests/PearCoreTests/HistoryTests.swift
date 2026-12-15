@@ -1,0 +1,94 @@
+import Foundation
+import Testing
+
+@testable import PearCore
+
+@Suite struct HistoryTests {
+  private let folder: TemporaryFolder
+  private let history: RunHistory
+
+  init() throws {
+    folder = try TemporaryFolder()
+    history = RunHistory(folder: folder.url.appending(path: "history"), timeZone: .gmt)
+  }
+
+  /// 2026-12-15 at 12:00 UTC.
+  private let noon = Date(timeIntervalSince1970: 1_797_336_000)
+
+  private func entry(_ run: String, endedDaysAgo days: Double) -> HistoryEntry {
+    let end = noon.addingTimeInterval(-days * 86_400)
+    return HistoryEntry(
+      run: run,
+      role: .implementer,
+      worker: "1",
+      ticket: 19,
+      pullRequest: nil,
+      startedAt: end.addingTimeInterval(-600),
+      endedAt: end,
+      outcome: .finished,
+      model: "claude-opus-4-5",
+      stopped: nil
+    )
+  }
+
+  @Test func appendsOnly() throws {
+    let file = history.folder.appending(path: "2026-12-15.jsonl")
+    try history.append([entry("a", endedDaysAgo: 0)], now: noon)
+    let first = try Data(contentsOf: file)
+
+    let added = try history.append([entry("a", endedDaysAgo: 0), entry("b", endedDaysAgo: 0)], now: noon)
+    let second = try Data(contentsOf: file)
+
+    #expect(added.map(\.run) == ["b"])
+    #expect(second.starts(with: first))
+    #expect(second.split(separator: UInt8(ascii: "\n")).count == 2)
+    #expect(
+      String(decoding: first, as: UTF8.self) == """
+        {"durationSeconds":600,"endedAt":"2026-12-15T12:00:00Z","model":"claude-opus-4-5","outcome":"finished",\
+        "role":"implementer","run":"a","startedAt":"2026-12-15T11:50:00Z","ticket":19,"worker":"1"}
+
+        """
+    )
+  }
+
+  /// A crash can leave half a line. It stays, and the next line starts on a line of its own.
+  @Test func keepsAHalfLine() throws {
+    let file = history.folder.appending(path: "2026-12-15.jsonl")
+    try FileManager.default.createDirectory(at: history.folder, withIntermediateDirectories: true)
+    try Data(#"{"run":"hal"#.utf8).write(to: file)
+
+    try history.append([entry("a", endedDaysAgo: 0)], now: noon)
+
+    let lines = try Data(contentsOf: file).split(separator: UInt8(ascii: "\n"))
+    #expect(lines.first == Data(#"{"run":"hal"#.utf8))
+    #expect(lines.count == 2)
+    #expect(history.lastSevenDays(now: noon).map(\.run) == ["a"])
+  }
+
+  /// A run with no end goes into the file of the day when pear saw it end.
+  @Test func knowsARunInAnOlderFile() throws {
+    var unknownEnd = entry("a", endedDaysAgo: 0)
+    unknownEnd.endedAt = nil
+    try history.append([unknownEnd], now: noon.addingTimeInterval(-86_400))
+
+    #expect(try history.append([unknownEnd], now: noon).isEmpty)
+    #expect(try history.runs() == ["a"])
+  }
+
+  @Test func readsTheLastSevenDays() throws {
+    try history.append(
+      [
+        entry("seven days ago", endedDaysAgo: 7),
+        entry("six days ago", endedDaysAgo: 6),
+        entry("yesterday", endedDaysAgo: 1),
+        entry("this morning", endedDaysAgo: 0.25),
+        entry("now", endedDaysAgo: 0),
+      ],
+      now: noon
+    )
+
+    #expect(
+      history.lastSevenDays(now: noon).map(\.run) == ["now", "this morning", "yesterday", "six days ago"]
+    )
+  }
+}

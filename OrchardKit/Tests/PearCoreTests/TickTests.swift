@@ -562,6 +562,52 @@ import Testing
     #expect(calls.printed.last == "Done: Remove the worktree review-100, because its PR merged")
   }
 
+  @Test func writesTheStatusTheTailsAndTheHistory() async throws {
+    try save(request(.implementer, "1")) { $0.endedAt = minute(5) }
+    try save(request(.implementer, "2", ticket: 2), id: "live", branch: "pear/2-a-ticket")
+    let log = folder.log(of: try store.load(id: "live"))
+    try FileManager.default.createDirectory(
+      at: log.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    let events = """
+      {"type":"system","subtype":"init","model":"claude-opus-4-5"}
+      {"type":"assistant","message":{"content":[{"type":"text","text":"I work in \(home.url.path)."}]}}
+
+      """
+    try Data(events.utf8).write(to: log)
+    let lock = try #require(try store.lock(id: "live"))
+    defer { lock.unlock() }
+    var tick = tick([claimedTicket(1), claimedTicket(2)], [pullRequest { $0.isDraft = false }])
+    tick.timeZone = .gmt
+
+    try await tick.run()
+
+    let www = folder.root.appending(path: "www")
+    let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
+    #expect(status.schemaVersion == 1)
+    #expect(status.now.lastTick == minute(9))
+    #expect(status.now.workers.map(\.run) == ["live"])
+    #expect(status.now.workers.first?.model == "claude-opus-4-5")
+    #expect(status.now.workers.first?.lastLine == "I work in ~.")
+    #expect(status.history.map(\.run) == ["old"])
+    #expect(status.history.first?.outcome == .finished)
+    #expect(try String(contentsOf: www.appending(path: "runs/live.txt"), encoding: .utf8) == "I work in ~.\n")
+    // The end of a run that just ended, once more.
+    #expect(
+      try String(contentsOf: www.appending(path: "runs/old.txt"), encoding: .utf8) == "The run has no log.\n"
+    )
+
+    let day = folder.root.appending(path: "state/history/1970-01-01.jsonl")
+    let first = try Data(contentsOf: day)
+    #expect(first.split(separator: UInt8(ascii: "\n")).count == 1)
+    try await tick.run()
+    let lines = try Data(contentsOf: day).split(separator: UInt8(ascii: "\n"))
+    #expect(try Data(contentsOf: day).starts(with: first))
+    #expect(lines.count { String(decoding: $0, as: UTF8.self).contains(#""run":"old""#) } == 1)
+    #expect(!calls.printed.contains { $0.hasPrefix("Failed: write the status") })
+  }
+
   @Test func stopsAtARecordThatItCannotRead() async throws {
     try FileManager.default.createDirectory(at: folder.runs, withIntermediateDirectories: true)
     try Data("{".utf8).write(to: folder.runs.appending(path: "bad.json"))
