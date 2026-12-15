@@ -55,29 +55,34 @@
     }
   }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
+  /* The text size of the device, with Dynamic Type on an iPhone. Other sizes follow it. */
+  html {
+    -webkit-text-size-adjust: 100%;
+    font: 17px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    font: -apple-system-body;
+    line-height: 1.4;
+  }
   body {
     margin: 0;
     padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
       max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     background: var(--background);
     color: var(--text);
-    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   }
   main { max-width: 720px; margin: 0 auto; }
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 4px 12px; }
-  h1 { font-size: 28px; margin: 0; }
-  h2 { font-size: 20px; margin: 0 0 8px; }
-  h3 { font-size: 15px; margin: 12px 0 4px; color: var(--secondary); text-transform: uppercase; letter-spacing: 0.03em; }
+  h1 { font-size: 1.65rem; margin: 0; }
+  h2 { font-size: 1.18rem; margin: 0 0 8px; }
+  h3 { font-size: 0.88rem; margin: 12px 0 4px; color: var(--secondary); text-transform: uppercase; letter-spacing: 0.03em; }
   a { color: var(--link); }
   section { background: var(--card); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { padding: 10px 0; border-top: 1px solid var(--separator); overflow-wrap: anywhere; }
   li:first-child { border-top: none; padding-top: 2px; }
-  .muted { color: var(--secondary); font-size: 15px; }
-  .line { font: 14px/1.35 ui-monospace, Menlo, monospace; color: var(--secondary); margin-top: 4px; white-space: pre-wrap; }
+  .muted { color: var(--secondary); font-size: 0.88rem; }
+  .line { font: 0.82rem/1.35 ui-monospace, Menlo, monospace; color: var(--secondary); margin-top: 4px; white-space: pre-wrap; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .chip { font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--grey-fill); color: var(--text); }
+  .chip { font-size: 0.76rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--grey-fill); color: var(--text); }
   .chip.good { background: var(--green-fill); color: var(--green); }
   .chip.warn { background: var(--orange-fill); color: var(--orange); }
   .chip.bad { background: var(--red-fill); color: var(--red); }
@@ -108,6 +113,7 @@
 const REFRESH_SECONDS = 15;
 const STALE_MINUTES = 15;
 const SCHEMA_VERSION = 1;
+// The owner and repo of PearConfig. GitHub sends a PR number on to its PR.
 const ISSUES = "https://github.com/brianpartridge/orchard/issues/";
 
 let status = null;
@@ -302,10 +308,13 @@ function fill(id, nodes) {
   document.getElementById(id).replaceChildren(...nodes);
 }
 
+// The banner is an alert, so VoiceOver reads each change. The same text stays as it is.
 function showBanner(text, tone) {
   const banner = document.getElementById("banner");
+  const className = text ? "shown " + tone : "";
+  if (banner.textContent === text && banner.className === className) return;
   banner.textContent = text;
-  banner.className = text ? "shown " + tone : "";
+  banner.className = className;
 }
 
 function render() {
@@ -330,6 +339,16 @@ function render() {
   fill("history", renderHistory(status.history));
 }
 
+// The object in the text, or null when the text is not a JSON object.
+function readJSON(text) {
+  try {
+    const value = JSON.parse(text);
+    return value !== null && typeof value === "object" ? value : null;
+  } catch (error) {
+    return null;
+  }
+}
+
 async function refresh() {
   try {
     const response = await fetch("status.json", { cache: "no-store" });
@@ -339,8 +358,10 @@ async function refresh() {
     } else if (!response.ok) {
       problem = "The Mac could not send status.json (HTTP " + response.status + ").";
     } else {
-      const file = await response.json();
-      if (file.schemaVersion !== SCHEMA_VERSION) {
+      const file = readJSON(await response.text());
+      if (file === null) {
+        problem = "status.json cannot be read: it is not valid JSON.";
+      } else if (file.schemaVersion !== SCHEMA_VERSION) {
         problem = "status.json has schema version " + file.schemaVersion + ", and this page reads only version " + SCHEMA_VERSION + ".";
       } else {
         status = file;

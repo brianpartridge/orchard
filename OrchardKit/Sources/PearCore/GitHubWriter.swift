@@ -1,7 +1,7 @@
 import Foundation
 
-/// Every change that a tick makes on GitHub. It acts as pear-robot, because a comment
-/// from Brian's account counts as an answer from Brian.
+/// Every change, and the few reads, that a tick makes on GitHub. It acts as pear-robot, because
+/// a comment from Brian's account counts as an answer from Brian.
 struct GitHubWriter {
   struct Problem: Error, Equatable, CustomStringConvertible {
     var description: String
