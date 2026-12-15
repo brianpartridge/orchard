@@ -40,6 +40,10 @@ public struct Quarantine: Sendable {
   @discardableResult
   func moveItem(_ relativePath: [String], reason: String) throws -> URL {
     let source = relativePath.reduce(paths.sandbox) { $0.appending(component: $1) }
+    guard (try? FileManager.default.attributesOfItem(atPath: source.path(percentEncoded: false))) != nil
+    else {
+      throw QuarantineError.nothingToMove
+    }
     let movedAt = now
     let entry = try makeEntry(movedAt: movedAt)
     let destination = relativePath.reduce(entry.appending(component: Self.dataFolder)) {
@@ -96,7 +100,8 @@ public struct Quarantine: Sendable {
 }
 
 public enum QuarantineError: Error, Equatable, Sendable {
-  /// The sandbox directory does not exist, so there is nothing to move aside.
+  /// The sandbox directory, or the item to move, does not exist, so there is
+  /// nothing to move aside.
   case nothingToMove
   /// Every name tried for the entry was taken.
   case noFreeEntryName

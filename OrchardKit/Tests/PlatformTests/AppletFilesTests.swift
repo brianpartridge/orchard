@@ -52,13 +52,40 @@ import Testing
   @Test func writesAreAtomic() throws {
     let paths = AppletPaths(id: appletID("counter"), roots: roots)
     let files = files(for: "counter")
-
     try files.write(Data("one".utf8), to: "notes/today.txt")
+    let held = roots.applicationSupport.appending(components: "Held", "today.txt")
+    try FileManager.default.createDirectory(
+      at: held.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try FileManager.default.linkItem(at: paths.sandbox.appending(components: "notes", "today.txt"), to: held)
 
-    #expect(try files.read("notes/today.txt") == Data("one".utf8))
-    #expect(try fileTree(at: paths.sandbox) == ["notes/today.txt": "one"])
+    try files.write(Data("two".utf8), to: "notes/today.txt")
+
+    // A write in place would change the file that the hard link still holds.
+    #expect(try String(contentsOf: held, encoding: .utf8) == "one")
+    #expect(try fileTree(at: paths.sandbox) == ["notes/today.txt": "two"])
     #expect(try fileTree(at: paths.scratch) == [:])
-    #expect(!exists(paths.quarantine))
+  }
+
+  @Test func aFailedRenameKeepsTheOldFile() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let files = files(for: "counter")
+    try files.write(Data("one".utf8), to: "notes/today.txt")
+    let notes = paths.sandbox.appending(component: "notes")
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o555],
+      ofItemAtPath: notes.path(percentEncoded: false)
+    )
+    defer {
+      try? FileManager.default.setAttributes(
+        [.posixPermissions: 0o755],
+        ofItemAtPath: notes.path(percentEncoded: false)
+      )
+    }
+
+    #expect(throws: POSIXError.self) { try files.write(Data("two".utf8), to: "notes/today.txt") }
+    #expect(try files.read("notes/today.txt") == Data("one".utf8))
   }
 
   @Test func writingOverAFolderChangesNothing() throws {
@@ -71,25 +98,17 @@ import Testing
     #expect(!exists(paths.quarantine))
   }
 
-  @Test func replacingAFileKeepsTheOldOne() throws {
+  @Test func replacingAFileKeepsNoCopy() throws {
     let paths = AppletPaths(id: appletID("counter"), roots: roots)
     let files = files(for: "counter")
     try files.write(Data("one".utf8), to: "notes/today.txt")
 
     try files.write(Data("two".utf8), to: "notes/today.txt")
 
-    let entry = paths.quarantine.appending(component: "20261212T081000Z")
     #expect(try files.read("notes/today.txt") == Data("two".utf8))
-    #expect(try fileTree(at: entry.appending(component: "data")) == ["notes/today.txt": "one"])
-    #expect(
-      try QuarantineRecord(entry: entry)
-        == QuarantineRecord(
-          applet: "counter",
-          reason: "A newer version of this file replaced it.",
-          movedAt: movedAt,
-          item: "notes/today.txt"
-        )
-    )
+    #expect(try fileTree(at: paths.sandbox) == ["notes/today.txt": "two"])
+    #expect(try fileTree(at: paths.scratch) == [:])
+    #expect(!exists(paths.quarantine))
   }
 
   @Test func movingAsideKeepsTheFile() throws {
@@ -103,6 +122,18 @@ import Testing
     #expect(try files.list() == [])
     #expect(try fileTree(at: entry.appending(component: "data")) == ["notes/today.txt": "one"])
     #expect(try QuarantineRecord(entry: entry).item == "notes")
+  }
+
+  @Test func movingAsideAMissingPathMovesNothing() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let files = files(for: "counter")
+    try files.write(Data("one".utf8), to: "notes/today.txt")
+
+    #expect(throws: QuarantineError.nothingToMove) {
+      try files.moveAside("missing.txt", reason: "The applet cleared it.")
+    }
+    #expect(try fileTree(at: paths.sandbox) == ["notes/today.txt": "one"])
+    #expect(!exists(paths.quarantine))
   }
 
   @Test func listsPathsFromTheSandbox() throws {
@@ -163,6 +194,10 @@ import Testing
 
     withKnownIssue {
       #expect(throws: AppletFilesError.notScoped) { try files.read("counter.json") }
+      #expect(throws: AppletFilesError.notScoped) { try files.write(Data("1".utf8), to: "counter.json") }
+      #expect(throws: AppletFilesError.notScoped) { try files.list() }
+      #expect(throws: AppletFilesError.notScoped) { try files.moveAside("counter.json", reason: "Test.") }
+      #expect(throws: AppletFilesError.notScoped) { try files.url(for: "counter.json") }
     }
   }
 }

@@ -6,8 +6,9 @@ import Foundation
 /// Every path is relative to the sandbox, with `/` between folders. An absolute
 /// path, a `..` component or a symbolic link anywhere on the path throws
 /// ``AppletFilesError/outsideSandbox(_:)``, so no path leaves the sandbox.
-/// A file is never overwritten in place: a write goes to a scratch file and is
-/// renamed into place, and the file it replaces moves to quarantine first.
+/// A file is never written in place: a write goes to a scratch file that is
+/// renamed over the old file in one step, so a crash leaves the old file or the
+/// new one. No copy of the old file is kept.
 public struct AppletFiles: Sendable {
   private var _read: @Sendable (_ path: String) throws -> Data
   private var _write: @Sendable (_ data: Data, _ path: String) throws -> Void
@@ -34,8 +35,8 @@ public struct AppletFiles: Sendable {
     try _read(path)
   }
 
-  /// Writes `data` to `path`, making the folders on the way. An existing file
-  /// moves to quarantine before the new one takes its place.
+  /// Writes `data` to `path`, making the folders on the way. The new file
+  /// replaces an existing one in one step.
   public func write(_ data: Data, to path: String) throws {
     try _write(data, path)
   }
@@ -140,10 +141,19 @@ private struct LiveAppletFiles: Sendable {
     try FileManager.default.createDirectory(at: paths.scratch, withIntermediateDirectories: true)
     let scratch = paths.scratch.appending(component: "write-\(uuid().uuidString)")
     try data.write(to: scratch, options: .withoutOverwriting)
-    if exists(destination) {
-      try quarantine.moveItem(components, reason: "A newer version of this file replaced it.")
+    let handle = try FileHandle(forWritingTo: scratch)
+    try handle.synchronize()
+    try handle.close()
+    try replace(destination, with: scratch)
+  }
+
+  /// Renames `source` over `destination` in one step, with `rename(2)`. The
+  /// path holds the old file or the new one at every moment. A failed rename
+  /// changes nothing at `destination`.
+  private func replace(_ destination: URL, with source: URL) throws {
+    guard rename(source.path(percentEncoded: false), destination.path(percentEncoded: false)) == 0 else {
+      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
-    try FileManager.default.moveItem(at: scratch, to: destination)
   }
 
   func list(_ directory: String) throws -> [String] {
@@ -195,9 +205,5 @@ private struct LiveAppletFiles: Sendable {
     var isDirectory: ObjCBool = false
     return FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory)
       && isDirectory.boolValue
-  }
-
-  private func exists(_ url: URL) -> Bool {
-    FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
   }
 }
