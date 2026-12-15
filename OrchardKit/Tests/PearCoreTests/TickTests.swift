@@ -607,7 +607,9 @@ import Testing
     #expect(lines.count { String(decoding: $0, as: UTF8.self).contains(#""run":"old""#) } == 1)
     #expect(!calls.printed.contains { $0.hasPrefix("Failed: write the status") })
 
-    // `pear status --json` takes the workers from the file, so it needs no lock of a run.
+    // `pear status --json` takes the workers from the file, so it needs no lock of a run. The run
+    // ended, and the file still has it.
+    lock.unlock()
     let saved = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
     let current = StatusReport(folder: folder, timeZone: .gmt)
       .current(snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []), now: minute(20))

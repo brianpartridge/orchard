@@ -7,8 +7,8 @@ public enum CheckState: String, Codable, Equatable, Sendable {
   /// GitHub stopped the job, for example because it had no Mac for it. No worker can repair that.
   case cancelled
 
-  /// `lint` and `test` together: a failure when one failed, a success when both passed, then a
-  /// cancel. Nothing when neither reported.
+  /// `lint` and `test` together: a failure when one failed, a success when both passed, a cancel
+  /// when one was cancelled, else pending. Nothing when neither reported.
   static func ci(_ checks: [String: CheckState]) -> CheckState? {
     let states = ["lint", "test"].compactMap { checks[$0] }
     if states.isEmpty { return nil }
