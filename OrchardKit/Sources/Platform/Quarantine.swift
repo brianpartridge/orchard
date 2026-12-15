@@ -6,6 +6,9 @@ import Foundation
 /// Each move makes one entry, `Quarantine/<id>/<timestamp>/`, that holds the
 /// moved data in `data/` and a `reason.json` beside it. `data/` has the same
 /// layout as the sandbox. Nothing here deletes or overwrites a file.
+///
+/// `reason.json` is written before the move, so every entry has a readable
+/// record, and a move that throws has left the data where it was.
 public struct Quarantine: Sendable {
   public let paths: AppletPaths
   @Dependency(\.date.now) private var now
@@ -26,11 +29,11 @@ public struct Quarantine: Sendable {
     }
     let movedAt = now
     let entry = try makeEntry(movedAt: movedAt)
-    try FileManager.default.moveItem(at: paths.sandbox, to: entry.appending(component: Self.dataFolder))
     try write(
       QuarantineRecord(applet: paths.id.rawValue, reason: reason, movedAt: movedAt, item: nil),
       in: entry
     )
+    try FileManager.default.moveItem(at: paths.sandbox, to: entry.appending(component: Self.dataFolder))
     return entry
   }
 
@@ -47,6 +50,11 @@ public struct Quarantine: Sendable {
     }
     let movedAt = now
     let entry = try makeEntry(movedAt: movedAt)
+    let item = relativePath.joined(separator: "/")
+    try write(
+      QuarantineRecord(applet: paths.id.rawValue, reason: reason, movedAt: movedAt, item: item),
+      in: entry
+    )
     let destination = relativePath.reduce(entry.appending(component: Self.dataFolder)) {
       $0.appending(component: $1)
     }
@@ -55,11 +63,6 @@ public struct Quarantine: Sendable {
       withIntermediateDirectories: true
     )
     try FileManager.default.moveItem(at: source, to: destination)
-    let item = relativePath.joined(separator: "/")
-    try write(
-      QuarantineRecord(applet: paths.id.rawValue, reason: reason, movedAt: movedAt, item: item),
-      in: entry
-    )
     return entry
   }
 

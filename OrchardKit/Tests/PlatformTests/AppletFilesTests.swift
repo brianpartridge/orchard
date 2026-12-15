@@ -136,6 +136,32 @@ import Testing
     #expect(!exists(paths.quarantine))
   }
 
+  @Test func aFailedMoveAsideKeepsTheFileAndARecord() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let files = files(for: "counter")
+    try files.write(Data("one".utf8), to: "notes/today.txt")
+    let notes = paths.sandbox.appending(component: "notes")
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o555],
+      ofItemAtPath: notes.path(percentEncoded: false)
+    )
+    defer {
+      try? FileManager.default.setAttributes(
+        [.posixPermissions: 0o755],
+        ofItemAtPath: notes.path(percentEncoded: false)
+      )
+    }
+
+    #expect(throws: CocoaError.self) {
+      try files.moveAside("notes/today.txt", reason: "The applet cleared it.")
+    }
+
+    let entry = paths.quarantine.appending(component: "20261212T081000Z")
+    #expect(try files.read("notes/today.txt") == Data("one".utf8))
+    #expect(try fileTree(at: entry.appending(component: "data")) == [:])
+    #expect(try QuarantineRecord(entry: entry).item == "notes/today.txt")
+  }
+
   @Test func listsPathsFromTheSandbox() throws {
     let files = files(for: "counter")
     try files.write(Data("b".utf8), to: "notes/b.txt")

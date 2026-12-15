@@ -62,6 +62,28 @@ import Testing
     #expect(try QuarantineRecord(entry: second).reason == "Second move.")
   }
 
+  @Test func aFailedMoveKeepsTheSandboxAndARecord() throws {
+    try makeFile("counter.sqlite", in: paths.sandbox, text: "rows")
+    let applets = paths.sandbox.deletingLastPathComponent()
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o555],
+      ofItemAtPath: applets.path(percentEncoded: false)
+    )
+    defer {
+      try? FileManager.default.setAttributes(
+        [.posixPermissions: 0o755],
+        ofItemAtPath: applets.path(percentEncoded: false)
+      )
+    }
+
+    #expect(throws: CocoaError.self) { try quarantine.moveSandbox(reason: "Moved aside in Settings.") }
+
+    let entry = paths.quarantine.appending(component: "20261212T081000Z")
+    #expect(try fileTree(at: paths.sandbox) == ["counter.sqlite": "rows"])
+    #expect(!exists(entry.appending(component: "data")))
+    #expect(try QuarantineRecord(entry: entry).reason == "Moved aside in Settings.")
+  }
+
   @Test func refusesWhenThereIsNoSandbox() throws {
     #expect(throws: QuarantineError.nothingToMove) {
       try quarantine.moveSandbox(reason: "Moved aside in Settings.")
