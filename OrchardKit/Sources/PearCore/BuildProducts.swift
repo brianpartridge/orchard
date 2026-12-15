@@ -30,6 +30,35 @@ struct BuildProducts {
   /// The folder of one worktree in `builds`, for the messages.
   static func path(_ name: String) -> String { "builds/\(name)" }
 
+  /// The entries of `builds`, in order. Nothing when it is not there. It reads the folder
+  /// through the descriptor that `open` checked, so a link in place of `builds` is an error
+  /// and pear never lists the folder that it leads to.
+  func names() throws -> [String] {
+    guard let builds = try open(folder.builds) else { return [] }
+    // `closedir` closes the descriptor too.
+    guard let listing = fdopendir(builds) else {
+      let error = POSIXError.last
+      close(builds)
+      throw error
+    }
+    defer { closedir(listing) }
+    var names: [String] = []
+    while true {
+      // `readdir` gives nothing both at the end and on an error; only an error sets `errno`.
+      errno = 0
+      guard let entry = readdir(listing) else {
+        if errno != 0 { throw POSIXError.last }
+        break
+      }
+      let length = Int(entry.pointee.d_namlen)
+      let name = withUnsafeBytes(of: entry.pointee.d_name) { bytes in
+        String(decoding: bytes.prefix(length), as: UTF8.self)
+      }
+      if name != "." && name != ".." { names.append(name) }
+    }
+    return names.sorted()
+  }
+
   /// Deletes `builds/<name>`. A link or a file there stays.
   ///
   /// - Parameter name: The name of a worktree. It is one path component.

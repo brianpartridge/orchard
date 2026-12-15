@@ -563,6 +563,8 @@ import Testing
   }
 
   @Test func keepsTheBuildsOfAKeptWorktree() async throws {
+    // The records name the branch, so only the worktree keeps `builds/1`.
+    try saveEndedRun()
     let (work, _) = try await mergedWork()
     try Data("notes".utf8).write(to: work.appending(path: "notes.txt"))
     let workBuilds = try builds("1")
@@ -573,6 +575,15 @@ import Testing
     #expect(exists(work))
     #expect(exists(workBuilds))
     #expect(!exists(reviewBuilds))
+    let lines = printed.withLock { $0 }
+    #expect(lines.count == 3)
+    #expect(lines.first?.hasPrefix("Kept: the worktree 1: ") == true)
+    #expect(
+      Array(lines.dropFirst()) == [
+        "Done: Remove the worktree review-100, because its PR merged",
+        "Done: Delete builds/review-100, because its PR merged. That gave back 102 kB.",
+      ]
+    )
   }
 
   @Test func keepsThePackageCache() async throws {
@@ -644,14 +655,19 @@ import Testing
   }
 
   @Test func neverFollowsALinkInPlaceOfTheBuildsFolder() async throws {
+    try saveEndedRun()
     let outside = home.url.appending(path: "outside")
+    try builds("1")
     try builds("review-100")
     try FileManager.default.moveItem(at: folder.builds, to: outside)
     try FileManager.default.createSymbolicLink(at: folder.builds, withDestinationURL: outside)
 
     try await retire()
 
+    #expect(exists(outside.appending(path: "1/debug/product")))
     #expect(exists(outside.appending(path: "review-100/debug/product")))
+    // pear does not list the folder that the link leads to, so it asks GitHub about none of it.
+    #expect(ghCalls.withLock { $0 } == [])
     #expect(
       printed.withLock { $0 } == [
         "Kept: \(folder.builds.path) is not a folder, or a link is in its path, so pear leaves it alone."

@@ -111,7 +111,15 @@ public struct Retirement: Sendable {
     async throws
   {
     let products = BuildProducts(folder: folder)
-    for name in try names(in: folder.builds) {
+    let names: [String]
+    do {
+      names = try products.names()
+    } catch let problem as BuildProducts.Problem {
+      // A link in place of `builds`: pear neither lists nor asks GitHub about what it leads to.
+      print("Kept: \(problem)")
+      return
+    }
+    for name in names {
       let worktree = folder.worktrees.appending(path: name)
       // Only the exact names that pear gives, so not `package-cache` or `0042`.
       guard let owner = Owner(name: name), owner.name == name, !open.contains(owner.number),
