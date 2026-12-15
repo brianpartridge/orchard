@@ -23,6 +23,7 @@ Copy `inbox-repo/.github/` into the private `orchard-inbox` repo. Leave `inbox-r
 | `.claude/scheduled/*.md` | Prompts for the two Claude Desktop scheduled tasks |
 | `mise.toml`, `mise.lock`, `.xcode-version` | Tool and Xcode versions for the Mac mini and CI |
 | `Tools/pear/launchd/*.plist` | launchd agents: the Pear Remote Control server, the status page, and `pear tick` |
+| `Tools/pear/www/index.html` | The status page. Each tick copies it from `main` to `~/Development/pear/www/` |
 | `.github/workflows/ci.yml` | `lint` and `test` checks on the `xcode-27` runner, including the Mac Catalyst build |
 | `ci_scripts/ci_post_xcodebuild.sh` | Xcode Cloud: tester notes for Release, Release Mac and PR Build |
 
@@ -38,7 +39,7 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | `~/Development/pear/builds/<worktree>` | The build products of one worktree. `pear` runs `tmutil addexclusion` on `builds`, so Time Machine skips them. |
 | `~/Development/pear/logs/<issue>/` | Run logs |
 | `~/Development/pear/quarantine/` | Everything `Scripts/pear-trash` and salvage moved aside |
-| `~/Development/pear/www/` | `status.json` and run log tails for the status page |
+| `~/Development/pear/www/` | The status page, `status.json` and run log tails |
 | `~/Development/pear/state/` | Run records, run history, and pear-robot's `gh` and git config |
 
 ## Commands
@@ -128,6 +129,16 @@ Last in each tick, `StatusReport` writes the files that the status page reads. A
 - **`www/status.json`** is the type `StatusFile` in `PearCore`, with `schemaVersion` 1. The page and the later Pear applet decode it. Its parts are `now` (the time of the tick and each running worker, with its model and last line), `waitingOnBrian` (each ticket and PR with `needs:brian`), `pullRequests` (the stage of each open PR of `pear-robot`, its review rounds, CI and auto-merge), `queue` (ready tickets in the order in which `pear` takes them, tickets in Ready with open blockers, and stuck tickets with the first paragraph of pear-robot's newest comment), `shipping` (empty until issue #24) and `history` (the runs of the last seven days, newest first). A field with no value is left out. `OrchardKit/Tests/PearCoreTests/Fixtures/status.json` has an example of each part.
 
 The tail and the status file go to a temporary name first, then replace the old file, so the page never reads half a file. Each text in them, also the titles from GitHub, has `~` for the home folder, `[email]` for an email address and `[token]` for a GitHub token. The model is the one that `claude` names when it starts, so a run that fell back from Fable shows Opus.
+
+### The status page
+
+`Tools/pear/www/index.html` is one file with no library and no build step. After the status file, each tick reads the page of `main` from GitHub and writes it to `www/index.html` when it changed, through a temporary name. It reads GitHub and not the clone, because a worker can change the refs of the clone. When GitHub fails, the old page stays, and the tick says `Failed: install the status page`. A dry run installs nothing.
+
+The launchd agent `net.brianpartridge.pear.status` serves `www` at `http://<mac-mini>.local:8765`. The page reads `status.json` at once, every 15 seconds, and when Safari brings it back to the front. It shows the six parts of the spec: now, waiting on Brian, the PR pipeline, the queue, shipping and history. A banner says when `status.json` is missing, cannot be read, has a schema version other than 1, or is older than 15 minutes. It follows the light or dark mode of the device.
+
+Each list shows its first 10 rows. When a list has more, a "Show more" button under it says how many rows are hidden and shows the next 10. A refresh keeps the number of rows that you opened, until you reload the page.
+
+Text from GitHub reaches the screen only as text: the script builds every element with `createElement`, `textContent` and `setAttribute`, and links only to `https://github.com/` and to `runs/<run>.txt`. Its content security policy lets the page load nothing but `status.json`, and with Trusted Types the browser refuses to turn a string into markup or code. `StatusPageTests.thePageUsesNoInnerHTML()` fails when the page uses one of those ways.
 
 ## What runs next
 

@@ -68,6 +68,10 @@ import Testing
         case "git": return try await CommandRunner.live.run(command)
         case "tmutil": return CommandResult()
         case "security": return CommandResult(output: Data("token\n".utf8))
+        // Every tick asks for the status page last. `StatusPageTests` checks the command.
+        case "gh"
+        where line.contains("contents/\(StatusPage.pathInRepo)") && !(fails.map(line.contains) ?? false):
+          return CommandResult(output: Data("<p>Page</p>\n".utf8))
         default:
           calls.add("\(command.executable) \(line)", command)
           if let fails, line.contains(fails) {
@@ -641,6 +645,7 @@ import Testing
     #expect(status.history.map(\.run) == ["old"])
     #expect(status.history.first?.outcome == .finished)
     #expect(try String(contentsOf: www.appending(path: "runs/live.txt"), encoding: .utf8) == "I work in ~.\n")
+    #expect(try String(contentsOf: www.appending(path: "index.html"), encoding: .utf8) == "<p>Page</p>\n")
     // The end of a run that just ended, once more.
     #expect(
       try String(contentsOf: www.appending(path: "runs/old.txt"), encoding: .utf8) == "The run has no log.\n"
@@ -665,6 +670,21 @@ import Testing
     #expect(current.now.workers.map(\.run) == ["live"])
     #expect(current.history == saved.history)
     #expect(current.generatedAt == minute(20))
+  }
+
+  @Test func aFailedPageInstallKeepsTheOldPageAndTheTickGoesOn() async throws {
+    let page = folder.root.appending(path: "www/index.html")
+    try FileManager.default.createDirectory(
+      at: page.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try Data("<p>Old</p>\n".utf8).write(to: page)
+
+    try await tick([claimedTicket(1)], fails: "contents/\(StatusPage.pathInRepo)").run()
+
+    #expect(calls.printed.contains { $0.hasPrefix("Failed: install the status page") })
+    #expect(FileManager.default.fileExists(atPath: folder.statusFile.path))
+    #expect(try String(contentsOf: page, encoding: .utf8) == "<p>Old</p>\n")
   }
 
   /// The first tick with a history adds the runs that ended long ago. The page showed none of

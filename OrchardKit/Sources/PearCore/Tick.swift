@@ -95,6 +95,7 @@ public struct Tick: Sendable {
     await executor.runAll()
     await retire(plan.snapshot, token: token)
     writeStatus(plan.snapshot)
+    await installPage(token: token)
   }
 
   /// Last, so that it shows the runs that this tick started and judged. The tickets and PRs are
@@ -107,6 +108,15 @@ public struct Tick: Sendable {
       )
     } catch {
       print("Failed: write the status: \(error)")
+    }
+  }
+
+  private func installPage(token: String) async {
+    let github = GitHubWriter(config: config, runner: runner, token: token)
+    do {
+      try await StatusPage(folder: folder, github: github).install()
+    } catch {
+      print("Failed: install the status page: \(error)")
     }
   }
 
