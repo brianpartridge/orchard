@@ -31,12 +31,18 @@ import Testing
     )
   }
 
+  /// Like the tick, with the runs that the files have.
+  @discardableResult
+  private func append(_ entries: [HistoryEntry], now: Date) throws -> [HistoryEntry] {
+    try history.append(entries, known: try history.runs(), now: now)
+  }
+
   @Test func appendsOnly() throws {
     let file = history.folder.appending(path: "2026-12-15.jsonl")
-    try history.append([entry("a", endedDaysAgo: 0)], now: noon)
+    try append([entry("a", endedDaysAgo: 0)], now: noon)
     let first = try Data(contentsOf: file)
 
-    let added = try history.append([entry("a", endedDaysAgo: 0), entry("b", endedDaysAgo: 0)], now: noon)
+    let added = try append([entry("a", endedDaysAgo: 0), entry("b", endedDaysAgo: 0)], now: noon)
     let second = try Data(contentsOf: file)
 
     #expect(added.map(\.run) == ["b"])
@@ -57,7 +63,7 @@ import Testing
     try FileManager.default.createDirectory(at: history.folder, withIntermediateDirectories: true)
     try Data(#"{"run":"hal"#.utf8).write(to: file)
 
-    try history.append([entry("a", endedDaysAgo: 0)], now: noon)
+    try append([entry("a", endedDaysAgo: 0)], now: noon)
 
     let lines = try Data(contentsOf: file).split(separator: UInt8(ascii: "\n"))
     #expect(lines.first == Data(#"{"run":"hal"#.utf8))
@@ -69,14 +75,14 @@ import Testing
   @Test func knowsARunInAnOlderFile() throws {
     var unknownEnd = entry("a", endedDaysAgo: 0)
     unknownEnd.endedAt = nil
-    try history.append([unknownEnd], now: noon.addingTimeInterval(-86_400))
+    try append([unknownEnd], now: noon.addingTimeInterval(-86_400))
 
-    #expect(try history.append([unknownEnd], now: noon).isEmpty)
+    #expect(try append([unknownEnd], now: noon).isEmpty)
     #expect(try history.runs() == ["a"])
   }
 
   @Test func readsTheLastSevenDays() throws {
-    try history.append(
+    try append(
       [
         entry("seven days ago", endedDaysAgo: 7),
         entry("six days ago", endedDaysAgo: 6),

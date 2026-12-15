@@ -20,14 +20,15 @@ public struct StatusReport: Sendable {
   private var store: RunStore { RunStore(folder: folder.runs) }
   private var history: RunHistory { RunHistory(folder: folder.history, timeZone: timeZone) }
 
-  /// The status as the last tick saw it, with the runs of now. It changes no file.
-  public func current(snapshot: Snapshot, now: Date) throws -> StatusFile {
-    let runs = try readRuns()
+  /// The tickets and PRs of `snapshot`, with the workers of the last tick and the history on the
+  /// disk. It changes no file and takes no lock, so it can run during a tick.
+  public func current(snapshot: Snapshot, now: Date) -> StatusFile {
+    let last = lastNow()
     return StatusFile(
       snapshot: snapshot,
-      workers: runs.live.map { worker($0, lines: LogTail.lines(of: folder.log(of: $0)) ?? []) },
+      workers: last?.workers ?? [],
       history: history.lastSevenDays(now: now),
-      lastTick: lastTick(),
+      lastTick: last?.lastTick,
       generatedAt: now,
       config: config,
       home: folder.home
@@ -36,23 +37,23 @@ public struct StatusReport: Sendable {
 
   /// Adds each run that ended to the history, then writes the end of each running log and
   /// `www/status.json`. Each of the last two goes to a temporary name first, then replaces the
-  /// old file, so the page never reads half a file.
+  /// old file, so the page never reads half a file. Only the tick calls this.
   func write(snapshot: Snapshot, now: Date) throws {
-    let runs = try readRuns()
+    let records = try store.records()
+    let live = records.filter(\.isLive).map(\.record)
+    let finished = records.filter { !$0.isLive && $0.record.outcome != nil }.map(\.record)
     // Only the new ones, because each entry reads the whole log for the model.
     let known = try history.runs()
-    let entries = try runs.finished.filter { !known.contains($0.id) }.compactMap { try entry($0) }
-    let added = Set(try history.append(entries, now: now).map(\.run))
+    let entries = try finished.filter { !known.contains($0.id) }.compactMap { try entry($0) }
+    let added = Set(try history.append(entries, known: known, now: now).map(\.run))
 
     var workers: [StatusFile.Worker] = []
     // A run that ended in this tick gets the end of its log once more.
-    for record in runs.live + runs.finished.filter({ added.contains($0.id) }) {
+    for record in live + finished.filter({ added.contains($0.id) }) {
       let lines = LogTail.lines(of: folder.log(of: record))
       let page = lines.map { LogTail.page(of: $0, home: folder.home) } ?? LogTail.noLog + "\n"
       try save(Data(page.utf8), to: folder.www.appending(path: PearFolder.tailPath(of: record.id)))
-      if runs.live.contains(where: { $0.id == record.id }) {
-        workers.append(worker(record, lines: lines ?? []))
-      }
+      if !added.contains(record.id) { workers.append(worker(record, lines: lines ?? [])) }
     }
 
     let status = StatusFile(
@@ -65,22 +66,6 @@ public struct StatusReport: Sendable {
       home: folder.home
     )
     try save(try StatusFile.encoder.encode(status), to: folder.statusFile)
-  }
-
-  private func readRuns() throws -> (live: [RunRecord], finished: [RunRecord]) {
-    var live: [RunRecord] = []
-    var finished: [RunRecord] = []
-    for id in try store.ids() {
-      // Before the record: the supervisor writes the end, then lets the lock go.
-      let isLive = try store.isLive(id: id)
-      let record = try store.load(id: id)
-      if isLive {
-        live.append(record)
-      } else if record.outcome != nil {
-        finished.append(record)
-      }
-    }
-    return (live, finished)
   }
 
   private func worker(_ record: RunRecord, lines: [Data]) -> StatusFile.Worker {
@@ -114,14 +99,11 @@ public struct StatusReport: Sendable {
     )
   }
 
-  /// The tick of the file on the disk. Nothing when there is none, or it cannot be read.
-  private func lastTick() -> Date? {
-    struct Saved: Decodable {
-      struct Now: Decodable { var lastTick: Date? }
-      var now: Now
-    }
+  /// The part `now` of the file on the disk. Nothing when there is none, or it cannot be read.
+  private func lastNow() -> StatusFile.Now? {
+    struct Saved: Decodable { var now: StatusFile.Now }
     guard let data = try? Data(contentsOf: folder.statusFile) else { return nil }
-    return (try? StatusFile.decoder.decode(Saved.self, from: data))?.now.lastTick
+    return (try? StatusFile.decoder.decode(Saved.self, from: data))?.now
   }
 
   private func save(_ data: Data, to file: URL) throws {

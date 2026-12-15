@@ -606,6 +606,15 @@ import Testing
     #expect(try Data(contentsOf: day).starts(with: first))
     #expect(lines.count { String(decoding: $0, as: UTF8.self).contains(#""run":"old""#) } == 1)
     #expect(!calls.printed.contains { $0.hasPrefix("Failed: write the status") })
+
+    // `pear status --json` takes the workers from the file, so it needs no lock of a run.
+    let saved = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
+    let current = StatusReport(folder: folder, timeZone: .gmt)
+      .current(snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []), now: minute(20))
+    #expect(current.now == saved.now)
+    #expect(current.now.workers.map(\.run) == ["live"])
+    #expect(current.history == saved.history)
+    #expect(current.generatedAt == minute(20))
   }
 
   @Test func stopsAtARecordThatItCannotRead() async throws {

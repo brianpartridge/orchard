@@ -67,12 +67,12 @@ struct Status: AsyncParsableCommand {
     abstract: "Shows the tickets and PRs on GitHub. It changes nothing."
   )
 
-  @Flag(help: "Print the data of www/status.json, with the runs of now.") var json = false
+  @Flag(help: "Print the data of www/status.json, with the tickets and PRs of now.") var json = false
 
   func run() async throws {
     let snapshot = try await GitHubClient.live().snapshot()
     guard !json else {
-      let status = try StatusReport().current(snapshot: snapshot, now: Date())
+      let status = StatusReport().current(snapshot: snapshot, now: Date())
       print(String(decoding: try StatusFile.encoder.encode(status), as: UTF8.self))
       return
     }

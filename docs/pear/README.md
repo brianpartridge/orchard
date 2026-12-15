@@ -48,7 +48,7 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | Command | Use |
 | --- | --- |
 | `pear status` | Shows the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing, and each worktree of merged work that the last tick kept. It changes nothing. |
-| `pear status --json` | Prints the data of `www/status.json`, with the runs of now. It changes nothing, so the last tick and the history are the ones on the disk. |
+| `pear status --json` | Prints the data of `www/status.json`, with the tickets and PRs of now. It changes nothing and takes no lock, so the workers are the ones of the last tick, and the history is the one on the disk. |
 | `pear tick` | Takes the next steps once, and exits. launchd runs it every 5 minutes. |
 | `pear tick --dry-run` | Shows the steps and changes nothing. |
 | `pear run-worker <run>` | Runs the worker of one saved run. `pear tick` starts it. Do not run it by hand. |

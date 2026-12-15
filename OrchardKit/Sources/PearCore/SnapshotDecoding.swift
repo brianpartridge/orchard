@@ -144,22 +144,13 @@ extension PullRequest.CommitResult {
     let contexts = commit.statusCheckRollup?.contexts.nodes ?? []
     let checks = newest(contexts.filter { !$0.isStatus })
     let ci = ["lint", "test"].compactMap { checks[$0] }
-    let states = ci.map(\.checkState)
-    let state: CheckState =
-      if states.contains(.failure) {
-        .failure
-      } else if states.count == 2, states.allSatisfy({ $0 == .success }) {
-        .success
-      } else if states.contains(.cancelled) {
-        .cancelled
-      } else {
-        .pending
-      }
     // A job that waits for a runner has no start.
     let started = ci.map(\.date).filter { $0 != .distantFuture }.max() ?? .distantFuture
     self.init(
       sha: commit.oid,
-      ci: ci.isEmpty ? nil : PullRequest.CommitStatus(state: state, createdAt: started),
+      ci: CheckState.ci(checks.mapValues(\.checkState)).map {
+        PullRequest.CommitStatus(state: $0, createdAt: started)
+      },
       prReview: newest(contexts.filter(\.isStatus))["pear/pr-review"].map {
         PullRequest.CommitStatus(state: $0.checkState, createdAt: $0.date)
       }

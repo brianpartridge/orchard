@@ -52,10 +52,11 @@ struct RunHistory: Sendable {
 
   /// Adds one line for each run that no file has yet. A run goes into the file of the day
   /// when it ended, or of `now` when its end is not known.
+  /// - Parameter known: What `runs()` returned. Each file is read once in a tick.
   /// - Returns: The entries that it added.
   @discardableResult
-  func append(_ entries: [HistoryEntry], now: Date) throws -> [HistoryEntry] {
-    var known = try runs()
+  func append(_ entries: [HistoryEntry], known: Set<String>, now: Date) throws -> [HistoryEntry] {
+    var known = known
     let added = entries.filter { known.insert($0.run).inserted }
     let days = Dictionary(grouping: added) { file(for: $0.endedAt ?? now) }
     guard !days.isEmpty else { return [] }

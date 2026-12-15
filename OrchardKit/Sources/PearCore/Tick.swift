@@ -188,10 +188,8 @@ public struct Tick: Sendable {
     let store = RunStore(folder: folder.runs)
     var records: [RunRecord] = []
     var runs: [Run] = []
-    for id in try store.ids() {
-      // Before the record: the supervisor writes the end, then lets the lock go.
-      let isLive = try store.isLive(id: id)
-      let record = try store.load(id: id)
+    for (record, isLive) in try store.records() {
+      let id = record.id
       let state: Run.State = isLive ? .live : record.outcome.map { .judged($0) } ?? .ended
       let showsLog = state == .ended || state == .judged(.unfinished)
       records.append(record)

@@ -259,7 +259,7 @@ private struct Links {
 
   func pipelineItem(_ pullRequest: PullRequest) -> StatusFile.PipelineItem {
     let prReview = pullRequest.statuses[Status.prReview]?.state
-    let ci = ci(of: pullRequest)
+    let ci = CheckState.ci(pullRequest.checks)
     let stage: StatusFile.PipelineItem.Stage =
       if pullRequest.isDraft {
         .draft
@@ -284,13 +284,5 @@ private struct Links {
       openThreads: pullRequest.openThreadCount + pullRequest.untrustedThreadCount,
       autoMerge: pullRequest.autoMergeIsOn
     )
-  }
-
-  /// A failure first, then a cancel, then a job that runs. A success needs both jobs.
-  private func ci(of pullRequest: PullRequest) -> CheckState? {
-    let states = ["lint", "test"].compactMap { pullRequest.checks[$0] }
-    for state in [CheckState.failure, .cancelled, .pending] where states.contains(state) { return state }
-    if states.isEmpty { return nil }
-    return states.count == 2 ? .success : .pending
   }
 }

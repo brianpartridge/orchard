@@ -34,6 +34,7 @@ import Testing
 
   @Test func hidesTheHomeFolderAndEmailAddresses() {
     #expect(tail(said("/Users/someone/a of some.one+x@mail.example.com")) == "~/a of [email]")
+    #expect(tail(said("/Users/someone. /Users/someoneelse/a")) == "~. /Users/someoneelse/a")
   }
 
   @Test func cannotCloseTheBlockInTheComment() {
