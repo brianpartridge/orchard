@@ -18,6 +18,8 @@ public struct RunRecord: Codable, Equatable, Sendable {
   public var exitCode: Int32?
   /// Fable refused the run, so Opus did it.
   public var usedFallbackModel = false
+  /// When the usage limit of Claude ends. Nothing when the limit did not stop the run.
+  public var usageLimitEndsAt: Date?
   /// What pear decided about the run after it ended.
   public var outcome: Run.Outcome?
 

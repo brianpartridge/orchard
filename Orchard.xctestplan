@@ -26,6 +26,14 @@
       "parallelizable" : false,
       "target" : {
         "containerPath" : "container:OrchardKit",
+        "identifier" : "AppletRegistryTests",
+        "name" : "AppletRegistryTests"
+      }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:OrchardKit",
         "identifier" : "DesignSystemTests",
         "name" : "DesignSystemTests"
       }

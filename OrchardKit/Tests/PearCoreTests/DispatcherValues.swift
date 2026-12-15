@@ -34,7 +34,7 @@ func claimedTicket(_ number: Int, _ change: (inout Ticket) -> Void = { _ in }) -
   }
 }
 
-/// The PR of ticket 1. It is a draft that nobody reviewed.
+/// The PR of ticket 1. It is a draft, so the implementer still works on it.
 func pullRequest(_ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
   var pullRequest = PullRequest(
     number: 100,
@@ -57,10 +57,11 @@ func pullRequest(_ change: (inout PullRequest) -> Void = { _ in }) -> PullReques
   return pullRequest
 }
 
-/// Both reviews passed, and CI is green.
+/// The critic passed it, and CI is green.
 func reviewedPullRequest(_ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
   pullRequest {
-    $0.statuses = ["pear/self-review": status(.success), "pear/pr-review": status(.success)]
+    $0.isDraft = false
+    $0.statuses = ["pear/pr-review": status(.success)]
     change(&$0)
   }
 }
@@ -89,12 +90,24 @@ func plan(
   _ tickets: [Ticket],
   _ pullRequests: [PullRequest] = [],
   runs: [Run] = [],
-  truncated: [Snapshot.Truncation] = []
+  truncated: [Snapshot.Truncation] = [],
+  config: PearConfig = .withoutWorkLimits
 ) -> [Action] {
   Dispatcher.plan(
     snapshot: Snapshot(tickets: tickets, pullRequests: pullRequests, truncated: truncated),
-    runs: runs
+    runs: runs,
+    config: config
   )
+}
+
+extension PearConfig {
+  /// `WorkLimitTests` has the tests of the limits.
+  static var withoutWorkLimits: PearConfig {
+    var config = PearConfig()
+    config.workingTickets = 9
+    config.openTickets = 9
+    return config
+  }
 }
 
 /// What pear does to take a ready ticket.

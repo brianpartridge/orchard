@@ -19,6 +19,7 @@ let package = Package(
   ],
   products: [
     .library(name: "AppletKit", targets: ["AppletKit"]),
+    .library(name: "AppletRegistry", targets: ["AppletRegistry"]),
     .library(name: "DesignSystem", targets: ["DesignSystem"]),
     .library(name: "Platform", targets: ["Platform"]),
     // The dispatcher, a Mac tool. PearCore has no product, so the app cannot link it.
@@ -41,13 +42,25 @@ let package = Package(
     .target(
       name: "AppletKit",
       dependencies: [
-        .product(name: "URLRouting", package: "swift-url-routing")
+        .product(name: "Dependencies", package: "swift-dependencies"),
+        .product(name: "DependenciesMacros", package: "swift-dependencies"),
+        .product(name: "URLRouting", package: "swift-url-routing"),
       ],
       swiftSettings: swiftSettings
     ),
     .testTarget(
       name: "AppletKitTests",
       dependencies: ["AppletKit"],
+      swiftSettings: swiftSettings
+    ),
+    .target(
+      name: "AppletRegistry",
+      dependencies: ["AppletKit"],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "AppletRegistryTests",
+      dependencies: ["AppletRegistry"],
       swiftSettings: swiftSettings
     ),
     // SwiftUI only. It hides the differences between iOS, Mac Catalyst and macOS.
@@ -90,6 +103,7 @@ let package = Package(
     .target(
       name: "Platform",
       dependencies: [
+        "AppletKit",
         .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "Sharing", package: "swift-sharing"),
       ],

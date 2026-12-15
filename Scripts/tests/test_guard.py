@@ -102,7 +102,7 @@ class BlocksDestructiveCommands(unittest.TestCase):
         "gh repo delete pear-robot/orchard --yes",
         "gh api -X DELETE repos/o/r/git/refs/heads/x",
         "gh api repos/o/r/statuses/abc -f state=success -f context=pear/self-review",
-        "PEAR_ROLE=reviewer gh api repos/o/r/statuses/abc -f state=success",
+        "PEAR_ROLE=critic gh api repos/o/r/statuses/abc -f state=success",
         "gh variable set PEAR_PR_REVIEWER --body claude",
         "gh pr edit 12 --add-label testflight",
         "gh pr edit 12 --add-label=ui:small,testflight",
@@ -146,7 +146,7 @@ class AllowsEverydayWork(unittest.TestCase):
         "git log --oneline -5 2>/dev/null",
         "gh pr create --draft --fill",
         "gh issue edit 12 --add-label needs:brian",
-        "gh pr edit 12 --add-label ui:small --remove-label pear:needs-self-review",
+        "gh pr edit 12 --add-label ui:small --remove-label pear:stuck",
         "gh pr list --label testflight",
         "gh auth status",
         "gh api repos/o/r/pulls/3/comments",
@@ -169,20 +169,22 @@ class AllowsEverydayWork(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(run_guard(command), 0, command)
 
-    def test_reviewer_may_post_status(self) -> None:
-        command = "gh api repos/o/r/statuses/abc -f state=success -f context=pear/self-review"
-        self.assertEqual(run_guard(command, env={"PEAR_ROLE": "reviewer"}), 0)
-
-    def test_critic_may_post_its_status(self) -> None:
+    def test_only_the_critic_posts_its_status(self) -> None:
         command = "gh api repos/o/r/statuses/abc -f state=success -f context=pear/pr-review"
         self.assertEqual(run_guard(command, env={"PEAR_ROLE": "critic"}), 0)
+        for role in ("implementer", "reviewer", "shepherd"):
+            with self.subTest(role=role):
+                self.assertEqual(run_guard(command, env={"PEAR_ROLE": role}), 2)
 
-    def test_roles_cannot_post_each_others_status(self) -> None:
-        mine_for_critic = "gh api repos/o/r/statuses/abc -f state=success -f context=pear/self-review"
-        mine_for_reviewer = "gh api repos/o/r/statuses/abc -f state=success -f context=pear/pr-review"
-        self.assertEqual(run_guard(mine_for_critic, env={"PEAR_ROLE": "critic"}), 2)
-        self.assertEqual(run_guard(mine_for_reviewer, env={"PEAR_ROLE": "reviewer"}), 2)
-        self.assertEqual(run_guard(mine_for_reviewer, env={"PEAR_ROLE": "shepherd"}), 2)
+    def test_the_critic_posts_no_other_status(self) -> None:
+        for context in ("lint", "pear/self-review", "pear/pr-review-2"):
+            with self.subTest(context=context):
+                command = f"gh api repos/o/r/statuses/abc -f state=success -f context={context}"
+                self.assertEqual(run_guard(command, env={"PEAR_ROLE": "critic"}), 2)
+        for rest in ("", " -f context=", " -f context=pear/pr-review -f context=lint", " --input status.json"):
+            with self.subTest(rest=rest):
+                command = "gh api repos/o/r/statuses/abc -f state=success" + rest
+                self.assertEqual(run_guard(command, env={"PEAR_ROLE": "critic"}), 2)
 
 
 class RedirectsNeverClobberFiles(unittest.TestCase):

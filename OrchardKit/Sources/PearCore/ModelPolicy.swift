@@ -6,8 +6,8 @@ enum ModelPolicy {
   /// the run. No arguments mean the model and effort in the agent file.
   static func attempts(for role: Role, isHighRisk: Bool) -> [[String]] {
     switch role {
-    case .reviewer, .critic: isHighRisk ? [["--model", "fable"], []] : [[]]
-    case .implementer, .shepherd: [[]]
+    case .critic: isHighRisk ? [["--model", "fable"], []] : [[]]
+    case .implementer, .reviewer, .shepherd: [[]]
     }
   }
 

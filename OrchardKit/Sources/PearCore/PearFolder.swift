@@ -18,6 +18,8 @@ public struct PearFolder: Equatable, Sendable {
   /// Only one tick at a time has the lock on this file.
   public var tickLock: URL { root.appending(path: "state/tick.lock") }
   public var runs: URL { root.appending(path: "state/runs") }
+  /// The worktrees of merged work that the last tick did not remove, and why.
+  var keptWorktrees: URL { root.appending(path: "state/kept-worktrees.json") }
   /// The agent rules of each commit of `main` that a worker started with.
   var rules: URL { root.appending(path: "state/rules") }
   public var gitConfig: URL { root.appending(path: "state/gitconfig") }
@@ -45,6 +47,12 @@ public struct PearFolder: Equatable, Sendable {
 
       """
     // Two supervisors can get here together. Each one puts the same whole file in place.
-    try Data(text.utf8).write(to: gitConfig, options: .atomic)
+    let data = Data(text.utf8)
+    do {
+      try data.write(to: gitConfig, options: .atomic)
+    } catch {
+      // macOS can refuse to put a file over one that arrived a moment ago.
+      guard (try? Data(contentsOf: gitConfig)) == data else { throw error }
+    }
   }
 }

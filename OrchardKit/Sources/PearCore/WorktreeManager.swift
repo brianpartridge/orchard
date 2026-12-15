@@ -1,6 +1,7 @@
 import Foundation
 
-/// Makes the folder that a worker works in. It never deletes or resets one.
+/// Makes the folder that a worker works in. It never resets one, and removes one only
+/// when all of its work is in a merged PR.
 public struct WorktreeManager: Sendable {
   public enum Problem: Error, Equatable, CustomStringConvertible {
     case git(String)
@@ -9,6 +10,9 @@ public struct WorktreeManager: Sendable {
     case otherBranch(String, expected: String)
     case hasChanges(String)
     case unknownCommits(String)
+    case notInThePullRequest(String)
+    case ignoredFiles(String, first: String)
+    case notACommit(String)
     case noPullRequest
     case noMain
 
@@ -21,6 +25,11 @@ public struct WorktreeManager: Sendable {
       case .hasChanges(let path): "\(path) has work that is nowhere else, so pear leaves it alone."
       case .unknownCommits(let branch):
         "The local branch \(branch) has commits that are not on GitHub, so pear leaves it alone."
+      case .notInThePullRequest(let path):
+        "\(path) has commits that are not in the merged PR, so pear leaves it alone."
+      case .ignoredFiles(let path, let first):
+        "\(path) has ignored files that no build makes, such as \(first), so pear leaves it alone."
+      case .notACommit(let text): "GitHub named \(text) as the merged commit, which is not a commit id."
       case .noPullRequest: "A review needs a PR."
       case .noMain: "The remote has no branch main."
       }
@@ -106,13 +115,87 @@ public struct WorktreeManager: Sendable {
     try await git(["switch", "--no-overwrite-ignore", "--detach", sha], in: worktree)
   }
 
+  /// The branch of a worktree. Nothing when it has none, or is not there.
+  func branch(of worktree: URL) async throws -> String? {
+    guard try await exists(worktree) else { return nil }
+    let branch = try await git(["branch", "--show-current"], in: worktree)
+    return branch.isEmpty ? nil : branch
+  }
+
+  /// Removes a worktree whose work is all in `mergedHead`, the head commit of a merged PR.
+  /// Brian approved this in decision 5 of the plan. It never forces, and the branch stays.
+  ///
+  /// git itself refuses a worktree with a changed or untracked file. pear checks that first,
+  /// to say why the worktree stays. git deletes ignored files, so pear keeps a worktree with
+  /// an ignored file that a build does not make again, such as `CLAUDE.local.md`.
+  func retire(_ worktree: URL, mergedHead: String) async throws {
+    // It goes to `git` as an argument.
+    let isCommitID =
+      [40, 64].contains(mergedHead.count) && mergedHead.allSatisfy { "0123456789abcdef".contains($0) }
+    guard isCommitID else { throw Problem.notACommit(mergedHead) }
+    guard try await exists(worktree) else { return }
+    guard try await !hidesChanges(worktree) else { throw Problem.hasChanges(worktree.path) }
+    let changes = try await git(["status", "--porcelain", "--untracked-files=all"], in: worktree)
+    guard changes.isEmpty else { throw Problem.hasChanges(worktree.path) }
+    let ignoredArguments = ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]
+    let listing = try await run(ignoredArguments, in: worktree)
+    guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
+    // Not `text`, which trims the spaces at the ends of a name.
+    let ignored = String(decoding: listing.output, as: UTF8.self).split(separator: "\0").map(String.init)
+    // git also lists each untracked folder above an ignored path, such as `Sources/X/.claude/`
+    // above `Sources/X/.claude/.cc-writes/`. The paths below such a folder decide. A folder
+    // with nothing below it in the list is ignored as a whole, and decides itself.
+    let leaves = ignored.filter { path in
+      !(path.hasSuffix("/") && ignored.contains { $0 != path && $0.hasPrefix(path) })
+    }
+    if let first = leaves.first(where: { !Self.isBuildProduct($0) }) {
+      throw Problem.ignoredFiles(worktree.path, first: first)
+    }
+    // From GitHub, because a worker can change each object and ref in the clone.
+    try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", mergedHead])
+    let head = try await git(["rev-parse", "--verify", "HEAD"], in: worktree)
+    guard try await succeeds(["merge-base", "--is-ancestor", head, mergedHead]) else {
+      throw Problem.notInThePullRequest(worktree.path)
+    }
+    try await git(["worktree", "remove", worktree.path])
+  }
+
+  /// Whether a file in the index has the skip-worktree or the assume-unchanged bit. A worker
+  /// can set them in the index of its worktree, and then neither `git status` nor
+  /// `git worktree remove` sees a change to that file.
+  private func hidesChanges(_ worktree: URL) async throws -> Bool {
+    let listing = try await run(["ls-files", "-v", "-z"], in: worktree)
+    guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
+    // Each entry is a tag, a space and the path. `S` is skip-worktree, a lowercase tag is
+    // assume-unchanged.
+    return listing.output.split(separator: 0).contains { entry in
+      entry.first.map { $0 == UInt8(ascii: "S") || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains($0) }
+        ?? false
+    }
+  }
+
+  /// The ignored folders that a build, Xcode or Claude Code makes again. `.cc-writes` holds
+  /// Claude Code's empty markers of the files that it wrote.
+  private static let buildFolders: Set<Substring> = [
+    ".build", ".swiftpm", "DerivedData", "xcuserdata", ".cc-writes",
+  ]
+
+  /// - Parameter path: A path that `git ls-files --directory` gives, relative to the worktree.
+  ///   A folder ends with `/`.
+  private static func isBuildProduct(_ path: String) -> Bool {
+    let components = path.split(separator: "/")
+    let isBuildFolder = components.contains { buildFolders.contains($0) || $0.hasSuffix(".xcresult") }
+    // The host tests write `default.profraw`.
+    let isBuildFile = components.last.map { $0 == ".DS_Store" || $0.hasSuffix(".profraw") } ?? false
+    return isBuildFolder || isBuildFile
+  }
+
   private func exists(_ worktree: URL) async throws -> Bool {
     guard try isFolder(worktree) else { return false }
     let commonFolder = ["--path-format=absolute", "--git-common-dir"]
     let clone = try await git(["rev-parse"] + commonFolder)
     // git looks in the parent folders too. `--show-cdup` is empty only at the top.
-    let arguments = ["-C", worktree.path, "rev-parse", "--show-cdup"] + commonFolder
-    let result = try await runner.run(Command("git", arguments))
+    let result = try await run(["rev-parse", "--show-cdup"] + commonFolder, in: worktree)
     guard result.exitCode == 0, result.text == clone else { throw Problem.notAWorktree(worktree.path) }
     return true
   }
@@ -134,8 +217,7 @@ public struct WorktreeManager: Sendable {
   }
 
   private func succeeds(_ arguments: [String]) async throws -> Bool {
-    let options = ["--no-replace-objects", "-C", folder.clone.path]
-    return try await runner.run(Command("git", options + arguments)).exitCode == 0
+    try await run(arguments).exitCode == 0
   }
 
   /// Time Machine skips the build products. `tmutil` needs a folder that exists.
@@ -147,12 +229,22 @@ public struct WorktreeManager: Sendable {
     _ = try? await runner.run(Command("tmutil", ["addexclusion", folder.builds.path]))
   }
 
-  /// A worker can write `refs/replace` in the clone, and git then shows other content.
   @discardableResult
   private func git(_ arguments: [String], in directory: URL? = nil) async throws -> String {
-    let path = (directory ?? folder.clone).path
-    let result = try await runner.run(Command("git", ["--no-replace-objects", "-C", path] + arguments))
+    let result = try await run(arguments, in: directory)
     guard result.exitCode == 0 else { throw Problem.git(result.message) }
     return result.text
+  }
+
+  /// Every `git` command of the worktree manager goes through this. A worker can write
+  /// `refs/replace`, `info/grafts` and `objects/info/commit-graph` in the clone, and git
+  /// then shows other content or other parents. git does not check the commit-graph's
+  /// checksum when it reads it.
+  private func run(_ arguments: [String], in directory: URL? = nil) async throws -> CommandResult {
+    let path = (directory ?? folder.clone).path
+    let options = ["--no-replace-objects", "-c", "core.commitGraph=false", "-C", path]
+    return try await runner.run(
+      Command("git", options + arguments, environment: ["GIT_GRAFT_FILE": "/dev/null"])
+    )
   }
 }

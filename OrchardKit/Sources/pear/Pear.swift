@@ -18,11 +18,13 @@ struct TickCommand: AsyncParsableCommand {
   )
 
   @Flag(help: "Show the steps and change nothing.") var dryRun = false
+  @Flag(help: "Start workers also when the usage limit of Claude stopped the last run.")
+  var ignoreUsageLimit = false
 
   func run() async throws {
     guard let pear = Bundle.main.executableURL else { throw CocoaError(.fileNoSuchFile) }
     do {
-      try await Tick.live(pear: pear).run(isDryRun: dryRun)
+      try await Tick.live(pear: pear, ignoresUsageLimit: ignoreUsageLimit).run(isDryRun: dryRun)
     } catch {
       print("\(Date().formatted(.iso8601)) The tick failed: \(error)")
       throw ExitCode.failure
@@ -51,5 +53,6 @@ struct Status: AsyncParsableCommand {
 
   func run() async throws {
     print(try await GitHubClient.live().snapshot().summary)
+    for line in Retirement.statusLines(folder: PearFolder()) { print(line) }
   }
 }

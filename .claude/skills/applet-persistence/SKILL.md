@@ -54,7 +54,7 @@ The shell prepares an applet's scope the first time something opens it: the laun
 
 ## Protect existing data
 
-- **Back up first.** Before pending migrations run on a database that already holds data, copy it with SQLite's online backup to `Backups/<timestamp>-before-v<N>/` inside the applet's sandbox directory. If the copy fails, do not migrate. Never prune copies automatically. The ticket that adds schema version 2 adds this; version 1 has nothing to back up.
+- **Back up before a risky change.** Before a step that can lose or damage data, make a backup inside the applet's sandbox directory. For pending migrations on a database that holds data, copy it with SQLite's online backup to `Backups/before-migration/`. If the copy fails, do not migrate. Keep one backup for each kind of step, not a series: write the new one under a temporary name, and rename it over the old one only when it is complete. The ticket that adds schema version 2 adds this; version 1 has nothing to back up.
 - **A failed migration changes nothing.** Each migration runs in a transaction. If one fails, the applet says that the data is safe, logs the error and leaves the file as it is.
 - **Never write to a database you do not know.** If it holds migrations this build does not know (applied by a PR build that never merged, or changed before merging), leave it unchanged and say so. PR builds run on real data, so this check is what makes them safe; every applet has it from version 1.
 - **Never replace a damaged database.** If the file will not open, leave it in place and say so. The user can export it or move the data aside in Settings, and the applet then starts empty.
@@ -70,7 +70,8 @@ The shell prepares an applet's scope the first time something opens it: the laun
 
 - Store `Codable` values under versioned keys (`settings.v1`). If a stored value no longer decodes, keep the raw value under `__quarantine.<key>.<timestamp>` and use the default.
 - Never remove keychain items. Replacing one moves the old value aside first.
-- Write files atomically (temporary name, then rename). Never overwrite a user file in place; move the old version aside with Platform's quarantine call.
+- Write files atomically: `\.appletFiles` writes a temporary file and renames it over the old one. It keeps no copy of the old file.
+- **Quarantine what cannot be opened.** Before you replace or discard a file that does not open or decode, move it aside with `moveAside`, because it can still hold good data. Do not quarantine a file that opens normally. Quarantine is not a history of versions.
 
 ## Review checklist
 

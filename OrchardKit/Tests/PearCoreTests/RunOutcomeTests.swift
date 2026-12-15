@@ -4,40 +4,35 @@ import Testing
 
 /// Each run started at minute 1. `status` gives a status from minute 5.
 @Suite struct RunOutcomeTests {
-  private func outcome(_ role: Role, _ pullRequest: PullRequest?, ticket: Ticket = claimedTicket(1)) -> Run
-    .Outcome?
-  {
-    let ended = run(request(role, role.workers[0], sha: "aaa"), .ended)
+  private func outcome(
+    _ role: Role,
+    _ pullRequest: PullRequest?,
+    ticket: Ticket = claimedTicket(1),
+    hitUsageLimit: Bool = false
+  ) -> Run.Outcome? {
+    var ended = run(request(role, "1", sha: "aaa"), .ended)
+    ended.hitUsageLimit = hitUsageLimit
     let outcomes = plan([ticket], pullRequest.map { [$0] } ?? [], runs: [ended]).compactMap { action in
       if case .finishRun("run", let outcome) = action { outcome } else { nil }
     }
     return outcomes.first
   }
 
-  @Test func anImplementerAsksForSelfReview() {
+  @Test func anImplementerTakesItsPROutOfDraft() {
     #expect(outcome(.implementer, nil) == .unfinished)
     #expect(outcome(.implementer, pullRequest()) == .unfinished)
-    #expect(outcome(.implementer, pullRequest { $0.labels = ["pear:needs-self-review"] }) == .finished)
+    #expect(outcome(.implementer, pullRequest { $0.isDraft = false }) == .finished)
   }
 
-  @Test func aReviewerSetsItsStatusAndTheLabels() {
-    let passed = pullRequest { $0.statuses = ["pear/self-review": status(.success)] }
-    var label = passed
-    label.labels = ["pear:needs-self-review"]
-    var failed = passed
-    failed.statuses = ["pear/self-review": status(.failure)]
-    var requested = failed
-    requested.labels = ["pear:changes-requested"]
-    var old = passed
-    old.statuses = ["pear/self-review": status(.success, at: minute(0))]
+  /// pear starts no reviewer now, but an old record can wait for its outcome.
+  @Test func anOldReviewerIsFinished() {
+    #expect(outcome(.reviewer, pullRequest()) == .finished)
+  }
 
-    #expect(outcome(.reviewer, passed) == .finished)
-    #expect(outcome(.reviewer, label) == .unfinished)
-    #expect(outcome(.reviewer, failed) == .unfinished)
-    #expect(outcome(.reviewer, requested) == .finished)
-    #expect(outcome(.reviewer, old) == .unfinished)
-    #expect(outcome(.reviewer, pullRequest()) == .unfinished)
-    #expect(outcome(.reviewer, pullRequest { $0.headSHA = "bbb" }) == .finished)
+  @Test func theUsageLimitExplainsAnUnfinishedRun() {
+    #expect(outcome(.implementer, nil, hitUsageLimit: true) == .hitUsageLimit)
+    #expect(outcome(.implementer, pullRequest(), hitUsageLimit: true) == .hitUsageLimit)
+    #expect(outcome(.implementer, reviewedPullRequest(), hitUsageLimit: true) == .finished)
   }
 
   @Test func aCriticSetsItsStatus() {
@@ -58,14 +53,12 @@ import Testing
     }
     var answered = failed
     answered.openThreadCount = 0
-    let pushed = pullRequest { $0.headSHA = "bbb" }
-    var asked = pushed
-    asked.labels = ["pear:needs-self-review"]
+    var pushed = failed
+    pushed.headSHA = "bbb"
 
     #expect(outcome(.shepherd, failed) == .unfinished)
     #expect(outcome(.shepherd, answered) == .finished)
-    #expect(outcome(.shepherd, pushed) == .unfinished)
-    #expect(outcome(.shepherd, asked) == .finished)
+    #expect(outcome(.shepherd, pushed) == .finished)
     #expect(outcome(.shepherd, reviewedPullRequest()) == .unfinished)
     #expect(outcome(.shepherd, reviewedPullRequest { $0.autoMergeIsOn = true }) == .finished)
   }
@@ -76,14 +69,9 @@ import Testing
     conflict.mergeability = .conflicting
     var thread = merging
     thread.openThreadCount = 1
-    let pushed = pullRequest {
-      $0.headSHA = "bbb"
-      $0.autoMergeIsOn = true
-    }
 
     #expect(outcome(.shepherd, conflict) == .unfinished)
     #expect(outcome(.shepherd, thread) == .unfinished)
-    #expect(outcome(.shepherd, pushed) == .unfinished)
   }
 
   @Test func aShepherdThatAnsweredEveryThreadIsFinishedWhileCIRuns() {

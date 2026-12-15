@@ -12,6 +12,8 @@ public struct Tick: Sendable {
   var freeSpace: @Sendable () throws -> Int
   /// The newest commit of pear's code when Brian built this program.
   var builtFrom: String?
+  /// Brian can know that a usage limit ended early.
+  var ignoresUsageLimit: Bool
   var now: @Sendable () -> Date
   var print: @Sendable (String) -> Void
 
@@ -23,6 +25,7 @@ public struct Tick: Sendable {
     startSupervisor: @escaping @Sendable (RunRecord) throws -> Void,
     freeSpace: @escaping @Sendable () throws -> Int,
     builtFrom: String?,
+    ignoresUsageLimit: Bool = false,
     now: @escaping @Sendable () -> Date = { Date() },
     print: @escaping @Sendable (String) -> Void
   ) {
@@ -33,12 +36,13 @@ public struct Tick: Sendable {
     self.startSupervisor = startSupervisor
     self.freeSpace = freeSpace
     self.builtFrom = builtFrom
+    self.ignoresUsageLimit = ignoresUsageLimit
     self.now = now
     self.print = print
   }
 
   /// - Parameter pear: The full path of this program, to start the supervisors with.
-  public static func live(pear: URL) -> Tick {
+  public static func live(pear: URL, ignoresUsageLimit: Bool) -> Tick {
     let folder = PearFolder()
     // `make install-pear` writes this file next to the program.
     let stamp = pear.deletingLastPathComponent().appending(path: "pear.commit")
@@ -56,6 +60,7 @@ public struct Tick: Sendable {
         return Int(space)
       },
       builtFrom: builtFrom?.trimmingCharacters(in: .whitespacesAndNewlines),
+      ignoresUsageLimit: ignoresUsageLimit,
       // `print` keeps text in memory when the output is a file.
       print: { try? FileHandle.standardOutput.write(contentsOf: Data("\($0)\n".utf8)) }
     )
@@ -80,6 +85,20 @@ public struct Tick: Sendable {
     let plan = try await plan(token: token)
     var executor = Executor(tick: self, plan: plan, token: token)
     await executor.runAll()
+    await retire(plan.snapshot, token: token)
+  }
+
+  /// After the actions, so that it sees the runs that this tick started.
+  private func retire(_ snapshot: Snapshot, token: String) async {
+    let open = Set(
+      snapshot.tickets.map(\.number) + snapshot.untrustedTickets + snapshot.pullRequests.map(\.number)
+    )
+    do {
+      try await Retirement(folder: folder, config: config, runner: runner, token: token, print: print)
+        .run(open: open)
+    } catch {
+      print("Failed: retire the merged worktrees: \(error)")
+    }
   }
 
   // MARK: Plan
@@ -95,7 +114,9 @@ public struct Tick: Sendable {
     let (records, runs) = try readRuns()
     let snapshot = try await snapshot(token)
     let space = try freeSpace()
-    let canStart = space >= config.neededSpace
+    let hasSpace = space >= config.neededSpace
+    let limitEnd = usageLimitEnd(records)
+    let canStart = hasSpace && limitEnd == nil
     let actions = Dispatcher.plan(snapshot: snapshot, runs: runs, canStart: canStart, config: config)
 
     let counts = [
@@ -106,11 +127,17 @@ public struct Tick: Sendable {
       "\(actions.count) actions",
     ]
     print("\(now().formatted(.iso8601)) \(counts.joined(separator: ", "))")
-    if !canStart {
+    if !hasSpace {
       let gigabyte = 1_000_000_000
       print(
         "pear starts nothing: the disk has \(space / gigabyte) GB free, and pear needs "
           + "\(config.neededSpace / gigabyte) GB."
+      )
+    }
+    if let limitEnd {
+      print(
+        "pear starts nothing until \(limitEnd.formatted(.iso8601)), because the usage limit of Claude "
+          + "stopped the last run. To start now, use --ignore-usage-limit."
       )
     }
     for line in snapshot.cancelledJobs { print(line) }
@@ -118,6 +145,15 @@ public struct Tick: Sendable {
       print("This pear is older than commit \(newest.prefix(7)) on main. Run `make install-pear`.")
     }
     return Plan(snapshot: snapshot, records: records, actions: actions)
+  }
+
+  /// Only the newest run counts. If it went on, an earlier limit is over.
+  private func usageLimitEnd(_ records: [RunRecord]) -> Date? {
+    guard
+      !ignoresUsageLimit, let end = records.max(by: { $0.startedAt < $1.startedAt })?.usageLimitEndsAt,
+      end > now()
+    else { return nil }
+    return end
   }
 
   private func readRuns() throws -> ([RunRecord], [Run]) {
@@ -138,7 +174,8 @@ public struct Tick: Sendable {
           startedAt: record.startedAt,
           state: state,
           logTail: showsLog ? LogTail.text(of: folder.log(of: record), home: folder.home) : "",
-          usedFallbackModel: record.usedFallbackModel
+          usedFallbackModel: record.usedFallbackModel,
+          hitUsageLimit: record.usageLimitEndsAt != nil
         )
       )
     }

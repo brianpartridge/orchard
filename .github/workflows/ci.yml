@@ -20,13 +20,22 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # check-fixtures compares against the merge base
+      - name: Scope
+        id: scope
+        # A change to Markdown only needs no build, test or lint. The job still
+        # passes, because lint and test are required checks.
+        run: python3 Scripts/ci-scope.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
       - name: Select the Xcode in .xcode-version
+        if: steps.scope.outputs.code == 'true'
         run: sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
       - name: Install the tools in mise.lock
+        if: steps.scope.outputs.code == 'true'
         uses: jdx/mise-action@v5
       - name: Toolchain
+        if: steps.scope.outputs.code == 'true'
         run: xcodebuild -version && swift --version
       - name: Format check and lints
+        if: steps.scope.outputs.code == 'true'
         run: make format-check lint
 
   # Builds both platforms and runs the package tests. Never start a simulator
@@ -44,11 +53,21 @@ jobs:
       XCODE_FLAGS: -skipMacroValidation -skipPackagePluginValidation COMPILATION_CACHE_ENABLE_CACHING=YES
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the scope step compares against the base
+      - name: Scope
+        id: scope
+        # A change to Markdown only needs no build, test or lint. The job still
+        # passes, because lint and test are required checks.
+        run: python3 Scripts/ci-scope.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
       - name: Select the Xcode in .xcode-version
+        if: steps.scope.outputs.code == 'true'
         run: sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
       - name: Install the tools in mise.lock
+        if: steps.scope.outputs.code == 'true'
         uses: jdx/mise-action@v5
       - name: Restore the Swift packages
+        if: steps.scope.outputs.code == 'true'
         id: packages
         uses: actions/cache/restore@v6
         with:
@@ -57,31 +76,35 @@ jobs:
           key: packages-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
           restore-keys: packages-${{ runner.os }}-
       - name: Download the Swift packages
-        if: steps.packages.outputs.cache-hit != 'true'
+        if: steps.scope.outputs.code == 'true' && steps.packages.outputs.cache-hit != 'true'
         run: make resolve
       - name: Save the Swift packages
+        if: steps.scope.outputs.code == 'true' && steps.packages.outputs.cache-hit != 'true'
         # A saved key never changes, so save only a complete download. Saved before
         # the builds, so a failed build does not lose it.
-        if: steps.packages.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: *package-paths
           key: ${{ steps.packages.outputs.cache-primary-key }}
       - name: Restore the compilation cache
+        if: steps.scope.outputs.code == 'true'
         id: compilation
         uses: actions/cache/restore@v6
         with:
           path: &compilation-path .build/xcode/CompilationCache.noindex
           key: compilation-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
       - name: Build for iOS
+        if: steps.scope.outputs.code == 'true'
         run: make build
       - name: Build for Mac Catalyst
+        if: steps.scope.outputs.code == 'true'
         run: make build-mac
       - name: Save the compilation cache
-        if: steps.compilation.outputs.cache-hit != 'true'
+        if: steps.scope.outputs.code == 'true' && steps.compilation.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: *compilation-path
           key: ${{ steps.compilation.outputs.cache-primary-key }}
       - name: Host tests
+        if: steps.scope.outputs.code == 'true'
         run: make test-host

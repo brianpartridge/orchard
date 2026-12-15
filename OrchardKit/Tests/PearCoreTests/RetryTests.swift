@@ -3,12 +3,13 @@ import Testing
 @testable import PearCore
 
 @Suite struct RetryTests {
-  private let ticket = claimedTicket(1)
+  private let ticket = claimedTicket(1) { $0.status = .inReview }
+  private let newTicket = claimedTicket(1)
   private let implementer = request(.implementer, "1")
 
   @Test func restartsADeadImplementerOnce() {
     #expect(
-      plan([ticket], runs: [run(implementer, .ended)]) == [
+      plan([newTicket], runs: [run(implementer, .ended)]) == [
         .finishRun(id: "run", .unfinished),
         .start(implementer),
       ]
@@ -22,7 +23,7 @@ import Testing
     ]
 
     #expect(
-      plan([ticket], runs: runs) == [
+      plan([newTicket], runs: runs) == [
         .finishRun(id: "second", .unfinished),
         .comment(
           """
@@ -74,7 +75,7 @@ import Testing
       run(implementer, .judged(.askedBrian), startedAt: minute(2)),
     ]
 
-    #expect(plan([ticket], runs: runs) == [.start(implementer)])
+    #expect(plan([newTicket], runs: runs) == [.start(implementer)])
   }
 
   @Test func marksStuckAfterThreeFinishedRunsOnOneCommit() {
@@ -102,6 +103,7 @@ import Testing
     )
 
     let freed = claimedTicket(1) {
+      $0.status = .inReview
       $0.comments = [Ticket.Comment(author: "brianpartridge", createdAt: minute(5), body: "Try again.")]
     }
     #expect(plan([freed], [failed], runs: runs + [third]) == [.start(critic)])
@@ -120,17 +122,26 @@ import Testing
   @Test func restartsAnImplementerThatDiedAfterItOpenedThePR() {
     let runs = [run(implementer, .judged(.unfinished))]
 
-    #expect(plan([ticket], [pullRequest()], runs: runs) == [.start(request(.implementer, "1", sha: "aaa"))])
+    #expect(
+      plan([newTicket], [pullRequest()], runs: runs) == [.start(request(.implementer, "1", sha: "aaa"))]
+    )
   }
 
-  @Test func restartsAShepherdThatDiedAfterItPushed() {
-    let runs = [run(request(.shepherd, "shepherd", sha: "aaa"), .ended)]
+  @Test func aRunThatHitTheUsageLimitDoesNotCount() {
+    var ended = run(implementer, .ended, startedAt: minute(3))
+    ended.hitUsageLimit = true
+    let runs = [
+      run(implementer, .judged(.unfinished), id: "first", startedAt: minute(1)),
+      run(implementer, .judged(.hitUsageLimit), id: "second", startedAt: minute(2)),
+    ]
 
     #expect(
-      plan([ticket], [pullRequest { $0.headSHA = "bbb" }], runs: runs) == [
-        .finishRun(id: "run", .unfinished),
-        .start(request(.shepherd, "shepherd", sha: "bbb")),
+      plan([newTicket], runs: runs + [ended]) == [
+        .finishRun(id: "run", .hitUsageLimit), .start(implementer),
       ]
+    )
+    #expect(
+      plan([newTicket], [pullRequest()], runs: runs) == [.start(request(.implementer, "1", sha: "aaa"))]
     )
   }
 
@@ -166,10 +177,11 @@ import Testing
       $0.statuses["pear/pr-review"] = nil
     }
     let freed = claimedTicket(2) {
+      $0.status = .inReview
       $0.comments = [Ticket.Comment(author: "brianpartridge", createdAt: minute(3), body: "Try again.")]
     }
 
-    let actions = plan([ticket, claimedTicket(2)], [shared], runs: runs)
+    let actions = plan([ticket, claimedTicket(2) { $0.status = .inReview }], [shared], runs: runs)
 
     #expect(actions.last == .addLabel("pear:stuck", to: 1))
     #expect(actions.count == 2)
@@ -182,27 +194,6 @@ import Testing
       run(request(.implementer, "1", ticket: 2), .judged(.unfinished), startedAt: minute(2)),
     ]
 
-    #expect(plan([ticket], runs: runs) == [.start(implementer)])
-  }
-
-  @Test func restartsTheNewestInterruptedWorker() {
-    let runs = [
-      run(request(.shepherd, "shepherd", sha: "aaa"), .judged(.unfinished), startedAt: minute(2)),
-      run(implementer, .judged(.unfinished), startedAt: minute(1)),
-    ]
-
-    #expect(
-      plan([ticket], [pullRequest { $0.headSHA = "bbb" }], runs: runs) == [
-        .start(request(.shepherd, "shepherd", sha: "bbb"))
-      ]
-    )
-  }
-
-  @Test func restartsAReviewerOnlyForTheSameCommit() {
-    let runs = [run(request(.reviewer, "review", sha: "aaa"), .judged(.unfinished))]
-    let failed = pullRequest { $0.statuses = ["pear/self-review": status(.failure)] }
-
-    #expect(plan([ticket], [failed], runs: runs) == [.start(request(.reviewer, "review", sha: "aaa"))])
-    #expect(plan([ticket], [pullRequest { $0.headSHA = "bbb" }], runs: runs) == [])
+    #expect(plan([newTicket], runs: runs) == [.start(implementer)])
   }
 }

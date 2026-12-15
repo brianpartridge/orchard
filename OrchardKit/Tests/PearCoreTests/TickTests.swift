@@ -33,16 +33,22 @@ import Testing
 
   private var store: RunStore { RunStore(folder: folder.runs) }
 
-  /// - Parameter fails: Each `gh` command that contains this text fails.
+  /// - Parameters:
+  ///   - fails: Each `gh` command that contains this text fails.
+  ///   - replies: The output of a `gh` command, by its arguments.
   private func tick(
     _ tickets: [Ticket],
     _ pullRequests: [PullRequest] = [],
     newestPearCommit: String? = nil,
     freeSpace: Int = 50_000_000_000,
-    fails: String? = nil
+    fails: String? = nil,
+    replies: [String: String] = [:],
+    config: PearConfig = .withoutWorkLimits,
+    ignoresUsageLimit: Bool = false
   ) -> Tick {
     Tick(
       folder: folder,
+      config: config,
       runner: CommandRunner { [calls] command in
         let line = command.arguments.joined(separator: " ")
         switch command.executable {
@@ -54,6 +60,7 @@ import Testing
           if let fails, line.contains(fails) {
             return CommandResult(exitCode: 1, errorOutput: Data("no".utf8))
           }
+          if let reply = replies[line] { return CommandResult(output: Data(reply.utf8)) }
           if line.contains("check-runs") { return CommandResult(output: Data("7\n8\n".utf8)) }
           if line.contains("--job 7") { return CommandResult(output: Data("lint failed\n".utf8)) }
           if line.contains("--job 8") { return CommandResult(output: Data("test failed\n".utf8)) }
@@ -77,6 +84,7 @@ import Testing
       },
       freeSpace: { freeSpace },
       builtFrom: "aaaaaaaaaa",
+      ignoresUsageLimit: ignoresUsageLimit,
       now: { minute(9) },
       print: { [calls] in calls.print($0) }
     )
@@ -226,10 +234,41 @@ import Testing
     #expect(try store.load(id: "old").outcome == .unfinished)
   }
 
+  @Test func startsNothingUntilTheUsageLimitEnds() async throws {
+    try save(request(.implementer, "1"), id: "1") { $0.usageLimitEndsAt = minute(20) }
+
+    try await tick([claimedTicket(1)]).run()
+
+    #expect(calls.lines == [])
+    #expect(
+      calls.printed.dropFirst() == [
+        "pear starts nothing until 1970-01-01T00:20:00Z, because the usage limit of Claude stopped the "
+          + "last run. To start now, use --ignore-usage-limit.",
+        "Done: Run 1 stopped at the usage limit",
+      ]
+    )
+  }
+
+  @Test(
+    arguments: [
+      (end: 9, newerRun: false, ignores: false),
+      (end: 20, newerRun: true, ignores: false),
+      (end: 20, newerRun: false, ignores: true),
+    ]
+  )
+  func startsAgainAfterTheUsageLimit(end: Int, newerRun: Bool, ignores: Bool) async throws {
+    try save(request(.implementer, "1"), id: "1") { $0.usageLimitEndsAt = minute(end) }
+    if newerRun { try save(request(.critic, "critic", ticket: 2), id: "2") { $0.startedAt = minute(2) } }
+
+    try await tick([claimedTicket(1)], ignoresUsageLimit: ignores).run()
+
+    #expect(calls.lines.last == "start 1-implementer-19700101T000900Z")
+  }
+
   @Test func namesACancelledCIJob() async throws {
     let cancelled = reviewedPullRequest { $0.checks["test"] = .cancelled }
 
-    try await tick([claimedTicket(1)], [cancelled]).run()
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [cancelled]).run()
 
     #expect(
       calls.printed.contains(
@@ -244,7 +283,7 @@ import Testing
       $0.checks["test"] = .failure
     }
 
-    try await tick([claimedTicket(1)], [failed]).run()
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [failed]).run()
 
     let log = folder.ciLog(ticket: 1, sha: head)
     #expect(try String(contentsOf: log, encoding: .utf8) == "lint failed\ntest failed\n")
@@ -258,7 +297,7 @@ import Testing
       $0.checks["test"] = .failure
     }
 
-    try await tick([claimedTicket(1)], [failed], fails: "--log-failed").run()
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [failed], fails: "--log-failed").run()
 
     #expect(calls.printed.contains("Failed: save the CI log of #1: gh failed with code 1: no"))
     let record = try store.load(id: "1-shepherd-19700101T000900Z")
@@ -272,7 +311,7 @@ import Testing
       $0.autoMergeIsOn = true
     }
 
-    try await tick([claimedTicket(1)], [reviewed]).run()
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [reviewed]).run()
 
     #expect(
       calls.lines == [
@@ -289,7 +328,7 @@ import Testing
       $0.autoMergeIsOn = true
     }
 
-    try await tick([claimedTicket(1)], [reviewed], fails: "model:fallback").run()
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [reviewed], fails: "model:fallback").run()
 
     #expect(try store.load(id: "old").outcome == nil)
     #expect(calls.printed.last == "Skipped: Run old did its job")
@@ -333,6 +372,35 @@ import Testing
     )
   }
 
+  @Test func retiresAMergedWorktreeAfterTheActions() async throws {
+    let manager = WorktreeManager(
+      folder: folder,
+      runner: CommandRunner { command in
+        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
+      }
+    )
+    let review = try await manager.prepare(request(.critic, "critic", sha: head), branch: "pear/1-a-ticket")
+    let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
+    var tick = tick(
+      [readyTicket(2)],
+      replies: [pullRequest: #"{"state": "MERGED", "headRefOid": "\#(head)"}"#]
+    )
+    // Like the real supervisor, the run is live before `startSupervisor` returns.
+    let locks = HeldLocks()
+    tick.startSupervisor = { [calls, store, locks] record in
+      locks.hold(try #require(try store.lock(id: record.id)))
+      calls.add("start \(record.id)", nil)
+    }
+    defer { locks.unlockAll() }
+
+    try await tick.run()
+
+    #expect(!FileManager.default.fileExists(atPath: review.path))
+    #expect(FileManager.default.fileExists(atPath: folder.worktrees.appending(path: "2").path))
+    #expect(calls.lines.suffix(2) == ["start 2-implementer-19700101T000900Z", "gh \(pullRequest)"])
+    #expect(calls.printed.last == "Done: Remove the worktree review-100, because its PR merged")
+  }
+
   @Test func stopsAtARecordThatItCannotRead() async throws {
     try FileManager.default.createDirectory(at: folder.runs, withIntermediateDirectories: true)
     try Data("{".utf8).write(to: folder.runs.appending(path: "bad.json"))
@@ -358,4 +426,12 @@ private final class Calls: Sendable {
   }
 
   func print(_ line: String) { state.withLock { $0.printed.append(line) } }
+}
+
+/// The locks of the runs that a fake supervisor started.
+private final class HeldLocks: Sendable {
+  private let locks = Mutex<[RunLock]>([])
+
+  func hold(_ lock: RunLock) { locks.withLock { $0.append(lock) } }
+  func unlockAll() { locks.withLock { $0.forEach { $0.unlock() } } }
 }

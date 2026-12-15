@@ -2,6 +2,7 @@ import Foundation
 
 public enum Role: String, Codable, Sendable {
   case implementer
+  /// pear starts none. The records of old runs have it.
   case reviewer
   case critic
   case shepherd
@@ -10,7 +11,7 @@ public enum Role: String, Codable, Sendable {
   public var workers: [String] {
     switch self {
     case .implementer: ["1", "2"]
-    case .reviewer: ["review"]
+    case .reviewer: []
     case .critic: ["critic"]
     case .shepherd: ["shepherd"]
     }
@@ -52,6 +53,8 @@ public struct Run: Equatable, Sendable {
     case askedBrian
     /// It ended before it did its job.
     case unfinished
+    /// The usage limit of Claude stopped it. This does not count as a failure.
+    case hitUsageLimit
   }
 
   public enum State: Equatable, Sendable {
@@ -71,4 +74,5 @@ public struct Run: Equatable, Sendable {
   public var logTail: String
   /// Fable refused the run, so Opus did it.
   public var usedFallbackModel = false
+  public var hitUsageLimit = false
 }

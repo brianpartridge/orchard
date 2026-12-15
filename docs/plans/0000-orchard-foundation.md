@@ -76,7 +76,7 @@ Every client is a dependency with a live and a test value. The test value fails 
 | Dependency | Ticket | Contract |
 | --- | --- | --- |
 | `\.storageRoots` | #10 | `applicationSupport`, `caches`, `temporary`. Only the live value asks `FileManager`. Tests use a new temporary directory. |
-| `\.appletFiles` | #28 | `read`, `write`, `list`, `moveAside`, and `url(for:)` for a library that needs a file path, such as SQLite. Paths are relative. An absolute path or `..` throws. A write goes to a temporary name, then a rename. The old file moves to quarantine first. |
+| `\.appletFiles` | #28 | `read`, `write`, `list`, `moveAside`, and `url(for:)` for a library that needs a file path, such as SQLite. Paths are relative. An absolute path or `..` throws. A write goes to a temporary name, then a rename over the old file. No copy of the old file is kept. An applet calls `moveAside` for a file that it cannot open. |
 | `Quarantine` | #28 | Moves `Applets/<id>/` to `Quarantine/<id>/<timestamp>/data/` and writes `reason.json` beside `data/` |
 | `\.keyValueStore` | #29 | Codable values in the suite `net.brianpartridge.orchard.applet.<id>`. An undecodable value moves to `__quarantine.<key>.<timestamp>`. |
 | `\.defaultAppStorage` | #29 | Sharing's own dependency, set to the same suite. Its keys may not contain a full stop, so `settings.v1` keys use `keyValueStore`. |
@@ -127,6 +127,8 @@ The body parser reads the ticket form's headings, such as `### Modules touched`.
 ### pear: what runs next
 
 A ticket is ready when its label is `ticket`, its Status is Ready and every blocker is closed. Its size is S or M. Its acceptance criteria, test plan and modules are filled in. It also has no assignee and none of `pear:claimed`, `pear:stuck` or `needs:brian`. A ticket with an assignee belongs to that person, and pear never starts it. pear takes the highest priority, then the lowest number.
+
+*Changed later: the reviewer runs before the push, and pear works on one ticket at a time. The rules that apply now are in `docs/pear/README.md`, under "What runs next".*
 
 A ticket is *running* from its claim until its PR merges. A ready ticket waits if it shares a module with a running ticket. The limits count live processes: 2 implementers, 1 reviewer, 1 critic, 1 shepherd, 1 designer, and 1 shaper or planner.
 
@@ -689,9 +691,9 @@ Priorities: tickets #8 to #15 are P0. Tickets #16, #17, #18, #25 to #45 and #57 
 - **Summary:** Give each applet its own directory, safe file access, and a way to move data aside.
 - **Acceptance criteria:**
   - [ ] No path from an applet can leave its sandbox directory. This includes `..`, absolute paths and symbolic links.
-  - [ ] A write that replaces a file keeps the old file in quarantine.
+  - [ ] A write that replaces a file is atomic: a crash leaves the old file or the new one. No copy of the old file is kept.
   - [ ] Quarantine moves the whole directory and writes a `reason.json`. Nothing is deleted.
-- **Test plan:** `AppletFilesTests`: `rejectsPathsOutsideTheSandbox()` with arguments, `writesAreAtomic()`, `replacingAFileKeepsTheOldOne()`, `twoAppletsNeverShareAPath()`, `givesAFileURLInsideTheSandbox()`. `QuarantineTests`: `movesTheWholeDirectory()`, `recordsTheReason()`, `twoMovesInOneSecondDoNotMeet()`.
+- **Test plan:** `AppletFilesTests`: `rejectsPathsOutsideTheSandbox()` with arguments, `writesAreAtomic()`, `replacingAFileKeepsNoCopy()`, `movingAsideKeepsTheFile()`, `twoAppletsNeverShareAPath()`, `givesAFileURLInsideTheSandbox()`. `QuarantineTests`: `movesTheWholeDirectory()`, `recordsTheReason()`, `twoMovesInOneSecondDoNotMeet()`.
 - **Notes:** Types: `AppletPaths(id:roots:)`, `AppletFiles`, `Quarantine`, `QuarantineRecord`. Timestamps come from `\.date` and look like `20261212T081000Z`. Add a short UUID to the folder name if it exists. Caches and scratch use the folders in section 2 of the spec.
 
 ### #29. Key-value store, keychain and logger
@@ -983,9 +985,9 @@ Priorities: tickets #8 to #15 are P0. Tickets #16, #17, #18, #25 to #45 and #57 
 
 ### #57. pear: choose Claude or Copilot as the PR reviewer
 
-- **Summary:** Let the repo variable `PEAR_PR_REVIEWER` decide whether the Claude critic or GitHub Copilot reviews a PR after self-review.
+- **Summary:** Let the repo variable `PEAR_PR_REVIEWER` decide whether the Claude critic or GitHub Copilot reviews a PR.
 - **Acceptance criteria:**
-  - [ ] With `copilot`, pear requests one Copilot review for each head commit that passed self-review, and starts no critic.
+  - [ ] With `copilot`, pear requests one Copilot review for each head commit of a PR that is out of draft, and starts no critic.
   - [ ] With `claude`, or with no variable, pear starts the critic as before.
   - [ ] With `copilot`, `pear/pr-review` is success only when Copilot reviewed the head commit and none of its threads is open.
   - [ ] When Copilot cannot review, the critic reviews that commit, and the PR gets one comment with the reason.

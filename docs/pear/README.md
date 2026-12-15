@@ -47,7 +47,7 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 
 | Command | Use |
 | --- | --- |
-| `pear status` | Shows the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing. It changes nothing. |
+| `pear status` | Shows the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing, and each worktree of merged work that the last tick kept. It changes nothing. |
 | `pear tick` | Takes the next steps once, and exits. launchd runs it every 5 minutes. |
 | `pear tick --dry-run` | Shows the steps and changes nothing. |
 | `pear run-worker <run>` | Runs the worker of one saved run. `pear tick` starts it. Do not run it by hand. |
@@ -95,12 +95,41 @@ A setting of the repo also lets only collaborators open PRs. A second one does t
 - **With less than 20 GB free,** `pear` starts no worker and says so. The space that macOS can free when a program needs it counts as free.
 - **When GitHub cancels a CI job,** for example because no Mac is free, `pear` starts no shepherd for it. Each tick and `pear status` name the job. Start it again with `gh run rerun <run> --failed`.
 - **When `main` has newer code of `pear`** than the installed build, each tick says so. Run `make install-pear`.
+- **After the actions, `pear` retires merged worktrees** (decision 5 of the plan). It removes `worktrees/<issue>` when the issue is closed and a PR from its branch merged, and `worktrees/review-<pr>` when that PR merged. Each one must have no live run, no changed or untracked file, no file in the index with the skip-worktree or assume-unchanged bit (git does not look at such a file, so it would delete a change to it), no ignored file except build products (anything in `.build`, `.swiftpm`, `DerivedData`, `xcuserdata`, `*.xcresult` or Claude Code's `.cc-writes`, and the files `.DS_Store` and `*.profraw`), and a `HEAD` that is in the head commit of the merged PR. git deletes ignored files, so this keeps files such as `CLAUDE.local.md`. `pear` fetches that commit from GitHub, because a worker can change the refs of the clone, and it runs git without `refs/replace`, `info/grafts` or the commit-graph, because a worker can write those too. Then `pear` runs `git worktree remove` with no force flag. The branch, the logs, the run records and `builds/<worktree>` stay. A worktree that fails a check stays, the tick says why, and `pear status` names it until a later tick removes it. The list is in `state/kept-worktrees.json`. When GitHub fails, the tick skips the worktree, and the list keeps what the last tick said about it. A dry run retires nothing.
+
+## What runs next
+
+`Dispatcher` in `PearCore` has these rules.
+
+**Limits.** `pear` works on one ticket at a time (`PearConfig.workingTickets`) and brings it to its merge before it goes on. Open tickets come before ready ones. In each group, the highest priority comes first, then the lowest number. So set P0 to move a ticket to the front.
+
+- A ticket keeps its place while a worker runs, while a role has work for it, and while CI runs.
+- A ticket that waits for Brian gives its place away: a question, `pear:stuck`, a draft, a thread of a stranger, a cancelled CI job, or a green PR that needs his approval.
+- While three tickets are open (`PearConfig.openTickets`), `pear` takes no new one.
+- A ticket with an assignee belongs to that person. `pear` leaves it alone and does not count it. Its modules stay in use. To pause a ticket, assign it to yourself.
+
+**The role.** For a ticket with an open PR, the first row that matches decides:
+
+| State of the PR's head commit | Action |
+| --- | --- |
+| A run for this ticket is live | Wait |
+| `needs:brian` or `pear:stuck` on the ticket or the PR | Wait for Brian |
+| Draft, and the last implementer did not finish | Start the implementer again |
+| Draft | Wait for Brian |
+| `lint` or `test` failed, or there is a merge conflict | Start the shepherd |
+| `pear/pr-review` is missing or pending | Start the critic |
+| A thread of a trusted author is open | Start the shepherd |
+| `pear/pr-review` failed and no thread is open | Start the critic again, because the shepherd answered without a push |
+| All green and auto-merge is off | Start the shepherd |
+| Anything else, such as a wait for CI or an approval | Wait |
+
+**The usage limit.** When the usage limit of Claude stops a run, the record gets the time when the limit ends. `pear` does not count the run as a failure, and starts nothing until that time. If you know that the limit ended early, run `pear tick --ignore-usage-limit` once.
 
 ## How pear starts a worker
 
 `Tick` and `Supervisor` in `PearCore` have the code. Before the steps below, `pear` adds `pear:claimed` and a comment that names the worker and the branch. When `pear` stops between two steps, the next tick sees a claim with no run and starts it again.
 
-1. **The worktree.** The implementer and the shepherd use `~/Development/pear/worktrees/<issue>`, on the branch of the ticket. `pear` uses an existing one as it is. When it is on another branch, `pear` reports an error. The reviewer and the critic use `worktrees/review-<pr>`, at the commit that they review. When that folder has changes, or a commit that no branch has, `pear` leaves it alone and reports an error. To keep such a folder, move it with `git worktree move`. If you move it in another way, git still has the old path, and `pear` cannot make a new folder there.
+1. **The worktree.** The implementer and the shepherd use `~/Development/pear/worktrees/<issue>`, on the branch of the ticket. `pear` uses an existing one as it is. When it is on another branch, `pear` reports an error. The critic uses `worktrees/review-<pr>`, at the commit that it reviews. When that folder has changes, or a commit that no branch has, `pear` leaves it alone and reports an error. To keep such a folder, move it with `git worktree move`. If you move it in another way, git still has the old path, and `pear` cannot make a new folder there.
 2. **The record.** `state/runs/<run>.json` says what runs, when it ended, the exit code, and if Opus did the work of Fable.
 3. **The supervisor.** `pear run-worker <run>` runs in its own session, so it goes on when `pear tick` ends. It holds a lock on `state/runs/<run>.lock` while it lives. A run with no lock and no end time is dead.
 4. **The log.** `logs/<issue>/<run>.log` gets each event as one line while the worker runs. It also says why a worker did not start.
@@ -167,9 +196,10 @@ The worker gets only these variables:
 | Role | Normal run | When Claude Code refuses a Fable run |
 | --- | --- | --- |
 | shaper, planner | Fable at default effort (the agent file) | `--model opus --effort xhigh`, and the PR gets `model:fallback` |
-| reviewer, critic | the agent file: Opus, high effort | none needed |
-| reviewer, critic on `risk:high` | `--model fable`, with the agent file's high effort | the agent file, and the PR gets `model:fallback` |
+| critic | the agent file: Opus, high effort | none needed |
+| critic on `risk:high` | `--model fable`, with the agent file's high effort | the agent file, and the PR gets `model:fallback` |
 | designer, implementer, shepherd | the agent file | none needed |
+| reviewer | the agent file: Opus, high effort. It is a subagent of the implementer or the shepherd, so `pear` does not start it. | none needed |
 
 Fable refused a run when the result is an error and no tool ran before it. The second run goes into the same log.
 
@@ -177,7 +207,7 @@ Command-line flags override an agent file's `model` and `effort`. The next run t
 
 ### Reviews
 
-`pear` starts the reviewer when a PR has `pear:needs-self-review`, and the PR reviewer when `pear/self-review` turns success on the PR's head commit. The repo variable `PEAR_PR_REVIEWER` picks the PR reviewer: `claude`, which is also the default, or `copilot`. Until issue #57 closes, `pear` knows only the critic. The reviewer and the critic run with `PEAR_ROLE` set to their role, which is what lets the guard hook accept `pear/self-review` from the reviewer and `pear/pr-review` from the critic, and nothing else. To run the critic by hand, for example on the phase 3 gate test PR:
+The author of a commit starts the `reviewer` agent before the push, and fixes or answers its findings. Nothing on GitHub waits for that review. `pear` starts the PR reviewer when a PR is out of draft and its head commit has no `pear/pr-review`. The repo variable `PEAR_PR_REVIEWER` picks the PR reviewer: `claude`, which is also the default, or `copilot`. Until issue #57 closes, `pear` knows only the critic. The critic runs with `PEAR_ROLE=critic`, which is what lets the guard hook accept `pear/pr-review` from it. The hook accepts no other status and no other role. To run the critic by hand, for example on the phase 3 gate test PR:
 
 ```
 cd ~/Development/orchard
@@ -203,7 +233,7 @@ gh api repos/brianpartridge/orchard/statuses/<head sha> \
   -f state=success -f context=pear/pr-review -f description="Copilot: no open threads"
 ```
 
-A push needs both steps again. Keep automatic Copilot reviews off, in the ruleset and in the settings of `pear-robot`, so that Copilot runs only after self-review. In the repo's Copilot settings, keep "Block reviews requested with an external Copilot license" off, because `pear-robot` has its own plan. Keep Copilot approvals off.
+A push needs both steps again. Keep automatic Copilot reviews off, in the ruleset and in the settings of `pear-robot`, so that Copilot runs only when `pear` or Brian asks. In the repo's Copilot settings, keep "Block reviews requested with an external Copilot license" off, because `pear-robot` has its own plan. Keep Copilot approvals off.
 
 ### Questions in the Claude app
 

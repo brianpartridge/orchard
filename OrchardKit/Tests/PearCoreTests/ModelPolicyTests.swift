@@ -5,10 +5,8 @@ import Testing
 
 @Suite struct ModelPolicyTests {
   @Test func onlyAHighRiskReviewUsesFable() {
-    for role in [Role.reviewer, .critic] {
-      #expect(ModelPolicy.attempts(for: role, isHighRisk: true) == [["--model", "fable"], []])
-      #expect(ModelPolicy.attempts(for: role, isHighRisk: false) == [[]])
-    }
+    #expect(ModelPolicy.attempts(for: .critic, isHighRisk: true) == [["--model", "fable"], []])
+    #expect(ModelPolicy.attempts(for: .critic, isHighRisk: false) == [[]])
     for role in [Role.implementer, .shepherd] {
       #expect(ModelPolicy.attempts(for: role, isHighRisk: true) == [[]])
     }
