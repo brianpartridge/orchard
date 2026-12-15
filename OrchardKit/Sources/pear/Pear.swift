@@ -18,7 +18,7 @@ struct TickCommand: AsyncParsableCommand {
   )
 
   @Flag(help: "Show the steps and change nothing.") var dryRun = false
-  @Flag(help: "Start workers also when the usage limit of Claude stopped the last run.")
+  @Flag(help: "Start workers also at the usage limit of Claude, or when the reserve for the owner is used.")
   var ignoreUsageLimit = false
   @Option(
     help: "How many tickets pear works on at the same time. A ticket that waits for the owner does not count."

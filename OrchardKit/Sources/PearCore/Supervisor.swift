@@ -102,9 +102,10 @@ public struct Supervisor: Sendable {
       var log = WorkerLog(file: file, secret: token)
       let exitCode = try runClaude(record, model, rules, environment, &log)
       record.exitCode = exitCode
+      let output = Data(try Data(contentsOf: folder.log(of: record)).dropFirst(Int(start)))
+      record.usage = UsageLimit.windows(output: output) ?? record.usage
 
       guard exitCode != 0 else { return }
-      let output = Data(try Data(contentsOf: folder.log(of: record)).dropFirst(Int(start)))
       guard index + 1 < attempts.count, ModelPolicy.isRefusal(output: output) else {
         // Only for the last try. When Opus did the work, the limit of Fable stopped nothing.
         record.usageLimitEndsAt = UsageLimit.end(output: output)
