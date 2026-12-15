@@ -316,12 +316,13 @@ private struct Planner {
       let claim: [Action] = [
         .addLabel(Label.claimed, to: ticket.number), .setStatus(.inProgress, ticket: ticket.number),
       ]
-      if pullRequest == nil {
-        start(.implementer, ticket, nil, first: claim)
-      } else {
-        // The state of the PR decides the role, in the next tick.
+      if let pullRequest {
+        // The state of the PR decides the role, in the next tick. The lease comes now, because
+        // the start in the next tick adds none, and each claim needs one for the count above.
         claimed.insert(ticket.number)
-        actions += claim
+        actions += claim + [.comment(Lease.claimComment(pullRequest: pullRequest.number), on: ticket.number)]
+      } else {
+        start(.implementer, ticket, nil, first: claim)
       }
     }
   }
@@ -397,12 +398,21 @@ private struct Planner {
   }
 
   func salvageComment(_ run: Run) -> String {
-    """
-    pear stopped run `\(run.id)`, but it could not save the work on GitHub and move the worktree \
-    to the quarantine, so pear does not start the \(run.request.role.rawValue) again. `logs/tick.log` \
-    on the Mac says why. Push the work and move the worktree aside by hand, with \
-    `git worktree move`. Then write a comment here, and remove the label `\(Label.stuck)`.
-    """
+    let role = run.request.role.rawValue
+    guard let branch = run.salvage?.branch else {
+      return """
+        pear stopped run `\(run.id)`, but it could not save the work on GitHub and move the worktree \
+        to the quarantine, so pear does not start the \(role) again. `logs/tick.log` \
+        on the Mac says why. Push the work and move the worktree aside by hand, with \
+        `git worktree move`. Then write a comment here, and remove the label `\(Label.stuck)`.
+        """
+    }
+    return """
+      pear stopped run `\(run.id)` and pushed its work to the branch `\(branch)`, but it could not \
+      move the worktree to the quarantine, so pear does not start the \(role) again. \
+      `logs/tick.log` on the Mac says why. Move the worktree aside by hand, with \
+      `git worktree move`. Then write a comment here, and remove the label `\(Label.stuck)`.
+      """
   }
 
   func redPushComment() -> String {

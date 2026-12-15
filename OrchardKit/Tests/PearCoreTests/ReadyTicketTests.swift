@@ -53,7 +53,11 @@ import Testing
     let first = readyTicket(1) { $0.body.sections[.modules] = "Shell" }
     let second = readyTicket(2) { $0.body.sections[.modules] = "Shell" }
 
-    #expect(plan([first, second], [reviewedPullRequest()]) == claim(1, worker: "1").dropLast())
+    #expect(
+      plan([first, second], [reviewedPullRequest()]) == claim(1, worker: "1").dropLast() + [
+        .comment(Lease.claimComment(pullRequest: 100), on: 1)
+      ]
+    )
   }
 
   @Test func startsTwoImplementersAtMost() {

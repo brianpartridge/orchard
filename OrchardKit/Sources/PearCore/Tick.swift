@@ -318,7 +318,9 @@ private struct Executor {
       )
       try store.save(record)
     } catch {
-      record.salvage = Salvage(at: tick.now(), failed: true)
+      var pushedTo: String?
+      if case WorktreeManager.Problem.notMoved(_, let branch, _) = error { pushedTo = branch }
+      record.salvage = Salvage(at: tick.now(), branch: pushedTo, failed: true)
       try store.save(record)
       throw error
     }
@@ -429,6 +431,15 @@ private struct Executor {
 /// Says on GitHub which worker has a ticket. The second line is for programs.
 struct Lease: Encodable {
   static let marker = "<!-- pear:lease"
+
+  /// For a claim of a ticket with a PR. No worker has it yet.
+  static func claimComment(pullRequest: Int) -> String {
+    """
+    pear claimed this ticket again. The state of PR #\(pullRequest) decides the next worker.
+
+    \(marker) {"pullRequest":\(pullRequest)} -->
+    """
+  }
 
   var run: String
   var worker: String

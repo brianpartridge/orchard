@@ -127,6 +127,23 @@ import Testing
     #expect(try await git("ls-remote", "origin", salvageBranch, in: folder.clone) == "")
   }
 
+  @Test func namesThePushedBranchWhenTheMoveFails() async throws {
+    let (worktree, _) = try await workOfAStoppedWorker()
+    // A file where the quarantine folder should be.
+    try FileManager.default.createDirectory(at: folder.root, withIntermediateDirectories: true)
+    try Data().write(to: folder.quarantine)
+
+    let error = await #expect(throws: WorktreeManager.Problem.self) { try await salvage(worktree) }
+
+    guard case .notMoved(let path, let branch, _) = error else {
+      Issue.record("Another error: \(String(describing: error))")
+      return
+    }
+    #expect(path == worktree.path)
+    #expect(branch == salvageBranch)
+    #expect(try read("new.txt", in: worktree) == "new")
+  }
+
   @Test func aRetryStartsAfterTheSalvage() async throws {
     let (worktree, commit) = try await workOfAStoppedWorker()
     let main = try await git("rev-parse", "origin/main", in: folder.clone)

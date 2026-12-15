@@ -138,6 +138,29 @@ import Testing
     )
   }
 
+  @Test func aFailedMoveNamesThePushedBranch() {
+    let failed = Salvage(at: minute(35), branch: "pear/salvage/1-x", failed: true)
+
+    let actions = plan(
+      [newTicket],
+      runs: [stoppedRun(.judged(.unfinished), salvage: failed)],
+      now: minute(40)
+    )
+
+    #expect(
+      actions.first
+        == .comment(
+          """
+          pear stopped run `run` and pushed its work to the branch `pear/salvage/1-x`, but it could not \
+          move the worktree to the quarantine, so pear does not start the implementer again. \
+          `logs/tick.log` on the Mac says why. Move the worktree aside by hand, with \
+          `git worktree move`. Then write a comment here, and remove the label `pear:stuck`.
+          """,
+          on: 1
+        )
+    )
+  }
+
   @Test func aCommentFromBrianFreesTheTicketAfterAFailedSalvage() {
     let failed = Salvage(at: minute(35), failed: true)
     let freed = claimedTicket(1) { $0.comments = [comment(by: "brianpartridge", at: 36)] }
@@ -262,6 +285,32 @@ import Testing
         .addLabel("pear:stuck", to: 1),
       ]
     )
+  }
+
+  /// The start in the next tick adds no lease, so the claim adds one.
+  @Test func aClaimOfATicketWithAPullRequestAddsALease() {
+    let ready = readyTicket(1) { $0.comments = [lease(at: 1)] }
+
+    #expect(
+      plan([ready], [pullRequest()]) == [
+        .addLabel("pear:claimed", to: 1),
+        .setStatus(.inProgress, ticket: 1),
+        .comment(
+          """
+          pear claimed this ticket again. The state of PR #100 decides the next worker.
+
+          <!-- pear:lease {"pullRequest":100} -->
+          """,
+          on: 1
+        ),
+      ]
+    )
+  }
+
+  @Test func aTicketWithAPullRequestThatCameBackToReadyTwiceIsStuck() {
+    let ready = readyTicket(1) { $0.comments = [lease(at: 1), lease(at: 2)] }
+
+    #expect(plan([ready], [pullRequest()]).last == .addLabel("pear:stuck", to: 1))
   }
 
   @Test func aCommentFromBrianStartsTheReadyCountAgain() {

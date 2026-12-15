@@ -15,6 +15,7 @@ public struct WorktreeManager: Sendable {
     case notACommit(String)
     case noPullRequest
     case noMain
+    case notMoved(String, pushedTo: String, String)
 
     public var description: String {
       switch self {
@@ -32,6 +33,8 @@ public struct WorktreeManager: Sendable {
       case .notACommit(let text): "GitHub named \(text) as the merged commit, which is not a commit id."
       case .noPullRequest: "A review needs a PR."
       case .noMain: "The remote has no branch main."
+      case .notMoved(let path, let branch, let message):
+        "pear pushed the work of \(path) to \(branch), but could not move the worktree: \(message)"
       }
     }
   }
@@ -134,6 +137,16 @@ public struct WorktreeManager: Sendable {
     guard try await exists(worktree) else { return nil }
     let branch = try await git(["branch", "--show-current"], in: worktree)
     return branch.isEmpty ? nil : branch
+  }
+
+  /// The time of the newest commit in a worktree, for the silence limit. Nothing when git
+  /// cannot say.
+  func lastCommit(in worktree: URL) async -> Date? {
+    guard
+      let result = try? await run(["log", "-1", "--no-show-signature", "--format=%ct"], in: worktree),
+      result.exitCode == 0, let seconds = TimeInterval(result.text)
+    else { return nil }
+    return Date(timeIntervalSince1970: seconds)
   }
 
   /// Removes a worktree whose work is all in `mergedHead`, the head commit of a merged PR.

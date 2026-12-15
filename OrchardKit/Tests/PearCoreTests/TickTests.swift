@@ -387,6 +387,56 @@ import Testing
     #expect(calls.lines == ["pkill -KILL -s 4242"])
   }
 
+  @Test func aWorkerThatWroteToItsLogGoesOn() async throws {
+    try save(request(.implementer, "1")) { $0.session = 4242 }
+    let log = folder.log(of: try store.load(id: "old"))
+    try FileManager.default.createDirectory(
+      at: log.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try Data("{}\n".utf8).write(to: log)
+    try FileManager.default.setAttributes([.modificationDate: minute(5)], ofItemAtPath: log.path)
+    let lock = try #require(try store.lock(id: "old"))
+    defer { lock.unlock() }
+    var tick = tick([claimedTicket(1)])
+    tick.now = { minute(34) }
+
+    try await tick.run()
+
+    #expect(calls.lines == [])
+    #expect(try store.loadStop(id: "old") == nil)
+  }
+
+  @Test func aWorkerThatCommittedGoesOn() async throws {
+    let manager = WorktreeManager(
+      folder: folder,
+      runner: CommandRunner { command in
+        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
+      }
+    )
+    let worktree = try await manager.prepare(request(.implementer, "1"), branch: "pear/1-a-ticket")
+    let identity = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    let commit = Command(
+      "git",
+      identity + ["-C", worktree.path, "commit", "--quiet", "--allow-empty", "-m", "Work"],
+      environment: ["GIT_COMMITTER_DATE": "@300 +0000"]
+    )
+    try #require(try await CommandRunner.live.run(commit).exitCode == 0)
+    try save(request(.implementer, "1")) {
+      $0.worktree = worktree.path
+      $0.session = 4242
+    }
+    let lock = try #require(try store.lock(id: "old"))
+    defer { lock.unlock() }
+    var tick = tick([claimedTicket(1)])
+    tick.now = { minute(34) }
+
+    try await tick.run()
+
+    #expect(calls.lines == [])
+    #expect(try store.loadStop(id: "old") == nil)
+  }
+
   @Test func doesNotStopASupervisorWithoutASessionOfItsOwn() async throws {
     try save(request(.implementer, "1"))
     let lock = try #require(try store.lock(id: "old"))

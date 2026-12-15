@@ -1,4 +1,4 @@
-/// One query for the whole snapshot. It costs 71 of the 5,000 points in an hour.
+/// One query for the whole snapshot. It costs 81 of the 5,000 points in an hour.
 /// A list inside a list inside a list costs the most, so add one with care. The authors of
 /// the review threads cost 50.
 /// Each `first:` list asks for `hasNextPage`, so `Snapshot.truncated` can name it.
@@ -78,7 +78,7 @@ let snapshotQuery = """
           }
           # For the limits of stuck detection: red pushes in a row, and review rounds. A CI job
           # runs on the last commit of a push. No `hasNextPage`: a cut-off list only counts less.
-          history: commits(last: 10) {
+          history: commits(last: 30) {
             nodes {
               commit {
                 oid

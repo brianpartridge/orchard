@@ -79,7 +79,7 @@ To run one from the repo, without an install: `swift run --package-path OrchardK
 
 Only what came after Brian's newest comment on the ticket counts. So a comment from Brian starts each count again.
 
-- **A push** is a commit with results of `lint` and `test`. `pear` reads the newest 10 commits of the PR.
+- **A push** is a commit with results of `lint` and `test`. `pear` reads the newest 30 commits of the PR, and counts nothing before them.
 - **A review round** is a commit with a result of `pear/pr-review`. A second review of the same commit does not count.
 - **A bug thread** is an open thread of a trusted author whose first comment does not start with `[test]`, `[design]` or `[style]`. A comment without a tag counts, because nobody knows that it is harmless.
 

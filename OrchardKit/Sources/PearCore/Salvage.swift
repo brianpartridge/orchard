@@ -52,18 +52,14 @@ extension WorktreeManager {
     }
     try await git(["push", "--quiet", "--no-verify", "origin", "HEAD:refs/heads/\(branch)"])
 
-    try FileManager.default.createDirectory(at: folder.quarantine, withIntermediateDirectories: true)
     let destination = folder.quarantine.appending(path: "salvage-\(worktree.lastPathComponent)-\(time)")
-    try await git(["worktree", "move", worktree.path, destination.path], in: nil)
+    do {
+      try FileManager.default.createDirectory(at: folder.quarantine, withIntermediateDirectories: true)
+      try await git(["worktree", "move", worktree.path, destination.path], in: nil)
+    } catch {
+      // The work is on GitHub. Brian needs to know that, and where.
+      throw Problem.notMoved(worktree.path, pushedTo: branch, "\(error)")
+    }
     return Salvage(at: date, branch: branch, folder: destination.path)
-  }
-
-  /// The time of the newest commit in a worktree. Nothing when git cannot say.
-  func lastCommit(in worktree: URL) async -> Date? {
-    guard
-      let result = try? await run(["log", "-1", "--no-show-signature", "--format=%ct"], in: worktree),
-      result.exitCode == 0, let seconds = TimeInterval(result.text)
-    else { return nil }
-    return Date(timeIntervalSince1970: seconds)
   }
 }
