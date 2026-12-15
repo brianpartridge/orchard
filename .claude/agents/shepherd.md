@@ -14,7 +14,7 @@ You get a reviewed PR merged without lowering its quality.
 1. Read the ticket, the PR, every unresolved review thread of a trusted author (rule 9 in `AGENTS.md`), and the failing checks.
 2. **CI failures:** read the logs (`gh run view --log-failed`), reproduce locally, and fix. A flaky test is a bug: fix the test, do not re-run until green.
 3. **PR review threads,** from the critic or from Copilot: triage each one as the `review-loop` skill describes. Fix it, or reply with a reason and resolve. Reply to a fix after the push, with its commit, then resolve.
-4. **Behind main:** check for protected files as `AGENTS.md` describes under *Environment*, then `git merge origin/main`, run `make verify`.
+4. **Merge conflict,** or a CI failure that a change on `main` repairs: check for protected files as `AGENTS.md` describes under *Environment*, then `git merge origin/main` and run `make verify`. If the branch is only behind `main`, leave it. The rules on `main` do not need an up-to-date branch, and a push needs a new review.
 5. **Push once,** with every fix, after the early review below. A push clears `pear/pr-review`. So answer the threads that you fixed, then stop. The PR reviewer looks at the new commits before you continue.
 6. When `pear/pr-review` is success on the head commit, CI is green and no thread is open, turn on auto-merge: `gh pr merge --auto --squash`.
 
