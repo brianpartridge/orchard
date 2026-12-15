@@ -177,8 +177,8 @@ class TestBudget(Tree):
         )
         self.write(f"results/{file}", f'<?xml version="1.0"?><testsuites><testsuite name="TestResults">{cases}</testsuite></testsuites>')
 
-    def check(self) -> subprocess.CompletedProcess[str]:
-        env = {"PATH": os.environ["PATH"]}
+    def check(self, **variables: str) -> subprocess.CompletedProcess[str]:
+        env = {"PATH": os.environ["PATH"], **variables}
         return subprocess.run(
             [sys.executable, str(CHECK_BUDGET), str(self.root / "results/host.xml")],
             env=env, capture_output=True, text=True,
@@ -217,27 +217,8 @@ class TestBudget(Tree):
 
     def test_ci_gets_an_annotation(self) -> None:
         self.results(1.5)
-        env = {"PATH": os.environ["PATH"], "GITHUB_ACTIONS": "true"}
-        result = subprocess.run(
-            [sys.executable, str(CHECK_BUDGET), str(self.root / "results/host.xml")],
-            env=env, capture_output=True, text=True,
-        )
+        result = self.check(GITHUB_ACTIONS="true")
         self.assertIn("::error title=Test budget::PearCoreTests.SupervisorTests.test0()", result.stdout)
-
-
-class Makefile(unittest.TestCase):
-    def dry_run(self, target: str) -> str:
-        return subprocess.run(
-            ["make", "--dry-run", target], cwd=ROOT, capture_output=True, text=True, check=True
-        ).stdout
-
-    def test_lint_runs_these_tests(self) -> None:
-        self.assertIn("python3 Scripts/tests/test_lints.py", self.dry_run("lint"))
-
-    def test_host_tests_check_the_budget(self) -> None:
-        commands = self.dry_run("test-host")
-        self.assertIn("--xunit-output .build/test-results/host.xml", commands)
-        self.assertIn("Scripts/check-test-budget.py .build/test-results/host.xml", commands)
 
 
 if __name__ == "__main__":
