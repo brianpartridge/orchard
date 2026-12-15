@@ -8,7 +8,9 @@ import Foundation
 /// layout as the sandbox. Nothing here deletes or overwrites a file.
 ///
 /// `reason.json` is written before the move, so every entry has a readable
-/// record, and a move that throws has left the data where it was.
+/// record, and a move that throws has left the data where it was. An entry
+/// whose `data/` is missing or holds no files is such a failed move: its data
+/// is still in the sandbox.
 public struct Quarantine: Sendable {
   public let paths: AppletPaths
   @Dependency(\.date.now) private var now
