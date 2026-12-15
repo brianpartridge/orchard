@@ -327,9 +327,10 @@ private struct Planner {
         // the start in the next tick adds none, and each claim needs one for the count above.
         // It comes first, and a claim whose labels failed uses it again in the next tick.
         claimed.insert(ticket.number)
-        let lease: [Action] =
-          unusedClaim ? [] : [.comment(Lease.claimComment(pullRequest: pullRequest.number), on: ticket.number)]
-        actions += lease + claim
+        if !unusedClaim {
+          actions.append(.comment(Lease.claimComment(pullRequest: pullRequest.number), on: ticket.number))
+        }
+        actions += claim
       } else {
         start(.implementer, ticket, nil, first: claim)
       }
