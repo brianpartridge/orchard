@@ -15,6 +15,8 @@ public struct Tick: Sendable {
   /// Brian can know that a usage limit ended early.
   var ignoresUsageLimit: Bool
   var now: @Sendable () -> Date
+  /// The day of each history file begins at midnight in this time zone.
+  var timeZone: TimeZone
   var print: @Sendable (String) -> Void
 
   public init(
@@ -27,6 +29,7 @@ public struct Tick: Sendable {
     builtFrom: String?,
     ignoresUsageLimit: Bool = false,
     now: @escaping @Sendable () -> Date = { Date() },
+    timeZone: TimeZone = .current,
     print: @escaping @Sendable (String) -> Void
   ) {
     self.folder = folder
@@ -38,6 +41,7 @@ public struct Tick: Sendable {
     self.builtFrom = builtFrom
     self.ignoresUsageLimit = ignoresUsageLimit
     self.now = now
+    self.timeZone = timeZone
     self.print = print
   }
 
@@ -90,6 +94,20 @@ public struct Tick: Sendable {
     var executor = Executor(tick: self, plan: plan, token: token)
     await executor.runAll()
     await retire(plan.snapshot, token: token)
+    writeStatus(plan.snapshot)
+  }
+
+  /// Last, so that it shows the runs that this tick started and judged. The tickets and PRs are
+  /// the ones that the plan read.
+  private func writeStatus(_ snapshot: Snapshot) {
+    do {
+      try StatusReport(folder: folder, config: config, timeZone: timeZone).write(
+        snapshot: snapshot,
+        now: now()
+      )
+    } catch {
+      print("Failed: write the status: \(error)")
+    }
   }
 
   /// After the actions, so that it sees the runs that this tick started.
@@ -170,10 +188,8 @@ public struct Tick: Sendable {
     let store = RunStore(folder: folder.runs)
     var records: [RunRecord] = []
     var runs: [Run] = []
-    for id in try store.ids() {
-      // Before the record: the supervisor writes the end, then lets the lock go.
-      let isLive = try store.isLive(id: id)
-      let record = try store.load(id: id)
+    for (record, isLive) in try store.records() {
+      let id = record.id
       let state: Run.State = isLive ? .live : record.outcome.map { .judged($0) } ?? .ended
       let showsLog = state == .ended || state == .judged(.unfinished)
       records.append(record)

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import PearCore
@@ -78,5 +79,258 @@ import Testing
         Not complete: GitHub has more open issues than pear reads
         """
     )
+  }
+
+  // MARK: The status file
+
+  private let home = URL(filePath: "/Users/someone")
+
+  /// 2026-12-15 at 12:00 UTC, and a number of minutes before.
+  private func noon(minus minutes: Int = 0) -> Date {
+    Date(timeIntervalSince1970: 1_797_336_000 - TimeInterval(minutes * 60))
+  }
+
+  private func statusFile(
+    _ tickets: [Ticket],
+    _ pullRequests: [PullRequest] = [],
+    workers: [StatusFile.Worker] = [],
+    history: [HistoryEntry] = []
+  ) -> StatusFile {
+    StatusFile(
+      snapshot: Snapshot(tickets: tickets, pullRequests: pullRequests, truncated: []),
+      workers: workers,
+      history: history,
+      lastTick: noon(),
+      generatedAt: noon(),
+      config: PearConfig(),
+      home: home
+    )
+  }
+
+  private func comment(_ body: String, minutesAgo: Int) -> Ticket.Comment {
+    Ticket.Comment(author: "pear-robot", createdAt: noon(minus: minutesAgo), body: body)
+  }
+
+  /// `Fixtures/status.json` has every part, for the status page and its screenshots.
+  @Test func encodesEveryPart() throws {
+    let tickets = [
+      readyTicket(41) { $0.title = "Counter skeleton" },
+      readyTicket(47) {
+        $0.title = "Quotes skeleton"
+        $0.priority = .p0
+        $0.size = .medium
+      },
+      readyTicket(42) {
+        $0.title = "Counter data"
+        $0.blockers = [
+          Ticket.Blocker(number: 41, isClosed: false), Ticket.Blocker(number: 27, isClosed: true),
+        ]
+      },
+      claimedTicket(19) { $0.title = "pear: status file and run history" },
+      claimedTicket(20) {
+        $0.title = "pear: status page"
+        $0.labels.insert("needs:brian")
+        $0.comments = [comment("Which port should the page use?", minutesAgo: 90)]
+      },
+      claimedTicket(21) {
+        $0.title = "Check a Remote Control session"
+        $0.labels.insert("pear:stuck")
+        $0.comments = [
+          comment(
+            "The implementer ended two times before it did its job, so pear does not start it again.\n\nThe end of the log",
+            minutesAgo: 30
+          )
+        ]
+      },
+    ]
+    let pullRequests = [
+      reviewedPullRequest {
+        $0.number = 90
+        $0.title = "pear: status file and run history"
+        $0.closingIssues = [19]
+        $0.checks = ["lint": .success, "test": .pending]
+        $0.history = [
+          PullRequest.CommitResult(sha: "aaa", prReview: status(.failure)),
+          PullRequest.CommitResult(sha: "bbb", prReview: status(.success)),
+        ]
+      },
+      pullRequest {
+        $0.number = 91
+        $0.title = "pear: status page"
+        $0.closingIssues = [20]
+        $0.labels = ["needs:brian"]
+        $0.labelEvents = [
+          PullRequest.LabelEvent(
+            kind: .added,
+            label: "needs:brian",
+            actor: "pear-robot",
+            createdAt: noon(minus: 80)
+          )
+        ]
+      },
+    ]
+    let workers = [
+      StatusFile.Worker(
+        run: "19-critic-20261215T114000Z",
+        role: .critic,
+        worker: "critic",
+        ticket: 19,
+        pullRequest: 90,
+        model: "claude-opus-4-5",
+        startedAt: noon(minus: 20),
+        lastLine: "Tool: Read",
+        tail: "runs/19-critic-20261215T114000Z.txt"
+      )
+    ]
+    let history = [
+      HistoryEntry(
+        run: "19-implementer-20261215T104000Z",
+        role: .implementer,
+        worker: "1",
+        ticket: 19,
+        pullRequest: nil,
+        startedAt: noon(minus: 80),
+        endedAt: noon(minus: 25),
+        outcome: .finished,
+        model: "claude-opus-4-5",
+        stopped: nil
+      ),
+      HistoryEntry(
+        run: "21-implementer-20261214T090000Z",
+        role: .implementer,
+        worker: "2",
+        ticket: 21,
+        pullRequest: nil,
+        startedAt: noon(minus: 1620),
+        endedAt: nil,
+        outcome: .unfinished,
+        model: nil,
+        stopped: .silent
+      ),
+    ]
+
+    let file = statusFile(tickets, pullRequests, workers: workers, history: history)
+    let json = String(decoding: try StatusFile.encoder.encode(file), as: UTF8.self)
+
+    let fixture = try #require(
+      Bundle.module.url(forResource: "status", withExtension: "json", subdirectory: "Fixtures")
+    )
+    #expect(json == (try String(contentsOf: fixture, encoding: .utf8)).trimmingCharacters(in: .newlines))
+    #expect(try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: fixture)) == file)
+  }
+
+  @Test(
+    arguments: [
+      (pullRequest(), .draft, 0),
+      (pullRequest { $0.isDraft = false }, .prReview, 0),
+      (reviewedPullRequest { $0.statuses["pear/pr-review"] = status(.failure) }, .prReview, 0),
+      (reviewedPullRequest { $0.openThreadCount = 2 }, .prReview, 2),
+      (reviewedPullRequest { $0.untrustedThreadCount = 1 }, .prReview, 1),
+      (reviewedPullRequest { $0.checks["test"] = .failure }, .ci, 0),
+      (reviewedPullRequest { $0.autoMergeIsOn = true }, .autoMerge, 0),
+      (reviewedPullRequest(), .readyToMerge, 0),
+    ] as [(PullRequest, StatusFile.PipelineItem.Stage, Int)]
+  )
+  func pipelineStageOfEachPR(
+    pullRequest: PullRequest,
+    stage: StatusFile.PipelineItem.Stage,
+    openThreads: Int
+  ) throws {
+    let item = try #require(statusFile([], [pullRequest]).pullRequests.first)
+
+    #expect(item.stage == stage)
+    #expect(item.openThreads == openThreads)
+  }
+
+  @Test func queueIsInDispatchOrder() {
+    let file = statusFile([
+      readyTicket(5) { $0.priority = .p2 },
+      readyTicket(3) { $0.priority = .p1 },
+      readyTicket(4) { $0.priority = .p1 },
+      readyTicket(9) { $0.priority = .p0 },
+      readyTicket(2) { $0.priority = nil },
+      readyTicket(8) { $0.size = .large },
+    ])
+
+    #expect(file.queue.ready.map(\.number) == [9, 3, 4, 5, 2])
+  }
+
+  /// A worker that this tick started has the ticket, so it is not in the queue.
+  @Test func aStartedTicketLeavesTheQueue() {
+    let worker = StatusFile.Worker(
+      run: "3-implementer-20261215T120000Z",
+      role: .implementer,
+      worker: "1",
+      ticket: 3,
+      startedAt: noon(),
+      tail: "runs/3-implementer-20261215T120000Z.txt"
+    )
+
+    #expect(statusFile([readyTicket(3), readyTicket(4)], workers: [worker]).queue.ready.map(\.number) == [4])
+  }
+
+  @Test func blockedTicketsNameTheirBlockers() {
+    let file = statusFile([
+      readyTicket(3) {
+        $0.blockers = [
+          Ticket.Blocker(number: 1, isClosed: false), Ticket.Blocker(number: 2, isClosed: true),
+          Ticket.Blocker(number: 7, isClosed: false),
+        ]
+      },
+      readyTicket(4) { $0.blockers = [Ticket.Blocker(number: 1, isClosed: true)] },
+      readyTicket(5) {
+        $0.status = .design
+        $0.blockers = [Ticket.Blocker(number: 1, isClosed: false)]
+      },
+    ])
+
+    #expect(file.queue.blocked.map(\.number) == [3])
+    #expect(file.queue.blocked.first?.blockers == [1, 7])
+    #expect(file.queue.ready.map(\.number) == [4])
+  }
+
+  @Test func stuckTicketsGiveTheReason() {
+    let lease = "pear gave this ticket to the implementer 1.\n\n<!-- pear:lease {} -->"
+    let file = statusFile([
+      claimedTicket(3) {
+        $0.labels.insert("pear:stuck")
+        $0.comments = [
+          comment("CI failed on the last 3 pushes in a row.\n\nMore text.", minutesAgo: 9),
+          Ticket.Comment(author: "brianpartridge", createdAt: noon(), body: "Not this one."),
+        ]
+      },
+      claimedTicket(4) { $0.labels.insert("pear:stuck") },
+      claimedTicket(5) { $0.comments = [comment(lease, minutesAgo: 1)] },
+    ])
+
+    #expect(file.queue.stuck.map(\.number) == [3, 4])
+    #expect(file.queue.stuck.map(\.reason) == ["CI failed on the last 3 pushes in a row.", nil])
+  }
+
+  /// The page is open to the home network.
+  @Test func hidesTokensEmailsAndTheHomeFolder() throws {
+    let file = statusFile(
+      [readyTicket(3) { $0.title = "Read /Users/someone/notes from me@example.com" }],
+      workers: [
+        StatusFile.Worker(
+          run: "3-implementer-20261215T120000Z",
+          role: .implementer,
+          worker: "1",
+          ticket: 4,
+          startedAt: noon(),
+          lastLine:
+            "The token is ghp_abcdefghijklmnopqrstuvwxyz0123456789 and github_pat_11ABCDEFG0123456789_abcdefghij",
+          tail: "runs/3-implementer-20261215T120000Z.txt"
+        )
+      ]
+    )
+
+    let json = String(decoding: try StatusFile.encoder.encode(file), as: UTF8.self)
+    #expect(file.queue.ready.first?.title == "Read ~/notes from [email]")
+    #expect(file.now.workers.first?.lastLine == "The token is [token] and [token]")
+    #expect(!json.contains("/Users/someone"))
+    #expect(!json.contains("example.com"))
+    #expect(!json.contains("ghp_"))
+    #expect(!json.contains("github_pat_"))
   }
 }

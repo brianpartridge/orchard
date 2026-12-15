@@ -75,6 +75,11 @@ public struct Ticket: Equatable, Sendable {
     return missing
   }
 
+  /// The order in which pear takes tickets: the highest priority first, then the oldest.
+  static func dispatchOrder(_ first: Ticket, _ second: Ticket) -> Bool {
+    (first.priority?.rawValue ?? "P9", first.number) < (second.priority?.rawValue ?? "P9", second.number)
+  }
+
   /// A worker owns it. The label stays until the ticket's PR merges.
   public var isRunning: Bool { labels.contains(Label.claimed) }
 

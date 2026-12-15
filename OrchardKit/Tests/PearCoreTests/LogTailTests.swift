@@ -34,6 +34,7 @@ import Testing
 
   @Test func hidesTheHomeFolderAndEmailAddresses() {
     #expect(tail(said("/Users/someone/a of some.one+x@mail.example.com")) == "~/a of [email]")
+    #expect(tail(said("/Users/someone. /Users/someoneelse/a")) == "~. /Users/someoneelse/a")
   }
 
   @Test func cannotCloseTheBlockInTheComment() {
@@ -49,6 +50,58 @@ import Testing
     let text = LogTail.text(of: lines, home: home).split(separator: "\n")
     #expect(text.count == 20)
     #expect(text.first == "line 11")
+  }
+
+  @Test func turnsStreamEventsIntoLines() {
+    let lines = [
+      #"{"type":"system","subtype":"init","cwd":"/Users/someone/private","model":"claude-opus-4-5"}"#,
+      said(#"First line\nsecond line"#),
+      #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cat a"}}]}}"#,
+      #"{"type":"user","message":{"content":[{"type":"tool_result","content":"secret"}]}}"#,
+      said("Mail some.one@mail.example.com about /Users/someone/a"),
+      #"{"type":"result","is_error":false,"result":"Done."}"#,
+    ].map { Data($0.utf8) }
+
+    #expect(
+      LogTail.page(of: lines, home: home) == """
+        First line
+        second line
+        Tool: Bash
+        Mail [email] about ~/a
+        Done.
+
+        """
+    )
+    #expect(
+      LogTail.page(of: lines + [Data("pear: gh failed".utf8)], home: home).hasSuffix(
+        "\(LogTail.otherLines)\n"
+      )
+    )
+  }
+
+  @Test func keepsTheLast200Lines() {
+    let lines = (1...250).map { Data(said("line \($0)").utf8) }
+
+    let page = LogTail.page(of: lines, home: home).split(separator: "\n")
+
+    #expect(page.count == 200)
+    #expect(page.first == "line 51")
+    #expect(page.last == "line 250")
+  }
+
+  /// Opus starts again in the same log when Fable refuses the run.
+  @Test func namesTheModelOfTheLastStart() throws {
+    let folder = try TemporaryFolder()
+    let log = folder.url.appending(path: "run.log")
+    let fixture = try #require(
+      Bundle.module.url(forResource: "fable-refusal", withExtension: "jsonl", subdirectory: "Fixtures")
+    )
+    let start = #"{"type":"system","subtype":"init","model":"claude-opus-4-5"}"#
+    try (Data(contentsOf: fixture) + Data("\(start)\n\(said("I start."))\n".utf8)).write(to: log)
+
+    #expect(LogTail.model(in: fixture) == "claude-fable-5-1")
+    #expect(LogTail.model(in: log) == "claude-opus-4-5")
+    #expect(LogTail.model(in: folder.url.appending(path: "none")) == nil)
   }
 
   /// The start of the first line is cut off, so nobody can see that it is an event.

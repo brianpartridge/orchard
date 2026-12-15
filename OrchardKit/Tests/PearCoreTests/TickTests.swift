@@ -562,6 +562,124 @@ import Testing
     #expect(calls.printed.last == "Done: Remove the worktree review-100, because its PR merged")
   }
 
+  @Test func writesTheStatusTheTailsAndTheHistory() async throws {
+    try save(request(.implementer, "1")) { $0.endedAt = minute(5) }
+    try save(request(.implementer, "2", ticket: 2), id: "live", branch: "pear/2-a-ticket")
+    let log = folder.log(of: try store.load(id: "live"))
+    try FileManager.default.createDirectory(
+      at: log.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    let events = """
+      {"type":"system","subtype":"init","model":"claude-opus-4-5"}
+      {"type":"assistant","message":{"content":[{"type":"text","text":"I work in \(home.url.path)."}]}}
+
+      """
+    try Data(events.utf8).write(to: log)
+    let lock = try #require(try store.lock(id: "live"))
+    defer { lock.unlock() }
+    // The last tick showed the run `old`, which ended since.
+    try saveStatus(workers: ["old"])
+    var tick = tick([claimedTicket(1), claimedTicket(2)], [pullRequest { $0.isDraft = false }])
+    tick.timeZone = .gmt
+
+    try await tick.run()
+
+    let www = folder.root.appending(path: "www")
+    let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
+    #expect(status.schemaVersion == 1)
+    #expect(status.now.lastTick == minute(9))
+    #expect(status.now.workers.map(\.run) == ["live"])
+    #expect(status.now.workers.first?.model == "claude-opus-4-5")
+    #expect(status.now.workers.first?.lastLine == "I work in ~.")
+    #expect(status.history.map(\.run) == ["old"])
+    #expect(status.history.first?.outcome == .finished)
+    #expect(try String(contentsOf: www.appending(path: "runs/live.txt"), encoding: .utf8) == "I work in ~.\n")
+    // The end of a run that just ended, once more.
+    #expect(
+      try String(contentsOf: www.appending(path: "runs/old.txt"), encoding: .utf8) == "The run has no log.\n"
+    )
+
+    let day = folder.root.appending(path: "state/history/1970-01-01.jsonl")
+    let first = try Data(contentsOf: day)
+    #expect(first.split(separator: UInt8(ascii: "\n")).count == 1)
+    try await tick.run()
+    let lines = try Data(contentsOf: day).split(separator: UInt8(ascii: "\n"))
+    #expect(try Data(contentsOf: day).starts(with: first))
+    #expect(lines.count { String(decoding: $0, as: UTF8.self).contains(#""run":"old""#) } == 1)
+    #expect(!calls.printed.contains { $0.hasPrefix("Failed: write the status") })
+
+    // `pear status --json` takes the workers from the file, so it needs no lock of a run. The run
+    // ended, and the file still has it.
+    lock.unlock()
+    let saved = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
+    let current = StatusReport(folder: folder, timeZone: .gmt)
+      .current(snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []), now: minute(20))
+    #expect(current.now == saved.now)
+    #expect(current.now.workers.map(\.run) == ["live"])
+    #expect(current.history == saved.history)
+    #expect(current.generatedAt == minute(20))
+  }
+
+  /// The first tick with a history adds the runs that ended long ago. The page showed none of
+  /// them, so they get no tail, unless one has a tail already.
+  @Test func anOldRunGetsAHistoryLineAndNoTail() async throws {
+    for id in ["old", "seen"] {
+      try save(request(.implementer, "1"), id: id) { $0.endedAt = minute(5) }
+      let log = folder.log(of: try store.load(id: id))
+      try FileManager.default.createDirectory(
+        at: log.deletingLastPathComponent(),
+        withIntermediateDirectories: true
+      )
+      let events = """
+        {"type":"assistant","message":{"content":[{"type":"text","text":"Done."}]}}
+
+        """
+      try Data(events.utf8).write(to: log)
+    }
+    let runs = folder.root.appending(path: "www/runs")
+    try FileManager.default.createDirectory(at: runs, withIntermediateDirectories: true)
+    try Data("Working.\n".utf8).write(to: runs.appending(path: "seen.txt"))
+    var tick = tick([claimedTicket(1)])
+    tick.timeZone = .gmt
+
+    try await tick.run()
+
+    let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
+    #expect(Set(status.history.map(\.run)) == ["old", "seen"])
+    #expect(status.now.workers == [])
+    #expect(!FileManager.default.fileExists(atPath: runs.appending(path: "old.txt").path))
+    #expect(try String(contentsOf: runs.appending(path: "seen.txt"), encoding: .utf8) == "Done.\n")
+  }
+
+  /// A status file from an earlier tick, with these runs as its workers.
+  private func saveStatus(workers runs: [String]) throws {
+    let workers = runs.map {
+      StatusFile.Worker(
+        run: $0,
+        role: .implementer,
+        worker: "1",
+        ticket: 1,
+        startedAt: minute(1),
+        tail: PearFolder.tailPath(of: $0)
+      )
+    }
+    let status = StatusFile(
+      snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []),
+      workers: workers,
+      history: [],
+      lastTick: minute(4),
+      generatedAt: minute(4),
+      config: PearConfig(),
+      home: home.url
+    )
+    try FileManager.default.createDirectory(
+      at: folder.statusFile.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try StatusFile.encoder.encode(status).write(to: folder.statusFile)
+  }
+
   @Test func stopsAtARecordThatItCannotRead() async throws {
     try FileManager.default.createDirectory(at: folder.runs, withIntermediateDirectories: true)
     try Data("{".utf8).write(to: folder.runs.appending(path: "bad.json"))

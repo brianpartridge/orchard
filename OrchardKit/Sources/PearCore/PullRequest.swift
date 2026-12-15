@@ -1,11 +1,21 @@
 import Foundation
 
-public enum CheckState: Equatable, Sendable {
+public enum CheckState: String, Codable, Equatable, Sendable {
   case pending
   case success
   case failure
   /// GitHub stopped the job, for example because it had no Mac for it. No worker can repair that.
   case cancelled
+
+  /// `lint` and `test` together: a failure when one failed, a success when both passed, a cancel
+  /// when one was cancelled, else pending. Nothing when neither reported.
+  static func ci(_ checks: [String: CheckState]) -> CheckState? {
+    let states = ["lint", "test"].compactMap { checks[$0] }
+    if states.isEmpty { return nil }
+    if states.contains(.failure) { return .failure }
+    if states.count == 2, states.allSatisfy({ $0 == .success }) { return .success }
+    return states.contains(.cancelled) ? .cancelled : .pending
+  }
 }
 
 public struct PullRequest: Equatable, Sendable {

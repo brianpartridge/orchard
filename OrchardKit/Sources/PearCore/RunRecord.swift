@@ -93,6 +93,18 @@ public struct RunStore: Sendable {
       .sorted()
   }
 
+  /// Every record, with whether its supervisor lives.
+  ///
+  /// The check takes the lock of each run for a moment, and a supervisor that starts in that
+  /// moment fails. So `pear status` does not call it.
+  func records() throws -> [(record: RunRecord, isLive: Bool)] {
+    try ids().map { id in
+      // Before the record: the supervisor writes the end, then lets the lock go.
+      let isLive = try isLive(id: id)
+      return (try load(id: id), isLive)
+    }
+  }
+
   /// When and why pear stopped a run. It has a file of its own, because the supervisor still
   /// writes the record after the stop, and would write over it.
   public struct Stop: Codable, Equatable, Sendable {
