@@ -47,12 +47,18 @@ public struct StatusReport: Sendable {
     let entries = try finished.filter { !known.contains($0.id) }.compactMap { try entry($0) }
     let added = Set(try history.append(entries, known: known, now: now).map(\.run))
 
+    // A run that ended since the last tick gets the end of its log once more, when the page showed
+    // it. An older run gets no tail: the page shows only running workers.
+    let shown = Set(lastNow()?.workers.map(\.run) ?? [])
+    func hasTail(_ record: RunRecord) -> Bool {
+      shown.contains(record.id) || FileManager.default.fileExists(atPath: tail(of: record).path)
+    }
+
     var workers: [StatusFile.Worker] = []
-    // A run that ended in this tick gets the end of its log once more.
-    for record in live + finished.filter({ added.contains($0.id) }) {
+    for record in live + finished.filter({ added.contains($0.id) && hasTail($0) }) {
       let lines = LogTail.lines(of: folder.log(of: record))
       let page = lines.map { LogTail.page(of: $0, home: folder.home) } ?? LogTail.noLog + "\n"
-      try save(Data(page.utf8), to: folder.www.appending(path: PearFolder.tailPath(of: record.id)))
+      try save(Data(page.utf8), to: tail(of: record))
       if !added.contains(record.id) { workers.append(worker(record, lines: lines ?? [])) }
     }
 
@@ -66,6 +72,10 @@ public struct StatusReport: Sendable {
       home: folder.home
     )
     try save(try StatusFile.encoder.encode(status), to: folder.statusFile)
+  }
+
+  private func tail(of record: RunRecord) -> URL {
+    folder.www.appending(path: PearFolder.tailPath(of: record.id))
   }
 
   private func worker(_ record: RunRecord, lines: [Data]) -> StatusFile.Worker {

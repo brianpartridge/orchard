@@ -219,6 +219,29 @@ import Testing
     #expect(try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: fixture)) == file)
   }
 
+  @Test(
+    arguments: [
+      (pullRequest(), .draft, 0),
+      (pullRequest { $0.isDraft = false }, .prReview, 0),
+      (reviewedPullRequest { $0.statuses["pear/pr-review"] = status(.failure) }, .prReview, 0),
+      (reviewedPullRequest { $0.openThreadCount = 2 }, .prReview, 2),
+      (reviewedPullRequest { $0.untrustedThreadCount = 1 }, .prReview, 1),
+      (reviewedPullRequest { $0.checks["test"] = .failure }, .ci, 0),
+      (reviewedPullRequest { $0.autoMergeIsOn = true }, .autoMerge, 0),
+      (reviewedPullRequest(), .readyToMerge, 0),
+    ] as [(PullRequest, StatusFile.PipelineItem.Stage, Int)]
+  )
+  func pipelineStageOfEachPR(
+    pullRequest: PullRequest,
+    stage: StatusFile.PipelineItem.Stage,
+    openThreads: Int
+  ) throws {
+    let item = try #require(statusFile([], [pullRequest]).pullRequests.first)
+
+    #expect(item.stage == stage)
+    #expect(item.openThreads == openThreads)
+  }
+
   @Test func queueIsInDispatchOrder() {
     let file = statusFile([
       readyTicket(5) { $0.priority = .p2 },
