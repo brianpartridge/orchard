@@ -138,7 +138,8 @@ public struct Tick: Sendable {
     let space = try freeSpace()
     let hasSpace = space >= config.neededSpace
     let limitEnd = usageLimitEnd(records)
-    let canStart = hasSpace && limitEnd == nil
+    let reserve = limitEnd == nil ? usedReserve(records) : nil
+    let canStart = hasSpace && limitEnd == nil && reserve == nil
     let actions = Dispatcher.plan(
       snapshot: snapshot,
       runs: runs,
@@ -168,6 +169,15 @@ public struct Tick: Sendable {
           + "stopped the last run. To start now, use --ignore-usage-limit."
       )
     }
+    if let reserve {
+      let percent = Int((reserve.utilization * 100).rounded())
+      let kept = Int((config.usageReserve * 100).rounded())
+      print(
+        "pear starts nothing until \(reserve.resetsAt.formatted(.iso8601)), because the \(reserve.name) "
+          + "usage of Claude is at \(percent)%, and pear keeps \(kept)% for you. "
+          + "To start now, use --ignore-usage-limit."
+      )
+    }
     for line in snapshot.cancelledJobs { print(line) }
     if let newest = snapshot.newestPearCommit, newest != builtFrom {
       print("This pear is older than commit \(newest.prefix(7)) on main. Run `make install-pear`.")
@@ -182,6 +192,17 @@ public struct Tick: Sendable {
       end > now()
     else { return nil }
     return end
+  }
+
+  /// The window that is too full for a new run, from the newest run that saw the use of the
+  /// plan. When more than one is too full, the one that resets last.
+  private func usedReserve(_ records: [RunRecord]) -> UsageWindow? {
+    guard !ignoresUsageLimit else { return nil }
+    let newest = records.filter { $0.usage != nil }
+      .max { ($0.endedAt ?? $0.startedAt) < ($1.endedAt ?? $1.startedAt) }
+    return newest?.usage?
+      .filter { $0.utilization >= 1 - config.usageReserve && $0.resetsAt > now() }
+      .max { $0.resetsAt < $1.resetsAt }
   }
 
   private func readRuns() async throws -> ([RunRecord], [Run]) {

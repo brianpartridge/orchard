@@ -265,6 +265,23 @@ import Testing
     #expect(try store.load(id: "run").usageLimitEndsAt == end)
   }
 
+  @Test func recordsTheUseOfThePlan() async throws {
+    _ = try save(.implementer)
+
+    try await supervisor(
+      claude: """
+        echo '{"rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.5,"resetsAt":1200}}}}'
+        exit 0
+        """
+    ).run(id: "run")
+
+    #expect(
+      try store.load(id: "run").usage == [
+        UsageWindow(name: "five_hour", utilization: 0.5, resetsAt: minute(20))
+      ]
+    )
+  }
+
   @Test func releasesItsLockOnExit() async throws {
     _ = try save()
     try home.gate()

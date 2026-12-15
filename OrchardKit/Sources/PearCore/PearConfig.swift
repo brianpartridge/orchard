@@ -24,6 +24,9 @@ public struct PearConfig: Equatable, Sendable {
   public var workingTickets = 1
   /// pear takes no new ticket while this many are open, also when each one waits for the owner.
   public var openTickets = 3
+  /// pear starts nothing while less than this part of a usage window of the Claude plan is
+  /// left, so that the owner keeps some for other work.
+  public var usageReserve = 0.10
 
   // The limits of "Stuck detection" in section 6 of the spec.
 

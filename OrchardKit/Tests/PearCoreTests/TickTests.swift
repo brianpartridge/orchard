@@ -278,6 +278,52 @@ import Testing
     #expect(calls.lines.last == "start 1-implementer-19700101T000900Z")
   }
 
+  private func used(_ utilization: Double, resetsAt: Int = 30) -> [UsageWindow] {
+    [
+      UsageWindow(name: "five_hour", utilization: 0.2, resetsAt: minute(20)),
+      UsageWindow(name: "seven_day", utilization: utilization, resetsAt: minute(resetsAt)),
+    ]
+  }
+
+  @Test func keepsTheReserveOfTheOwner() async throws {
+    try save(request(.critic, "critic", ticket: 2), id: "2") {
+      $0.usage = used(0.9)
+      $0.endedAt = minute(3)
+    }
+    // An older reading does not count, also when it shows less use.
+    try save(request(.critic, "critic", ticket: 3), id: "3") {
+      $0.usage = used(0.1)
+      $0.endedAt = minute(2)
+    }
+
+    try await tick([claimedTicket(1)]).run()
+
+    #expect(calls.lines == [])
+    #expect(
+      calls.printed.dropFirst().first
+        == "pear starts nothing until 1970-01-01T00:30:00Z, because the seven_day usage of Claude is at "
+        + "90%, and pear keeps 10% for you. To start now, use --ignore-usage-limit."
+    )
+  }
+
+  @Test(
+    arguments: [
+      (utilization: 0.89, resetsAt: 30, ignores: false),
+      (utilization: 0.95, resetsAt: 9, ignores: false),
+      (utilization: 0.95, resetsAt: 30, ignores: true),
+    ]
+  )
+  func startsWhenTheReserveIsFree(utilization: Double, resetsAt: Int, ignores: Bool) async throws {
+    try save(request(.critic, "critic", ticket: 2), id: "2") {
+      $0.usage = used(utilization, resetsAt: resetsAt)
+      $0.endedAt = minute(3)
+    }
+
+    try await tick([claimedTicket(1)], ignoresUsageLimit: ignores).run()
+
+    #expect(calls.lines.last == "start 1-implementer-19700101T000900Z")
+  }
+
   @Test func namesACancelledCIJob() async throws {
     let cancelled = reviewedPullRequest { $0.checks["test"] = .cancelled }
 

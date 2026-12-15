@@ -157,6 +157,8 @@ The tail and the status file go to a temporary name first, then replace the old 
 
 **The usage limit.** When the usage limit of Claude stops a run, the record gets the time when the limit ends. `pear` does not count the run as a failure, and starts nothing until that time. If you know that the limit ended early, run `pear tick --ignore-usage-limit` once.
 
+**The reserve.** `pear` keeps 10% of each usage window for you, such as the window for five hours and the window for a week. Each run records the newest use of the windows that Claude reports. When the newest record shows 90% or more of a window, `pear` starts nothing until that window resets. A run that already works goes on. `pear` sees only what its own runs report, so your own use since the last run does not count until the next run ends. `pear tick --ignore-usage-limit` starts a run anyway.
+
 ## How pear starts a worker
 
 `Tick` and `Supervisor` in `PearCore` have the code. Before the steps below, `pear` adds `pear:claimed` and a comment that names the worker and the branch. When `pear` stops between two steps, the next tick sees a claim with no run and starts it again.
