@@ -133,6 +133,9 @@ public struct Retirement: Sendable {
         // One locale, so that the log reads the same on every Mac.
         let space = size.formatted(.byteCount(style: .file).locale(Locale(identifier: "en_US_POSIX")))
         print("Done: Delete \(BuildProducts.path(name)), because its PR merged. That gave back \(space).")
+      } catch let problem as BuildProducts.Problem {
+        // It names the path.
+        print("Kept: \(problem)")
       } catch {
         print("Kept: \(BuildProducts.path(name)): \(error)")
       }

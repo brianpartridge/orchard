@@ -11,6 +11,7 @@ struct BuildProducts {
   enum Problem: Error, Equatable, CustomStringConvertible {
     case notAFolder(String)
     case notMovedBack(String)
+    case notDeleted(String, reason: String)
 
     var description: String {
       switch self {
@@ -18,6 +19,8 @@ struct BuildProducts {
         "\(path) is not a folder, or a link is in its path, so pear leaves it alone."
       case .notMovedBack(let path):
         "\(path) became a link or a file while pear moved it, and pear could not move it back."
+      case .notDeleted(let path, let reason):
+        "pear moved the folder to \(path), but could not delete all of it there: \(reason)"
       }
     }
   }
@@ -54,8 +57,13 @@ struct BuildProducts {
     }
     let url = deleting.appending(path: moved)
     let size = allocatedSize(of: url)
-    // `removeItem` deletes a link inside the folder, never what it leads to.
-    try FileManager.default.removeItem(at: url)
+    do {
+      // `removeItem` deletes a link inside the folder, never what it leads to.
+      try FileManager.default.removeItem(at: url)
+    } catch {
+      // No later tick looks in `state/deleting`, so the message names what is left.
+      throw Problem.notDeleted(url.path, reason: "\(error)")
+    }
     return size
   }
 

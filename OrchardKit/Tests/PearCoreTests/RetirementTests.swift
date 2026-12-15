@@ -608,9 +608,33 @@ import Testing
     #expect(!exists(review))
     #expect(
       printed.withLock { $0 } == [
-        "Kept: builds/1: builds/1 is not a folder, or a link is in its path, so pear leaves it alone.",
+        "Kept: builds/1 is not a folder, or a link is in its path, so pear leaves it alone.",
         "Done: Delete builds/review-100, because its PR merged. That gave back 102 kB.",
       ]
+    )
+  }
+
+  @Test func namesWhatItCouldNotDelete() async throws {
+    let review = try builds("review-100")
+    let locked = review.appending(path: "debug")
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+    let deleting = folder.root.appending(path: "state/deleting")
+
+    try await retire()
+
+    let left = try FileManager.default.contentsOfDirectory(atPath: deleting.path)
+    let moved = deleting.appending(path: try #require(left.first))
+    // So that the temporary folder can go.
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o755],
+      ofItemAtPath: moved.appending(path: "debug").path
+    )
+    #expect(!exists(review))
+    #expect(exists(moved.appending(path: "debug/product")))
+    #expect(
+      printed.withLock { $0 }.first?.hasPrefix(
+        "Kept: pear moved the folder to \(moved.path), but could not delete all of it there: "
+      ) == true
     )
   }
 
@@ -623,7 +647,11 @@ import Testing
     try await retire()
 
     #expect(exists(outside.appending(path: "review-100/debug/product")))
-    #expect(printed.withLock { $0 }.first?.hasPrefix("Kept: builds/review-100: ") == true)
+    #expect(
+      printed.withLock { $0 } == [
+        "Kept: \(folder.builds.path) is not a folder, or a link is in its path, so pear leaves it alone."
+      ]
+    )
   }
 }
 
