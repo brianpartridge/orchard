@@ -1,12 +1,16 @@
 #!/bin/bash
 # Fails when code reaches storage outside Platform, or uses patterns Orchard
 # bans (see AGENTS.md "Non-negotiables"). Prints file:line for every hit.
+#
+# Usage: lint-sandbox.sh [root]. The root is the repo by default; tests pass a
+# small tree of their own.
 
 set -uo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "${1:-$(dirname "$0")/..}" && pwd)"
 sources="$root/OrchardKit/Sources"
 tests="$root/OrchardKit/Tests"
+app="$root/App"
 
 if [ ! -d "$sources" ]; then
   echo "lint-sandbox: no OrchardKit/Sources yet; skipping"
@@ -20,6 +24,11 @@ check() {
   shift 2
   local hits
   hits="$(grep -rnE --include='*.swift' "$pattern" "$@" 2>/dev/null || true)"
+  report "$why" "$hits"
+}
+
+report() {
+  local why="$1" hits="$2"
   if [ -n "$hits" ]; then
     echo "x $why"
     echo "$hits" | sed "s|$root/|    |"
@@ -47,6 +56,11 @@ while IFS= read -r directory; do outside_platform+=("$directory"); done < <(modu
 # print rules are not for them.
 app_outside_platform=()
 while IFS= read -r directory; do app_outside_platform+=("$directory"); done < <(modules_except Platform PearCore pear)
+# The app target is as thin as an applet: it reaches storage through Platform too.
+if [ -d "$app" ]; then
+  outside_platform+=("$app")
+  app_outside_platform+=("$app")
+fi
 
 if [ "${#app_outside_platform[@]}" -gt 0 ]; then
   check 'UserDefaults(\.standard|\(suiteName)' "Only Platform touches UserDefaults; use the injected KeyValueStore or @Shared(.appStorage)" "${app_outside_platform[@]}"
@@ -76,6 +90,13 @@ check 'DROP[[:space:]]+(TABLE|INDEX|VIEW|TRIGGER)|ALTER[[:space:]]+TABLE.*DROP' 
 check 'DELETE[[:space:]]+FROM' "Deletes are soft: set deletedAt" "$sources"
 if [ -d "$sources/Applets" ]; then
   check '\.delete\(\)' "Deletes are soft: set deletedAt" "$sources/Applets"
+  # With no path, SQLiteData opens a file outside the applet's sandbox directory.
+  if hits="$(python3 "$(dirname "$0")/find-unscoped-databases.py" "$sources/Applets")"; then
+    report "An applet opens its database with defaultDatabase(path:) inside its sandbox directory" "$hits"
+  else
+    echo "x find-unscoped-databases.py failed"
+    failures=$((failures + 1))
+  fi
 fi
 check 'removeItem\(' "Never delete files; move them to quarantine through Platform" "$sources"
 

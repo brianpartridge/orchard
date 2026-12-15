@@ -73,6 +73,7 @@ lint:
 	python3 Scripts/tests/test_makefile.py
 	python3 Scripts/tests/test_ci_scripts.py
 	python3 Scripts/tests/test_ci_scope.py
+	python3 Scripts/tests/test_lints.py
 
 # Downloads the packages for SwiftPM and for Xcode, so CI can save them.
 resolve:
@@ -101,8 +102,14 @@ test: test-host
 
 # Every test is in the package and runs on the Mac host, with no app and no
 # simulator. One at a time, because TestStore changes a hook that the whole process shares.
+# Then the speed budget: 1 second for a test, 60 for the suite (see the testing skill).
+TEST_RESULTS := .build/test-results/host.xml
 test-host:
-	@if [ -f $(PACKAGE)/Package.swift ]; then swift test --package-path $(PACKAGE) --no-parallel $(SWIFTPM_FLAGS); else echo "test-host: no package yet"; fi
+	@if [ -f $(PACKAGE)/Package.swift ]; then \
+	  mkdir -p $(dir $(TEST_RESULTS)) && \
+	  swift test --package-path $(PACKAGE) --no-parallel --xunit-output $(TEST_RESULTS) $(SWIFTPM_FLAGS) && \
+	  python3 Scripts/check-test-budget.py $(TEST_RESULTS); \
+	else echo "test-host: no package yet"; fi
 
 # Builds the dispatcher for this Mac. Brian runs it; pear never updates itself.
 # The second file lets pear see that main has newer code than this build.
