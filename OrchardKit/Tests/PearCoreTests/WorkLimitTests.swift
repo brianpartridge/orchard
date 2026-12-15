@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import PearCore
@@ -41,6 +42,13 @@ import Testing
         headSHA: "aaa"
       )
     )
+  }
+
+  @Test func theLiveTickUsesTheWorkerCount() {
+    let pear = URL(filePath: "/usr/local/bin/pear")
+
+    #expect(Tick.live(pear: pear, ignoresUsageLimit: false).config.workingTickets == 1)
+    #expect(Tick.live(pear: pear, ignoresUsageLimit: false, workerCount: 2).config.workingTickets == 2)
   }
 
   @Test func startsOneReadyTicket() {

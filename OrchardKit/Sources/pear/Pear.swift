@@ -20,11 +20,23 @@ struct TickCommand: AsyncParsableCommand {
   @Flag(help: "Show the steps and change nothing.") var dryRun = false
   @Flag(help: "Start workers also when the usage limit of Claude stopped the last run.")
   var ignoreUsageLimit = false
+  @Option(
+    help: "How many tickets pear works on at the same time. A ticket that waits for the owner does not count."
+  )
+  var workerCount = PearConfig().workingTickets
+
+  func validate() throws {
+    let open = PearConfig().openTickets
+    guard (1...open).contains(workerCount) else {
+      throw ValidationError("--worker-count must be from 1 to \(open), the limit of open tickets.")
+    }
+  }
 
   func run() async throws {
     guard let pear = Bundle.main.executableURL else { throw CocoaError(.fileNoSuchFile) }
     do {
-      try await Tick.live(pear: pear, ignoresUsageLimit: ignoreUsageLimit).run(isDryRun: dryRun)
+      try await Tick.live(pear: pear, ignoresUsageLimit: ignoreUsageLimit, workerCount: workerCount)
+        .run(isDryRun: dryRun)
     } catch {
       print("\(Date().formatted(.iso8601)) The tick failed: \(error)")
       throw ExitCode.failure
