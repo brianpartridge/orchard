@@ -61,7 +61,7 @@ public struct WorktreeManager: Sendable {
     switch request.role {
     case .implementer, .shepherd:
       worktree = folder.worktrees.appending(path: "\(request.ticket)")
-      try await prepareWork(worktree, branch)
+      try await prepareWork(worktree, branch, ticket: request.ticket)
     case .reviewer, .critic:
       guard let number = request.pullRequest, let sha = request.headSHA else { throw Problem.noPullRequest }
       worktree = folder.worktrees.appending(path: "review-\(number)")
@@ -71,7 +71,7 @@ public struct WorktreeManager: Sendable {
     return worktree
   }
 
-  private func prepareWork(_ worktree: URL, _ branch: String) async throws {
+  private func prepareWork(_ worktree: URL, _ branch: String, ticket: Int) async throws {
     // It can have work that nobody pushed, so it stays as it is.
     if try await exists(worktree) {
       let current = try await git(["branch", "--show-current"], in: worktree)
@@ -81,9 +81,11 @@ public struct WorktreeManager: Sendable {
     let start = try await fetchStart(of: branch)
     let local = "refs/heads/\(branch)"
     // The commits of a local branch can be work that nobody pushed, or come from another worker.
+    // After a salvage, a branch of the salvage on GitHub has them.
     if try await succeeds(["show-ref", "--verify", "--quiet", local]) {
       let isOnRemote = try await succeeds(["merge-base", "--is-ancestor", local, start])
-      guard isOnRemote else { throw Problem.unknownCommits(branch) }
+      let isSaved = try await isOnRemote ? true : isSalvaged(local, ticket: ticket)
+      guard isSaved else { throw Problem.unknownCommits(branch) }
     }
     // `-B` also moves a branch that exists. `start` has all of its commits.
     try await git(["worktree", "add", "--no-track", "-B", branch, worktree.path, start])
@@ -101,6 +103,18 @@ public struct WorktreeManager: Sendable {
     guard let start = names.lazy.compactMap({ commits[$0] }).first else { throw Problem.noMain }
     try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", start])
     return start
+  }
+
+  /// Whether a salvage branch of the ticket on the remote has every commit of a local branch.
+  private func isSalvaged(_ local: String, ticket: Int) async throws -> Bool {
+    let pattern = "refs/heads/\(Self.salvagePrefix)\(ticket)-*"
+    for line in try await git(["ls-remote", "origin", pattern]).split(separator: "\n") {
+      let fields = line.split(separator: "\t").map(String.init)
+      guard fields.count == 2 else { continue }
+      try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", fields[0]])
+      if try await succeeds(["merge-base", "--is-ancestor", local, fields[0]]) { return true }
+    }
+    return false
   }
 
   private func prepareReview(_ worktree: URL, _ sha: String) async throws {
@@ -190,7 +204,7 @@ public struct WorktreeManager: Sendable {
     return isBuildFolder || isBuildFile
   }
 
-  private func exists(_ worktree: URL) async throws -> Bool {
+  func exists(_ worktree: URL) async throws -> Bool {
     guard try isFolder(worktree) else { return false }
     let commonFolder = ["--path-format=absolute", "--git-common-dir"]
     let clone = try await git(["rev-parse"] + commonFolder)
@@ -230,8 +244,12 @@ public struct WorktreeManager: Sendable {
   }
 
   @discardableResult
-  private func git(_ arguments: [String], in directory: URL? = nil) async throws -> String {
-    let result = try await run(arguments, in: directory)
+  func git(
+    _ arguments: [String],
+    in directory: URL? = nil,
+    environment: [String: String] = [:]
+  ) async throws -> String {
+    let result = try await run(arguments, in: directory, environment: environment)
     guard result.exitCode == 0 else { throw Problem.git(result.message) }
     return result.text
   }
@@ -240,11 +258,19 @@ public struct WorktreeManager: Sendable {
   /// `refs/replace`, `info/grafts` and `objects/info/commit-graph` in the clone, and git
   /// then shows other content or other parents. git does not check the commit-graph's
   /// checksum when it reads it.
-  private func run(_ arguments: [String], in directory: URL? = nil) async throws -> CommandResult {
+  func run(
+    _ arguments: [String],
+    in directory: URL? = nil,
+    environment: [String: String] = [:]
+  ) async throws -> CommandResult {
     let path = (directory ?? folder.clone).path
     let options = ["--no-replace-objects", "-c", "core.commitGraph=false", "-C", path]
     return try await runner.run(
-      Command("git", options + arguments, environment: ["GIT_GRAFT_FILE": "/dev/null"])
+      Command(
+        "git",
+        options + arguments,
+        environment: environment.merging(["GIT_GRAFT_FILE": "/dev/null"]) { $1 }
+      )
     )
   }
 }

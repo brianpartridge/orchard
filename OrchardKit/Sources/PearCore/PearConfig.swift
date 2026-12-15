@@ -1,3 +1,5 @@
+import Foundation
+
 /// The fixed names that pear works with.
 public struct PearConfig: Equatable, Sendable {
   public var owner = "brianpartridge"
@@ -22,6 +24,19 @@ public struct PearConfig: Equatable, Sendable {
   public var workingTickets = 1
   /// pear takes no new ticket while this many are open, also when each one waits for the owner.
   public var openTickets = 3
+
+  // The limits of "Stuck detection" in section 6 of the spec.
+
+  /// pear stops a worker with no log output and no commit for this long.
+  public var silenceLimit: TimeInterval = 30 * 60
+  /// pear stops a worker that runs this long.
+  public var runLimit: TimeInterval = 2 * 60 * 60
+  /// This many pushes in a row with red CI make a ticket stuck.
+  public var redPushLimit = 3
+  /// More review rounds than this, with an open bug thread, ask Brian.
+  public var reviewRoundLimit = 3
+  /// A ticket that came back to Ready this many times is stuck.
+  public var readyReturnLimit = 2
 
   public init() {}
 }

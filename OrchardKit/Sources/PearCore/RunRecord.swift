@@ -22,6 +22,12 @@ public struct RunRecord: Codable, Equatable, Sendable {
   public var usageLimitEndsAt: Date?
   /// What pear decided about the run after it ended.
   public var outcome: Run.Outcome?
+  /// The process id of the supervisor, which is also the id of its session. Nothing when the
+  /// supervisor does not lead a session of its own, because then pear cannot stop it alone.
+  public var session: Int32?
+  /// What pear did with the work after it stopped the worker. pear writes this only after the
+  /// supervisor ended.
+  public var salvage: Salvage?
 
   public init(
     id: String,
@@ -85,6 +91,29 @@ public struct RunStore: Sendable {
       .filter { $0.hasSuffix(".json") && !$0.hasPrefix(".") }
       .map { String($0.dropLast(".json".count)) }
       .sorted()
+  }
+
+  /// When and why pear stopped a run. It has a file of its own, because the supervisor still
+  /// writes the record after the stop, and would write over it.
+  public struct Stop: Codable, Equatable, Sendable {
+    public var at: Date
+    public var reason: StopReason
+  }
+
+  public func saveStop(_ stop: Stop, id: String) throws {
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try encoder.encode(stop).write(to: try file(id: id, "stop"), options: .atomic)
+  }
+
+  /// Nothing when pear did not stop the run.
+  public func loadStop(id: String) throws -> Stop? {
+    let file = try file(id: id, "stop")
+    guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    return try decoder.decode(Stop.self, from: Data(contentsOf: file))
   }
 
   /// Nothing when another process has the lock.

@@ -91,11 +91,13 @@ func plan(
   _ pullRequests: [PullRequest] = [],
   runs: [Run] = [],
   truncated: [Snapshot.Truncation] = [],
+  now: Date = minute(10),
   config: PearConfig = .withoutWorkLimits
 ) -> [Action] {
   Dispatcher.plan(
     snapshot: Snapshot(tickets: tickets, pullRequests: pullRequests, truncated: truncated),
     runs: runs,
+    now: now,
     config: config
   )
 }

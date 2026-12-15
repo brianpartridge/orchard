@@ -9,6 +9,12 @@ public enum Action: Equatable, Sendable {
   case removeLabel(String, from: Int)
   case comment(String, on: Int)
   case setStatus(Ticket.Status, ticket: Int)
+  /// Send SIGTERM to every process in the session of a live run.
+  case stopRun(id: String, StopReason)
+  /// Send SIGKILL to every process in the session of a run that did not stop.
+  case killRun(id: String)
+  /// Push all work of a stopped run to a new branch, then move its worktree to the quarantine.
+  case salvageRun(id: String)
 }
 
 extension Action: CustomStringConvertible {
@@ -29,6 +35,10 @@ extension Action: CustomStringConvertible {
     case .removeLabel(let label, let number): return "Remove \(label) from #\(number)"
     case .comment(_, let number): return "Comment on #\(number)"
     case .setStatus(let status, let ticket): return "Set the Status of #\(ticket) to \(status.rawValue)"
+    case .stopRun(let id, .silent): return "Stop run \(id), because it was silent for too long"
+    case .stopRun(let id, .tooLong): return "Stop run \(id), because it ran for too long"
+    case .killRun(let id): return "Kill run \(id), because it did not stop"
+    case .salvageRun(let id): return "Save the work of run \(id) and move its worktree to the quarantine"
     }
   }
 }

@@ -6,15 +6,20 @@ import Foundation
 public enum Dispatcher {
   /// - Parameters:
   ///   - runs: Every run on this Mac, also the ones that ended.
+  ///   - now: The time of the tick, for the limits of a live worker.
   ///   - canStart: When this is false, the plan starts no worker. Everything else goes on.
   public static func plan(
     snapshot: Snapshot,
     runs: [Run],
+    now: Date,
     canStart: Bool = true,
     config: PearConfig = PearConfig()
   ) -> [Action] {
-    var planner = Planner(snapshot: snapshot, runs: runs, canStart: canStart, config: config)
+    var planner = Planner(snapshot: snapshot, runs: runs, now: now, canStart: canStart, config: config)
+    planner.stopStuckRuns()
     planner.judgeEndedRuns()
+    // After the judgement, and before any start: a retry may start only when the work is safe.
+    planner.salvageStoppedRuns()
     planner.continueRunningTickets()
     planner.startReadyTickets()
     return planner.actions
@@ -23,9 +28,12 @@ public enum Dispatcher {
 
 private struct Planner {
   let snapshot: Snapshot
+  let now: Date
   let canStart: Bool
   let config: PearConfig
   var runs: [Run]
+  /// The tickets with work that pear could not save. Nothing starts for them.
+  var blocked: Set<Int> = []
   /// The workers that live now, and the ones that this plan starts.
   var live: [WorkerRequest]
   var actions: [Action] = []
@@ -44,8 +52,9 @@ private struct Planner {
   /// the snapshot. Then only a ticket with a PR goes on.
   let showsEveryItem: Bool
 
-  init(snapshot: Snapshot, runs: [Run], canStart: Bool, config: PearConfig) {
+  init(snapshot: Snapshot, runs: [Run], now: Date, canStart: Bool, config: PearConfig) {
     self.snapshot = snapshot
+    self.now = now
     self.canStart = canStart
     self.runs = runs
     self.config = config
@@ -68,6 +77,41 @@ private struct Planner {
   }
 
   // MARK: Runs
+
+  /// Stops a live worker that is silent or runs too long. One that did not stop by the next
+  /// tick gets SIGKILL. The failed run then counts for the retry limit, so it starts once more.
+  mutating func stopStuckRuns() {
+    for run in runs where run.state == .live {
+      let lastSign = max(run.startedAt, run.lastActivity ?? .distantPast)
+      if run.stoppedAt != nil {
+        actions.append(.killRun(id: run.id))
+      } else if now.timeIntervalSince(run.startedAt) >= config.runLimit {
+        actions.append(.stopRun(id: run.id, .tooLong))
+      } else if now.timeIntervalSince(lastSign) >= config.silenceLimit {
+        actions.append(.stopRun(id: run.id, .silent))
+      }
+    }
+  }
+
+  /// Saves the work of each stopped worker that ended. When that fails, the ticket is stuck,
+  /// because a retry would start without the work.
+  mutating func salvageStoppedRuns() {
+    for run in runs where run.state != .live && run.stoppedAt != nil {
+      guard let salvage = run.salvage else {
+        actions.append(.salvageRun(id: run.id))
+        continue
+      }
+      guard salvage.failed, let ticket = tickets.first(where: { $0.number == run.request.ticket }) else {
+        continue
+      }
+      let pullRequest = pullRequest(for: ticket)
+      // Brian can save the work by hand. Then his comment frees the ticket.
+      guard lastWordOfBrian(ticket, pullRequest) < salvage.at,
+        blocked.insert(ticket.number).inserted, !has(Label.stuck, ticket, pullRequest)
+      else { continue }
+      markStuck(ticket, salvageComment(run))
+    }
+  }
 
   mutating func judgeEndedRuns() {
     for index in runs.indices where runs[index].state == .ended {
@@ -131,7 +175,7 @@ private struct Planner {
       guard isComplete(ticket, pullRequest), pullRequest != nil || showsEveryItem else { continue }
       updateStatus(ticket, pullRequest)
 
-      if isBusy(ticket, pullRequest) { continue }
+      if isBusy(ticket, pullRequest) || blocked.contains(ticket.number) { continue }
       if has(Label.needsBrian, ticket, pullRequest) {
         if hasAnswer(ticket, pullRequest) { removeLabel(Label.needsBrian, ticket, pullRequest) }
         // The work goes on in the next tick, when the label is really gone.
@@ -144,12 +188,40 @@ private struct Planner {
         continue
       }
       guard handled.insert(pullRequest.number).inserted else { continue }
+      if askForHelp(ticket, pullRequest) { continue }
       let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest)
       if role == nil, waitsForOwner(pullRequest) { continue }
       // A PR that waits for CI keeps its place, so that pear brings it to its merge first.
       guard takePlace(pullRequest.number), let role else { continue }
       start(role, ticket, pullRequest)
     }
+  }
+
+  /// Asks Brian when more work on the PR does not help: CI failed on too many pushes in a row,
+  /// or the PR reviewer still finds a bug after too many rounds. Only what came after Brian's
+  /// newest comment counts, so that his answer lets the work go on.
+  /// - Returns: True when it asked.
+  mutating func askForHelp(_ ticket: Ticket, _ pullRequest: PullRequest) -> Bool {
+    let since = lastWordOfBrian(ticket, pullRequest)
+    let finishedCI = pullRequest.history.compactMap(\.ci).filter {
+      $0.createdAt > since && [.success, .failure].contains($0.state)
+    }
+    let redPushes = finishedCI.reversed().prefix { $0.state == .failure }.count
+    if redPushes >= config.redPushLimit {
+      actions.append(.comment(redPushComment(), on: ticket.number))
+      actions.append(.addLabel(Label.needsBrian, to: ticket.number))
+      actions.append(.addLabel(Label.stuck, to: ticket.number))
+      return true
+    }
+    let rounds = pullRequest.history.compactMap(\.prReview).count {
+      $0.createdAt > since && $0.state != .pending
+    }
+    if rounds > config.reviewRoundLimit, pullRequest.openBugThreadCount > 0 {
+      actions.append(.comment(reviewRoundsComment(pullRequest), on: ticket.number))
+      actions.append(.addLabel(Label.needsBrian, to: ticket.number))
+      return true
+    }
+    return false
   }
 
   /// False when pear works on enough tickets already.
@@ -224,7 +296,18 @@ private struct Planner {
     )
     for ticket in tickets where ticket.isReady {
       let pullRequest = pullRequest(for: ticket)
-      guard isComplete(ticket, pullRequest), !isBusy(ticket, pullRequest) else { continue }
+      guard isComplete(ticket, pullRequest), !isBusy(ticket, pullRequest), !blocked.contains(ticket.number)
+      else { continue }
+      // Each claim has one lease comment. A ticket that is ready again after two of them came
+      // back to Ready two times.
+      let since = lastWordOfBrian(ticket, pullRequest)
+      let claims = ticket.comments.count {
+        $0.author == config.robotLogin && $0.body.contains(Lease.marker) && $0.createdAt > since
+      }
+      if claims >= config.readyReturnLimit {
+        markStuck(ticket, readyReturnComment())
+        continue
+      }
       let modules = modulesInUse(apartFrom: ticket)
       guard modules.isDisjoint(with: ticket.body.modules.map { $0.lowercased() }) else { continue }
       let number = pullRequest?.number ?? ticket.number
@@ -265,9 +348,7 @@ private struct Planner {
       headSHA: pullRequest?.headSHA
     )
     // A comment from Brian starts the count again, so that he can free a stuck ticket.
-    let start =
-      sharing(ticket, pullRequest).compactMap { newestComment(on: $0, by: config.gateLogin) }.max()
-      ?? .distantPast
+    let start = lastWordOfBrian(ticket, pullRequest)
     let earlier = runs.filter { $0.request.isSameJob(as: request) && $0.startedAt > start }
     let failed = earlier.filter { $0.state == .judged(.unfinished) }
     if failed.count >= 2, let last = failed.max(by: { $0.startedAt < $1.startedAt }) {
@@ -313,6 +394,44 @@ private struct Planner {
     \(run.logTail)
     ~~~~~~
     """
+  }
+
+  func salvageComment(_ run: Run) -> String {
+    """
+    pear stopped run `\(run.id)`, but it could not save the work on GitHub and move the worktree \
+    to the quarantine, so pear does not start the \(run.request.role.rawValue) again. `logs/tick.log` \
+    on the Mac says why. Push the work and move the worktree aside by hand, with \
+    `git worktree move`. Then write a comment here, and remove the label `\(Label.stuck)`.
+    """
+  }
+
+  func redPushComment() -> String {
+    """
+    CI failed on the last \(config.redPushLimit) pushes in a row, so pear stops the work on this \
+    ticket. Write a comment here with what to do, then remove the label `\(Label.stuck)`.
+    """
+  }
+
+  func reviewRoundsComment(_ pullRequest: PullRequest) -> String {
+    """
+    PR #\(pullRequest.number) had more than \(config.reviewRoundLimit) review rounds, and a thread \
+    about a bug is still open. Write a comment here with what to do.
+    """
+  }
+
+  func readyReturnComment() -> String {
+    """
+    This ticket came back to Ready \(config.readyReturnLimit) times, so pear does not start it \
+    again. It can need a split or a new plan. To try again, write a comment here, then remove \
+    the label `\(Label.stuck)`.
+    """
+  }
+
+  /// The time of Brian's newest comment on the ticket, or on another ticket of the PR. Each
+  /// count of a limit starts again there.
+  func lastWordOfBrian(_ ticket: Ticket, _ pullRequest: PullRequest?) -> Date {
+    sharing(ticket, pullRequest).compactMap { newestComment(on: $0, by: config.gateLogin) }.max()
+      ?? .distantPast
   }
 
   mutating func removeLabel(_ label: String, _ ticket: Ticket, _ pullRequest: PullRequest?) {

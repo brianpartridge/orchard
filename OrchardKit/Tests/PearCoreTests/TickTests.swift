@@ -361,6 +361,108 @@ import Testing
     #expect(calls.printed == ["1970-01-01T00:09:00Z 0 ready, 1 running, 0 PRs, 1 workers, 0 actions"])
   }
 
+  @Test func stopsTheSessionOfASilentWorker() async throws {
+    try save(request(.implementer, "1")) { $0.session = 4242 }
+    let lock = try #require(try store.lock(id: "old"))
+    defer { lock.unlock() }
+    var tick = tick([claimedTicket(1)])
+    tick.now = { minute(32) }
+
+    try await tick.run()
+
+    #expect(calls.lines == ["pkill -TERM -s 4242"])
+    #expect(try store.loadStop(id: "old") == RunStore.Stop(at: minute(32), reason: .silent))
+  }
+
+  @Test func killsTheSessionOnTheNextTick() async throws {
+    try save(request(.implementer, "1")) { $0.session = 4242 }
+    try store.saveStop(RunStore.Stop(at: minute(32), reason: .silent), id: "old")
+    let lock = try #require(try store.lock(id: "old"))
+    defer { lock.unlock() }
+    var tick = tick([claimedTicket(1)])
+    tick.now = { minute(37) }
+
+    try await tick.run()
+
+    #expect(calls.lines == ["pkill -KILL -s 4242"])
+  }
+
+  @Test func doesNotStopASupervisorWithoutASessionOfItsOwn() async throws {
+    try save(request(.implementer, "1"))
+    let lock = try #require(try store.lock(id: "old"))
+    defer { lock.unlock() }
+    var tick = tick([claimedTicket(1)])
+    tick.now = { minute(32) }
+
+    try await tick.run()
+
+    #expect(calls.lines == [])
+    #expect(
+      calls.printed.last == "Failed: Stop run old, because it was silent for too long: "
+        + "Run old has no session of its own, so pear cannot stop it."
+    )
+  }
+
+  /// A worktree of ticket 1 with a file that nobody committed, and a run that pear stopped.
+  private func stoppedWorker() async throws -> URL {
+    let manager = WorktreeManager(
+      folder: folder,
+      runner: CommandRunner { command in
+        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
+      }
+    )
+    let worktree = try await manager.prepare(request(.implementer, "1"), branch: "pear/1-a-ticket")
+    try Data("work".utf8).write(to: worktree.appending(path: "work.txt"))
+    try save(request(.implementer, "1")) {
+      $0.worktree = worktree.path
+      $0.session = 4242
+    }
+    try store.saveStop(RunStore.Stop(at: minute(5), reason: .silent), id: "old")
+    return worktree
+  }
+
+  @Test func savesTheWorkBeforeTheRetry() async throws {
+    let worktree = try await stoppedWorker()
+
+    try await tick([claimedTicket(1)]).run()
+
+    let salvage = try #require(try store.load(id: "old").salvage)
+    #expect(salvage.branch == "pear/salvage/1-19700101T000900Z")
+    let moved = try #require(salvage.folder)
+    #expect(
+      try String(contentsOf: URL(filePath: moved).appending(path: "work.txt"), encoding: .utf8) == "work"
+    )
+    let remote = home.url.appending(path: "remote.git").path
+    let pushed = try await CommandRunner.live.run(
+      Command("git", ["-C", remote, "show", "\(salvage.branch ?? ""):work.txt"])
+    )
+    #expect(pushed.text == "work")
+    // The retry works in a new worktree.
+    #expect(!FileManager.default.fileExists(atPath: worktree.appending(path: "work.txt").path))
+    #expect(calls.lines == ["start 1-implementer-19700101T000900Z"])
+    #expect(
+      calls.printed.dropFirst() == [
+        "Done: Run old ended before it did its job",
+        "Done: Save the work of run old and move its worktree to the quarantine",
+        "Done: Start implementer 1 for #1",
+      ]
+    )
+  }
+
+  @Test func aFailedPushStartsNoRetry() async throws {
+    let worktree = try await stoppedWorker()
+    // GitHub cannot be reached.
+    let remote = home.url.appending(path: "remote.git")
+    try FileManager.default.moveItem(at: remote, to: home.url.appending(path: "away.git"))
+
+    try await tick([claimedTicket(1)]).run()
+
+    #expect(try store.load(id: "old").salvage == Salvage(at: minute(9), failed: true))
+    #expect(try String(contentsOf: worktree.appending(path: "work.txt"), encoding: .utf8) == "work")
+    #expect(calls.lines == [])
+    #expect(calls.printed.last == "Skipped: Start implementer 1 for #1")
+  }
+
   @Test func saysWhenTheBuildIsOld() async throws {
     try await tick([], newestPearCommit: "bbbbbbbbbb").run()
     try await tick([], newestPearCommit: "aaaaaaaaaa").run()

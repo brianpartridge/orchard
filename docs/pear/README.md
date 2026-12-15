@@ -66,6 +66,27 @@ To run one from the repo, without an install: `swift run --package-path OrchardK
 - **To answer a question,** comment on the ticket, not on the PR, also when the question is on the PR. `pear` then removes `needs:brian`, and the work goes on in the next tick.
 - **When GitHub cuts off a list,** `pear` leaves that ticket or PR alone. When a whole ticket or PR can be hidden, `pear` starts no new ticket.
 
+### Stuck work
+
+`pear` acts on the limits of "Stuck detection" in section 6 of the spec. The numbers are in `PearConfig`.
+
+| Limit | What `pear` does |
+| --- | --- |
+| A worker with no log output and no commit for 30 minutes, or one that runs for 2 hours | Sends SIGTERM to its whole session, and SIGKILL in the next tick if it still runs. Then it saves the work, and the worker starts once more. |
+| CI failed on 3 pushes in a row | A comment, `needs:brian` and `pear:stuck` on the ticket |
+| More than 3 review rounds, and a bug thread is still open | A comment and `needs:brian` on the ticket |
+| A ticket came back to Ready 2 times | A comment and `pear:stuck`. Each claim has one lease comment, so `pear` counts those. |
+
+Only what came after Brian's newest comment on the ticket counts. So a comment from Brian starts each count again.
+
+- **A push** is a commit with results of `lint` and `test`. `pear` reads the newest 10 commits of the PR.
+- **A review round** is a commit with a result of `pear/pr-review`. A second review of the same commit does not count.
+- **A bug thread** is an open thread of a trusted author whose first comment does not start with `[test]`, `[design]` or `[style]`. A comment without a tag counts, because nobody knows that it is harmless.
+
+**The stop.** The supervisor leads a session of its own, and writes its process id in the run record. It ignores SIGTERM, so it can write the end of `claude`, and it keeps its lock until then. `pear` sends a signal only while that lock is held, because after the end another program can get the same process id. The time and the reason of the stop are in `state/runs/<run>.stop`.
+
+**The salvage** happens after the supervisor ended, and before any retry. In the worktree, `pear` makes the branch `pear/salvage/<issue>-<time>`, commits every change and new file on it, and pushes it as `pear-robot`. Then it moves the worktree to `quarantine/salvage-<worktree>-<time>` with `git worktree move`, so git still knows it. The ignored files move with it. The branch of the ticket stays as it was. The retry starts from GitHub, and `pear` may move the local branch of the ticket because the salvage branch has its commits. When a step fails, `pear` does not try it again: the worktree stays, and the ticket gets `pear:stuck`. Push the work and move the worktree by hand, then comment and remove the label.
+
 ### Whose text counts
 
 The repo is public, so other people can write in it. `PearConfig.trustedLogins` has the only authors that `pear` listens to: `brianpartridge`, `pear-robot` and the bot `copilot-pull-request-reviewer`. A person with the login of the bot does not count.

@@ -15,6 +15,8 @@ public struct PearFolder: Equatable, Sendable {
   /// The build products of each worktree. The sandbox of a worker allows no new git
   /// repository in the worktree, and Swift packages are git repositories.
   public var builds: URL { root.appending(path: "builds") }
+  /// What `Scripts/pear-trash` and the salvage of a stopped worker moved aside.
+  var quarantine: URL { root.appending(path: "quarantine") }
   /// Only one tick at a time has the lock on this file.
   public var tickLock: URL { root.appending(path: "state/tick.lock") }
   public var runs: URL { root.appending(path: "state/runs") }
