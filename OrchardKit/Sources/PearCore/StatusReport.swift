@@ -50,12 +50,12 @@ public struct StatusReport: Sendable {
     // A run that ended since the last tick gets the end of its log once more, when the page showed
     // it. An older run gets no tail: the page shows only running workers.
     let shown = Set(lastNow()?.workers.map(\.run) ?? [])
-    func hasTail(_ record: RunRecord) -> Bool {
+    func wasShown(_ record: RunRecord) -> Bool {
       shown.contains(record.id) || FileManager.default.fileExists(atPath: tail(of: record).path)
     }
 
     var workers: [StatusFile.Worker] = []
-    for record in live + finished.filter({ added.contains($0.id) && hasTail($0) }) {
+    for record in live + finished.filter({ added.contains($0.id) && wasShown($0) }) {
       let lines = LogTail.lines(of: folder.log(of: record))
       let page = lines.map { LogTail.page(of: $0, home: folder.home) } ?? LogTail.noLog + "\n"
       try save(Data(page.utf8), to: tail(of: record))
