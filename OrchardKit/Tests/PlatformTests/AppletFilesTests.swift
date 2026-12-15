@@ -21,6 +21,8 @@ import Testing
     "../quotes/quotes.sqlite",
     "notes/../../quotes/quotes.sqlite",
     "./../quotes",
+    "..\u{0}",
+    "..\u{0}/quotes/quotes.sqlite",
     "outside",
     "outside/secret.txt",
     "secret-link",

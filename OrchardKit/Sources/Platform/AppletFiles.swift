@@ -4,7 +4,7 @@ import Foundation
 /// File access for one applet, rooted at its sandbox directory.
 ///
 /// Every path is relative to the sandbox, with `/` between folders. An absolute
-/// path, a `..` component or a symbolic link anywhere on the path throws
+/// path, a `..` component, a NUL character or a symbolic link anywhere on the path throws
 /// ``AppletFilesError/outsideSandbox(_:)``, so no path leaves the sandbox.
 /// A file is never written in place: a write goes to a scratch file that is
 /// renamed over the old file in one step, so a crash leaves the old file or the
@@ -186,6 +186,8 @@ private struct LiveAppletFiles: Sendable {
   /// The checked components of `path`, below the sandbox.
   private func components(of path: String, allowingSandbox: Bool = false) throws -> [String] {
     guard !path.hasPrefix("/") else { throw AppletFilesError.outsideSandbox(path) }
+    // C calls end a path at a NUL, so "..\0" would reach the parent of the sandbox.
+    guard !path.utf8.contains(0) else { throw AppletFilesError.outsideSandbox(path) }
     let components = path.split(separator: "/").map(String.init).filter { $0 != "." }
     guard !components.contains("..") else { throw AppletFilesError.outsideSandbox(path) }
     guard allowingSandbox || !components.isEmpty else { throw AppletFilesError.emptyPath }
