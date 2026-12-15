@@ -324,7 +324,8 @@ function render() {
     const generated = parseDate(status.generatedAt);
     const minutes = generated ? (Date.now() - generated.getTime()) / 60000 : Infinity;
     if (minutes > STALE_MINUTES) {
-      showBanner("status.json is old: pear wrote it " + age(status.generatedAt) + ". Is pear tick running?", "warn");
+      // A fixed text, so VoiceOver does not read it again each minute. "Now" shows the age.
+      showBanner("status.json is more than " + STALE_MINUTES + " minutes old. Is pear tick running?", "warn");
     } else {
       showBanner("", "");
     }
@@ -343,7 +344,7 @@ function render() {
 function readJSON(text) {
   try {
     const value = JSON.parse(text);
-    return value !== null && typeof value === "object" ? value : null;
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
   } catch (error) {
     return null;
   }
@@ -360,7 +361,7 @@ async function refresh() {
     } else {
       const file = readJSON(await response.text());
       if (file === null) {
-        problem = "status.json cannot be read: it is not valid JSON.";
+        problem = "status.json cannot be read: it is not a JSON object.";
       } else if (file.schemaVersion !== SCHEMA_VERSION) {
         problem = "status.json has schema version " + file.schemaVersion + ", and this page reads only version " + SCHEMA_VERSION + ".";
       } else {
