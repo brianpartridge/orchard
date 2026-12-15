@@ -337,13 +337,17 @@ private struct Planner {
     }
   }
 
-  /// Whether the newest lease is a claim of this PR that no run of the ticket followed. Then the
-  /// claim stopped before its labels, and the ticket never left Ready.
+  /// Whether the newest lease is a claim of this PR that no run of the ticket or the PR followed.
+  /// Then the claim stopped before its labels, and the ticket never left Ready. A PR of two
+  /// tickets runs under one of them, so a run of the PR counts for both.
   func unusedClaimLease(_ ticket: Ticket, _ pullRequest: PullRequest, in leases: [Ticket.Comment]) -> Bool {
     guard let newest = leases.max(by: { $0.createdAt < $1.createdAt }),
       newest.body.contains(Lease.claimMarker(pullRequest: pullRequest.number))
     else { return false }
-    return !runs.contains { $0.request.ticket == ticket.number && $0.startedAt >= newest.createdAt }
+    return !runs.contains {
+      ($0.request.ticket == ticket.number || $0.request.pullRequest == pullRequest.number)
+        && $0.startedAt >= newest.createdAt
+    }
   }
 
   func modulesInUse(apartFrom ticket: Ticket) -> Set<String> {

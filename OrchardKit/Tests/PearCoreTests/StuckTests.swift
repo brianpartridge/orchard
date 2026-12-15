@@ -351,6 +351,15 @@ import Testing
     #expect(plan([ready], [pullRequest()], runs: runs, now: minute(9)).last == .addLabel("pear:stuck", to: 1))
   }
 
+  /// A PR of two tickets runs under the first of them.
+  @Test func aRunOfTheSharedPullRequestUsesTheClaimLease() {
+    let ready = readyTicket(2) { $0.comments = [lease(at: 1), claimLease(at: 5)] }
+    let shared = pullRequest { $0.closingIssues = [1, 2] }
+    let runs = [run(shepherd, .judged(.finished), startedAt: minute(6))]
+
+    #expect(plan([ready], [shared], runs: runs, now: minute(9)).last == .addLabel("pear:stuck", to: 2))
+  }
+
   @Test func aCommentFromBrianStartsTheReadyCountAgain() {
     let ready = readyTicket(1) {
       $0.comments = [lease(at: 1), lease(at: 2), comment(by: "brianpartridge", at: 3)]
