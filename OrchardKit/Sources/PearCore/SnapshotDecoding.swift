@@ -98,6 +98,12 @@ extension PullRequest {
     let openThreads = node.reviewThreads.nodes.filter { !$0.isResolved }
     // An account that no longer exists has no name, so nobody knows who it was.
     let trustedThreads = openThreads.filter { trusted.contains($0.comments.nodes.first?.author?.name ?? "") }
+    // The critic starts each comment with a tag. These are the ones that are not serious.
+    let minorTags = ["[test]", "[design]", "[style]"]
+    let bugThreads = trustedThreads.filter { thread in
+      let body = thread.comments.nodes.first?.body.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      return !minorTags.contains { body.hasPrefix($0) }
+    }
     self.init(
       number: node.number,
       title: node.title,
@@ -126,6 +132,36 @@ extension PullRequest {
       checks: newest(contexts.filter { !$0.isStatus }).mapValues(\.checkState),
       statuses: newest(contexts.filter(\.isStatus)).mapValues {
         CommitStatus(state: $0.checkState, createdAt: $0.date)
+      },
+      openBugThreadCount: bugThreads.count,
+      history: node.history.nodes.map { CommitResult($0.commit) }
+    )
+  }
+}
+
+extension PullRequest.CommitResult {
+  fileprivate init(_ commit: Response.PullRequest.Commit) {
+    let contexts = commit.statusCheckRollup?.contexts.nodes ?? []
+    let checks = newest(contexts.filter { !$0.isStatus })
+    let ci = ["lint", "test"].compactMap { checks[$0] }
+    let states = ci.map(\.checkState)
+    let state: CheckState =
+      if states.contains(.failure) {
+        .failure
+      } else if states.count == 2, states.allSatisfy({ $0 == .success }) {
+        .success
+      } else if states.contains(.cancelled) {
+        .cancelled
+      } else {
+        .pending
+      }
+    // A job that waits for a runner has no start.
+    let started = ci.map(\.date).filter { $0 != .distantFuture }.max() ?? .distantFuture
+    self.init(
+      sha: commit.oid,
+      ci: ci.isEmpty ? nil : PullRequest.CommitStatus(state: state, createdAt: started),
+      prReview: newest(contexts.filter(\.isStatus))["pear/pr-review"].map {
+        PullRequest.CommitStatus(state: $0.checkState, createdAt: $0.date)
       }
     )
   }
@@ -261,7 +297,10 @@ private struct Response: Decodable {
     }
 
     struct ReviewThread: Decodable {
-      struct Comment: Decodable { var author: Author? }
+      struct Comment: Decodable {
+        var author: Author?
+        var body: String
+      }
 
       var isResolved: Bool
       var comments: Connection<Comment>
@@ -299,6 +338,7 @@ private struct Response: Decodable {
     var reviewThreads: Connection<ReviewThread>
     var timelineItems: Connection<LabelEvent>
     var commits: Connection<CommitNode>
+    var history: Connection<CommitNode>
   }
 
   /// A CI job, or a commit status.

@@ -68,4 +68,25 @@ public struct PullRequest: Equatable, Sendable {
   /// The newest of each commit status on `headSHA`, such as `pear/pr-review`.
   /// They are apart from `checks`, because a PR can add a CI job with any name.
   public var statuses: [String: CommitStatus]
+  /// The open threads of `openThreadCount` about a bug, data safety, security or concurrency.
+  /// A thread without a tag counts too, because nobody knows that it is harmless.
+  public var openBugThreadCount = 0
+  /// The newest commits of the PR, oldest first, with what CI and the PR reviewer said.
+  public var history: [CommitResult] = []
+
+  /// What CI and the PR reviewer said about one commit.
+  public struct CommitResult: Equatable, Sendable {
+    public var sha: String
+    /// `lint` and `test` together: a failure when one failed, a success when both passed.
+    /// The time is the newest start of the two. Nothing when neither reported.
+    public var ci: CommitStatus?
+    /// `pear/pr-review`. Nothing when no PR reviewer set it.
+    public var prReview: CommitStatus?
+
+    public init(sha: String, ci: CommitStatus? = nil, prReview: CommitStatus? = nil) {
+      self.sha = sha
+      self.ci = ci
+      self.prReview = prReview
+    }
+  }
 }
