@@ -54,9 +54,8 @@ import Testing
     let second = readyTicket(2) { $0.body.sections[.modules] = "Shell" }
 
     #expect(
-      plan([first, second], [reviewedPullRequest()]) == claim(1, worker: "1").dropLast() + [
-        .comment(Lease.claimComment(pullRequest: 100), on: 1)
-      ]
+      plan([first, second], [reviewedPullRequest()])
+        == [.comment(Lease.claimComment(pullRequest: 100), on: 1)] + claim(1, worker: "1").dropLast()
     )
   }
 

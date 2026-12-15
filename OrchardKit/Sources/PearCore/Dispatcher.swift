@@ -319,8 +319,9 @@ private struct Planner {
       if let pullRequest {
         // The state of the PR decides the role, in the next tick. The lease comes now, because
         // the start in the next tick adds none, and each claim needs one for the count above.
+        // It comes first: a stop after it can only add a lease too many, which is stricter.
         claimed.insert(ticket.number)
-        actions += claim + [.comment(Lease.claimComment(pullRequest: pullRequest.number), on: ticket.number)]
+        actions += [.comment(Lease.claimComment(pullRequest: pullRequest.number), on: ticket.number)] + claim
       } else {
         start(.implementer, ticket, nil, first: claim)
       }

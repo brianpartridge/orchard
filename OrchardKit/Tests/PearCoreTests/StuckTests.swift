@@ -287,14 +287,12 @@ import Testing
     )
   }
 
-  /// The start in the next tick adds no lease, so the claim adds one.
+  /// The start in the next tick adds no lease, so the claim adds one, before the label.
   @Test func aClaimOfATicketWithAPullRequestAddsALease() {
     let ready = readyTicket(1) { $0.comments = [lease(at: 1)] }
 
     #expect(
       plan([ready], [pullRequest()]) == [
-        .addLabel("pear:claimed", to: 1),
-        .setStatus(.inProgress, ticket: 1),
         .comment(
           """
           pear claimed this ticket again. The state of PR #100 decides the next worker.
@@ -303,6 +301,8 @@ import Testing
           """,
           on: 1
         ),
+        .addLabel("pear:claimed", to: 1),
+        .setStatus(.inProgress, ticket: 1),
       ]
     )
   }

@@ -58,7 +58,7 @@ extension WorktreeManager {
       try await git(["worktree", "move", worktree.path, destination.path], in: nil)
     } catch {
       // The work is on GitHub. Brian needs to know that, and where.
-      throw Problem.notMoved(worktree.path, pushedTo: branch, "\(error)")
+      throw Problem.notMoved(path: worktree.path, pushedTo: branch, reason: "\(error)")
     }
     return Salvage(at: date, branch: branch, folder: destination.path)
   }

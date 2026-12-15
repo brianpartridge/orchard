@@ -17,11 +17,10 @@ import Testing
     folder = PearFolder(home: home.url)
     let remote = home.url.appending(path: "remote.git").path
     let clone = folder.clone.path
-    let identity = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
     for arguments in [
       ["init", "--quiet", "--bare", "--initial-branch=main", remote],
       ["clone", "--quiet", remote, clone],
-      identity + ["-C", clone, "commit", "--quiet", "--allow-empty", "-m", "First"],
+      Self.identity + ["-C", clone, "commit", "--quiet", "--allow-empty", "-m", "First"],
       ["-C", clone, "push", "--quiet", "origin", "HEAD:main"],
       ["-C", clone, "push", "--quiet", "origin", "HEAD:refs/heads/pear/1-a-ticket"],
     ] {
@@ -31,7 +30,21 @@ import Testing
     head = try await CommandRunner.live.run(Command("git", ["-C", clone, "rev-parse", "HEAD"])).text
   }
 
+  private static let identity = [
+    "-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+  ]
+
   private var store: RunStore { RunStore(folder: folder.runs) }
+
+  /// Makes worktrees with real `git`, like the tick does.
+  private var manager: WorktreeManager {
+    WorktreeManager(
+      folder: folder,
+      runner: CommandRunner { command in
+        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
+      }
+    )
+  }
 
   /// - Parameters:
   ///   - fails: Each `gh` command that contains this text fails.
@@ -408,17 +421,10 @@ import Testing
   }
 
   @Test func aWorkerThatCommittedGoesOn() async throws {
-    let manager = WorktreeManager(
-      folder: folder,
-      runner: CommandRunner { command in
-        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
-      }
-    )
     let worktree = try await manager.prepare(request(.implementer, "1"), branch: "pear/1-a-ticket")
-    let identity = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
     let commit = Command(
       "git",
-      identity + ["-C", worktree.path, "commit", "--quiet", "--allow-empty", "-m", "Work"],
+      Self.identity + ["-C", worktree.path, "commit", "--quiet", "--allow-empty", "-m", "Work"],
       environment: ["GIT_COMMITTER_DATE": "@300 +0000"]
     )
     try #require(try await CommandRunner.live.run(commit).exitCode == 0)
@@ -455,12 +461,6 @@ import Testing
 
   /// A worktree of ticket 1 with a file that nobody committed, and a run that pear stopped.
   private func stoppedWorker() async throws -> URL {
-    let manager = WorktreeManager(
-      folder: folder,
-      runner: CommandRunner { command in
-        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
-      }
-    )
     let worktree = try await manager.prepare(request(.implementer, "1"), branch: "pear/1-a-ticket")
     try Data("work".utf8).write(to: worktree.appending(path: "work.txt"))
     try save(request(.implementer, "1")) {
@@ -513,6 +513,19 @@ import Testing
     #expect(calls.printed.last == "Skipped: Start implementer 1 for #1")
   }
 
+  @Test func aFailedMoveKeepsThePushedBranch() async throws {
+    let worktree = try await stoppedWorker()
+    // A file where the quarantine folder should be.
+    try Data().write(to: folder.quarantine)
+
+    try await tick([claimedTicket(1)]).run()
+
+    let salvage = Salvage(at: minute(9), branch: "pear/salvage/1-19700101T000900Z", failed: true)
+    #expect(try store.load(id: "old").salvage == salvage)
+    #expect(try String(contentsOf: worktree.appending(path: "work.txt"), encoding: .utf8) == "work")
+    #expect(calls.lines == [])
+  }
+
   @Test func saysWhenTheBuildIsOld() async throws {
     try await tick([], newestPearCommit: "bbbbbbbbbb").run()
     try await tick([], newestPearCommit: "aaaaaaaaaa").run()
@@ -525,12 +538,6 @@ import Testing
   }
 
   @Test func retiresAMergedWorktreeAfterTheActions() async throws {
-    let manager = WorktreeManager(
-      folder: folder,
-      runner: CommandRunner { command in
-        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
-      }
-    )
     let review = try await manager.prepare(request(.critic, "critic", sha: head), branch: "pear/1-a-ticket")
     let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
     var tick = tick(

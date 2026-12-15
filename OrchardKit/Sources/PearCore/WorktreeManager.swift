@@ -15,7 +15,7 @@ public struct WorktreeManager: Sendable {
     case notACommit(String)
     case noPullRequest
     case noMain
-    case notMoved(String, pushedTo: String, String)
+    case notMoved(path: String, pushedTo: String, reason: String)
 
     public var description: String {
       switch self {
