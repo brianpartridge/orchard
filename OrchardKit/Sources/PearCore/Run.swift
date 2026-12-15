@@ -16,6 +16,11 @@ public enum Role: String, Codable, Sendable {
     case .shepherd: ["shepherd"]
     }
   }
+
+  /// Whether the worktree of this role holds work that is not on GitHub yet.
+  var makesWork: Bool {
+    [.implementer, .shepherd].contains(self)
+  }
 }
 
 /// One worker for pear to start.
@@ -75,4 +80,37 @@ public struct Run: Equatable, Sendable {
   /// Fable refused the run, so Opus did it.
   public var usedFallbackModel = false
   public var hitUsageLimit = false
+  /// The newest log output or commit of a live worker. Nothing when it has neither.
+  public var lastActivity: Date?
+  /// When pear stopped it, because it was silent or ran too long.
+  public var stoppedAt: Date?
+  /// What happened to the work of a stopped worker. Nothing until pear saved it.
+  public var salvage: Salvage?
+}
+
+/// Why pear stopped a worker.
+public enum StopReason: String, Codable, Sendable {
+  /// It had no log output and no commit for `PearConfig.silenceLimit`.
+  case silent
+  /// It ran for `PearConfig.runLimit`.
+  case tooLong
+}
+
+/// What pear did with the work of a stopped worker, before a retry could start.
+public struct Salvage: Codable, Equatable, Sendable {
+  public var at: Date
+  /// The branch on GitHub with every commit and change of the worktree. Nothing when the
+  /// worktree was gone.
+  public var branch: String?
+  /// Where the worktree is now, in the quarantine.
+  public var folder: String?
+  /// A step failed. The worktree stays where it was, and no retry starts.
+  public var failed = false
+
+  public init(at: Date, branch: String? = nil, folder: String? = nil, failed: Bool = false) {
+    self.at = at
+    self.branch = branch
+    self.folder = folder
+    self.failed = failed
+  }
 }

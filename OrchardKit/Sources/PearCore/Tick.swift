@@ -115,13 +115,19 @@ public struct Tick: Sendable {
 
   private func plan(token: String?) async throws -> Plan {
     // Before the snapshot: a worker that ends between the two would look like a failure.
-    let (records, runs) = try readRuns()
+    let (records, runs) = try await readRuns()
     let snapshot = try await snapshot(token)
     let space = try freeSpace()
     let hasSpace = space >= config.neededSpace
     let limitEnd = usageLimitEnd(records)
     let canStart = hasSpace && limitEnd == nil
-    let actions = Dispatcher.plan(snapshot: snapshot, runs: runs, canStart: canStart, config: config)
+    let actions = Dispatcher.plan(
+      snapshot: snapshot,
+      runs: runs,
+      now: now(),
+      canStart: canStart,
+      config: config
+    )
 
     let counts = [
       "\(snapshot.tickets.count(where: \.isReady)) ready",
@@ -160,7 +166,7 @@ public struct Tick: Sendable {
     return end
   }
 
-  private func readRuns() throws -> ([RunRecord], [Run]) {
+  private func readRuns() async throws -> ([RunRecord], [Run]) {
     let store = RunStore(folder: folder.runs)
     var records: [RunRecord] = []
     var runs: [Run] = []
@@ -179,11 +185,23 @@ public struct Tick: Sendable {
           state: state,
           logTail: showsLog ? LogTail.text(of: folder.log(of: record), home: folder.home) : "",
           usedFallbackModel: record.usedFallbackModel,
-          hitUsageLimit: record.usageLimitEndsAt != nil
+          hitUsageLimit: record.usageLimitEndsAt != nil,
+          lastActivity: isLive ? await lastActivity(of: record) : nil,
+          stoppedAt: try store.loadStop(id: id)?.at,
+          salvage: record.salvage
         )
       )
     }
     return (records, runs)
+  }
+
+  /// The newest log output or commit of a worker.
+  private func lastActivity(of record: RunRecord) async -> Date? {
+    let log = try? FileManager.default.attributesOfItem(atPath: folder.log(of: record).path)
+    let output = log?[.modificationDate] as? Date
+    let commit = await WorktreeManager(folder: folder, runner: runner)
+      .lastCommit(in: URL(filePath: record.worktree))
+    return [output, commit].compactMap(\.self).max()
   }
 }
 
@@ -196,6 +214,7 @@ private struct Executor {
   let tick: Tick
   let plan: Tick.Plan
   let github: GitHubWriter
+  let token: String
   /// The issues and PRs with an action that failed. Their later actions wait for the next tick.
   var failed: Set<Int> = []
   /// The tickets that this plan claims.
@@ -204,8 +223,11 @@ private struct Executor {
   init(tick: Tick, plan: Tick.Plan, token: String) {
     self.tick = tick
     self.plan = plan
+    self.token = token
     github = GitHubWriter(config: tick.config, runner: tick.runner, token: token)
   }
+
+  private var store: RunStore { RunStore(folder: tick.folder.runs) }
 
   mutating func runAll() async {
     if plan.actions.contains(where: { if case .start = $0 { true } else { false } }) {
@@ -258,6 +280,60 @@ private struct Executor {
       try await github.comment(text, on: number)
     case .setStatus(let status, let ticket):
       try await github.setStatus(status, ticket: ticket)
+    case .stopRun(let id, let reason):
+      guard let session = try liveSession(of: id) else { return }
+      // Before the signal: the next tick knows of the stop, also when this one ends here.
+      try store.saveStop(RunStore.Stop(at: tick.now(), reason: reason), id: id)
+      try await signal("TERM", session: session)
+    case .killRun(let id):
+      guard let session = try liveSession(of: id) else { return }
+      try await signal("KILL", session: session)
+    case .salvageRun(let id):
+      try await salvage(id)
+    }
+  }
+
+  /// The session of a run that pear can stop, or nothing when the run ended.
+  ///
+  /// The lock of the run proves that the supervisor still lives. After its end, another
+  /// program can get its process id, and then the signal would go to that program.
+  private func liveSession(of id: String) throws -> Int32? {
+    let record = try store.load(id: id)
+    guard let session = record.session else {
+      // Checked before the stop is saved: a run that pear cannot signal is never stopped.
+      throw Problem(description: "Run \(id) has no session of its own, so pear cannot stop it.")
+    }
+    return try store.isLive(id: id) ? session : nil
+  }
+
+  /// Sends a signal to every process in the session of a live run. The supervisor ignores
+  /// SIGTERM, so that it can write down the end of `claude`.
+  private func signal(_ name: String, session: Int32) async throws {
+    let result = try await tick.runner.run(Command("pkill", ["-\(name)", "-s", "\(session)"]))
+    // 1 means that no process was left.
+    guard [0, 1].contains(result.exitCode) else { throw Problem(description: result.message) }
+  }
+
+  /// A failure is final: the record says so, and the next plan makes the ticket stuck.
+  private func salvage(_ id: String) async throws {
+    var record = try store.load(id: id)
+    guard try !store.isLive(id: id) else { throw Problem(description: "Run \(id) still runs.") }
+    let manager = WorktreeManager(folder: tick.folder, runner: tick.runner)
+    do {
+      record.salvage = try await manager.salvage(
+        URL(filePath: record.worktree),
+        ticket: record.request.ticket,
+        run: id,
+        at: tick.now(),
+        token: token
+      )
+      try store.save(record)
+    } catch {
+      var pushedTo: String?
+      if case WorktreeManager.Problem.notMoved(_, let branch, _) = error { pushedTo = branch }
+      record.salvage = Salvage(at: tick.now(), branch: pushedTo, failed: true)
+      try store.save(record)
+      throw error
     }
   }
 
@@ -346,7 +422,7 @@ private struct Executor {
   private func related(to action: Action) -> Set<Int> {
     var numbers: Set<Int>
     switch action {
-    case .finishRun(let id, _):
+    case .finishRun(let id, _), .stopRun(let id, _), .killRun(let id), .salvageRun(let id):
       let request = plan.records.first { $0.id == id }?.request
       numbers = Set([request?.ticket, request?.pullRequest].compactMap(\.self))
     case .start(let request):
@@ -364,8 +440,22 @@ private struct Executor {
 }
 
 /// Says on GitHub which worker has a ticket. The second line is for programs.
-private struct Lease: Encodable {
+struct Lease: Encodable {
   static let marker = "<!-- pear:lease"
+
+  /// For a claim of a ticket with a PR. No worker has it yet.
+  static func claimComment(pullRequest: Int) -> String {
+    """
+    pear claimed this ticket again. The state of PR #\(pullRequest) decides the next worker.
+
+    \(claimMarker(pullRequest: pullRequest)) -->
+    """
+  }
+
+  /// What the claim lease of a PR holds.
+  static func claimMarker(pullRequest: Int) -> String {
+    "\(marker) {\"pullRequest\":\(pullRequest)}"
+  }
 
   var run: String
   var worker: String

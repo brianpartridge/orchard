@@ -54,6 +54,10 @@ struct RunWorker: AsyncParsableCommand {
   @Argument(help: "The id of the run.") var id: String
 
   func run() async throws {
+    // `pear tick` stops a stuck worker with SIGTERM to the whole session. The supervisor lives
+    // on, to write down the end of `claude` and to keep the lock, which shows that the session
+    // is still this one. `claude` gets the default action back when it starts.
+    signal(SIGTERM, SIG_IGN)
     try await Supervisor().run(id: id)
   }
 }

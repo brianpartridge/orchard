@@ -155,6 +155,67 @@ import Testing
     #expect(pullRequest.untrustedThreadCount == 2)
   }
 
+  /// The open thread of Copilot starts with `[bug]`. The threads of other people never count.
+  @Test func countsTheOpenBugThreads() throws {
+    let pullRequests = try recordedSnapshot().pullRequests
+
+    #expect(pullRequests.map(\.openBugThreadCount) == [0, 1])
+  }
+
+  @Test func aThreadWithAMinorTagIsNoBug() throws {
+    let snapshot = try recordedSnapshot(replacing: "[bug] It fails.", with: " [style] It fails.")
+
+    #expect(snapshot.pullRequests.last?.openBugThreadCount == 0)
+  }
+
+  @Test func aThreadWithoutATagIsABug() throws {
+    let snapshot = try recordedSnapshot(replacing: "[bug] It fails.", with: "It fails.")
+
+    #expect(snapshot.pullRequests.last?.openBugThreadCount == 1)
+  }
+
+  @Test func decodesTheHistoryOfThePullRequest() throws {
+    let pullRequest = try #require(recordedSnapshot().pullRequests.first)
+
+    func date(_ text: String) throws -> Date { try Date(text, strategy: .iso8601) }
+    #expect(
+      pullRequest.history == [
+        PullRequest.CommitResult(
+          sha: "1111111111111111111111111111111111111111",
+          ci: PullRequest.CommitStatus(state: .failure, createdAt: try date("2026-12-12T20:01:00Z")),
+          prReview: PullRequest.CommitStatus(state: .failure, createdAt: try date("2026-12-12T20:10:00Z"))
+        ),
+        PullRequest.CommitResult(sha: "2222222222222222222222222222222222222222"),
+        PullRequest.CommitResult(
+          sha: "4be426a9a91d6551ff39bc572126106e31e3deab",
+          ci: PullRequest.CommitStatus(state: .success, createdAt: try date("2026-12-12T20:45:11Z")),
+          prReview: PullRequest.CommitStatus(state: .success, createdAt: try date("2026-12-12T21:00:06Z"))
+        ),
+      ]
+    )
+    #expect(try #require(recordedSnapshot().pullRequests.last).history == [])
+  }
+
+  @Test func oneFailedJobMakesAPushRed() throws {
+    let snapshot = try recordedSnapshot(
+      replacing:
+        #""name":"lint","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-12T20:00:00Z""#,
+      with: #""name":"docs","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-12T20:00:00Z""#
+    )
+
+    #expect(snapshot.pullRequests.first?.history.first?.ci?.state == .failure)
+  }
+
+  @Test func onePassedJobDoesNotMakeAPushGreen() throws {
+    let snapshot = try recordedSnapshot(
+      replacing:
+        #""name":"lint","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-12T20:45:11Z""#,
+      with: #""name":"docs","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-12T20:45:11Z""#
+    )
+
+    #expect(snapshot.pullRequests.first?.history.last?.ci?.state == .pending)
+  }
+
   @Test func namesTheTicketsOfOtherPeople() throws {
     let snapshot = try recordedSnapshot()
 

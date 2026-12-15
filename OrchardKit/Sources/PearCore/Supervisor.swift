@@ -68,6 +68,12 @@ public struct Supervisor: Sendable {
 
     var record = try store.load(id: id)
     guard record.endedAt == nil else { throw Problem.alreadyEnded(id) }
+    // pear stops a stuck worker through this session. Without one of its own, a signal to the
+    // session would reach other programs too.
+    if getsid(0) == getpid() {
+      record.session = getpid()
+      try store.save(record)
+    }
     let log = try openLog(of: record)
     do {
       try await runWorker(&record, log)
