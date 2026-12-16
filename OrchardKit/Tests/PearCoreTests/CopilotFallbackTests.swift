@@ -43,6 +43,18 @@ import Testing
     #expect(plan(reviewing: unread, requests: [copilotRequest()], now: minute(31)) == [])
   }
 
+  /// The read and the request are apart: a request that GitHub did not take goes out again.
+  @Test func reviewsThatPearCouldNotReadStillTryTheRequestAgain() {
+    let unread = unreviewedPullRequest { $0.copilotReviews = nil }
+    let notTaken = copilotRequest { $0.isAccepted = false }
+
+    #expect(
+      plan(reviewing: unread, requests: [notTaken], now: minute(31)) == [
+        .requestCopilotReview(pullRequest: 100, sha: "aaa")
+      ]
+    )
+  }
+
   /// A review that the threads of the snapshot do not show yet still ends the wait.
   @Test func aReviewJustBeforeTheEndOfTheWaitStartsNoCritic() {
     let reviewed = unreviewedPullRequest {

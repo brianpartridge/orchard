@@ -476,25 +476,38 @@ import Testing
     #expect(calls.lines == ["gh \(Self.reviews)"])
   }
 
-  /// Only that PR waits for the next tick. The tick still stops a silent worker.
+  /// Only that PR waits for the next tick. The tick still reads the next PR and stops a silent worker.
   @Test func aFailedReadOfTheReviewsStopsOnlyItsPR() async throws {
     try Data(#"{"prReviewer": "copilot"}"#.utf8).write(to: folder.settings)
-    try copilotRequests.add(
-      CopilotRequestEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .accepted)
-    )
+    // PR 101 is still inside the wait, so it has nothing to do.
+    for (pullRequest, at) in [(100, 1), (101, 20)] {
+      try copilotRequests.add(
+        CopilotRequestEvent(pullRequest: pullRequest, sha: "aaa", at: minute(at), event: .accepted)
+      )
+    }
     try save(request(.implementer, "1", ticket: 2)) { $0.session = 4242 }
     let lock = try #require(try store.lock(id: "old"))
     defer { lock.unlock() }
+    let nextPullRequest = unreviewedPullRequest {
+      $0.number = 101
+      $0.headBranch = "pear/3-a-ticket"
+      $0.closingIssues = [3]
+    }
+    let nextReviews = "api --paginate --slurp repos/brianpartridge/orchard/pulls/101/reviews?per_page=100"
     var tick = tick(
-      [claimedTicket(1) { $0.status = .inReview }, claimedTicket(2)],
-      [unreviewedPullRequest()],
-      fails: "pulls/100/reviews"
+      [
+        claimedTicket(1) { $0.status = .inReview }, claimedTicket(2),
+        claimedTicket(3) { $0.status = .inReview },
+      ],
+      [unreviewedPullRequest(), nextPullRequest],
+      fails: "pulls/100/reviews",
+      replies: [nextReviews: "[[]]"]
     )
     tick.now = { minute(32) }
 
     try await tick.run()
 
-    #expect(calls.lines == ["gh \(Self.reviews)", "pkill -TERM -g 4242"])
+    #expect(calls.lines == ["gh \(Self.reviews)", "gh \(nextReviews)", "pkill -TERM -g 4242"])
     #expect(
       calls.printed.contains("Failed: read the Copilot reviews of PR #100: gh failed with code 1: no")
     )

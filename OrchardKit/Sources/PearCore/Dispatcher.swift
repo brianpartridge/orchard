@@ -253,8 +253,10 @@ private struct Planner {
         explanation: explanation("Copilot cannot review commit \(sha): \(refusal).", pullRequest)
       )
     }
+    let retry: [Action] =
+      request.isAccepted ? [] : [.requestCopilotReview(pullRequest: pullRequest.number, sha: sha)]
     // Unread reviews prove nothing: neither a review nor the end of the wait without one.
-    guard let copilotReviews = pullRequest.copilotReviews else { return .copilot([]) }
+    guard let copilotReviews = pullRequest.copilotReviews else { return .copilot(retry) }
     let reviews = copilotReviews.filter { $0.sha == sha && $0.didReview }
     if !reviews.isEmpty {
       // A review from after the threads came without them, so it would look like a success.
@@ -275,9 +277,7 @@ private struct Planner {
       )
     }
     // GitHub did not take the last try, for example because Copilot was busy. Try again until the wait ends.
-    return .copilot(
-      request.isAccepted ? [] : [.requestCopilotReview(pullRequest: pullRequest.number, sha: sha)]
-    )
+    return .copilot(retry)
   }
 
   func explanation(_ reason: String, _ pullRequest: PullRequest) -> Action {
