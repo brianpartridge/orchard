@@ -101,6 +101,30 @@ import Testing
     #expect(center.delivered.map(\.identifier) == ["quotes.b"])
   }
 
+  @Test func cancelAllRemovesARequestDeliveredDuringTheCall() async throws {
+    let center = InMemoryNotificationCenter(pending: [systemRequest("b", of: "quotes")])
+    let system = center.center
+    // The system delivers "counter.a" just after cancelAll lists the delivered requests.
+    let delivering = SystemNotificationCenter(
+      add: system.add,
+      pending: system.pending,
+      delivered: {
+        let delivered = await system.delivered()
+        center.deliver("counter.a")
+        return delivered
+      },
+      removePending: system.removePending,
+      removeDelivered: system.removeDelivered
+    )
+    let counter = notificationClient("counter", budget: 4, on: delivering)
+    try await counter.schedule(dailyNotification("a"))
+
+    try await counter.cancelAll()
+
+    #expect(center.pending.map(\.identifier) == ["quotes.b"])
+    #expect(center.delivered.map(\.identifier) == [])
+  }
+
   @Test func outsideAnAppletEveryCallFails() async {
     @Dependency(\.notifications) var client
 

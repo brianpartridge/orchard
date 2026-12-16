@@ -105,13 +105,17 @@ public struct NotificationClient: Sendable {
   }
 
   /// Removes every pending and delivered notification of the applet, and no other.
+  ///
+  /// The system can deliver a pending request between the two lists, so both
+  /// removals name every id of both lists.
   public func cancelAll() async throws {
     let scope = try scoped()
     try await scope.turn.run {
       let pending = await scope.center.pending().filter(scope.owns).map(\.identifier)
       let delivered = await scope.center.delivered().filter(scope.owns).map(\.identifier)
-      await scope.center.removePending(pending)
-      await scope.center.removeDelivered(delivered)
+      let identifiers = Array(Set(pending).union(delivered))
+      await scope.center.removePending(identifiers)
+      await scope.center.removeDelivered(identifiers)
     }
   }
 

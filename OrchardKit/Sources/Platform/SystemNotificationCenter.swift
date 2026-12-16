@@ -141,6 +141,14 @@ final class InMemoryNotificationCenter: Sendable {
   /// The requests of the delivered notifications.
   var delivered: [SystemNotificationRequest] { state.value.delivered }
 
+  /// Delivers the pending request `identifier`, as the system does at its time.
+  func deliver(_ identifier: String) {
+    state.withValue { state in
+      guard let index = state.pending.firstIndex(where: { $0.identifier == identifier }) else { return }
+      state.delivered.append(state.pending.remove(at: index))
+    }
+  }
+
   /// Every call first yields, as a call to the real center suspends. So two
   /// callers at once can interleave, as they can on a device.
   var center: SystemNotificationCenter {

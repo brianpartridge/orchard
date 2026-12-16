@@ -12,6 +12,16 @@ func notificationClient(
   on center: InMemoryNotificationCenter,
   turn: NotificationTurn = NotificationTurn()
 ) -> NotificationClient {
+  notificationClient(id, budget: budget, on: center.center, turn: turn)
+}
+
+/// The client of the applet `id`, with `budget` pending notifications, on `center`.
+func notificationClient(
+  _ id: String,
+  budget: Int,
+  on center: SystemNotificationCenter,
+  turn: NotificationTurn = NotificationTurn()
+) -> NotificationClient {
   NotificationClient.live(
     for: AppletManifest(
       id: appletID(id),
@@ -20,7 +30,7 @@ func notificationClient(
       tint: .blue,
       capabilities: [.localNotifications(budget: budget)]
     ),
-    center: center.center,
+    center: center,
     turn: turn
   )
 }
