@@ -78,6 +78,10 @@ final class AppletHost {
   ///   applet still runs in its scope. Then nothing changes: dropping the scope
   ///   would let that work write while Settings moves the data, and let the
   ///   next open prepare a second scope beside it.
+  ///
+  /// The guard covers only work that started before `reset`. Work that starts
+  /// after it prepares a new scope, so Settings moves the data in the same
+  /// main-actor turn as `reset`, or keeps the applet closed until the move ends.
   func reset(_ id: AppletID) throws {
     guard running[id, default: 0] == 0 else {
       throw AppletHostError.busy(id)

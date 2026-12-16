@@ -202,6 +202,8 @@ import URLRouting
     let (started, startedContinuation) = AsyncStream<Void>.makeStream()
     let (release, releaseContinuation) = AsyncStream<Void>.makeStream()
     let work = Task {
+      // A `withScope` that throws early must fail the test, not hang it.
+      defer { startedContinuation.finish() }
       try await host.withScope(of: "notes") {
         startedContinuation.yield()
         for await _ in release { break }
