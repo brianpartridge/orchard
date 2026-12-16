@@ -111,7 +111,10 @@ let package = Package(
     ),
     .testTarget(
       name: "PlatformTests",
-      dependencies: ["Platform"],
+      dependencies: [
+        "Platform",
+        .product(name: "Sharing", package: "swift-sharing"),
+      ],
       swiftSettings: swiftSettings
     ),
     .target(
