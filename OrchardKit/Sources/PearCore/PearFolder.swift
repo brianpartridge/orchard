@@ -19,6 +19,11 @@ public struct PearFolder: Equatable, Sendable {
   var quarantine: URL { root.appending(path: "quarantine") }
   /// Only one tick at a time has the lock on this file.
   public var tickLock: URL { root.appending(path: "state/tick.lock") }
+  /// The owner's settings. No worker can write it, because the sandbox lets a worker write only
+  /// in `worktrees`, `quarantine` and `builds` of `root`.
+  public var settings: URL { root.appending(path: "settings.json") }
+  /// What pear asked of Copilot, one line for each step.
+  var copilotRequests: URL { root.appending(path: "state/pr-reviews.jsonl") }
   public var runs: URL { root.appending(path: "state/runs") }
   /// The worktrees of merged work that the last tick did not remove, and why.
   var keptWorktrees: URL { root.appending(path: "state/kept-worktrees.json") }
