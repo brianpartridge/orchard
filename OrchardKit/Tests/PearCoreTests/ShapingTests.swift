@@ -105,6 +105,26 @@ import Testing
     )
   }
 
+  /// Its worktree can have work, and pear does not save it. A start would fail on the changes.
+  @Test func aStoppedShaperMakesTheIdeaStuck() {
+    var stopped = run(shaper, .judged(.unfinished))
+    stopped.stoppedAt = minute(5)
+
+    let actions = plan([idea()], runs: [stopped])
+
+    #expect(actions.count == 2)
+    guard case .commentOnIdea(let text, on: 5) = actions.first else {
+      Issue.record("No comment on the idea: \(actions)")
+      return
+    }
+    #expect(text.contains("pear stopped run `run`"))
+    #expect(actions.last == .addIdeaLabel("pear:stuck", to: 5))
+    // Brian moved the worktree aside, and wrote so.
+    #expect(
+      plan([idea { $0.comments = [comment("brianpartridge", 6)] }], runs: [stopped]) == [.start(shaper)]
+    )
+  }
+
   @Test func leavesAnIdeaWithCutOffLabelsAlone() {
     #expect(plan([idea { $0.isCutOff = true }]) == [])
   }

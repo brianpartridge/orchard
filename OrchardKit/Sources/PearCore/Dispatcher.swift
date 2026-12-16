@@ -572,6 +572,16 @@ private struct Planner {
 
     // A comment from Brian starts the count again, so that he can free a stuck subject.
     let since = Ticket.Comment.newest(in: subject.comments, by: config.gateLogin) ?? .distantPast
+    // pear does not save the work of a stopped shaper or planner, and the next start would fail
+    // on the changes in its worktree, with no sign on GitHub.
+    if subject.request.role != .designer,
+      let newest = earlier.max(by: { $0.startedAt < $1.startedAt }), newest.stoppedAt != nil,
+      newest.startedAt > since
+    {
+      actions.append(subject.comment(stoppedComment(newest)))
+      actions.append(subject.addLabel(Label.stuck))
+      return
+    }
     let failed = earlier.filter { $0.state == .judged(.unfinished) && $0.startedAt > since }
     if failed.count >= 2, let last = failed.max(by: { $0.startedAt < $1.startedAt }) {
       actions.append(subject.comment(stuckComment(last)))
@@ -708,6 +718,15 @@ private struct Planner {
       """
   }
 
+  func stoppedComment(_ run: Run) -> String {
+    """
+    pear stopped run `\(run.id)`, because it was silent or ran too long. Its worktree can have work \
+    that is nowhere else, so pear does not start the \(run.request.role.rawValue) again. Look at the \
+    worktree on the Mac, and move it aside by hand, with `git worktree move`. Then write a comment \
+    here, and remove the label `\(Label.stuck)`.
+    """
+  }
+
   func redPushComment() -> String {
     """
     CI failed on the last \(config.redPushLimit) pushes in a row, so pear stops the work on this \
@@ -794,7 +813,7 @@ private struct Planner {
   }
 
   func newestComment(on ticket: Ticket, by login: String) -> Date? {
-    ticket.comments.filter { $0.author == login }.map(\.createdAt).max()
+    Ticket.Comment.newest(in: ticket.comments, by: login)
   }
 }
 

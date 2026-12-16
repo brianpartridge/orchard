@@ -111,6 +111,14 @@ import Testing
     #expect(plan([], epics: [answered]) == [.removeLabel("needs:brian", from: 7)])
   }
 
+  /// The designer's folder holds no work, so a stopped designer starts again.
+  @Test func aStoppedDesignerStartsAgain() {
+    var stopped = run(designer, .judged(.unfinished))
+    stopped.stoppedAt = minute(5)
+
+    #expect(plan([], epics: [epic { $0.status = .design }], runs: [stopped]) == [.start(designer)])
+  }
+
   @Test func anEpicThatLeftDesignFinishesTheRun() {
     #expect(plan([], epics: [epic()], runs: [run(designer, .ended)]) == [.finishRun(id: "run", .finished)])
     #expect(

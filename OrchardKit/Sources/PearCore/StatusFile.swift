@@ -155,7 +155,8 @@ extension StatusFile {
     home: URL
   ) {
     let links = Links(config: config, home: home)
-    let busy = Set(workers.map(\.ticket))
+    // The number of a shaper, planner or designer is not a ticket.
+    let busy = Set(workers.filter(\.role.worksOnTickets).map(\.ticket))
     let tickets = snapshot.tickets.sorted(by: Ticket.dispatchOrder)
     let pullRequests = snapshot.pullRequests.filter { $0.isFromWorker(config) }
 
