@@ -40,6 +40,8 @@ extension GitHubClient {
               "-f", "inbox=\(config.inboxRepo)",
               "-f", "gate=\(config.gateLogin)",
               "-f", "robot=\(config.robotLogin)",
+              "-f", "specs=\(mergedSearch(config, branch: "pear/spec-"))",
+              "-f", "plans=\(mergedSearch(config, branch: "pear/plan-"))",
             ],
             input: snapshotQuery,
             environment: token.map { ["GH_TOKEN": $0] } ?? [:]
@@ -52,5 +54,12 @@ extension GitHubClient {
         return try Snapshot(graphQLResponse: result.output, config: config)
       }
     )
+  }
+
+  /// The merged PRs of pear-robot whose branch starts with `branch`, the newest change first.
+  /// `head:` finds a branch from the start of its name.
+  static func mergedSearch(_ config: PearConfig, branch: String) -> String {
+    "repo:\(config.owner)/\(config.repo) is:pr is:merged author:\(config.robotLogin) head:\(branch) "
+      + "sort:updated-desc"
   }
 }

@@ -26,6 +26,10 @@ import Testing
       command.arguments == [
         "api", "graphql", "-F", "query=@-", "-f", "owner=brianpartridge", "-f", "repo=orchard",
         "-f", "inbox=orchard-inbox", "-f", "gate=brianpartridge", "-f", "robot=pear-robot",
+        "-f",
+        "specs=repo:brianpartridge/orchard is:pr is:merged author:pear-robot head:pear/spec- sort:updated-desc",
+        "-f",
+        "plans=repo:brianpartridge/orchard is:pr is:merged author:pear-robot head:pear/plan- sort:updated-desc",
       ]
     )
     #expect(command.input.hasPrefix("query("))

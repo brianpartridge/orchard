@@ -91,6 +91,17 @@ import Testing
     #expect(actions.last == .addLabel("pear:stuck", to: 70))
   }
 
+  /// Its labels can hide `needs:brian` or `pear:stuck`.
+  @Test func leavesAMergeWithCutOffLabelsAlone() {
+    var document = merged(70, .spec)
+    document.isCutOff = true
+    var ended = run(planner(70, .spec), .ended)
+    ended.exitCode = 0
+
+    #expect(plan([document]) == [])
+    #expect(plan([document], runs: [ended]) == [])
+  }
+
   @Test(arguments: [
     ("pear/spec-coffee", ["docs/specs/0001-coffee.md"], MergedDocument.Kind?.some(.spec)),
     ("pear/plan-coffee", ["docs/plans/0001-coffee.md"], .plan),

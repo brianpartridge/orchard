@@ -279,6 +279,7 @@ import Testing
   }
 
   /// #72 only changes a plan, and #73 is the PR of a ticket.
+  /// From both searches, the oldest change first.
   @Test func findsTheMergedSpecsAndPlans() throws {
     let snapshot = try recordedSnapshot()
 
@@ -286,6 +287,7 @@ import Testing
       snapshot.mergedDocuments == [
         MergedDocument(number: 70, kind: .spec, labels: [], comments: []),
         MergedDocument(number: 71, kind: .plan, labels: [], comments: []),
+        MergedDocument(number: 74, kind: .plan, labels: ["docs"], comments: [], isCutOff: true),
       ]
     )
   }

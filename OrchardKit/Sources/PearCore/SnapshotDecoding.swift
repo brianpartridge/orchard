@@ -23,7 +23,9 @@ extension Snapshot {
       Idea($0, projectNumber: config.projectNumber)
     }
     hasMoreIdeas = ideaLists.contains(where: \.hasMore)
-    mergedDocuments = data.robot.merged.nodes.compactMap { node in
+    // The oldest change first, as with the other lists.
+    let merged = (data.specs.nodes + data.plans.nodes).sorted { $0.updatedAt < $1.updatedAt }
+    mergedDocuments = merged.compactMap { node in
       guard node.repository.nameWithOwner == repo, !node.isCrossRepository,
         let kind = MergedDocument.kind(
           branch: node.headRefName,
@@ -34,7 +36,8 @@ extension Snapshot {
         number: node.number,
         kind: kind,
         labels: node.labels.names,
-        comments: node.comments.nodes.map(Ticket.Comment.init)
+        comments: node.comments.nodes.map(Ticket.Comment.init),
+        isCutOff: node.labels.hasMore
       )
     }
     untrustedTickets = repository.newestTickets.nodes
@@ -249,7 +252,6 @@ private struct Response: Decodable {
   struct Payload: Decodable {
     struct Robot: Decodable {
       var pullRequests: Connection<PullRequest>
-      var merged: Connection<MergedPullRequest>
     }
 
     struct Inbox: Decodable {
@@ -259,6 +261,8 @@ private struct Response: Decodable {
 
     var repository: Repository
     var inbox: Inbox
+    var specs: Connection<MergedPullRequest>
+    var plans: Connection<MergedPullRequest>
     var robot: Robot
   }
 
@@ -382,6 +386,7 @@ private struct Response: Decodable {
     }
 
     var number: Int
+    var updatedAt: Date
     var repository: RepositoryName
     var isCrossRepository: Bool
     var headRefName: String

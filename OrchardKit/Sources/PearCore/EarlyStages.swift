@@ -42,6 +42,9 @@ public struct MergedDocument: Equatable, Sendable {
   public var labels: Set<String>
   /// The last 10, oldest first.
   public var comments: [Ticket.Comment]
+  /// GitHub cut off its labels, so they can hide `needs:brian` or `pear:stuck`. pear leaves it
+  /// alone.
+  public var isCutOff = false
 
   /// What a PR adds, from its branch and the files that it added. Nothing when it is neither.
   /// A PR that only changes a spec or a plan, such as the one that writes the issue numbers into

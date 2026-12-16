@@ -95,11 +95,20 @@ struct WorkerRules {
 
   /// The designer gets no write access to the repo. Its folder is not a checkout, and these
   /// rules take away the tools that write files, git, and the commands of `gh` and `curl` that
-  /// can change the code on GitHub. It keeps `gh issue` and `gh project` for the epic.
-  static let deniedToTheDesigner = [
-    "Edit", "Write", "NotebookEdit", "Bash(git *)", "Bash(gh api *)", "Bash(gh pr *)", "Bash(gh repo *)",
-    "Bash(gh release *)", "Bash(gh workflow *)", "Bash(curl *)",
-  ]
+  /// can change the code on GitHub. A worker runs only the commands that the settings allow, and
+  /// of the ones that write to GitHub, the designer keeps only what its agent needs for the epic:
+  /// `gh issue comment`, `gh issue edit` and `gh project item-edit`. The `:*` form is the one of
+  /// the settings on `main`.
+  static let deniedToTheDesigner =
+    [
+      "Edit", "Write", "NotebookEdit", "Bash(git:*)", "Bash(gh api:*)", "Bash(gh pr:*)", "Bash(gh repo:*)",
+      "Bash(gh release:*)", "Bash(gh workflow:*)", "Bash(curl:*)", "Bash(gh issue create:*)",
+      "Bash(gh issue close:*)",
+    ]
+    + [
+      "close", "copy", "create", "delete", "edit", "field-create", "field-delete", "item-add", "item-archive",
+      "item-create", "item-delete", "link", "mark-template", "unlink",
+    ].map { "Bash(gh project \($0):*)" }
 
   /// `.claude` on `main`. It has the layout of a plugin, and a plugin gets its name from
   /// its folder.

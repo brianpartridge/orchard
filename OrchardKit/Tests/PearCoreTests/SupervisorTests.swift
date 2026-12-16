@@ -255,7 +255,22 @@ import Testing
     let denied = WorkerRules.deniedToTheDesigner.map { "\"\($0)\"" }.joined(separator: ",")
     #expect(call.contains(#""permissions":{"allow":["Read"],"deny":[\#(denied)]}"#))
     #expect(call.contains(#""sandbox":{"allowUnsandboxedCommands":false,"enabled":true"#))
-    #expect(denied.contains(#""Bash(git *)""#))
+    #expect(denied.contains(#""Bash(git:*)""#))
+    #expect(denied.contains(#""Bash(gh project delete:*)""#))
+  }
+
+  /// In the form of every `Bash` rule in the settings on `main`, and without the commands of
+  /// `gh` that write to GitHub, apart from the three that the designer agent needs.
+  @Test func theDesignerKeepsOnlyTheWritesOfItsEpic() {
+    let rules = WorkerRules.deniedToTheDesigner.filter { $0.hasPrefix("Bash(") }
+
+    #expect(rules.allSatisfy { $0.hasSuffix(":*)") })
+    for kept in ["gh issue comment", "gh issue edit", "gh project item-edit", "gh project item-list"] {
+      #expect(!rules.contains("Bash(\(kept):*)"))
+    }
+    for denied in ["gh issue create", "gh issue close", "gh project create", "gh project item-delete"] {
+      #expect(rules.contains("Bash(\(denied):*)"))
+    }
   }
 
   @Test func aLimitOfFableDoesNotCountWhenOpusDidTheWork() async throws {

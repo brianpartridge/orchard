@@ -525,7 +525,7 @@ private struct Planner {
         )
       )
     }
-    for document in snapshot.mergedDocuments {
+    for document in snapshot.mergedDocuments where !document.isCutOff {
       continueEarlyStage(
         EarlySubject(
           request: WorkerRequest(
@@ -628,6 +628,7 @@ private struct Planner {
       if epic.status != .design { return .finished }
     case .planner:
       let document = snapshot.mergedDocuments.first { $0.number == number }
+      if document?.isCutOff ?? false { return nil }
       if document?.labels.contains(Label.needsBrian) ?? false { return .askedBrian }
       if run.exitCode == 0 { return .finished }
     case .implementer, .reviewer, .critic, .shepherd:
