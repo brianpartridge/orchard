@@ -64,9 +64,13 @@ final class AppletHost {
     sessions[id] = nil
   }
 
-  /// Ends the session of the applet `id` and drops its scope, so that nothing
-  /// of it holds its data. The next open prepares it again. Settings calls
-  /// this before it moves the data aside or exports it.
+  /// Ends the session of the applet `id` and drops its scope, with what the
+  /// applet added to it, such as an open database. The next open prepares it
+  /// again. Settings calls this before it moves the data aside or exports it.
+  ///
+  /// Platform keeps the applet's `UserDefaults` suite object for the whole
+  /// process, so that Sharing stays in step. So whoever moves the applet's
+  /// settings aside does it through that suite, not by moving its file.
   func reset(_ id: AppletID) {
     sessions[id] = nil
     scopes[id] = nil
