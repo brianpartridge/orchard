@@ -71,6 +71,7 @@ import Testing
         Ready tickets: 1
         Running tickets: 1
         Open PRs: 1
+        PR reviewer: claude
         #21 has no Test plan, Status in the Project
         Ignored: the author of ticket #22 is not trusted
         Ignored: more tickets can have an author who is not trusted

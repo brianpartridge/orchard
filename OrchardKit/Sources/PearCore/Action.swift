@@ -15,6 +15,12 @@ public enum Action: Equatable, Sendable {
   case killRun(id: String)
   /// Push all work of a stopped run to a new branch, then move its worktree to the quarantine.
   case salvageRun(id: String)
+  /// Ask Copilot, as pear-robot, to review the head commit of a PR. Write the request down first.
+  case requestCopilotReview(pullRequest: Int, sha: String)
+  /// Set `pear/pr-review` on a commit that Copilot reviewed.
+  case setPRReviewStatus(CheckState, pullRequest: Int, sha: String)
+  /// Say on the PR why the critic reviews a commit in place of Copilot, then write that down.
+  case explainCopilotFallback(String, pullRequest: Int, sha: String)
 }
 
 extension Action: CustomStringConvertible {
@@ -39,6 +45,12 @@ extension Action: CustomStringConvertible {
     case .stopRun(let id, .tooLong): return "Stop run \(id), because it ran for too long"
     case .killRun(let id): return "Kill run \(id), because it did not stop"
     case .salvageRun(let id): return "Save the work of run \(id) and move its worktree to the quarantine"
+    case .requestCopilotReview(let number, let sha):
+      return "Ask Copilot to review commit \(sha.prefix(7)) of PR #\(number)"
+    case .setPRReviewStatus(let state, let number, let sha):
+      return "Set \(Status.prReview) of commit \(sha.prefix(7)) of PR #\(number) to \(state.rawValue)"
+    case .explainCopilotFallback(_, let number, let sha):
+      return "Comment on PR #\(number) that the critic reviews commit \(sha.prefix(7))"
     }
   }
 }

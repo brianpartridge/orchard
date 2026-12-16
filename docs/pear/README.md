@@ -40,7 +40,8 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | `~/Development/pear/logs/<issue>/` | Run logs |
 | `~/Development/pear/quarantine/` | Everything `Scripts/pear-trash` and salvage moved aside |
 | `~/Development/pear/www/` | The status page, `status.json` and run log tails |
-| `~/Development/pear/state/` | Run records, run history, and pear-robot's `gh` and git config |
+| `~/Development/pear/settings.json` | The owner's settings of pear. See *The PR reviewer*. |
+| `~/Development/pear/state/` | Run records, run history, the requests to Copilot, and pear-robot's `gh` and git config |
 
 ## Commands
 
@@ -48,7 +49,7 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 
 | Command | Use |
 | --- | --- |
-| `pear status` | Shows the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing, and each worktree of merged work that the last tick kept. It changes nothing. |
+| `pear status` | Shows the number of ready tickets, running tickets and open PRs, and the PR reviewer in use. It also names each ticket that has a part missing, and each worktree of merged work that the last tick kept. It changes nothing. |
 | `pear status --json` | Prints the data of `www/status.json`, with the tickets and PRs of now. It changes nothing and takes no lock, so the workers are the ones of the last tick, and the history is the one on the disk. |
 | `pear tick` | Takes the next steps once, and exits. launchd runs it every 5 minutes. |
 | `pear tick --dry-run` | Shows the steps and changes nothing. |
@@ -118,7 +119,8 @@ A setting of the repo also lets only collaborators open PRs. A second one does t
 - **With less than 20 GB free,** `pear` starts no worker and says so. The space that macOS can free when a program needs it counts as free.
 - **When GitHub cancels a CI job,** for example because no Mac is free, `pear` starts no shepherd for it. Each tick and `pear status` name the job. Start it again with `gh run rerun <run> --failed`.
 - **When `main` has newer code of `pear`** than the installed build, each tick says so. Run `make install-pear`.
-- **After the actions, `pear` retires merged worktrees** (decision 5 of the plan). It removes `worktrees/<issue>` when the issue is closed and a PR from its branch merged, and `worktrees/review-<pr>` when that PR merged. Each one must have no live run, no changed or untracked file, no file in the index with the skip-worktree or assume-unchanged bit (git does not look at such a file, so it would delete a change to it), no ignored file except build products (anything in `.build`, `.swiftpm`, `DerivedData`, `xcuserdata`, `*.xcresult` or Claude Code's `.cc-writes`, and the files `.DS_Store` and `*.profraw`), and a `HEAD` that is in the head commit of the merged PR. git deletes ignored files, so this keeps files such as `CLAUDE.local.md`. `pear` fetches that commit from GitHub, because a worker can change the refs of the clone, and it runs git without `refs/replace`, `info/grafts` or the commit-graph, because a worker can write those too. Then `pear` runs `git worktree remove` with no force flag. The branch, the logs, the run records and `builds/<worktree>` stay. A worktree that fails a check stays, the tick says why, and `pear status` names it until a later tick removes it. The list is in `state/kept-worktrees.json`. When GitHub fails, the tick skips the worktree, and the list keeps what the last tick said about it. A dry run retires nothing.
+- **After the actions, `pear` retires merged worktrees** (decision 5 of the plan). It removes `worktrees/<issue>` when the issue is closed and a PR from its branch merged, and `worktrees/review-<pr>` when that PR merged. Each one must have no live run, no changed or untracked file, no file in the index with the skip-worktree or assume-unchanged bit (git does not look at such a file, so it would delete a change to it), no ignored file except build products (anything in `.build`, `.swiftpm`, `DerivedData`, `xcuserdata`, `*.xcresult` or Claude Code's `.cc-writes`, and the files `.DS_Store` and `*.profraw`), and a `HEAD` that is in the head commit of the merged PR. git deletes ignored files, so this keeps files such as `CLAUDE.local.md`. `pear` fetches that commit from GitHub, because a worker can change the refs of the clone, and it runs git without `refs/replace`, `info/grafts` or the commit-graph, because a worker can write those too. Then `pear` runs `git worktree remove` with no force flag. The branch, the logs and the run records stay. A worktree that fails a check stays, the tick says why, and `pear status` names it until a later tick removes it. The list is in `state/kept-worktrees.json`. When GitHub fails, the tick skips the worktree, and the list keeps what the last tick said about it. A dry run retires nothing.
+- **Then `pear` deletes the build products of merged work** (#77, which Brian approved). It deletes `builds/<issue>` and `builds/review-<pr>` with the same checks as the worktree: the issue is closed and a PR from its branch merged, or the PR merged; neither is open; no live run uses the worktree; and the worktree is gone, because this tick or an earlier one removed it. When the worktree is gone, the run records name the branch of the issue. Only these exact names count, so `builds/package-cache`, `builds/0042` and every other name stay. A worker can write in all of `builds`, so `pear` opens `builds` with no link in its path and lists it through that open folder, so a link in place of `builds` leaves everything alone and asks GitHub nothing. It checks that the entry is a folder and not a link, renames it into `state/deleting`, where no worker can write, checks it again, and deletes it there. A rename moves a link itself, and the deletion removes a link inside the folder, never what it leads to. The tick prints each folder that it deleted and the space that this gave back. When a deletion fails partway, the tick names what is left in `state/deleting`, and no later tick goes back to it. `make` builds the products again when it needs them. A dry run deletes nothing. This is the only place where `pear` deletes files, and `Scripts/lint-sandbox.sh` allows `removeItem(` only once, only in `PearCore/BuildProducts.swift`.
 
 ### The status file and the run history
 
@@ -160,9 +162,9 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 | Draft, and the last implementer did not finish | Start the implementer again |
 | Draft | Wait for Brian |
 | `lint` or `test` failed, or there is a merge conflict | Start the shepherd |
-| `pear/pr-review` is missing or pending | Start the critic |
+| `pear/pr-review` is missing or pending | Run the PR reviewer: start the critic, or ask Copilot (see *The PR reviewer*) |
 | A thread of a trusted author is open | Start the shepherd |
-| `pear/pr-review` failed and no thread is open | Start the critic again, because the shepherd answered without a push |
+| `pear/pr-review` failed and no thread is open | Start the critic again, because the shepherd answered without a push. For a commit of Copilot, set `pear/pr-review` to success. |
 | All green and auto-merge is off | Start the shepherd |
 | Anything else, such as a wait for CI or an approval | Wait |
 
@@ -252,7 +254,7 @@ Command-line flags override an agent file's `model` and `effort`. The next run t
 
 ### Reviews
 
-The author of a commit starts the `reviewer` agent before the push, and fixes or answers its findings. Nothing on GitHub waits for that review. `pear` starts the PR reviewer when a PR is out of draft and its head commit has no `pear/pr-review`. The repo variable `PEAR_PR_REVIEWER` picks the PR reviewer: `claude`, which is also the default, or `copilot`. Until issue #57 closes, `pear` knows only the critic. The critic runs with `PEAR_ROLE=critic`, which is what lets the guard hook accept `pear/pr-review` from it. The hook accepts no other status and no other role. To run the critic by hand, for example on the phase 3 gate test PR:
+The author of a commit starts the `reviewer` agent before the push, and fixes or answers its findings. This early review runs before each push, for each value of `prReviewer`. Nothing on GitHub waits for it. `pear` runs the PR reviewer when a PR is out of draft and its head commit has no `pear/pr-review`. The PR reviewer is the Claude critic or Copilot, never both (see *The PR reviewer*). The critic runs with `PEAR_ROLE=critic`, which is what lets the guard hook accept `pear/pr-review` from it. The hook accepts no other status and no other role. To run the critic by hand, for example on the phase 3 gate test PR:
 
 ```
 cd ~/Development/orchard
@@ -262,23 +264,27 @@ claude -p --agent critic --settings .claude/worker-settings.json --permission-mo
   "Review PR #<number>."
 ```
 
-#### Copilot by hand
+#### The PR reviewer
 
-GitHub bills the account that requests the review, so `pear-robot` needs the Copilot plan. Its own Copilot settings decide the review effort. Keep its budget for additional usage at $0, so that the critic takes over when the credits run out. Brian runs these commands in his own terminal. Request the review:
+The key `prReviewer` in `~/Development/pear/settings.json` chooses who reviews a PR on GitHub after it leaves draft: `claude`, the critic, or `copilot`. To change it, edit the file, for example to `{"prReviewer": "copilot"}`. Each tick reads it again, so the change applies from the next review. A missing file, a missing key or another value means `claude`, and each tick and `pear status` say why. No worker can write the file: the sandbox lets a worker write only in `worktrees`, `quarantine` and `builds` of `~/Development/pear`, and the Edit and Write tools only in its worktree. `PRReviewerSettingTests.noWorkerCanWriteTheFile()` checks this against `.claude/worker-settings.json`.
+
+The reviewer of a commit does not change. A commit that pear asked Copilot about stays with Copilot, and a commit with a verdict of the critic stays with the critic. So a review that already ran stays valid, and the new setting applies from the next commit.
+
+With `copilot`, no worker runs for the review:
+
+- **Request.** For each new head commit, pear asks for one review as `pear-robot`, with `POST /repos/{owner}/{repo}/pulls/{number}/copilot-code-review`. It writes the PR, the commit and the time in `state/pr-reviews.jsonl` before it sends the request. GitHub answers 201, or 409 when a review is on its way, and both are fine. pear sends no effort level, so the Copilot settings of `pear-robot` decide it. GitHub bills the account that asks, so `pear-robot` needs the Copilot plan. Keep its budget for additional usage at $0, so that the critic takes over when the credits run out.
+- **Result.** A review counts when GitHub marks it with `is_copilot_code_review`, its author is the bot `copilot-pull-request-reviewer`, and its `commit_id` is the head commit. Copilot starts each review with an overview. A review without it, or one that says that Copilot could not review, does not count.
+- **Gate.** Copilot posts no commit status, so pear sets `pear/pr-review`: success when Copilot reviewed the head commit and none of its threads is open, failure while one is. It writes only when the value changes. So after the shepherd resolves the last thread, the next tick sets success, with no new review. A review that arrived after the tick read the threads sets the gate in the next tick, so that pear never sees a review without its threads. It still ends the wait below.
+- **Fallback.** The critic reviews the commit when GitHub refuses the request with 403 or 422, for example because the credits ran out, when Copilot posts a review of the commit that does not count, or when no review arrived 30 minutes after the first request. Another answer, such as 429 or 503, is tried again in each tick until then. pear comments the reason on the PR once, when it starts the critic. After that the commit is the critic's, also when Copilot's review comes later. When pear cannot read Copilot's reviews of a PR, the tick prints a `Failed:` line, and that PR waits for the next tick: the gate stays as it is, and the 30 minutes do not start the critic, because Copilot may have reviewed the commit.
+
+Keep automatic Copilot reviews off, in the ruleset and in the settings of `pear-robot`. pear requests each review, so an automatic review would review each commit two times. In the repo's Copilot settings, keep "Block reviews requested with an external Copilot license" off, because `pear-robot` has its own plan. Keep Copilot approvals off.
+
+To ask Copilot for one more review of a PR by hand, run this as `pear-robot` in your own terminal:
 
 ```
 GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github -w)" \
 gh api -X POST repos/brianpartridge/orchard/pulls/<number>/copilot-code-review
 ```
-
-When Copilot has reviewed the head commit and every one of its threads is resolved, set the gate:
-
-```
-gh api repos/brianpartridge/orchard/statuses/<head sha> \
-  -f state=success -f context=pear/pr-review -f description="Copilot: no open threads"
-```
-
-A push needs both steps again. Keep automatic Copilot reviews off, in the ruleset and in the settings of `pear-robot`, so that Copilot runs only when `pear` or Brian asks. In the repo's Copilot settings, keep "Block reviews requested with an external Copilot license" off, because `pear-robot` has its own plan. Keep Copilot approvals off.
 
 ### Questions in the Claude app
 
