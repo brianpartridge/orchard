@@ -5,10 +5,12 @@ import SwiftUI
 @testable import Platform
 
 /// The client of the applet `id`, with `budget` pending notifications, on `center`.
+/// It has a turn of its own, unless the test passes one to share.
 func notificationClient(
   _ id: String,
   budget: Int,
-  on center: InMemoryNotificationCenter
+  on center: InMemoryNotificationCenter,
+  turn: NotificationTurn = NotificationTurn()
 ) -> NotificationClient {
   NotificationClient.live(
     for: AppletManifest(
@@ -18,7 +20,8 @@ func notificationClient(
       tint: .blue,
       capabilities: [.localNotifications(budget: budget)]
     ),
-    center: center.center
+    center: center.center,
+    turn: turn
   )
 }
 

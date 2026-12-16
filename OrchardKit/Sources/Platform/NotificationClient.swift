@@ -39,13 +39,20 @@ public struct NotificationClient: Sendable {
 
   /// The notifications of the applet that `manifest` describes, on `center`.
   /// Its budget is the manifest's, so an applet without the capability has none.
-  static func live(for manifest: AppletManifest, center: SystemNotificationCenter) -> NotificationClient {
+  ///
+  /// Every client of one applet must get the same `turn`, or the budget no
+  /// longer holds. The shell makes one turn per applet and keeps it.
+  static func live(
+    for manifest: AppletManifest,
+    center: SystemNotificationCenter,
+    turn: NotificationTurn
+  ) -> NotificationClient {
     NotificationClient(
       scope: Scope(
         id: manifest.id,
         budget: max(0, manifest.notificationBudget),
         center: center,
-        turn: NotificationTurn.of(manifest.id)
+        turn: turn
       )
     )
   }
@@ -177,21 +184,9 @@ extension AppletNotification {
 ///
 /// An actor alone is not enough: it lets a second call in at each `await`, so
 /// two schedules could both count, then both add. Here a call holds the turn
-/// across its awaits, so "count, then add" is one step. There is one turn per
-/// applet in the process, so two clients of one applet share it.
+/// across its awaits, so "count, then add" is one step. Each applet needs one
+/// turn that all its clients share.
 actor NotificationTurn {
-  private static let turns = LockIsolated<[AppletID: NotificationTurn]>([:])
-
-  /// The turn of the applet `id`.
-  static func of(_ id: AppletID) -> NotificationTurn {
-    turns.withValue { turns in
-      if let turn = turns[id] { return turn }
-      let turn = NotificationTurn()
-      turns[id] = turn
-      return turn
-    }
-  }
-
   private var isTaken = false
   private var waiting: [CheckedContinuation<Void, Never>] = []
 

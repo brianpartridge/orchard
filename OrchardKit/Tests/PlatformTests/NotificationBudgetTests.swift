@@ -60,8 +60,9 @@ import Testing
 
   @Test @MainActor func twoClientsOfOneAppletShareTheBudget() async throws {
     let center = InMemoryNotificationCenter()
-    let screen = notificationClient("quotes", budget: 1, on: center)
-    let refresh = notificationClient("quotes", budget: 1, on: center)
+    let turn = NotificationTurn()
+    let screen = notificationClient("quotes", budget: 1, on: center, turn: turn)
+    let refresh = notificationClient("quotes", budget: 1, on: center, turn: turn)
 
     await withMainSerialExecutor {
       async let first = Self.isRefused { try await screen.schedule(dailyNotification("a")) }
@@ -96,7 +97,8 @@ import Testing
         tint: .blue,
         capabilities: [.backgroundRefresh(task: "refresh")]
       ),
-      center: center.center
+      center: center.center,
+      turn: NotificationTurn()
     )
 
     await #expect(throws: NotificationClientError.overBudget(budget: 0)) {
