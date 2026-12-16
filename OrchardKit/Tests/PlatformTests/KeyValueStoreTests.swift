@@ -1,7 +1,8 @@
 import Dependencies
 import Foundation
-import Platform
 import Testing
+
+@testable import Platform
 
 @Suite struct KeyValueStoreTests {
   let suites = UserDefaultsSuites.testValue
@@ -105,6 +106,40 @@ import Testing
     let keys = suites.defaults(for: appletID("counter")).dictionaryRepresentation().keys
     #expect(!keys.contains { $0.hasPrefix("__quarantine.") })
     #expect(store.value(forKey: "settings.v1", default: 0) == 2)
+  }
+
+  @Test func aReadAndAWriteAtOnceKeepBothValues() async throws {
+    let defaults = suites.defaults(for: appletID("counter"))
+    let store = store(for: "counter")
+    defaults.set("eight", forKey: "settings.v1")
+
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for value in 1...50 {
+        group.addTask { _ = store.value(forKey: "settings.v1", default: 0) }
+        group.addTask { try store.set(value, forKey: "settings.v1") }
+      }
+      try await group.waitForAll()
+    }
+
+    let moved = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("__quarantine.") }
+    #expect(moved == ["__quarantine.settings.v1.20261212T081000Z"])
+    #expect(defaults.string(forKey: "__quarantine.settings.v1.20261212T081000Z") == "eight")
+    #expect(store.value(forKey: "settings.v1", default: 0) != 0)
+  }
+
+  @Test func aFullQuarantineKeepsTheValueInPlace() {
+    let defaults = suites.defaults(for: appletID("counter"))
+    defaults.set("eight", forKey: "settings.v1")
+    for stamp in everyStampAtMovedAt {
+      defaults.set("older", forKey: "__quarantine.settings.v1.\(stamp)")
+    }
+
+    #expect(store(for: "counter").value(forKey: "settings.v1", default: 9) == 9)
+    #expect(defaults.string(forKey: "settings.v1") == "eight")
+    #expect(throws: KeyValueStoreError.noFreeQuarantineKey) {
+      try store(for: "counter").set(1, forKey: "settings.v1")
+    }
+    #expect(defaults.string(forKey: "settings.v1") == "eight")
   }
 
   @Test func outsideAnAppletEveryCallFails() {

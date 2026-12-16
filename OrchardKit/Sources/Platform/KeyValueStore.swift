@@ -1,6 +1,7 @@
 import AppletKit
 import Dependencies
 import Foundation
+import os
 
 /// `Codable` values in one applet's `UserDefaults` suite.
 ///
@@ -8,6 +9,8 @@ import Foundation
 /// `settings.v1`. A stored value that no longer decodes is never lost: it moves
 /// to `__quarantine.<key>.<timestamp>` in the same suite, and the caller gets
 /// the default.
+///
+/// Only the shell makes a store for an applet, in the applet's dependency scope.
 public struct KeyValueStore: Sendable {
   /// `nil` outside an applet's dependency scope. `UserDefaults` is not marked
   /// `Sendable`, but Apple documents it as thread-safe, so it may cross threads.
@@ -15,12 +18,19 @@ public struct KeyValueStore: Sendable {
   private var defaults: UserDefaults? { suite?.value }
   @Dependency(\.date.now) private var now
   @Dependency(\.uuid) private var uuid
+  @Dependency(\.appletLogger) private var logger
+
+  /// Each call reads, checks and writes a key in one step under this lock, so
+  /// a reader that moves a bad value aside cannot clear a value that a writer
+  /// has just stored. It is shared by every store, because two stores can use
+  /// the same suite.
+  private static let lock = NSLock()
 
   /// The values in `defaults`.
   ///
   /// Moves aside take their timestamp from `\.date` and, when two meet in one
   /// second, a short id from `\.uuid`, both as they are here.
-  public init(defaults: UserDefaults) {
+  init(defaults: UserDefaults) {
     self.suite = UncheckedSendable(defaults)
   }
 
@@ -29,7 +39,7 @@ public struct KeyValueStore: Sendable {
   }
 
   /// The values of the applet `id`, in its suite from `suites`.
-  public static func live(id: AppletID, suites: UserDefaultsSuites) -> KeyValueStore {
+  static func live(id: AppletID, suites: UserDefaultsSuites) -> KeyValueStore {
     KeyValueStore(defaults: suites.defaults(for: id))
   }
 
@@ -41,13 +51,19 @@ public struct KeyValueStore: Sendable {
   /// not decode. A value that does not decode moves aside first.
   public func value<Value: Codable>(forKey key: String, default defaultValue: Value) -> Value {
     guard let defaults = scoped() else { return defaultValue }
-    guard let raw = defaults.object(forKey: key) else { return defaultValue }
-    guard let value = decode(Value.self, from: raw) else {
-      // When no quarantine key is free, the value stays under `key`, so it is kept either way.
-      try? moveAside(raw, from: key, in: defaults)
-      return defaultValue
+    return Self.lock.withLock {
+      guard let raw = defaults.object(forKey: key) else { return defaultValue }
+      guard let value = decode(Value.self, from: raw) else {
+        do {
+          try moveAside(raw, from: key, in: defaults)
+        } catch {
+          // The value stays under `key`, so it is kept either way.
+          logger.error("Kept an undecodable value under \(key, privacy: .public) in place: \(error)")
+        }
+        return defaultValue
+      }
+      return value
     }
-    return value
   }
 
   /// Stores `value` under `key`. An old value that does not decode as `Value`
@@ -55,10 +71,12 @@ public struct KeyValueStore: Sendable {
   public func set<Value: Codable>(_ value: Value, forKey key: String) throws {
     guard let defaults = scoped() else { throw KeyValueStoreError.notScoped }
     let data = try JSONEncoder().encode(value)
-    if let raw = defaults.object(forKey: key), decode(Value.self, from: raw) == nil {
-      try moveAside(raw, from: key, in: defaults)
+    try Self.lock.withLock {
+      if let raw = defaults.object(forKey: key), decode(Value.self, from: raw) == nil {
+        try moveAside(raw, from: key, in: defaults)
+      }
+      defaults.set(data, forKey: key)
     }
-    defaults.set(data, forKey: key)
   }
 
   private func scoped() -> UserDefaults? {
@@ -74,22 +92,16 @@ public struct KeyValueStore: Sendable {
     return try? JSONDecoder().decode(type, from: data)
   }
 
-  /// Up to this many short ids are tried when a quarantine key is taken.
-  private static let attempts = 16
-
   /// Copies `raw` to a free quarantine key, then clears `key`. The copy comes
   /// first, so the value is in the suite at every moment. When no key is free,
   /// it throws and leaves `key` as it was.
   private func moveAside(_ raw: Any, from key: String, in defaults: UserDefaults) throws {
-    let stamp = now.formatted(Quarantine.timestampStyle)
-    var name = StorageNames.quarantine(key, movedAt: stamp)
-    for _ in 0..<Self.attempts {
-      if defaults.object(forKey: name) == nil {
-        defaults.set(raw, forKey: name)
-        defaults.removeObject(forKey: key)
-        return
-      }
-      name = StorageNames.quarantine(key, movedAt: "\(stamp)-\(uuid().uuidString.suffix(8).lowercased())")
+    for stamp in Quarantine.stamps(at: now, uuid: { uuid() }) {
+      let name = StorageNames.quarantine(key, movedAt: stamp)
+      guard defaults.object(forKey: name) == nil else { continue }
+      defaults.set(raw, forKey: name)
+      defaults.removeObject(forKey: key)
+      return
     }
     throw KeyValueStoreError.noFreeQuarantineKey
   }

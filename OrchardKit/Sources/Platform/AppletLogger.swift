@@ -4,8 +4,8 @@ import os
 
 extension Logger {
   /// The logger of the applet `id`: the bundle id as subsystem, the applet id
-  /// as category.
-  public static func applet(_ id: AppletID) -> Logger {
+  /// as category. Only the shell makes it, in the applet's dependency scope.
+  static func applet(_ id: AppletID) -> Logger {
     Logger(subsystem: StorageNames.bundleID, category: id.rawValue)
   }
 }

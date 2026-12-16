@@ -1,8 +1,9 @@
 import Dependencies
 import Foundation
-import Platform
 import Sharing
 import Testing
+
+@testable import Platform
 
 @Suite struct SharedAppStorageTests {
   let suites = UserDefaultsSuites.testValue

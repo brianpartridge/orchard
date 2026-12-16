@@ -3,21 +3,21 @@ import Foundation
 import Security
 
 /// A keychain query or set of attributes, with the `kSec…` constants as keys.
-public typealias KeychainAttributes = [String: any Sendable]
+typealias KeychainAttributes = [String: any Sendable]
 
 /// The `SecItem*` calls that ``KeychainClient`` makes, behind closures.
 ///
 /// There is no call that removes an item. Host tests use ``InMemoryKeychain``,
 /// so they never reach the real keychain.
-public struct KeychainBackend: Sendable {
+struct KeychainBackend: Sendable {
   /// `SecItemAdd`, with no result.
-  public var add: @Sendable (_ attributes: KeychainAttributes) -> OSStatus
+  var add: @Sendable (_ attributes: KeychainAttributes) -> OSStatus
   /// `SecItemCopyMatching` for a query that asks for the data of one item.
-  public var copyData: @Sendable (_ query: KeychainAttributes) -> (status: OSStatus, data: Data?)
+  var copyData: @Sendable (_ query: KeychainAttributes) -> (status: OSStatus, data: Data?)
   /// `SecItemUpdate`.
-  public var update: @Sendable (_ query: KeychainAttributes, _ attributes: KeychainAttributes) -> OSStatus
+  var update: @Sendable (_ query: KeychainAttributes, _ attributes: KeychainAttributes) -> OSStatus
 
-  public init(
+  init(
     add: @escaping @Sendable (_ attributes: KeychainAttributes) -> OSStatus,
     copyData: @escaping @Sendable (_ query: KeychainAttributes) -> (status: OSStatus, data: Data?),
     update: @escaping @Sendable (_ query: KeychainAttributes, _ attributes: KeychainAttributes) -> OSStatus
@@ -28,7 +28,7 @@ public struct KeychainBackend: Sendable {
   }
 
   /// The keychain of this device.
-  public static var system: KeychainBackend {
+  static var system: KeychainBackend {
     KeychainBackend(
       add: { attributes in
         SecItemAdd(attributes as [String: Any] as CFDictionary, nil)
@@ -46,13 +46,13 @@ public struct KeychainBackend: Sendable {
 }
 
 extension KeychainBackend: DependencyKey {
-  public static var liveValue: KeychainBackend { .system }
+  static var liveValue: KeychainBackend { .system }
   /// A new in-memory keychain for each test.
-  public static var testValue: KeychainBackend { InMemoryKeychain().backend }
+  static var testValue: KeychainBackend { InMemoryKeychain().backend }
 }
 
 extension DependencyValues {
-  public var keychainBackend: KeychainBackend {
+  var keychainBackend: KeychainBackend {
     get { self[KeychainBackend.self] }
     set { self[KeychainBackend.self] = newValue }
   }
@@ -62,23 +62,23 @@ extension DependencyValues {
 ///
 /// It understands the queries that ``KeychainClient`` makes: items are found
 /// by class, service and account. It records every call.
-public final class InMemoryKeychain: Sendable {
+final class InMemoryKeychain: Sendable {
   /// One stored item, with every attribute it was added with.
-  public struct Item: Sendable {
-    public var attributes: KeychainAttributes
+  struct Item: Sendable {
+    var attributes: KeychainAttributes
 
-    public var service: String? { attributes[kSecAttrService as String] as? String }
-    public var account: String? { attributes[kSecAttrAccount as String] as? String }
-    public var data: Data? { attributes[kSecValueData as String] as? Data }
+    var service: String? { attributes[kSecAttrService as String] as? String }
+    var account: String? { attributes[kSecAttrAccount as String] as? String }
+    var data: Data? { attributes[kSecValueData as String] as? Data }
   }
 
-  public enum Call: Sendable {
+  enum Call: Sendable {
     case add(KeychainAttributes)
     case copyData(KeychainAttributes)
     case update(query: KeychainAttributes, attributes: KeychainAttributes)
 
     /// The query or attributes that name the item.
-    public var query: KeychainAttributes {
+    var query: KeychainAttributes {
       switch self {
       case .add(let attributes): attributes
       case .copyData(let query): query
@@ -89,16 +89,16 @@ public final class InMemoryKeychain: Sendable {
 
   private let state = LockIsolated<(items: [Item], calls: [Call])>(([], []))
 
-  public init(items: [Item] = []) {
+  init(items: [Item] = []) {
     state.withValue { $0.items = items }
   }
 
   /// The items, in the order they were added.
-  public var items: [Item] { state.value.items }
+  var items: [Item] { state.value.items }
   /// Every call, in order.
-  public var calls: [Call] { state.value.calls }
+  var calls: [Call] { state.value.calls }
 
-  public var backend: KeychainBackend {
+  var backend: KeychainBackend {
     KeychainBackend(
       add: { attributes in
         self.state.withValue { state in
@@ -140,7 +140,7 @@ public final class InMemoryKeychain: Sendable {
 
 extension InMemoryKeychain.Item {
   /// A generic password, as another app or applet might have added it.
-  public init(service: String, account: String, data: Data) {
+  init(service: String, account: String, data: Data) {
     self.attributes = [
       kSecClass as String: kSecClassGenericPassword as String,
       kSecAttrService as String: service,

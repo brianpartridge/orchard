@@ -1,8 +1,9 @@
 import Dependencies
 import Foundation
-import Platform
 import Security
 import Testing
+
+@testable import Platform
 
 @Suite struct KeychainTests {
   let service = "net.brianpartridge.orchard.applet.counter"
@@ -113,6 +114,39 @@ import Testing
       try client.set(Data("two".utf8), for: "token")
     }
     #expect(try client.data(for: "token") == Data("one".utf8))
+  }
+
+  @Test func aFullQuarantineKeepsTheOldValue() throws {
+    let keychain = InMemoryKeychain(
+      items: [InMemoryKeychain.Item(service: service, account: "token", data: Data("one".utf8))]
+        + everyStampAtMovedAt.map {
+          InMemoryKeychain.Item(
+            service: service,
+            account: "__quarantine.token.\($0)",
+            data: Data("older".utf8)
+          )
+        }
+    )
+
+    #expect(throws: KeychainError.noFreeQuarantineAccount) {
+      try client(keychain).set(Data("two".utf8), for: "token")
+    }
+    #expect(try client(keychain).data(for: "token") == Data("one".utf8))
+  }
+
+  @Test func writesAtOnceKeepEveryOldValue() async throws {
+    let keychain = InMemoryKeychain()
+    let client = client(keychain)
+
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for value in 1...50 {
+        group.addTask { try client.set(Data("\(value)".utf8), for: "token") }
+      }
+      try await group.waitForAll()
+    }
+
+    #expect(keychain.items.count == 50)
+    #expect(Set(keychain.items.compactMap(\.data)).count == 50)
   }
 
   @Test func usesThisDeviceOnlyAccess() throws {

@@ -10,33 +10,39 @@ import Security
 /// unlock, on this device only, in the data protection keychain. Nothing here
 /// removes an item: a new value moves the old one to
 /// `__quarantine.<account>.<timestamp>` in the same service first.
+///
+/// Only the shell makes a client for an applet, in the applet's dependency scope.
 public struct KeychainClient: Sendable {
+  private struct Scope: Sendable {
+    let service: String
+    let backend: KeychainBackend
+  }
+
   /// `nil` outside an applet's dependency scope.
-  private let service: String?
-  private let backend: KeychainBackend
+  private let scope: Scope?
   @Dependency(\.date.now) private var now
   @Dependency(\.uuid) private var uuid
+
+  /// Each `set` reads, moves aside and writes in one step under this lock, so
+  /// two writes cannot both move the same old value and lose the first new
+  /// one. It is shared by every client, because two clients can use the same
+  /// service.
+  private static let lock = NSLock()
 
   /// The items of `service`, through `backend`.
   ///
   /// Moves aside take their timestamp from `\.date` and, when two meet in one
   /// second, a short id from `\.uuid`, both as they are here.
-  public init(service: String, backend: KeychainBackend) {
-    self.service = service
-    self.backend = backend
+  init(service: String, backend: KeychainBackend) {
+    self.scope = Scope(service: service, backend: backend)
   }
 
   private init() {
-    self.service = nil
-    self.backend = KeychainBackend(
-      add: { _ in errSecNotAvailable },
-      copyData: { _ in (errSecNotAvailable, nil) },
-      update: { _, _ in errSecNotAvailable }
-    )
+    self.scope = nil
   }
 
   /// The items of the applet `id`.
-  public static func live(id: AppletID, backend: KeychainBackend) -> KeychainClient {
+  static func live(id: AppletID, backend: KeychainBackend) -> KeychainClient {
     KeychainClient(service: StorageNames.applet(id), backend: backend)
   }
 
@@ -45,11 +51,36 @@ public struct KeychainClient: Sendable {
 
   /// The data stored for `account`, or `nil` when there is none.
   public func data(for account: String) throws -> Data? {
-    let service = try scoped()
-    var query = Self.query(service: service, account: account)
+    try read(account, in: scoped())
+  }
+
+  /// Stores `data` for `account`. An old value that differs moves aside first.
+  /// When the move fails, it throws and the old value stays.
+  public func set(_ data: Data, for account: String) throws {
+    let scope = try scoped()
+    try Self.lock.withLock {
+      guard let old = try read(account, in: scope) else {
+        try add(data, account: account, in: scope)
+        return
+      }
+      guard old != data else { return }
+      try moveAside(old, from: account, in: scope)
+      let status = scope.backend.update(
+        Self.query(service: scope.service, account: account),
+        [
+          kSecValueData as String: data,
+          kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String,
+        ]
+      )
+      guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
+    }
+  }
+
+  private func read(_ account: String, in scope: Scope) throws -> Data? {
+    var query = Self.query(service: scope.service, account: account)
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne as String
-    let (status, data) = backend.copyData(query)
+    let (status, data) = scope.backend.copyData(query)
     switch status {
     case errSecSuccess: return data
     case errSecItemNotFound: return nil
@@ -57,60 +88,32 @@ public struct KeychainClient: Sendable {
     }
   }
 
-  /// Stores `data` for `account`. An old value that differs moves aside first.
-  /// When the move fails, it throws and the old value stays.
-  public func set(_ data: Data, for account: String) throws {
-    let service = try scoped()
-    guard let old = try self.data(for: account) else {
-      try add(data, service: service, account: account)
-      return
-    }
-    guard old != data else { return }
-    try moveAside(old, from: account, service: service)
-    let status = backend.update(
-      Self.query(service: service, account: account),
-      [
-        kSecValueData as String: data,
-        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String,
-      ]
-    )
-    guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
-  }
-
-  /// Up to this many short ids are tried when a quarantine account is taken.
-  private static let attempts = 16
-
-  private func moveAside(_ data: Data, from account: String, service: String) throws {
-    let stamp = now.formatted(Quarantine.timestampStyle)
-    var name = StorageNames.quarantine(account, movedAt: stamp)
-    for _ in 0..<Self.attempts {
+  private func moveAside(_ data: Data, from account: String, in scope: Scope) throws {
+    for stamp in Quarantine.stamps(at: now, uuid: { uuid() }) {
       do {
-        try add(data, service: service, account: name)
+        try add(data, account: StorageNames.quarantine(account, movedAt: stamp), in: scope)
         return
       } catch KeychainError.unexpectedStatus(errSecDuplicateItem) {
-        name = StorageNames.quarantine(
-          account,
-          movedAt: "\(stamp)-\(uuid().uuidString.suffix(8).lowercased())"
-        )
+        continue
       }
     }
     throw KeychainError.noFreeQuarantineAccount
   }
 
-  private func add(_ data: Data, service: String, account: String) throws {
-    var attributes = Self.query(service: service, account: account)
+  private func add(_ data: Data, account: String, in scope: Scope) throws {
+    var attributes = Self.query(service: scope.service, account: account)
     attributes[kSecValueData as String] = data
     attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
-    let status = backend.add(attributes)
+    let status = scope.backend.add(attributes)
     guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
   }
 
-  private func scoped() throws -> String {
-    guard let service else {
+  private func scoped() throws -> Scope {
+    guard let scope else {
       reportIssue("KeychainClient was used outside an applet's dependency scope.")
       throw KeychainError.notScoped
     }
-    return service
+    return scope
   }
 
   /// The attributes that name one item of `service`.
