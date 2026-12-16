@@ -41,7 +41,8 @@ public struct NotificationClient: Sendable {
   /// Its budget is the manifest's, so an applet without the capability has none.
   ///
   /// Every client of one applet must get the same `turn`, or the budget no
-  /// longer holds. The shell makes one turn per applet and keeps it.
+  /// longer holds. Whoever builds the applet's scope makes one turn and keeps
+  /// it with the scope, so every client of the applet shares it.
   static func live(
     for manifest: AppletManifest,
     center: SystemNotificationCenter,
