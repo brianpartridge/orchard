@@ -201,6 +201,9 @@ import Testing
       "<!-- ccr-overview-v2 -->\n\nCopilot encountered an error and was unable to review this pull request.",
       "<!-- ccr-overview-v3 -->\n\nCopilot is unable to review this pull request.",
       "<!-- ccr-overview-v2 -->\n\n### Not reviewed\n\nCOPILOT COULDN'T REVIEW the files.",
+      "<!-- ccr-overview-v2 -->\n\nCopilot wasn\u{2019}t able to review any files in this pull request.",
+      "<!-- ccr-overview-v2 -->\n\nCopilot couldn\u{2018}t review the files.",
+      "<!-- ccr-overview-v2 -->\n\nCopilot can\u{2019}t review this pull request.",
       "A text that pear does not know.",
       "",
     ]

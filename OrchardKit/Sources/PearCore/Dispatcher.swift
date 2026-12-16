@@ -253,7 +253,9 @@ private struct Planner {
         explanation: explanation("Copilot cannot review commit \(sha): \(refusal).", pullRequest)
       )
     }
-    let reviews = pullRequest.copilotReviews.filter { $0.sha == sha && $0.didReview }
+    // Unread reviews prove nothing: neither a review nor the end of the wait without one.
+    guard let copilotReviews = pullRequest.copilotReviews else { return .copilot([]) }
+    let reviews = copilotReviews.filter { $0.sha == sha && $0.didReview }
     if !reviews.isEmpty {
       // A review from after the threads came without them, so it would look like a success.
       // The next tick has its threads.

@@ -36,6 +36,13 @@ import Testing
     )
   }
 
+  /// Copilot may have reviewed the commit, so the critic does not start, and the gate stays.
+  @Test func reviewsThatPearCouldNotReadStartNoCritic() {
+    let unread = unreviewedPullRequest { $0.copilotReviews = nil }
+
+    #expect(plan(reviewing: unread, requests: [copilotRequest()], now: minute(31)) == [])
+  }
+
   /// A review that the threads of the snapshot do not show yet still ends the wait.
   @Test func aReviewJustBeforeTheEndOfTheWaitStartsNoCritic() {
     let reviewed = unreviewedPullRequest {

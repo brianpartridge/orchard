@@ -86,7 +86,8 @@ public struct PullRequest: Equatable, Sendable {
   /// The open threads of `openThreadCount` that Copilot started.
   public var openCopilotThreadCount = 0
   /// Copilot's reviews of the PR. A tick reads them only when Copilot reviews the PR.
-  public var copilotReviews: [CopilotReview] = []
+  /// Nothing when the tick could not read them; then the PR waits for the next tick.
+  public var copilotReviews: [CopilotReview]? = []
 
   /// What CI and the PR reviewer said about one commit.
   public struct CommitResult: Equatable, Sendable {

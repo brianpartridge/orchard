@@ -60,13 +60,15 @@ extension CopilotReview {
   /// The words of a refusal count only on a line that starts with "Copilot", before the first
   /// `<details>`. The overview can say the same words about the code, and its folded parts retell
   /// the PR. The words are broad, so a refusal in other words does not let a commit pass that
-  /// nobody reviewed.
+  /// nobody reviewed. Copilot writes typographic apostrophes, so they count as straight ones.
   static func didReview(_ body: String) -> Bool {
     let refusals = [
       "unable to review", "not able to review", "wasn't able to review", "couldn't review",
       "could not review", "cannot review", "can't review", "encountered an error",
     ]
     let lowercased = body.lowercased()
+      .replacingOccurrences(of: "\u{2019}", with: "'")
+      .replacingOccurrences(of: "\u{2018}", with: "'")
     let summary = lowercased.range(of: "<details").map { lowercased[..<$0.lowerBound] } ?? lowercased[...]
     let refuses = summary.split(whereSeparator: \.isNewline).contains { line in
       let text = line.trimmingCharacters(in: CharacterSet(charactersIn: " \t#*->_"))

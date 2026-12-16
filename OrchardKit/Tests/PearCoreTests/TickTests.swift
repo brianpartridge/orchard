@@ -476,6 +476,31 @@ import Testing
     #expect(calls.lines == ["gh \(Self.reviews)"])
   }
 
+  /// Only that PR waits for the next tick. The tick still stops a silent worker.
+  @Test func aFailedReadOfTheReviewsStopsOnlyItsPR() async throws {
+    try Data(#"{"prReviewer": "copilot"}"#.utf8).write(to: folder.settings)
+    try copilotRequests.add(
+      CopilotRequestEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .accepted)
+    )
+    try save(request(.implementer, "1", ticket: 2)) { $0.session = 4242 }
+    let lock = try #require(try store.lock(id: "old"))
+    defer { lock.unlock() }
+    var tick = tick(
+      [claimedTicket(1) { $0.status = .inReview }, claimedTicket(2)],
+      [unreviewedPullRequest()],
+      fails: "pulls/100/reviews"
+    )
+    tick.now = { minute(32) }
+
+    try await tick.run()
+
+    #expect(calls.lines == ["gh \(Self.reviews)", "pkill -TERM -g 4242"])
+    #expect(
+      calls.printed.contains("Failed: read the Copilot reviews of PR #100: gh failed with code 1: no")
+    )
+    #expect(try store.loadStop(id: "old") == RunStore.Stop(at: minute(32), reason: .silent))
+  }
+
   @Test func explainsTheFallbackOnceAndStartsTheCritic() async throws {
     let refused = CopilotRequestEvent(
       pullRequest: 100,

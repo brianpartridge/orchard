@@ -150,7 +150,7 @@ public struct Tick: Sendable {
     snapshot.prReviewer = PRReviewerSetting(file: folder.settings)
     snapshot.threadsReadAt = threadsReadAt
     let copilotRequests = try CopilotRequestStore(file: folder.copilotRequests).requests()
-    try await readCopilotReviews(into: &snapshot, requests: copilotRequests, token: token)
+    await readCopilotReviews(into: &snapshot, requests: copilotRequests, token: token)
     let space = try freeSpace()
     let hasSpace = space >= config.neededSpace
     let limitEnd = usageLimitEnd(records)
@@ -205,11 +205,12 @@ public struct Tick: Sendable {
 
   /// Adds Copilot's reviews to each PR out of draft that Copilot can review now: with the setting
   /// `copilot`, or after a request for its head commit. Other PRs cost no call.
+  /// A PR whose reviews pear cannot read waits for the next tick. The tick goes on for the rest.
   private func readCopilotReviews(
     into snapshot: inout Snapshot,
     requests: [CopilotRequest],
     token: String?
-  ) async throws {
+  ) async {
     for index in snapshot.pullRequests.indices {
       let pullRequest = snapshot.pullRequests[index]
       let isRequested = requests.contains {
@@ -218,12 +219,17 @@ public struct Tick: Sendable {
       guard !pullRequest.isDraft, pullRequest.isFromWorker(config),
         snapshot.prReviewer.reviewer == .copilot || isRequested
       else { continue }
-      snapshot.pullRequests[index].copilotReviews = try await CopilotReview.read(
-        pullRequest: pullRequest.number,
-        config: config,
-        runner: runner,
-        token: token
-      )
+      do {
+        snapshot.pullRequests[index].copilotReviews = try await CopilotReview.read(
+          pullRequest: pullRequest.number,
+          config: config,
+          runner: runner,
+          token: token
+        )
+      } catch {
+        snapshot.pullRequests[index].copilotReviews = nil
+        print("Failed: read the Copilot reviews of PR #\(pullRequest.number): \(error)")
+      }
     }
   }
 
