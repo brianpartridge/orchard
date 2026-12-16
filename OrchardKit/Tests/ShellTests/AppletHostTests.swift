@@ -1,7 +1,7 @@
 import AppletKit
 import ComposableArchitecture
 import Foundation
-import Platform
+@_spi(AppletHost) import Platform
 import SwiftUI
 import Testing
 import URLRouting
@@ -225,8 +225,12 @@ private enum NotesApplet: Applet {
 
   static func prepareDependencies(_ dependencies: inout DependencyValues) {
     dependencies.hostLog.record("prepare notes")
-    dependencies.defaultAppStorage.set("yes", forKey: "opened")
-    dependencies.notebook = Notebook(file: try? dependencies.appletFiles.url(for: "notes.sqlite"))
+    // Through `@Dependency`, not the parameter, as a helper that opens a
+    // database would: the applet's clients must already be in place.
+    @Dependency(\.appletFiles) var files
+    @Shared(.appStorage("opened")) var opened = ""
+    $opened.withLock { $0 = "yes" }
+    dependencies.notebook = Notebook(file: try? files.url(for: "notes.sqlite"))
   }
 
   static func makeSession() -> AppletSession<Text> {

@@ -12,7 +12,10 @@ extension DependencyValues {
   /// made with these values in place, so a client that logs uses the
   /// applet's logger. Nothing here touches the disk: the shell creates the
   /// sandbox directory with ``AppletPaths/createSandbox()``.
-  public mutating func scope(to id: AppletID) {
+  ///
+  /// It is SPI, so an applet cannot import it by accident and take another
+  /// applet's storage. Only the shell's host uses it.
+  @_spi(AppletHost) public mutating func scope(to id: AppletID) {
     appletLogger = .applet(id)
     let values = self
     self = Dependencies.withDependencies {
@@ -31,8 +34,9 @@ extension DependencyValues {
 
 extension AppletPaths {
   /// Creates the sandbox directory, `Application Support/Applets/<id>/`, and
-  /// the folders above it. It leaves a directory that exists as it is.
-  public func createSandbox() throws {
+  /// the folders above it. It leaves a directory that exists as it is. Only
+  /// the shell's host uses it.
+  @_spi(AppletHost) public func createSandbox() throws {
     try FileManager.default.createDirectory(at: sandbox, withIntermediateDirectories: true)
   }
 }

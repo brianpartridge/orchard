@@ -1,7 +1,7 @@
 import AppletKit
 import AppletRegistry
 import Dependencies
-import Platform
+@_spi(AppletHost) import Platform
 import SwiftUI
 import URLRouting
 
@@ -20,7 +20,10 @@ import URLRouting
 @MainActor
 final class AppletHost {
   private let registry: @MainActor @Sendable () -> [AnyApplet]
-  /// The dependencies of the code that made the host. Every scope starts from them.
+  /// The dependencies of the code that made the host. Every scope starts from
+  /// them. The live host is made the first time something reads
+  /// `\.appletHost`, so that read must not be inside an override that only
+  /// one feature means to have.
   private let base: DependencyValues.Continuation
   /// The prepared scope of each applet that opened in this process.
   private var scopes: [AppletID: DependencyValues.Continuation] = [:]
@@ -38,9 +41,7 @@ final class AppletHost {
   ///
   /// - Throws: ``AppletHostError/unknownApplet(_:)`` when no applet has this id.
   func open(_ id: AppletID) throws {
-    guard sessions[id] == nil else { return }
-    let applet = try applet(id)
-    sessions[id] = scope(of: applet).yield { applet.makeSession() }
+    _ = try session(for: id)
   }
 
   /// The root view of the applet `id`, or `nil` when it is not open.
@@ -54,9 +55,7 @@ final class AppletHost {
   /// - Returns: `false` when the applet does not recognise the link.
   /// - Throws: ``AppletHostError/unknownApplet(_:)`` when no applet has this id.
   func send(_ link: URLRequestData, to id: AppletID) throws -> Bool {
-    try open(id)
-    guard let session = sessions[id] else { return false }
-    return session.open(link)
+    try session(for: id).open(link)
   }
 
   /// Ends the session of the applet `id`. Its scope stays, so the next open
@@ -92,7 +91,20 @@ final class AppletHost {
     return applet
   }
 
+  /// The open session of the applet `id`, made inside its scope if none is open.
+  private func session(for id: AppletID) throws -> AppletSession<AnyView> {
+    if let session = sessions[id] { return session }
+    let applet = try applet(id)
+    let session = scope(of: applet).yield { applet.makeSession() }
+    sessions[id] = session
+    return session
+  }
+
   /// The scope of `applet`, prepared the first time it is asked for.
+  ///
+  /// The applet's clients are in place before `prepareDependencies(_:)` runs,
+  /// and it runs inside them. So a client that the applet makes there, and
+  /// reads through `@Dependency`, belongs to the applet too.
   private func scope(of applet: AnyApplet) -> DependencyValues.Continuation {
     let id = applet.manifest.id
     if let scope = scopes[id] { return scope }
@@ -106,10 +118,14 @@ final class AppletHost {
           // Ticket #34 shows the "Link not recognised" banner here.
           reportUnrecognizedLink: { logger.notice("The applet did not recognise a link") }
         )
-        createSandbox(for: id, in: $0)
-        applet.prepareDependencies(&$0)
       } operation: {
-        withEscapedDependencies { $0 }
+        @Dependency(\.self) var scoped
+        createSandbox(for: id, in: scoped)
+        return withDependencies {
+          applet.prepareDependencies(&$0)
+        } operation: {
+          withEscapedDependencies { $0 }
+        }
       }
     }
     scopes[id] = scope
