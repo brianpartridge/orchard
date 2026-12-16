@@ -575,8 +575,9 @@ private struct Planner {
     // pear does not save the work of a stopped shaper or planner, and the next start would fail
     // on the changes in its worktree, with no sign on GitHub.
     if subject.request.role != .designer,
-      let newest = earlier.max(by: { $0.startedAt < $1.startedAt }), newest.stoppedAt != nil,
-      newest.startedAt > since
+      // Only Brian's comment after the stop says that he looked at the worktree.
+      let newest = earlier.max(by: { $0.startedAt < $1.startedAt }), let stoppedAt = newest.stoppedAt,
+      stoppedAt > since
     {
       actions.append(subject.comment(stoppedComment(newest)))
       actions.append(subject.addLabel(Label.stuck))

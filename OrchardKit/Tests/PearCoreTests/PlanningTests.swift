@@ -76,6 +76,21 @@ import Testing
     #expect(plan([merged(70, .spec)], runs: [asked]) == [.start(planner(70, .spec))])
   }
 
+  @Test func aStoppedPlannerMakesTheMergeStuck() {
+    var stopped = run(planner(70, .spec), .judged(.unfinished))
+    stopped.stoppedAt = minute(5)
+
+    let actions = plan([merged(70, .spec)], runs: [stopped])
+
+    #expect(actions.count == 2)
+    guard case .comment(let text, on: 70) = actions.first else {
+      Issue.record("No comment on the PR: \(actions)")
+      return
+    }
+    #expect(text.contains("does not start the planner again"))
+    #expect(actions.last == .addLabel("pear:stuck", to: 70))
+  }
+
   @Test(arguments: [
     ("pear/spec-coffee", ["docs/specs/0001-coffee.md"], MergedDocument.Kind?.some(.spec)),
     ("pear/plan-coffee", ["docs/plans/0001-coffee.md"], .plan),

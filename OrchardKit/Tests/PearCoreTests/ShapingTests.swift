@@ -119,6 +119,8 @@ import Testing
     }
     #expect(text.contains("pear stopped run `run`"))
     #expect(actions.last == .addIdeaLabel("pear:stuck", to: 5))
+    // A comment from before the stop does not free it.
+    #expect(plan([idea { $0.comments = [comment("brianpartridge", 3)] }], runs: [stopped]).count == 2)
     // Brian moved the worktree aside, and wrote so.
     #expect(
       plan([idea { $0.comments = [comment("brianpartridge", 6)] }], runs: [stopped]) == [.start(shaper)]
