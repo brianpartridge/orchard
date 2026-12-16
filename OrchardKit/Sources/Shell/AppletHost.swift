@@ -100,7 +100,12 @@ final class AppletHost {
       withDependencies {
         $0.scope(to: id)
         // A whole new value: the shell has no context outside an applet to change.
-        $0.appletContext = AppletContext(id: { id })
+        let logger = $0.appletLogger
+        $0.appletContext = AppletContext(
+          id: { id },
+          // Ticket #34 shows the "Link not recognised" banner here.
+          reportUnrecognizedLink: { logger.notice("The applet did not recognise a link") }
+        )
         createSandbox(for: id, in: $0)
         applet.prepareDependencies(&$0)
       } operation: {
