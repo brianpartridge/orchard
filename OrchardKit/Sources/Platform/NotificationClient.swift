@@ -123,6 +123,19 @@ public enum NotificationClientError: Error, Equatable, Sendable {
   case notScoped
 }
 
+extension NotificationClient: DependencyKey {
+  /// The shell sets the real value in each applet's scope.
+  public static var liveValue: NotificationClient { .unscoped }
+  public static var testValue: NotificationClient { .unscoped }
+}
+
+extension DependencyValues {
+  public var notifications: NotificationClient {
+    get { self[NotificationClient.self] }
+    set { self[NotificationClient.self] = newValue }
+  }
+}
+
 extension SystemNotificationRequest {
   fileprivate init(_ notification: AppletNotification, in scope: NotificationClient.Scope) {
     self.init(

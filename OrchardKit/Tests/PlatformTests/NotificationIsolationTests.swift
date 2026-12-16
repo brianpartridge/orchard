@@ -1,3 +1,4 @@
+import Dependencies
 import Foundation
 import Testing
 
@@ -101,7 +102,7 @@ import Testing
   }
 
   @Test func outsideAnAppletEveryCallFails() async {
-    let client = NotificationClient.unscoped
+    @Dependency(\.notifications) var client
 
     await withKnownIssue {
       await #expect(throws: NotificationClientError.notScoped) {
