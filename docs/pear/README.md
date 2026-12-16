@@ -170,7 +170,7 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 
 ### Ideas, specs, plans and designs
 
-`pear` moves an idea to filed tickets, with Brian's gates between the steps. These workers do not take the place of a ticket. The shaper and the planner share one place (the worker `plan`), and the designer has one (`design`). The snapshot reads the open ideas of `orchard-inbox`, the open epics, and, with two searches, the 20 merged PRs of `pear-robot` from a `pear/spec-` branch and the 20 from a `pear/plan-` branch that changed last, in the same query. Other merged PRs cannot push a spec or a plan out of these lists, and a comment moves a PR to the front. `pear` leaves a merged PR alone when GitHub cut off its labels, because they can hide `needs:brian`.
+`pear` moves an idea to filed tickets, with Brian's gates between the steps. These workers do not take the place of a ticket. The shaper and the planner share one place (the worker `plan`), and the designer has one (`design`). The snapshot reads the open ideas of `orchard-inbox`, the open epics, and, with two searches, the 20 merged PRs of `pear-robot` from a `pear/spec-` branch and the 20 from a `pear/plan-` branch that changed last, in the same query. Other merged PRs cannot push a spec or a plan out of these lists, and a comment moves a PR to the front. `pear` leaves a merged PR alone when GitHub cut off its labels, because they can hide `needs:brian`, or its files (30 of them), because they can hide the spec or the plan. `pear status` names such a PR.
 
 | What `pear` sees | What it does |
 | --- | --- |

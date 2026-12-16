@@ -26,18 +26,21 @@ extension Snapshot {
     // The oldest change first, as with the other lists.
     let merged = (data.specs.nodes + data.plans.nodes).sorted { $0.updatedAt < $1.updatedAt }
     mergedDocuments = merged.compactMap { node in
-      guard node.repository.nameWithOwner == repo, !node.isCrossRepository,
-        let kind = MergedDocument.kind(
-          branch: node.headRefName,
-          addedFiles: node.files.nodes.filter { $0.changeType == "ADDED" }.map(\.path)
-        )
+      let found = MergedDocument.kind(
+        branch: node.headRefName,
+        addedFiles: node.files.nodes.filter { $0.changeType == "ADDED" }.map(\.path)
+      )
+      // The files that GitHub cut off can hide the document, so a PR from a spec or a plan
+      // branch stays in the list, cut off, and does not vanish.
+      let hidden = found == nil && node.files.hasMore ? MergedDocument.kind(branch: node.headRefName) : nil
+      guard node.repository.nameWithOwner == repo, !node.isCrossRepository, let kind = found ?? hidden
       else { return nil }
       return MergedDocument(
         number: node.number,
         kind: kind,
         labels: node.labels.names,
         comments: node.comments.nodes.map(Ticket.Comment.init),
-        isCutOff: node.labels.hasMore
+        isCutOff: node.labels.hasMore || hidden != nil
       )
     }
     untrustedTickets = repository.newestTickets.nodes

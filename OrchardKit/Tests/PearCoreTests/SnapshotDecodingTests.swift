@@ -292,6 +292,30 @@ import Testing
     )
   }
 
+  /// The cut-off files of #72 can hide a new plan, so it stays, and pear leaves it alone. #70 and
+  /// #71 show their document, and #73 is the PR of a ticket.
+  @Test func keepsAMergeWhoseFilesAreCutOff() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""files":{"nodes":["#,
+      with: #""files":{"pageInfo":{"hasNextPage":true},"nodes":["#
+    )
+
+    #expect(
+      snapshot.mergedDocuments == [
+        MergedDocument(number: 70, kind: .spec, labels: [], comments: []),
+        MergedDocument(number: 71, kind: .plan, labels: [], comments: []),
+        MergedDocument(number: 72, kind: .plan, labels: [], comments: [], isCutOff: true),
+        MergedDocument(number: 74, kind: .plan, labels: ["docs"], comments: [], isCutOff: true),
+      ]
+    )
+    #expect(
+      snapshot.summary.split(separator: "\n").suffix(2) == [
+        "Merged PR #72 waits for you: GitHub cut off its labels or files, so pear leaves it alone",
+        "Merged PR #74 waits for you: GitHub cut off its labels or files, so pear leaves it alone",
+      ]
+    )
+  }
+
   @Test func decodesTheEpicsWithWhoAddedALabel() throws {
     let epic = try #require(recordedSnapshot().epics.first)
 

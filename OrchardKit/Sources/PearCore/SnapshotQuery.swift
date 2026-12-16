@@ -2,8 +2,8 @@
 /// A list inside a list inside a list costs the most, so add one with care. The authors of
 /// the review threads cost 50.
 /// Each `first:` list asks for `hasNextPage`, so `Snapshot.truncated` can name it. The searches
-/// for merged PRs and the files of a merged PR do not: a cut-off list there only finds less. The
-/// labels of a merged PR do, so that the planner skips one that hides `needs:brian`.
+/// for merged PRs do not: a cut-off list there only finds less. The labels and the files of a
+/// merged PR do, so that the planner skips one that hides `needs:brian` or its document.
 /// `timelineItems` and `comments` read from the end, so they ask for `hasPreviousPage`.
 /// `assignees` does not need it, because one assignee is enough to skip a ticket.
 let snapshotQuery = """
@@ -168,7 +168,7 @@ let snapshotQuery = """
     headRefName
     labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
     comments(last: 10) { nodes { author { ...account } createdAt body } }
-    files(first: 30) { nodes { path changeType } }
+    files(first: 30) { pageInfo { hasNextPage } nodes { path changeType } }
   }
 
   fragment account on Actor { login type: __typename }

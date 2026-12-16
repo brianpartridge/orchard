@@ -42,22 +42,27 @@ public struct MergedDocument: Equatable, Sendable {
   public var labels: Set<String>
   /// The last 10, oldest first.
   public var comments: [Ticket.Comment]
-  /// GitHub cut off its labels, so they can hide `needs:brian` or `pear:stuck`. pear leaves it
-  /// alone.
+  /// GitHub cut off its labels, so they can hide `needs:brian` or `pear:stuck`, or its files,
+  /// so they can hide the document. pear leaves it alone, and `pear status` names it.
   public var isCutOff = false
 
   /// What a PR adds, from its branch and the files that it added. Nothing when it is neither.
   /// A PR that only changes a spec or a plan, such as the one that writes the issue numbers into
   /// a plan, adds no file, so it starts nothing.
   static func kind(branch: String, addedFiles: [String]) -> Kind? {
-    func adds(in folder: String) -> Bool {
-      addedFiles.contains { path in
-        path.hasPrefix(folder) && path.hasSuffix(".md") && !path.hasSuffix("/_template.md")
-          && !path.dropFirst(folder.count).contains("/")
-      }
+    guard let kind = kind(branch: branch) else { return nil }
+    let folder = kind == .spec ? "docs/specs/" : "docs/plans/"
+    let adds = addedFiles.contains { path in
+      path.hasPrefix(folder) && path.hasSuffix(".md") && !path.hasSuffix("/_template.md")
+        && !path.dropFirst(folder.count).contains("/")
     }
-    if branch.hasPrefix("pear/spec-"), adds(in: "docs/specs/") { return .spec }
-    if branch.hasPrefix("pear/plan-"), adds(in: "docs/plans/") { return .plan }
+    return adds ? kind : nil
+  }
+
+  /// What a PR from this branch can add, before pear reads its files.
+  static func kind(branch: String) -> Kind? {
+    if branch.hasPrefix("pear/spec-") { return .spec }
+    if branch.hasPrefix("pear/plan-") { return .plan }
     return nil
   }
 }
