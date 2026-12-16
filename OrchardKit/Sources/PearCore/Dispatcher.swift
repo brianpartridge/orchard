@@ -253,8 +253,10 @@ private struct Planner {
         explanation: explanation("Copilot cannot review commit \(sha): \(refusal).", pullRequest)
       )
     }
+    let isWaiting = now.timeIntervalSince(request.requestedAt) < config.copilotWait
     let retry: [Action] =
-      request.isAccepted ? [] : [.requestCopilotReview(pullRequest: pullRequest.number, sha: sha)]
+      request.isAccepted || !isWaiting
+      ? [] : [.requestCopilotReview(pullRequest: pullRequest.number, sha: sha)]
     // Unread reviews prove nothing: neither a review nor the end of the wait without one.
     guard let copilotReviews = pullRequest.copilotReviews else { return .copilot(retry) }
     let reviews = copilotReviews.filter { $0.sha == sha && $0.didReview }
@@ -267,7 +269,7 @@ private struct Planner {
       guard pullRequest.statuses[Status.prReview]?.state != state else { return .copilot([]) }
       return .copilot([.setPRReviewStatus(state, pullRequest: pullRequest.number, sha: sha)])
     }
-    if now.timeIntervalSince(request.requestedAt) >= config.copilotWait {
+    if !isWaiting {
       let minutes = Int(config.copilotWait / 60)
       return .critic(
         explanation: explanation(
