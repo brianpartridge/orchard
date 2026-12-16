@@ -217,9 +217,25 @@ import Testing
       ### 🟡 Changes recommended
 
       The upload returns nil when it encountered an error, and the parser is unable to review its own input.
+      The tick starts the critic when Copilot cannot review a commit.
+
+      <details>
+      <summary><strong>What changed in this PR</strong></summary>
+
+      - Copilot cannot review a commit after its credits run out, so the critic takes over.
+      </details>
       """
 
     #expect(CopilotReview.didReview(body))
+  }
+
+  /// One review of a commit can come before the threads, and a second one after them.
+  @Test func everyReviewOfTheCommitWaitsForItsThreads() {
+    let pullRequest = unreviewedPullRequest {
+      $0.copilotReviews = [review(), CopilotReview(sha: "aaa", submittedAt: minute(7))]
+    }
+
+    #expect(plan(reviewing: pullRequest, requests: [copilotRequest()], threadsReadAt: minute(6)) == [])
   }
 
   // MARK: The recorded reviews
