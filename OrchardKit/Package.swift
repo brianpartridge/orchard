@@ -121,6 +121,7 @@ let package = Package(
       name: "Shell",
       dependencies: [
         "AppletKit",
+        "AppletRegistry",
         "DesignSystem",
         "Platform",
         .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
@@ -129,7 +130,11 @@ let package = Package(
     ),
     .testTarget(
       name: "ShellTests",
-      dependencies: ["Shell"],
+      dependencies: [
+        "AppletKit",
+        "Platform",
+        "Shell",
+      ],
       swiftSettings: swiftSettings
     ),
   ]

@@ -1,0 +1,148 @@
+import AppletKit
+import AppletRegistry
+import Dependencies
+import Platform
+import SwiftUI
+import URLRouting
+
+/// Opens applets, each inside its own dependency scope, and keeps what is open.
+///
+/// Nothing opens at launch. The first time something asks for an applet in a
+/// process, the host creates its sandbox directory, gives its scope the
+/// applet's own clients, lets the applet add its own dependencies once, and
+/// keeps that scope until ``reset(_:)``. Its sessions are made inside that
+/// scope, so its screens and its background work share one set of
+/// dependencies.
+///
+/// The host keeps the sessions itself, because a view and a closure cannot
+/// live in TCA state. It knows nothing about what an applet keeps in its
+/// sandbox.
+@MainActor
+final class AppletHost {
+  private let registry: @MainActor @Sendable () -> [AnyApplet]
+  /// The dependencies of the code that made the host. Every scope starts from them.
+  private let base: DependencyValues.Continuation
+  /// The prepared scope of each applet that opened in this process.
+  private var scopes: [AppletID: DependencyValues.Continuation] = [:]
+  private var sessions: [AppletID: AppletSession<AnyView>] = [:]
+
+  /// - Parameter registry: Every applet that the host can open. It is read
+  ///   when an applet first opens, never at launch.
+  nonisolated init(registry: @escaping @MainActor @Sendable () -> [AnyApplet]) {
+    self.registry = registry
+    self.base = withEscapedDependencies { $0 }
+  }
+
+  /// Opens the applet `id`: prepares its scope if this process has not, then
+  /// makes its session if none is open.
+  ///
+  /// - Throws: ``AppletHostError/unknownApplet(_:)`` when no applet has this id.
+  func open(_ id: AppletID) throws {
+    guard sessions[id] == nil else { return }
+    let applet = try applet(id)
+    sessions[id] = scope(of: applet).yield { applet.makeSession() }
+  }
+
+  /// The root view of the applet `id`, or `nil` when it is not open.
+  func view(for id: AppletID) -> AnyView? {
+    sessions[id]?.rootView
+  }
+
+  /// Opens the applet `id` if necessary, then gives it `link`, the path and
+  /// query of an `orchard://<id>` link.
+  ///
+  /// - Returns: `false` when the applet does not recognise the link.
+  /// - Throws: ``AppletHostError/unknownApplet(_:)`` when no applet has this id.
+  func send(_ link: URLRequestData, to id: AppletID) throws -> Bool {
+    try open(id)
+    guard let session = sessions[id] else { return false }
+    return session.open(link)
+  }
+
+  /// Ends the session of the applet `id`. Its scope stays, so the next open
+  /// makes a new session with the same dependencies.
+  func close(_ id: AppletID) {
+    sessions[id] = nil
+  }
+
+  /// Ends the session of the applet `id` and drops its scope, so that nothing
+  /// of it holds its data. The next open prepares it again. Settings calls
+  /// this before it moves the data aside or exports it.
+  func reset(_ id: AppletID) {
+    sessions[id] = nil
+    scopes[id] = nil
+  }
+
+  /// Runs `operation` inside the scope of the applet `id`, prepared first if
+  /// necessary, as background work of the applet does.
+  ///
+  /// - Throws: ``AppletHostError/unknownApplet(_:)`` when no applet has this
+  ///   id, or what `operation` throws.
+  func withScope<Value>(
+    of id: AppletID,
+    _ operation: () async throws -> Value
+  ) async throws -> Value {
+    try await scope(of: applet(id)).yield(operation)
+  }
+
+  private func applet(_ id: AppletID) throws -> AnyApplet {
+    guard let applet = registry().first(where: { $0.manifest.id == id }) else {
+      throw AppletHostError.unknownApplet(id)
+    }
+    return applet
+  }
+
+  /// The scope of `applet`, prepared the first time it is asked for.
+  private func scope(of applet: AnyApplet) -> DependencyValues.Continuation {
+    let id = applet.manifest.id
+    if let scope = scopes[id] { return scope }
+    let scope = base.yield {
+      withDependencies {
+        $0.scope(to: id)
+        // A whole new value: the shell has no context outside an applet to change.
+        $0.appletContext = AppletContext(id: { id })
+        createSandbox(for: id, in: $0)
+        applet.prepareDependencies(&$0)
+      } operation: {
+        withEscapedDependencies { $0 }
+      }
+    }
+    scopes[id] = scope
+    return scope
+  }
+
+  /// Creates the applet's sandbox directory. When that fails, the applet still
+  /// opens: its own file calls fail and it shows its own message.
+  private func createSandbox(for id: AppletID, in dependencies: DependencyValues) {
+    do {
+      try AppletPaths(id: id, roots: dependencies.storageRoots).createSandbox()
+    } catch {
+      dependencies.appletLogger.error(
+        "Could not create the sandbox directory: \(String(describing: error), privacy: .public)"
+      )
+    }
+  }
+}
+
+enum AppletHostError: Error, Equatable, Sendable {
+  /// No applet in this build has this id.
+  case unknownApplet(AppletID)
+}
+
+extension AppletHost: DependencyKey {
+  nonisolated static var liveValue: AppletHost {
+    AppletHost { AppletRegistry.all }
+  }
+
+  /// A host with no applets. A test that opens an applet sets its own host.
+  nonisolated static var testValue: AppletHost {
+    AppletHost { [] }
+  }
+}
+
+extension DependencyValues {
+  var appletHost: AppletHost {
+    get { self[AppletHost.self] }
+    set { self[AppletHost.self] = newValue }
+  }
+}
