@@ -218,6 +218,46 @@ import Testing
     #expect(try log(record).hasSuffix("reviewed\n"))
   }
 
+  /// The agent files of the shaper and the planner ask for Fable. Opus takes over at xhigh effort.
+  @Test(arguments: [Role.shaper, .planner])
+  func theShaperAndThePlannerFallBackToOpus(role: Role) async throws {
+    _ = try save(role)
+    var main = Self.main()
+    main[".claude/agents/\(role.rawValue).md"] = "an agent"
+    let refusal = try #require(
+      Bundle.module.url(forResource: "fable-refusal", withExtension: "jsonl", subdirectory: "Fixtures")
+    )
+
+    try await supervisor(
+      claude: """
+        case "$*" in *"--model opus"*) echo shaped; exit 0 ;; esac
+        cat "\(refusal.path)"; exit 1
+        """,
+      main: main
+    ).run(id: "run")
+
+    #expect(try store.load(id: "run").usedFallbackModel)
+    let calls = try arguments()
+    #expect(calls.count == 2)
+    #expect(calls.first?.contains("--model") == false)
+    #expect(calls.last?.contains("--model opus --effort xhigh") == true)
+  }
+
+  /// The designer gets no write access to the repo.
+  @Test func theDesignerCannotWriteFilesOrUseGit() async throws {
+    _ = try save(.designer)
+    var main = Self.main()
+    main[".claude/agents/designer.md"] = "an agent"
+
+    try await supervisor(main: main).run(id: "run")
+
+    let call = try #require(try arguments().first)
+    let denied = WorkerRules.deniedToTheDesigner.map { "\"\($0)\"" }.joined(separator: ",")
+    #expect(call.contains(#""permissions":{"allow":["Read"],"deny":[\#(denied)]}"#))
+    #expect(call.contains(#""sandbox":{"allowUnsandboxedCommands":false,"enabled":true"#))
+    #expect(denied.contains(#""Bash(git *)""#))
+  }
+
   @Test func aLimitOfFableDoesNotCountWhenOpusDidTheWork() async throws {
     _ = try save(.critic, isHighRisk: true)
 

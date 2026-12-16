@@ -5,7 +5,8 @@ import Testing
 
 /// `Fixtures/snapshot.json` is recorded from the live repo. #7, #11 and #62 are real.
 /// #12 and #64 are copies of #11 and #62, with values that the real ones do not have.
-/// The commits of `defaultBranchRef`, `newestTickets` and the authors are written by hand.
+/// The commits of `defaultBranchRef`, `newestTickets` and the authors are written by hand, and so
+/// are `inbox`, `merged` and the `labelEvents` of the issues.
 @Suite struct SnapshotDecodingTests {
   @Test func decodesTicketFieldsFromTheProject() throws {
     let ticket = try #require(recordedSnapshot().tickets.first)
@@ -239,11 +240,71 @@ import Testing
       replacing: #""robotIssues":{"pageInfo":{"hasNextPage":false},"nodes":[]}"#,
       with: #"""
         "robotIssues":{"nodes":[{"number":8,"title":"","body":"","labels":{"nodes":[{"name":"ticket"}]},
-        "assignees":{"nodes":[]},"blockedBy":{"nodes":[]},"projectItems":{"nodes":[]},"comments":{"nodes":[]}}]}
+        "assignees":{"nodes":[]},"blockedBy":{"nodes":[]},"projectItems":{"nodes":[]},"comments":{"nodes":[]},
+        "labelEvents":{"nodes":[]}}]}
         """#
     )
 
     #expect(snapshot.tickets.map(\.number) == [8, 11, 12])
+  }
+
+  @Test func decodesTheIdeasOfTheInbox() throws {
+    let snapshot = try recordedSnapshot()
+
+    #expect(
+      snapshot.ideas == [
+        Idea(
+          number: 3,
+          title: "A counter for coffee",
+          labels: ["needs:brian"],
+          comments: [
+            Ticket.Comment(
+              author: "pear-robot",
+              createdAt: Date(timeIntervalSince1970: 1_797_109_200),
+              body: "1. One counter?"
+            )
+          ],
+          status: .shaping
+        )
+      ]
+    )
+    #expect(!snapshot.hasMoreIdeas)
+  }
+
+  @Test func saysWhenTheInboxHasMore() throws {
+    let snapshot = try recordedSnapshot(replacing: #""hasNextPage":false"#, with: #""hasNextPage":true"#)
+
+    #expect(snapshot.hasMoreIdeas)
+    #expect(snapshot.ideas.map(\.isCutOff) == [true])
+  }
+
+  /// #72 only changes a plan, and #73 is the PR of a ticket.
+  @Test func findsTheMergedSpecsAndPlans() throws {
+    let snapshot = try recordedSnapshot()
+
+    #expect(
+      snapshot.mergedDocuments == [
+        MergedDocument(number: 70, kind: .spec, labels: [], comments: []),
+        MergedDocument(number: 71, kind: .plan, labels: [], comments: []),
+      ]
+    )
+  }
+
+  @Test func decodesTheEpicsWithWhoAddedALabel() throws {
+    let epic = try #require(recordedSnapshot().epics.first)
+
+    #expect(epic.number == 7)
+    #expect(epic.status == .design)
+    #expect(
+      epic.labelEvents == [
+        PullRequest.LabelEvent(
+          kind: .added,
+          label: "approved:design",
+          actor: "brianpartridge",
+          createdAt: Date(timeIntervalSince1970: 1_797_105_600)
+        )
+      ]
+    )
   }
 
   @Test func ignoresThePullRequestsInOtherRepos() throws {

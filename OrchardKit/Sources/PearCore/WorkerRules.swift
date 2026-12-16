@@ -77,6 +77,7 @@ struct WorkerRules {
     guard FileManager.default.fileExists(atPath: folder.appending(path: agent).path) else {
       throw Problem.incomplete(agent)
     }
+    let settings = role == .designer ? try settings.denying(Self.deniedToTheDesigner) : settings
     return [
       "--agent", "\(Self.plugin):\(role.rawValue)",
       // No settings, hooks, plugins, agents or `AGENTS.md` of the worktree or of Brian.
@@ -91,6 +92,14 @@ struct WorkerRules {
   }
 
   // MARK: Parts
+
+  /// The designer gets no write access to the repo. Its folder is not a checkout, and these
+  /// rules take away the tools that write files, git, and the commands of `gh` and `curl` that
+  /// can change the code on GitHub. It keeps `gh issue` and `gh project` for the epic.
+  static let deniedToTheDesigner = [
+    "Edit", "Write", "NotebookEdit", "Bash(git *)", "Bash(gh api *)", "Bash(gh pr *)", "Bash(gh repo *)",
+    "Bash(gh release *)", "Bash(gh workflow *)", "Bash(curl *)",
+  ]
 
   /// `.claude` on `main`. It has the layout of a plugin, and a plugin gets its name from
   /// its folder.

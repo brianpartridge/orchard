@@ -55,6 +55,7 @@ import Testing
   private func tick(
     _ tickets: [Ticket],
     _ pullRequests: [PullRequest] = [],
+    ideas: [Idea] = [],
     newestPearCommit: String? = nil,
     freeSpace: Int = 50_000_000_000,
     fails: String? = nil,
@@ -93,7 +94,8 @@ import Testing
           tickets: tickets,
           pullRequests: pullRequests,
           truncated: [],
-          newestPearCommit: newestPearCommit
+          newestPearCommit: newestPearCommit,
+          ideas: ideas
         )
       },
       startSupervisor: { [calls, store] record in
@@ -168,6 +170,45 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: record.worktree))
     #expect(calls.printed.first == "1970-01-01T00:09:00Z 1 ready, 0 running, 0 PRs, 0 workers, 3 actions")
     #expect(calls.printed.last == "Done: Start implementer 1 for #1")
+  }
+
+  /// Nothing claims an idea. The worktree starts at `main`, and the shaper makes its branch.
+  @Test func startsTheShaperInAWorktreeOfMain() async throws {
+    let idea = Idea(number: 5, title: "An idea", labels: [], comments: [], status: .shaping)
+
+    try await tick([], ideas: [idea]).run()
+
+    #expect(calls.lines == ["start idea-5-shaper-19700101T000900Z"])
+    let record = try store.load(id: "idea-5-shaper-19700101T000900Z")
+    #expect(record.branch == "main")
+    #expect(record.worktree == folder.worktrees.appending(path: "idea-5").path)
+    #expect(record.prompt == "Shape idea #5 of the orchard-inbox repo. Follow AGENTS.md.")
+    #expect(folder.log(of: record).path.hasSuffix("logs/idea-5/idea-5-shaper-19700101T000900Z.log"))
+    #expect(calls.printed.last == "Done: Start shaper plan for idea #5")
+  }
+
+  /// Idea 1 is in the inbox repo, so a failure on ticket 1 does not stop it.
+  @Test func actsOnTheIdeaInTheInboxRepo() async throws {
+    let answered = Idea(
+      number: 1,
+      title: "An idea",
+      labels: ["needs:brian"],
+      comments: [
+        Ticket.Comment(author: "pear-robot", createdAt: minute(2), body: "Which one?"),
+        Ticket.Comment(author: "brianpartridge", createdAt: minute(3), body: "This one."),
+      ],
+      status: .shaping
+    )
+
+    try await tick([readyTicket(1)], ideas: [answered], fails: "orchard/issues/1/labels").run()
+
+    #expect(
+      calls.lines == [
+        "gh api --silent -X POST repos/brianpartridge/orchard/issues/1/labels -f labels[]=pear:claimed",
+        "gh api --silent -X DELETE repos/brianpartridge/orchard-inbox/issues/1/labels/needs:brian",
+      ]
+    )
+    #expect(calls.printed.last == "Done: Remove needs:brian from idea #1")
   }
 
   @Test func aClaimWithNoRunStartsAgain() async throws {

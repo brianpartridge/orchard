@@ -4,6 +4,8 @@ import Foundation
 public struct PearConfig: Equatable, Sendable {
   public var owner = "brianpartridge"
   public var repo = "orchard"
+  /// The private repo of ideas, which the shaper shapes. It has the same owner.
+  public var inboxRepo = "orchard-inbox"
   public var projectNumber = 3
   /// The only account whose comments answer a question.
   public var gateLogin = "brianpartridge"

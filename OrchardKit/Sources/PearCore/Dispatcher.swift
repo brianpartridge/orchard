@@ -31,6 +31,8 @@ public enum Dispatcher {
     planner.salvageStoppedRuns()
     planner.continueRunningTickets()
     planner.startReadyTickets()
+    planner.freeDesignedTickets()
+    planner.continueEarlyStages()
     return planner.actions
   }
 }
@@ -77,7 +79,7 @@ private struct Planner {
     self.runs = runs
     self.config = config
     live = runs.filter { $0.state == .live }.map(\.request)
-    working = Set(live.map { $0.pullRequest ?? $0.ticket })
+    working = Set(live.filter(\.role.worksOnTickets).map { $0.pullRequest ?? $0.ticket })
     tickets = snapshot.tickets.sorted(by: Ticket.dispatchOrder)
     let known = Set(snapshot.tickets.map(\.number) + snapshot.pullRequests.map(\.number))
     incomplete = Set(
@@ -150,6 +152,7 @@ private struct Planner {
 
   /// Nothing when the snapshot does not show enough to judge the run.
   func outcome(of run: Run) -> Run.Outcome? {
+    guard run.request.role.worksOnTickets else { return earlyOutcome(of: run) }
     guard let ticket = tickets.first(where: { $0.number == run.request.ticket }) else {
       // The ticket closed, so nobody waits for this run.
       return showsEveryItem ? .finished : nil
@@ -182,6 +185,8 @@ private struct Planner {
       // It pushed, so the PR needs a new review, or nothing is left for a shepherd.
       // Auto-merge alone proves nothing, because it can be on from an earlier run.
       return run.request.headSHA != pullRequest.headSHA || nextRole(for: pullRequest) != .shepherd
+    case .shaper, .planner, .designer:
+      return false
     }
   }
 
@@ -380,7 +385,7 @@ private struct Planner {
   /// draft. No row of the table matches then, so it starts again.
   func interruptedRole(_ ticket: Ticket, _ pullRequest: PullRequest) -> Role? {
     let numbers = sharing(ticket, pullRequest).map(\.number)
-    let runs = runs.filter { numbers.contains($0.request.ticket) }
+    let runs = runs.filter { $0.request.role.worksOnTickets && numbers.contains($0.request.ticket) }
     guard
       pullRequest.isDraft, let last = runs.max(by: { $0.startedAt < $1.startedAt }),
       last.request.role == .implementer, case .judged(let outcome) = last.state, outcome != .finished
@@ -445,7 +450,8 @@ private struct Planner {
       newest.body.contains(Lease.claimMarker(pullRequest: pullRequest.number))
     else { return false }
     return !runs.contains {
-      ($0.request.ticket == ticket.number || $0.request.pullRequest == pullRequest.number)
+      $0.request.role.worksOnTickets
+        && ($0.request.ticket == ticket.number || $0.request.pullRequest == pullRequest.number)
         && $0.startedAt >= newest.createdAt
     }
   }
@@ -458,6 +464,165 @@ private struct Planner {
           || incomplete.contains(other.number))
     }
     return Set(others.flatMap(\.body.modules).map { $0.lowercased() })
+  }
+
+  // MARK: The design gate
+
+  /// Moves each ticket in Design to Ready when Brian approved its design: he added
+  /// `approved:design` to the ticket, or to its epic. A label from anyone else does not count.
+  mutating func freeDesignedTickets() {
+    for ticket in tickets where ticket.status == .design && !incomplete.contains(ticket.number) {
+      let epic = ticket.epic.flatMap { epic in snapshot.epics.first { $0.number == epic.number } }
+      let isApproved =
+        isApprovedByBrian(ticket.labels, ticket.labelEvents)
+        || epic.map { !incomplete.contains($0.number) && isApprovedByBrian($0.labels, $0.labelEvents) }
+          ?? false
+      if isApproved { actions.append(.setStatus(.ready, ticket: ticket.number)) }
+    }
+  }
+
+  /// The issue has `approved:design`, and Brian added it the last time that someone did.
+  func isApprovedByBrian(_ labels: Set<String>, _ events: [PullRequest.LabelEvent]) -> Bool {
+    let added = events.filter { $0.kind == .added && $0.label == Label.approvedDesign }
+    return labels.contains(Label.approvedDesign)
+      && added.max(by: { $0.createdAt < $1.createdAt })?.actor == config.gateLogin
+  }
+
+  // MARK: Ideas, specs, plans and epics
+
+  /// An idea, a merged spec or plan, or an epic, for the worker that works on it.
+  struct EarlySubject {
+    /// It has no worker yet.
+    var request: WorkerRequest
+    var labels: Set<String>
+    var comments: [Ticket.Comment]
+
+    /// The actions on its issue. An idea is in the inbox repo.
+    func addLabel(_ label: String) -> Action {
+      request.role == .shaper
+        ? .addIdeaLabel(label, to: request.ticket) : .addLabel(label, to: request.ticket)
+    }
+
+    func removeLabel(_ label: String) -> Action {
+      request.role == .shaper
+        ? .removeIdeaLabel(label, from: request.ticket) : .removeLabel(label, from: request.ticket)
+    }
+
+    func comment(_ text: String) -> Action {
+      request.role == .shaper ? .commentOnIdea(text, on: request.ticket) : .comment(text, on: request.ticket)
+    }
+  }
+
+  /// Starts the shaper for each idea in Shaping, the planner for each merged spec or plan, and
+  /// the designer for each epic in Design. They do not take the place of a ticket.
+  mutating func continueEarlyStages() {
+    for idea in snapshot.ideas where idea.status == .shaping && !idea.isCutOff {
+      continueEarlyStage(
+        EarlySubject(
+          request: WorkerRequest(role: .shaper, worker: "", ticket: idea.number),
+          labels: idea.labels,
+          comments: idea.comments
+        )
+      )
+    }
+    for document in snapshot.mergedDocuments {
+      continueEarlyStage(
+        EarlySubject(
+          request: WorkerRequest(
+            role: .planner,
+            worker: "",
+            ticket: document.number,
+            document: document.kind
+          ),
+          labels: document.labels,
+          comments: document.comments
+        )
+      )
+    }
+    for epic in snapshot.epics where epic.status == .design && !incomplete.contains(epic.number) {
+      continueEarlyStage(
+        EarlySubject(
+          request: WorkerRequest(role: .designer, worker: "", ticket: epic.number),
+          labels: epic.labels,
+          comments: epic.comments
+        )
+      )
+    }
+  }
+
+  mutating func continueEarlyStage(_ subject: EarlySubject) {
+    let earlier = runs.filter { $0.request.isSameSubject(as: subject.request) }
+    // A run that pear could not judge yet can still have done the work.
+    if live.contains(where: { $0.isSameSubject(as: subject.request) })
+      || earlier.contains(where: { $0.state == .ended })
+    {
+      return
+    }
+    if subject.labels.contains(Label.needsBrian) {
+      // The work goes on in the next tick, when the label is really gone.
+      if isAnswered(subject.comments) { actions.append(subject.removeLabel(Label.needsBrian)) }
+      return
+    }
+    if subject.labels.contains(Label.stuck) { return }
+    // The planner works on each merge once. A question to Brian does not count, so his answer
+    // lets the planner go on.
+    if subject.request.role == .planner, earlier.contains(where: { $0.state == .judged(.finished) }) {
+      return
+    }
+
+    // A comment from Brian starts the count again, so that he can free a stuck subject.
+    let since = Ticket.Comment.newest(in: subject.comments, by: config.gateLogin) ?? .distantPast
+    let failed = earlier.filter { $0.state == .judged(.unfinished) && $0.startedAt > since }
+    if failed.count >= 2, let last = failed.max(by: { $0.startedAt < $1.startedAt }) {
+      actions.append(subject.comment(stuckComment(last)))
+      actions.append(subject.addLabel(Label.stuck))
+      return
+    }
+    guard let worker = freeWorker(for: subject.request.role) else { return }
+    var request = subject.request
+    request.worker = worker
+    live.append(request)
+    actions.append(.start(request))
+  }
+
+  /// Brian wrote after pear-robot's newest comment, which has the question. A question that
+  /// GitHub cut off is older than each comment that pear sees.
+  func isAnswered(_ comments: [Ticket.Comment]) -> Bool {
+    guard let answer = Ticket.Comment.newest(in: comments, by: config.gateLogin) else { return false }
+    return answer > Ticket.Comment.newest(in: comments, by: config.robotLogin) ?? .distantPast
+  }
+
+  /// Nothing when the snapshot does not show enough to judge the run.
+  ///
+  /// The shaper and the designer did their job when their idea or epic left its stage. The
+  /// planner leaves no sign that pear can read, so it did its job when `claude` ended without
+  /// an error.
+  func earlyOutcome(of run: Run) -> Run.Outcome? {
+    let number = run.request.ticket
+    switch run.request.role {
+    case .shaper:
+      guard let idea = snapshot.ideas.first(where: { $0.number == number }) else {
+        // The idea closed, so nobody waits for this run.
+        return snapshot.hasMoreIdeas ? nil : .finished
+      }
+      if idea.isCutOff { return nil }
+      if idea.labels.contains(Label.needsBrian) { return .askedBrian }
+      if idea.status != .shaping { return .finished }
+    case .designer:
+      guard let epic = snapshot.epics.first(where: { $0.number == number }) else {
+        return showsEveryItem ? .finished : nil
+      }
+      if incomplete.contains(number) { return nil }
+      if epic.labels.contains(Label.needsBrian) { return .askedBrian }
+      if epic.status != .design { return .finished }
+    case .planner:
+      let document = snapshot.mergedDocuments.first { $0.number == number }
+      if document?.labels.contains(Label.needsBrian) ?? false { return .askedBrian }
+      if run.exitCode == 0 { return .finished }
+    case .implementer, .reviewer, .critic, .shepherd:
+      return nil
+    }
+    return run.hitUsageLimit ? .hitUsageLimit : .unfinished
   }
 
   // MARK: Parts
@@ -485,12 +650,17 @@ private struct Planner {
       return
     }
 
-    guard canStart else { return }
-    let taken = live.filter { $0.role == role }.map(\.worker)
-    guard let worker = role.workers.first(where: { !taken.contains($0) }) else { return }
+    guard let worker = freeWorker(for: role) else { return }
     request.worker = worker
     live.append(request)
     actions += first + [.start(request)]
+  }
+
+  /// The name of a worker of this role that is free, when pear can start one.
+  func freeWorker(for role: Role) -> String? {
+    guard canStart else { return nil }
+    let taken = Set(live.map(\.worker))
+    return role.workers.first { !taken.contains($0) }
   }
 
   mutating func markStuck(_ ticket: Ticket, _ comment: String) {
@@ -588,7 +758,8 @@ private struct Planner {
   /// One PR can close two tickets. Only one worker at a time may use it.
   func isBusy(_ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
     live.contains {
-      $0.ticket == ticket.number || (pullRequest != nil && $0.pullRequest == pullRequest?.number)
+      $0.role.worksOnTickets
+        && ($0.ticket == ticket.number || (pullRequest != nil && $0.pullRequest == pullRequest?.number))
     }
   }
 

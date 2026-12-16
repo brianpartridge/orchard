@@ -6,14 +6,23 @@ public enum Role: String, Codable, Sendable {
   case reviewer
   case critic
   case shepherd
+  /// Shapes an idea of the inbox repo into a spec PR.
+  case shaper
+  /// Plans a merged spec, or files the tickets of a merged plan.
+  case planner
+  /// Draws the wireframes of an epic in Figma.
+  case designer
 
-  /// One name for each worker of this role that can live at the same time.
+  /// One name for each worker of this role that can live at the same time. A name belongs to
+  /// one worker of any role, so the shaper and the planner share one place.
   public var workers: [String] {
     switch self {
     case .implementer: ["1", "2"]
     case .reviewer: []
     case .critic: ["critic"]
     case .shepherd: ["shepherd"]
+    case .shaper, .planner: ["plan"]
+    case .designer: ["design"]
     }
   }
 
@@ -21,24 +30,50 @@ public enum Role: String, Codable, Sendable {
   var makesWork: Bool {
     [.implementer, .shepherd].contains(self)
   }
+
+  /// Whether a worker of this role works on a ticket. The others work on an idea, a merged
+  /// spec or plan, or an epic, and the number of their request is not a ticket.
+  var worksOnTickets: Bool {
+    [.implementer, .reviewer, .critic, .shepherd].contains(self)
+  }
 }
 
 /// One worker for pear to start.
 public struct WorkerRequest: Codable, Equatable, Sendable {
   public var role: Role
   public var worker: String
+  /// The ticket. For the shaper, the idea in the inbox repo. For the planner, the merged PR.
+  /// For the designer, the epic.
   public var ticket: Int
   /// Nothing when the ticket has no PR yet. Then `headSHA` is nothing too.
   public var pullRequest: Int?
   public var headSHA: String?
+  /// What the merged PR of a planner added. Nothing for every other role.
+  public var document: MergedDocument.Kind?
 
   /// What the worker gets to read first. Its agent file has the rest.
   public var prompt: String {
     switch (role, pullRequest) {
     case (.reviewer, let number?), (.critic, let number?): "Review PR #\(number)."
     case (.shepherd, let number?): "Work on PR #\(number) for issue #\(ticket). Follow AGENTS.md."
+    case (.shaper, _): "Shape idea #\(ticket) of the orchard-inbox repo. Follow AGENTS.md."
+    case (.planner, _) where document == .plan:
+      "File the tickets of the plan that PR #\(ticket) merged. Follow AGENTS.md."
+    case (.planner, _): "Plan the spec that PR #\(ticket) merged. Follow AGENTS.md."
+    case (.designer, _): "Draw the wireframes of epic #\(ticket). Follow AGENTS.md."
     default: "Work on issue #\(ticket). Follow AGENTS.md."
     }
+  }
+
+  /// The name of its log folder, and the start of its run id. An idea is in another repo, so its
+  /// number can also be the number of a ticket.
+  var subjectName: String {
+    role == .shaper ? "idea-\(ticket)" : "\(ticket)"
+  }
+
+  /// The same idea, merged PR or epic, for the same role.
+  func isSameSubject(as other: WorkerRequest) -> Bool {
+    role == other.role && ticket == other.ticket && document == other.document
   }
 
   /// The same job. A new commit makes a new job. A PR that closes two tickets is
@@ -86,6 +121,8 @@ public struct Run: Equatable, Sendable {
   public var stoppedAt: Date?
   /// What happened to the work of a stopped worker. Nothing until pear saved it.
   public var salvage: Salvage?
+  /// The exit code of `claude`. Nothing while it runs, or when it did not start.
+  public var exitCode: Int32?
 }
 
 /// Why pear stopped a worker.

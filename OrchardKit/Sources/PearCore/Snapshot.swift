@@ -22,6 +22,15 @@ public struct Snapshot: Equatable, Sendable {
   /// reviews of Copilot after the snapshot, so a newer review can come without its threads.
   /// Nothing when every review is older than the threads.
   public var threadsReadAt: Date?
+  /// The open ideas of the inbox repo, oldest first.
+  public var ideas: [Idea] = []
+  /// The inbox repo has more open ideas than `ideas`. This is not in `truncated`, because the
+  /// ideas do not stop the work on tickets.
+  public var hasMoreIdeas = false
+  /// The open epics of this repo, oldest first.
+  public var epics: [EpicIssue] = []
+  /// The newest merged PRs of pear-robot that added a spec or a plan.
+  public var mergedDocuments: [MergedDocument] = []
 
   /// A list that GitHub cut off.
   public struct Truncation: Equatable, Sendable, CustomStringConvertible {
@@ -77,6 +86,7 @@ extension Snapshot {
     }
     lines += cancelledJobs
     lines += truncated.map { "Not complete: GitHub has more \($0) than pear reads" }
+    if hasMoreIdeas { lines.append("Not complete: GitHub has more open ideas than pear reads") }
     return lines.joined(separator: "\n")
   }
 }

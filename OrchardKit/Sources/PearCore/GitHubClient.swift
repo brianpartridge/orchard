@@ -37,6 +37,7 @@ extension GitHubClient {
               "-F", "query=@-",
               "-f", "owner=\(config.owner)",
               "-f", "repo=\(config.repo)",
+              "-f", "inbox=\(config.inboxRepo)",
               "-f", "gate=\(config.gateLogin)",
               "-f", "robot=\(config.robotLogin)",
             ],

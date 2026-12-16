@@ -69,6 +69,17 @@ public struct WorktreeManager: Sendable {
       guard let number = request.pullRequest, let sha = request.headSHA else { throw Problem.noPullRequest }
       worktree = folder.worktrees.appending(path: "review-\(number)")
       try await prepareReview(worktree, sha)
+    case .shaper, .planner:
+      // They make their own branch. A branch of an earlier run keeps its commits.
+      let name = request.role == .shaper ? "idea-\(request.ticket)" : "plan-\(request.ticket)"
+      worktree = folder.worktrees.appending(path: name)
+      try await prepareReview(worktree, try await fetchStart(of: "main"))
+    case .designer:
+      // Not a worktree: the designer works in Figma and on GitHub, and gets no checkout to commit.
+      worktree = folder.worktrees.appending(path: "design-\(request.ticket)")
+      if try !isFolder(worktree) {
+        try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
+      }
     }
     try await leaveBuildsOutOfBackups()
     return worktree

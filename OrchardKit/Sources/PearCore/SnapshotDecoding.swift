@@ -15,6 +15,28 @@ extension Snapshot {
 
     tickets = issues.filter(\.isTicket).map { Ticket($0, projectNumber: config.projectNumber) }
     pullRequests = openPullRequests.map { PullRequest($0, repo: repo, config: config) }
+    epics = issues.filter { $0.labels.names.contains(Label.epic) }.map {
+      EpicIssue($0, projectNumber: config.projectNumber)
+    }
+    let ideaLists = [data.inbox.ownerIdeas, data.inbox.robotIdeas]
+    ideas = ideaLists.flatMap(\.nodes).sorted { $0.number < $1.number }.map {
+      Idea($0, projectNumber: config.projectNumber)
+    }
+    hasMoreIdeas = ideaLists.contains(where: \.hasMore)
+    mergedDocuments = data.robot.merged.nodes.compactMap { node in
+      guard node.repository.nameWithOwner == repo, !node.isCrossRepository,
+        let kind = MergedDocument.kind(
+          branch: node.headRefName,
+          addedFiles: node.files.nodes.filter { $0.changeType == "ADDED" }.map(\.path)
+        )
+      else { return nil }
+      return MergedDocument(
+        number: node.number,
+        kind: kind,
+        labels: node.labels.names,
+        comments: node.comments.nodes.map(Ticket.Comment.init)
+      )
+    }
     untrustedTickets = repository.newestTickets.nodes
       .filter { !config.trustedLogins.contains($0.author?.name ?? "") }
       .map(\.number)
@@ -79,13 +101,52 @@ extension Ticket {
       assignees: issue.assignees.nodes.map(\.login),
       epic: issue.parent.map { Epic(number: $0.number, labels: $0.labels.names) },
       blockers: issue.blockedBy.nodes.map { Blocker(number: $0.number, isClosed: $0.state == "CLOSED") },
-      comments: issue.comments.nodes.map {
-        Comment(author: $0.author?.name, createdAt: $0.createdAt, body: $0.body)
-      },
+      comments: issue.comments.nodes.map(Comment.init),
       status: item?.status?.name.flatMap { Status(rawValue: $0) },
       priority: item?.priority?.name.flatMap { Priority(rawValue: $0) },
       size: item?.size?.name.flatMap { Size(rawValue: $0) },
-      risk: item?.risk?.name.flatMap { Risk(rawValue: $0) }
+      risk: item?.risk?.name.flatMap { Risk(rawValue: $0) },
+      labelEvents: issue.labelEvents.nodes.map(PullRequest.LabelEvent.init)
+    )
+  }
+}
+
+extension Ticket.Comment {
+  fileprivate init(_ comment: Response.Issue.Comment) {
+    self.init(author: comment.author?.name, createdAt: comment.createdAt, body: comment.body)
+  }
+}
+
+extension PullRequest.LabelEvent {
+  fileprivate init(_ event: Response.Issue.LabelEvent) {
+    self.init(kind: .added, label: event.label.name, actor: event.actor?.login, createdAt: event.createdAt)
+  }
+}
+
+extension EpicIssue {
+  fileprivate init(_ issue: Response.Issue, projectNumber: Int) {
+    let item = issue.projectItems.nodes.first { $0.project.number == projectNumber }
+    self.init(
+      number: issue.number,
+      title: issue.title,
+      labels: issue.labels.names,
+      labelEvents: issue.labelEvents.nodes.map(PullRequest.LabelEvent.init),
+      comments: issue.comments.nodes.map(Ticket.Comment.init),
+      status: item?.status?.name.flatMap { Ticket.Status(rawValue: $0) }
+    )
+  }
+}
+
+extension Idea {
+  fileprivate init(_ issue: Response.Idea, projectNumber: Int) {
+    let item = issue.projectItems.nodes.first { $0.project.number == projectNumber }
+    self.init(
+      number: issue.number,
+      title: issue.title,
+      labels: issue.labels.names,
+      comments: issue.comments.nodes.map(Ticket.Comment.init),
+      status: item?.status?.name.flatMap { Ticket.Status(rawValue: $0) },
+      isCutOff: issue.labels.hasMore || issue.projectItems.hasMore
     )
   }
 }
@@ -186,9 +247,18 @@ private struct Response: Decodable {
   var data: Payload
 
   struct Payload: Decodable {
-    struct Robot: Decodable { var pullRequests: Connection<PullRequest> }
+    struct Robot: Decodable {
+      var pullRequests: Connection<PullRequest>
+      var merged: Connection<MergedPullRequest>
+    }
+
+    struct Inbox: Decodable {
+      var ownerIdeas: Connection<Idea>
+      var robotIdeas: Connection<Idea>
+    }
 
     var repository: Repository
+    var inbox: Inbox
     var robot: Robot
   }
 
@@ -274,6 +344,12 @@ private struct Response: Decodable {
       var body: String
     }
 
+    struct LabelEvent: Decodable {
+      var createdAt: Date
+      var actor: Account?
+      var label: Named
+    }
+
     var number: Int
     var title: String
     var body: String
@@ -283,6 +359,35 @@ private struct Response: Decodable {
     var blockedBy: Connection<Blocker>
     var projectItems: Connection<ProjectItem>
     var comments: Connection<Comment>
+    var labelEvents: Connection<LabelEvent>
+  }
+
+  struct Idea: Decodable {
+    struct ProjectItem: Decodable {
+      var project: Numbered
+      var status: Issue.ProjectItem.Option?
+    }
+
+    var number: Int
+    var title: String
+    var labels: Connection<Named>
+    var projectItems: Connection<ProjectItem>
+    var comments: Connection<Issue.Comment>
+  }
+
+  struct MergedPullRequest: Decodable {
+    struct File: Decodable {
+      var path: String
+      var changeType: String
+    }
+
+    var number: Int
+    var repository: RepositoryName
+    var isCrossRepository: Bool
+    var headRefName: String
+    var labels: Connection<Named>
+    var comments: Connection<Issue.Comment>
+    var files: Connection<File>
   }
 
   struct PullRequest: Decodable {
