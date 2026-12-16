@@ -189,11 +189,48 @@ import URLRouting
     let host = makeHost()
     try host.open("notes")
 
-    host.reset("notes")
+    try host.reset("notes")
     #expect(host.view(for: "notes") == nil)
     try host.open("notes")
 
     #expect(log.events == ["prepare notes", "session notes", "prepare notes", "session notes"])
+  }
+
+  @Test func resetIsRefusedWhileBackgroundWorkRuns() async throws {
+    let host = makeHost()
+    try host.open("notes")
+    let (started, startedContinuation) = AsyncStream<Void>.makeStream()
+    let (release, releaseContinuation) = AsyncStream<Void>.makeStream()
+    let work = Task {
+      try await host.withScope(of: "notes") {
+        startedContinuation.yield()
+        for await _ in release { break }
+      }
+    }
+    for await _ in started { break }
+
+    #expect(throws: AppletHostError.busy("notes")) {
+      try host.reset("notes")
+    }
+    #expect(host.view(for: "notes") != nil)
+    try host.open("notes")
+    #expect(log.events == ["prepare notes", "session notes"])
+
+    releaseContinuation.yield()
+    try await work.value
+    try host.reset("notes")
+    #expect(host.view(for: "notes") == nil)
+  }
+
+  @Test func failedBackgroundWorkDoesNotBlockReset() async throws {
+    let host = makeHost()
+    struct Failure: Error {}
+
+    await #expect(throws: Failure.self) {
+      try await host.withScope(of: "notes") { throw Failure() }
+    }
+
+    try host.reset("notes")
   }
 
   @Test func anUnknownAppletDoesNotOpen() {

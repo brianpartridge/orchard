@@ -28,6 +28,8 @@ final class AppletHost {
   /// The prepared scope of each applet that opened in this process.
   private var scopes: [AppletID: DependencyValues.Continuation] = [:]
   private var sessions: [AppletID: AppletSession<AnyView>] = [:]
+  /// How many ``withScope(of:_:)`` calls of each applet have not returned yet.
+  private var running: [AppletID: Int] = [:]
 
   /// - Parameter registry: Every applet that the host can open. It is read
   ///   when an applet first opens, never at launch.
@@ -71,13 +73,22 @@ final class AppletHost {
   /// Platform keeps the applet's `UserDefaults` suite object for the whole
   /// process, so that Sharing stays in step. So whoever moves the applet's
   /// settings aside does it through that suite, not by moving its file.
-  func reset(_ id: AppletID) {
+  ///
+  /// - Throws: ``AppletHostError/busy(_:)`` while background work of the
+  ///   applet still runs in its scope. Then nothing changes: dropping the scope
+  ///   would let that work write while Settings moves the data, and let the
+  ///   next open prepare a second scope beside it.
+  func reset(_ id: AppletID) throws {
+    guard running[id, default: 0] == 0 else {
+      throw AppletHostError.busy(id)
+    }
     sessions[id] = nil
     scopes[id] = nil
   }
 
   /// Runs `operation` inside the scope of the applet `id`, prepared first if
-  /// necessary, as background work of the applet does.
+  /// necessary, as background work of the applet does. Until it returns,
+  /// ``reset(_:)`` refuses this applet.
   ///
   /// - Throws: ``AppletHostError/unknownApplet(_:)`` when no applet has this
   ///   id, or what `operation` throws.
@@ -85,7 +96,10 @@ final class AppletHost {
     of id: AppletID,
     _ operation: () async throws -> Value
   ) async throws -> Value {
-    try await scope(of: applet(id)).yield(operation)
+    let scope = try scope(of: applet(id))
+    running[id, default: 0] += 1
+    defer { running[id, default: 0] -= 1 }
+    return try await scope.yield(operation)
   }
 
   private func applet(_ id: AppletID) throws -> AnyApplet {
@@ -152,6 +166,8 @@ final class AppletHost {
 enum AppletHostError: Error, Equatable, Sendable {
   /// No applet in this build has this id.
   case unknownApplet(AppletID)
+  /// Background work of this applet still runs in its scope.
+  case busy(AppletID)
 }
 
 extension AppletHost: DependencyKey {
