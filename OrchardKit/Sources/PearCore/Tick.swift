@@ -353,10 +353,13 @@ private struct Executor {
     return try store.isLive(id: id) ? session : nil
   }
 
-  /// Sends a signal to every process in the session of a live run. The supervisor ignores
-  /// SIGTERM, so that it can write down the end of `claude`.
+  /// Sends a signal to every process in the process group of a live run. The supervisor
+  /// ignores SIGTERM, so that it can write down the end of `claude`.
+  ///
+  /// `pkill` on macOS has no option for a session. The supervisor leads its session, so the
+  /// id of its session is also the id of its process group, and `claude` stays in that group.
   private func signal(_ name: String, session: Int32) async throws {
-    let result = try await tick.runner.run(Command("pkill", ["-\(name)", "-s", "\(session)"]))
+    let result = try await tick.runner.run(Command("pkill", Tick.signalArguments(name, session: session)))
     // 1 means that no process was left.
     guard [0, 1].contains(result.exitCode) else { throw Problem(description: result.message) }
   }
@@ -522,5 +525,12 @@ struct Lease: Encodable {
         \(Self.marker) \(json) -->
         """
     }
+  }
+}
+
+extension Tick {
+  /// The arguments of `pkill` that send a signal to the process group of a run.
+  static func signalArguments(_ name: String, session: Int32) -> [String] {
+    ["-\(name)", "-g", "\(session)"]
   }
 }

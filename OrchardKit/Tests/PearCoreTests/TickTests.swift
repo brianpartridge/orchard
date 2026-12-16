@@ -433,7 +433,7 @@ import Testing
 
     try await tick.run()
 
-    #expect(calls.lines == ["pkill -TERM -s 4242"])
+    #expect(calls.lines == ["pkill -TERM -g 4242"])
     #expect(try store.loadStop(id: "old") == RunStore.Stop(at: minute(32), reason: .silent))
   }
 
@@ -447,7 +447,7 @@ import Testing
 
     try await tick.run()
 
-    #expect(calls.lines == ["pkill -KILL -s 4242"])
+    #expect(calls.lines == ["pkill -KILL -g 4242"])
   }
 
   @Test func aWorkerThatWroteToItsLogGoesOn() async throws {
