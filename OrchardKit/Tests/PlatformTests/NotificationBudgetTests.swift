@@ -8,7 +8,10 @@ import Testing
 
 /// Part of the tests the shell keeps: an applet never holds more pending
 /// notifications than its budget. Never weaken them.
-@Suite struct NotificationBudgetTests {
+///
+/// Serialized, because `withMainSerialExecutor` sets one flag for the whole
+/// process, and two tests that overlap could leave it on.
+@Suite(.serialized) struct NotificationBudgetTests {
   @Test func refusesARequestOverTheBudget() async throws {
     let center = InMemoryNotificationCenter(pending: [systemRequest("a", of: "counter")])
     let quotes = notificationClient("quotes", budget: 2, on: center)

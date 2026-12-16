@@ -16,7 +16,7 @@ public struct AppletNotification: Hashable, Sendable {
   /// The deep link that a tap opens, such as `orchard://quotes/day/2026-12-11`.
   public var link: URL
   /// The applet's own name for a notification category, such as `daily`. The
-  /// shell registers categories as `<applet-id>.<name>`.
+  /// client gives it to the system as `<applet-id>.<name>`.
   public var category: String?
 
   public init(
