@@ -75,7 +75,8 @@ struct GitHubWriter {
       Command("gh", ["api", "--include", "-X", "POST", pull], environment: ["GH_TOKEN": token])
     )
     let reply = String(decoding: result.output, as: UTF8.self)
-    let code = reply.prefix { $0 != "\n" }.split(separator: " ").dropFirst().first.flatMap { Int($0) }
+    let statusLine = reply.prefix { !$0.isNewline }
+    let code = statusLine.split(whereSeparator: \.isWhitespace).dropFirst().first.flatMap { Int($0) }
     switch code {
     case 201, 409:
       return .accepted

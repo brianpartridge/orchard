@@ -33,10 +33,12 @@ import Testing
     #expect(plan(reviewing: pullRequest()) == [])
   }
 
-  /// 409 means that a review is on its way already.
-  @Test(arguments: ["HTTP/2.0 201 Created", "HTTP/2.0 409 Conflict"])
+  /// 409 means that a review is on its way already. A status line can have no reason phrase.
+  @Test(arguments: [
+    "HTTP/2.0 201 Created\n", "HTTP/2.0 409 Conflict\n", "HTTP/2.0 201\r\n", "HTTP/1.1 409\n",
+  ])
   func aPendingRequestIsNotAnError(statusLine: String) async throws {
-    let github = writer(replying: "\(statusLine)\nContent-Type: application/json\n\n{}", exitCode: 1)
+    let github = writer(replying: "\(statusLine)Content-Type: application/json\n\n{}", exitCode: 1)
 
     #expect(try await github.requestCopilotReview(pullRequest: 100) == .accepted)
     #expect(plan(reviewing: unreviewedPullRequest(), requests: [copilotRequest()]) == [])
@@ -185,12 +187,26 @@ import Testing
       "Copilot wasn't able to review any files in this pull request.",
       "Copilot encountered an error and was unable to review this pull request.",
       "<!-- ccr-overview-v2 -->\n\nCopilot was not able to review this pull request.",
+      "<!-- ccr-overview-v2 -->\n\nCopilot encountered an error and was unable to review this pull request.",
       "A text that pear does not know.",
       "",
     ]
   )
   func readsAReviewThatCouldNotRun(body: String) {
     #expect(!CopilotReview.didReview(body))
+  }
+
+  /// The overview tells what the code does, with any words.
+  @Test func aReviewThatTalksAboutErrorsCounts() {
+    let body = """
+      <!-- ccr-overview-v2 -->
+
+      ### 🟡 Changes recommended
+
+      The upload returns nil when it encountered an error, and the parser is unable to review its own input.
+      """
+
+    #expect(CopilotReview.didReview(body))
   }
 
   // MARK: The recorded reviews

@@ -460,6 +460,22 @@ import Testing
     )
   }
 
+  /// The snapshot has the threads from before the review, so it would show none.
+  @Test func aReviewFromAfterTheSnapshotWaitsForTheNextTick() async throws {
+    try copilotRequests.add(
+      CopilotRequestEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .accepted)
+    )
+    // The tick reads the snapshot at minute 9.
+    let review = """
+      [[{"user": {"login": "copilot-pull-request-reviewer[bot]", "type": "Bot"}, "body": "<!-- ccr-overview-v2 -->",
+        "commit_id": "aaa", "submitted_at": "1970-01-01T00:08:30Z", "is_copilot_code_review": true}]]
+      """
+
+    try await copilotTick(reviews: review).run()
+
+    #expect(calls.lines == ["gh \(Self.reviews)"])
+  }
+
   @Test func explainsTheFallbackOnceAndStartsTheCritic() async throws {
     let refused = CopilotRequestEvent(
       pullRequest: 100,

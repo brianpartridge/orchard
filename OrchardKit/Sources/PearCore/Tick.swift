@@ -144,10 +144,16 @@ public struct Tick: Sendable {
   private func plan(token: String?) async throws -> Plan {
     // Before the snapshot: a worker that ends between the two would look like a failure.
     let (records, runs) = try await readRuns()
+    let snapshotReadAt = now()
     var snapshot = try await snapshot(token)
     snapshot.prReviewer = PRReviewerSetting(file: folder.settings)
     let copilotRequests = try CopilotRequestStore(file: folder.copilotRequests).requests()
-    try await readCopilotReviews(into: &snapshot, requests: copilotRequests, token: token)
+    try await readCopilotReviews(
+      into: &snapshot,
+      readAt: snapshotReadAt,
+      requests: copilotRequests,
+      token: token
+    )
     let space = try freeSpace()
     let hasSpace = space >= config.neededSpace
     let limitEnd = usageLimitEnd(records)
@@ -202,11 +208,18 @@ public struct Tick: Sendable {
 
   /// Adds Copilot's reviews to each PR out of draft that Copilot can review now: with the setting
   /// `copilot`, or after a request for its head commit. Other PRs cost no call.
+  ///
+  /// A review comes with its threads, but GitHub gave the threads in the snapshot before this.
+  /// So a review from after the snapshot waits for the next tick. Without that, pear would see
+  /// the review without its threads, and set `pear/pr-review` to success. The minute is for a
+  /// clock of this Mac that is ahead of GitHub's.
   private func readCopilotReviews(
     into snapshot: inout Snapshot,
+    readAt: Date,
     requests: [CopilotRequest],
     token: String?
   ) async throws {
+    let latest = readAt.addingTimeInterval(-60)
     for index in snapshot.pullRequests.indices {
       let pullRequest = snapshot.pullRequests[index]
       let isRequested = requests.contains {
@@ -221,6 +234,7 @@ public struct Tick: Sendable {
         runner: runner,
         token: token
       )
+      .filter { $0.submittedAt < latest }
     }
   }
 

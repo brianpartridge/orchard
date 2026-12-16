@@ -56,9 +56,11 @@ extension CopilotReview {
 
   /// Every review of Copilot starts with an overview, and one that could not run says so.
   /// A text that pear does not know counts as no review, so the critic takes over after the wait.
+  /// Each phrase names Copilot, because the overview can say the same words about the code.
   static func didReview(_ body: String) -> Bool {
     let refusals = [
-      "wasn't able to review", "was not able to review", "unable to review", "encountered an error",
+      "copilot wasn't able to review", "copilot was not able to review", "copilot was unable to review",
+      "copilot encountered an error",
     ]
     let lowercased = body.lowercased()
     return lowercased.contains("<!-- ccr-overview-") && !refusals.contains { lowercased.contains($0) }
