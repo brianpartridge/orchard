@@ -22,8 +22,10 @@ public struct KeyValueStore: Sendable {
 
   /// Each call reads, checks and writes a key in one step under this lock, so
   /// a reader that moves a bad value aside cannot clear a value that a writer
-  /// has just stored. It is shared by every store, because two stores can use
-  /// the same suite.
+  /// through `KeyValueStore` has just stored. It is shared by every store,
+  /// because two stores can use the same suite. `@Shared(.appStorage)` writes
+  /// to the suite without it, but its keys cannot contain a full stop, so they
+  /// never meet versioned keys such as `settings.v1`.
   private static let lock = NSLock()
 
   /// The values in `defaults`.
@@ -57,8 +59,10 @@ public struct KeyValueStore: Sendable {
         do {
           try moveAside(raw, from: key, in: defaults)
         } catch {
-          // The value stays under `key`, so it is kept either way.
-          logger.error("Kept an undecodable value under \(key, privacy: .public) in place: \(error)")
+          // No quarantine key was free. The value stays under `key`, so it is kept either way.
+          logger.error(
+            "Kept an undecodable value under \(key, privacy: .public) in place: no free quarantine key"
+          )
         }
         return defaultValue
       }

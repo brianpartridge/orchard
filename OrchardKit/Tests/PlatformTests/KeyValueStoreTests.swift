@@ -111,20 +111,23 @@ import Testing
   @Test func aReadAndAWriteAtOnceKeepBothValues() async throws {
     let defaults = suites.defaults(for: appletID("counter"))
     let store = store(for: "counter")
-    defaults.set("eight", forKey: "settings.v1")
+    let rounds = 1...100
+    for round in rounds {
+      defaults.set("eight", forKey: "round\(round).v1")
+    }
 
+    // Each round races one read and one write on a key that holds a bad value.
     try await withThrowingTaskGroup(of: Void.self) { group in
-      for value in 1...50 {
-        group.addTask { _ = store.value(forKey: "settings.v1", default: 0) }
-        group.addTask { try store.set(value, forKey: "settings.v1") }
+      for round in rounds {
+        group.addTask { _ = store.value(forKey: "round\(round).v1", default: 0) }
+        group.addTask { try store.set(round, forKey: "round\(round).v1") }
       }
       try await group.waitForAll()
     }
 
     let moved = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("__quarantine.") }
-    #expect(moved == ["__quarantine.settings.v1.20261212T081000Z"])
-    #expect(defaults.string(forKey: "__quarantine.settings.v1.20261212T081000Z") == "eight")
-    #expect(store.value(forKey: "settings.v1", default: 0) != 0)
+    #expect(moved.count == rounds.count)
+    #expect(rounds.allSatisfy { store.value(forKey: "round\($0).v1", default: 0) == $0 })
   }
 
   @Test func aFullQuarantineKeepsTheValueInPlace() {
