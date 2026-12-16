@@ -308,12 +308,12 @@ import Testing
         MergedDocument(number: 74, kind: .plan, labels: ["docs"], comments: [], isCutOff: true),
       ]
     )
-    #expect(
-      snapshot.summary.split(separator: "\n").suffix(2) == [
-        "Merged PR #72 waits for you: GitHub cut off its labels or files, so pear leaves it alone",
-        "Merged PR #74 waits for you: GitHub cut off its labels or files, so pear leaves it alone",
-      ]
-    )
+    let waiting = snapshot.summary.split(separator: "\n").suffix(2).map(String.init)
+    let line = { (number: Int) in
+      "Merged PR #\(number) waits for you: GitHub cut off its labels or files, so pear leaves it alone."
+        + " Remove labels until it has 20 or fewer, or start the planner by hand."
+    }
+    #expect(waiting == [line(72), line(74)])
   }
 
   @Test func decodesTheEpicsWithWhoAddedALabel() throws {

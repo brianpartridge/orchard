@@ -88,7 +88,8 @@ extension Snapshot {
     lines += truncated.map { "Not complete: GitHub has more \($0) than pear reads" }
     if hasMoreIdeas { lines.append("Not complete: GitHub has more open ideas than pear reads") }
     lines += mergedDocuments.filter(\.isCutOff).map {
-      "Merged PR #\($0.number) waits for you: GitHub cut off its labels or files, so pear leaves it alone"
+      "Merged PR #\($0.number) waits for you: GitHub cut off its labels or files, so pear leaves it alone."
+        + " Remove labels until it has 20 or fewer, or start the planner by hand."
     }
     return lines.joined(separator: "\n")
   }
