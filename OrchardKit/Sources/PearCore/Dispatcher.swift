@@ -272,7 +272,11 @@ private struct Planner {
     // Copilot answered, so waiting longer brings no review.
     if copilotReviews.contains(where: { $0.sha == sha }) {
       return .critic(
-        explanation: explanation("Copilot said that it could not review commit \(sha).", pullRequest)
+        explanation: explanation(
+          "Copilot's review of commit \(sha) does not count: "
+            + "it says that Copilot could not review, or it has no overview.",
+          pullRequest
+        )
       )
     }
     if !isWaiting {

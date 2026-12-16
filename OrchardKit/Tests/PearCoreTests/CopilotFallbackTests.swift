@@ -44,7 +44,10 @@ import Testing
 
     #expect(
       plan(reviewing: couldNotReview, requests: [copilotRequest()], now: minute(10)) == [
-        explanation("Copilot said that it could not review commit aaa."), critic,
+        explanation(
+          "Copilot's review of commit aaa does not count: it says that Copilot could not review, or it has no overview."
+        ),
+        critic,
       ]
     )
   }
