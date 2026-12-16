@@ -59,6 +59,57 @@ struct GitHubWriter {
     return log.isEmpty ? nil : log
   }
 
+  enum CopilotAnswer: Equatable {
+    /// 201, or 409 because a review is on its way already.
+    case accepted
+    /// 403 or 422, for example because pear-robot has no credits left. The reason is for the PR.
+    case refused(String)
+  }
+
+  /// Asks Copilot to review the head commit of a PR. GitHub bills pear-robot, and the settings of
+  /// pear-robot choose the effort. Any other answer throws, and the next tick tries again.
+  func requestCopilotReview(pullRequest number: Int) async throws -> CopilotAnswer {
+    let pull = "repos/\(config.owner)/\(config.repo)/pulls/\(number)/copilot-code-review"
+    // With `--include`, the first line of the output has the code, also when `gh` fails.
+    let result = try await runner.run(
+      Command("gh", ["api", "--include", "-X", "POST", pull], environment: ["GH_TOKEN": token])
+    )
+    let reply = String(decoding: result.output, as: UTF8.self)
+    let code = reply.prefix { $0 != "\n" }.split(separator: " ").dropFirst().first.flatMap { Int($0) }
+    switch code {
+    case 201, 409:
+      return .accepted
+    case let code? where [403, 422].contains(code):
+      return .refused("GitHub refused the request with HTTP \(code)" + Self.reason(inReply: reply))
+    default:
+      throw GitHubError(exitCode: result.exitCode, message: result.message)
+    }
+  }
+
+  /// `failure_reason`, or else `message`, from the body after the headers. Nothing when it has neither.
+  private static func reason(inReply reply: String) -> String {
+    let body = reply.replacing("\r\n", with: "\n").split(separator: "\n\n", maxSplits: 1).dropFirst().first
+    guard let body, let decoded = try? JSONDecoder().decode(RefusalBody.self, from: Data(body.utf8)),
+      let reason = decoded.failureReason ?? decoded.message
+    else { return "" }
+    return ": \(reason)"
+  }
+
+  /// Sets the gate that the critic sets, for a commit that Copilot reviewed.
+  func setPRReviewStatus(_ state: CheckState, sha: String) async throws {
+    let description =
+      state == .success
+      ? "Copilot reviewed this commit, and none of its threads is open"
+      : "A thread of Copilot is open"
+    try await gh(
+      ["api", "--silent", "-X", "POST", "repos/\(config.owner)/\(config.repo)/statuses/\(sha)"]
+        + [
+          "-f", "state=\(state.rawValue)", "-f", "context=\(Status.prReview)", "-f",
+          "description=\(description)",
+        ]
+    )
+  }
+
   /// The bytes of a file on `main`.
   func file(_ path: String) async throws -> Data {
     let repo = "\(config.owner)/\(config.repo)"
@@ -76,6 +127,17 @@ struct GitHubWriter {
       throw GitHubError(exitCode: result.exitCode, message: result.message)
     }
     return result.output
+  }
+}
+
+/// What GitHub says when it refuses a request for a Copilot review.
+private struct RefusalBody: Decodable {
+  var failureReason: String?
+  var message: String?
+
+  private enum CodingKeys: String, CodingKey {
+    case failureReason = "failure_reason"
+    case message
   }
 }
 

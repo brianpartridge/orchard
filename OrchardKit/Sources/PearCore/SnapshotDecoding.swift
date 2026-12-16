@@ -14,7 +14,7 @@ extension Snapshot {
     let openPullRequests = data.robot.pullRequests.nodes.filter { $0.repository.nameWithOwner == repo }
 
     tickets = issues.filter(\.isTicket).map { Ticket($0, projectNumber: config.projectNumber) }
-    pullRequests = openPullRequests.map { PullRequest($0, repo: repo, trusted: config.trustedLogins) }
+    pullRequests = openPullRequests.map { PullRequest($0, repo: repo, config: config) }
     untrustedTickets = repository.newestTickets.nodes
       .filter { !config.trustedLogins.contains($0.author?.name ?? "") }
       .map(\.number)
@@ -91,13 +91,18 @@ extension Ticket {
 }
 
 extension PullRequest {
-  fileprivate init(_ node: Response.PullRequest, repo: String, trusted: Set<String>) {
+  fileprivate init(_ node: Response.PullRequest, repo: String, config: PearConfig) {
     let commit = node.commits.nodes.last?.commit
     // A push can arrive while GitHub answers. Checks of an older commit do not count.
     let contexts = (commit?.oid == node.headRefOid ? commit?.statusCheckRollup?.contexts.nodes : nil) ?? []
     let openThreads = node.reviewThreads.nodes.filter { !$0.isResolved }
     // An account that no longer exists has no name, so nobody knows who it was.
-    let trustedThreads = openThreads.filter { trusted.contains($0.comments.nodes.first?.author?.name ?? "") }
+    let trustedThreads = openThreads.filter {
+      config.trustedLogins.contains($0.comments.nodes.first?.author?.name ?? "")
+    }
+    let copilotThreads = trustedThreads.filter {
+      $0.comments.nodes.first?.author?.name == config.copilotLogin
+    }
     // The critic starts each comment with a tag. These are the ones that are not serious.
     let minorTags = ["[test]", "[design]", "[style]"]
     let bugThreads = trustedThreads.filter { thread in
@@ -134,7 +139,8 @@ extension PullRequest {
         CommitStatus(state: $0.checkState, createdAt: $0.date)
       },
       openBugThreadCount: bugThreads.count,
-      history: node.history.nodes.map { CommitResult($0.commit) }
+      history: node.history.nodes.map { CommitResult($0.commit) },
+      openCopilotThreadCount: copilotThreads.count
     )
   }
 }

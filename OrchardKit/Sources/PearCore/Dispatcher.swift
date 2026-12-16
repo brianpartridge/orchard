@@ -6,16 +6,25 @@ import Foundation
 public enum Dispatcher {
   /// - Parameters:
   ///   - runs: Every run on this Mac, also the ones that ended.
-  ///   - now: The time of the tick, for the limits of a live worker.
+  ///   - copilotRequests: What pear asked of Copilot, from `state/pr-reviews.jsonl`.
+  ///   - now: The time of the tick, for the limits of a live worker and the wait for Copilot.
   ///   - canStart: When this is false, the plan starts no worker. Everything else goes on.
   public static func plan(
     snapshot: Snapshot,
     runs: [Run],
+    copilotRequests: [CopilotRequest] = [],
     now: Date,
     canStart: Bool = true,
     config: PearConfig = PearConfig()
   ) -> [Action] {
-    var planner = Planner(snapshot: snapshot, runs: runs, now: now, canStart: canStart, config: config)
+    var planner = Planner(
+      snapshot: snapshot,
+      runs: runs,
+      copilotRequests: copilotRequests,
+      now: now,
+      canStart: canStart,
+      config: config
+    )
     planner.stopStuckRuns()
     planner.judgeEndedRuns()
     // After the judgement, and before any start: a retry may start only when the work is safe.
@@ -28,6 +37,7 @@ public enum Dispatcher {
 
 private struct Planner {
   let snapshot: Snapshot
+  let copilotRequests: [CopilotRequest]
   let now: Date
   let canStart: Bool
   let config: PearConfig
@@ -52,8 +62,16 @@ private struct Planner {
   /// the snapshot. Then only a ticket with a PR goes on.
   let showsEveryItem: Bool
 
-  init(snapshot: Snapshot, runs: [Run], now: Date, canStart: Bool, config: PearConfig) {
+  init(
+    snapshot: Snapshot,
+    runs: [Run],
+    copilotRequests: [CopilotRequest],
+    now: Date,
+    canStart: Bool,
+    config: PearConfig
+  ) {
     self.snapshot = snapshot
+    self.copilotRequests = copilotRequests
     self.now = now
     self.canStart = canStart
     self.runs = runs
@@ -194,8 +212,73 @@ private struct Planner {
       if role == nil, waitsForOwner(pullRequest) { continue }
       // A PR that waits for CI keeps its place, so that pear brings it to its merge first.
       guard takePlace(pullRequest.number), let role else { continue }
-      start(role, ticket, pullRequest)
+      guard role == .critic else {
+        start(role, ticket, pullRequest)
+        continue
+      }
+      // A PR that waits for Copilot keeps its place too.
+      switch prReview(of: pullRequest) {
+      case .critic(let explanation):
+        start(.critic, ticket, pullRequest, first: explanation.map { [$0] } ?? [])
+      case .copilot(let steps):
+        actions += steps
+      }
     }
+  }
+
+  enum PRReview {
+    /// Start the critic, after the comment that says why Copilot does not review the commit.
+    case critic(explanation: Action?)
+    /// Copilot reviews the commit. These are the next steps, and none while pear waits.
+    case copilot([Action])
+  }
+
+  /// Who reviews the head commit, when the table asks for a review. The rules are in
+  /// `docs/pear/README.md`, under "The PR reviewer".
+  ///
+  /// The reviewer of a commit does not change: a request to Copilot keeps the commit with Copilot,
+  /// and a verdict of the critic keeps it with the critic. So a new setting applies from the next
+  /// commit that has neither.
+  func prReview(of pullRequest: PullRequest) -> PRReview {
+    let sha = pullRequest.headSHA
+    guard let request = copilotRequests.last(where: { $0.pullRequest == pullRequest.number && $0.sha == sha })
+    else {
+      let verdict = pullRequest.statuses[Status.prReview].map { $0.state != .pending } ?? false
+      guard snapshot.prReviewer.reviewer == .copilot, !verdict else { return .critic(explanation: nil) }
+      return .copilot([.requestCopilotReview(pullRequest: pullRequest.number, sha: sha)])
+    }
+    if request.isExplained { return .critic(explanation: nil) }
+    if let refusal = request.refusal {
+      return .critic(
+        explanation: explanation("Copilot cannot review commit \(sha): \(refusal).", pullRequest)
+      )
+    }
+    if pullRequest.copilotReviews.contains(where: { $0.sha == sha && $0.didReview }) {
+      let state: CheckState = pullRequest.openCopilotThreadCount == 0 ? .success : .failure
+      guard pullRequest.statuses[Status.prReview]?.state != state else { return .copilot([]) }
+      return .copilot([.setPRReviewStatus(state, pullRequest: pullRequest.number, sha: sha)])
+    }
+    if now.timeIntervalSince(request.requestedAt) >= config.copilotWait {
+      let minutes = Int(config.copilotWait / 60)
+      return .critic(
+        explanation: explanation(
+          "Copilot did not review commit \(sha) within \(minutes) minutes.",
+          pullRequest
+        )
+      )
+    }
+    // GitHub did not take the last try, for example because Copilot was busy. Try again until the wait ends.
+    return .copilot(
+      request.isAccepted ? [] : [.requestCopilotReview(pullRequest: pullRequest.number, sha: sha)]
+    )
+  }
+
+  func explanation(_ reason: String, _ pullRequest: PullRequest) -> Action {
+    .explainCopilotFallback(
+      "\(reason) The Claude critic reviews it instead.",
+      pullRequest: pullRequest.number,
+      sha: pullRequest.headSHA
+    )
   }
 
   /// Asks Brian when more work on the PR does not help: CI failed on too many pushes in a row,

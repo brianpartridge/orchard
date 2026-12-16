@@ -83,6 +83,10 @@ public struct PullRequest: Equatable, Sendable {
   public var openBugThreadCount = 0
   /// The newest commits of the PR, oldest first, with what CI and the PR reviewer said.
   public var history: [CommitResult] = []
+  /// The open threads of `openThreadCount` that Copilot started.
+  public var openCopilotThreadCount = 0
+  /// Copilot's reviews of the PR. A tick reads them only when Copilot reviews the PR.
+  public var copilotReviews: [CopilotReview] = []
 
   /// What CI and the PR reviewer said about one commit.
   public struct CommitResult: Equatable, Sendable {

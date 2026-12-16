@@ -102,6 +102,44 @@ func plan(
   )
 }
 
+/// The plan for ticket 1, in review on this PR, with the setting `prReviewer`.
+func plan(
+  reviewing pullRequest: PullRequest,
+  reviewer: PRReviewerSetting.Reviewer = .copilot,
+  requests: [CopilotRequest] = [],
+  runs: [Run] = [],
+  now: Date = minute(10)
+) -> [Action] {
+  var snapshot = Snapshot(
+    tickets: [claimedTicket(1) { $0.status = .inReview }],
+    pullRequests: [pullRequest],
+    truncated: []
+  )
+  snapshot.prReviewer = PRReviewerSetting(reviewer)
+  return Dispatcher.plan(
+    snapshot: snapshot,
+    runs: runs,
+    copilotRequests: requests,
+    now: now,
+    config: .withoutWorkLimits
+  )
+}
+
+/// A PR out of draft with green CI, and no review of its head commit `aaa`.
+func unreviewedPullRequest(_ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
+  pullRequest {
+    $0.isDraft = false
+    change(&$0)
+  }
+}
+
+/// pear asked Copilot to review `aaa` of PR 100 at minute 1, and GitHub took the request.
+func copilotRequest(_ change: (inout CopilotRequest) -> Void = { _ in }) -> CopilotRequest {
+  var request = CopilotRequest(pullRequest: 100, sha: "aaa", requestedAt: minute(1), isAccepted: true)
+  change(&request)
+  return request
+}
+
 extension PearConfig {
   /// `WorkLimitTests` has the tests of the limits.
   static var withoutWorkLimits: PearConfig {
