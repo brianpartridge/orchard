@@ -269,6 +269,12 @@ private struct Planner {
       guard pullRequest.statuses[Status.prReview]?.state != state else { return .copilot([]) }
       return .copilot([.setPRReviewStatus(state, pullRequest: pullRequest.number, sha: sha)])
     }
+    // Copilot answered, so waiting longer brings no review.
+    if copilotReviews.contains(where: { $0.sha == sha }) {
+      return .critic(
+        explanation: explanation("Copilot said that it could not review commit \(sha).", pullRequest)
+      )
+    }
     if !isWaiting {
       let minutes = Int(config.copilotWait / 60)
       return .critic(

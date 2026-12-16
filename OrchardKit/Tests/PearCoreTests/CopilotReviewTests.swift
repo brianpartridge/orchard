@@ -190,7 +190,12 @@ import Testing
   @Test func aReviewThatCouldNotRunDoesNotCount() {
     let pullRequest = unreviewedPullRequest { $0.copilotReviews = [review(didReview: false)] }
 
-    #expect(plan(reviewing: pullRequest, requests: [copilotRequest()]) == [])
+    #expect(
+      !plan(reviewing: pullRequest, requests: [copilotRequest()]).contains { action in
+        if case .setPRReviewStatus = action { return true }
+        return false
+      }
+    )
   }
 
   @Test(

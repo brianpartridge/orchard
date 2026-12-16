@@ -55,7 +55,7 @@ extension CopilotReview {
   }
 
   /// Every review of Copilot starts with an overview, and one that could not run says so.
-  /// A text that pear does not know counts as no review, so the critic takes over after the wait.
+  /// A text without the overview counts as no review, so the critic takes over at once.
   ///
   /// The words of a refusal count only on a line that starts with "Copilot", before the first
   /// `<details>`. The overview can say the same words about the code, and its folded parts retell

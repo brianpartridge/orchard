@@ -36,6 +36,28 @@ import Testing
     )
   }
 
+  /// Copilot answered, so the critic does not wait for the end of the 30 minutes.
+  @Test func aReviewThatSaysCopilotCouldNotReviewStartsTheCriticAtOnce() {
+    let couldNotReview = unreviewedPullRequest {
+      $0.copilotReviews = [CopilotReview(sha: "aaa", submittedAt: minute(5), didReview: false)]
+    }
+
+    #expect(
+      plan(reviewing: couldNotReview, requests: [copilotRequest()], now: minute(10)) == [
+        explanation("Copilot said that it could not review commit aaa."), critic,
+      ]
+    )
+  }
+
+  /// Only an answer about the head commit ends the wait.
+  @Test func aReviewOfAnOlderCommitThatCouldNotRunStartsNoCritic() {
+    let older = unreviewedPullRequest {
+      $0.copilotReviews = [CopilotReview(sha: "old", submittedAt: minute(5), didReview: false)]
+    }
+
+    #expect(plan(reviewing: older, requests: [copilotRequest()], now: minute(10)) == [])
+  }
+
   /// Copilot may have reviewed the commit, so the critic does not start, and the gate stays.
   @Test func reviewsThatPearCouldNotReadStartNoCritic() {
     let unread = unreviewedPullRequest { $0.copilotReviews = nil }
