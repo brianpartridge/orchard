@@ -253,7 +253,12 @@ private struct Planner {
         explanation: explanation("Copilot cannot review commit \(sha): \(refusal).", pullRequest)
       )
     }
-    if pullRequest.copilotReviews.contains(where: { $0.sha == sha && $0.didReview }) {
+    let reviews = pullRequest.copilotReviews.filter { $0.sha == sha && $0.didReview }
+    if !reviews.isEmpty {
+      // A review from after the threads came without them, so it would look like a success.
+      // The next tick has its threads.
+      let threadsReadAt = snapshot.threadsReadAt ?? .distantFuture
+      guard reviews.contains(where: { $0.submittedAt < threadsReadAt }) else { return .copilot([]) }
       let state: CheckState = pullRequest.openCopilotThreadCount == 0 ? .success : .failure
       guard pullRequest.statuses[Status.prReview]?.state != state else { return .copilot([]) }
       return .copilot([.setPRReviewStatus(state, pullRequest: pullRequest.number, sha: sha)])

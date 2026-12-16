@@ -36,6 +36,18 @@ import Testing
     )
   }
 
+  /// A review that the threads of the snapshot do not show yet still ends the wait.
+  @Test func aReviewJustBeforeTheEndOfTheWaitStartsNoCritic() {
+    let reviewed = unreviewedPullRequest {
+      $0.copilotReviews = [CopilotReview(sha: "aaa", submittedAt: minute(30))]
+    }
+
+    #expect(
+      plan(reviewing: reviewed, requests: [copilotRequest()], threadsReadAt: minute(30), now: minute(31))
+        == []
+    )
+  }
+
   /// A late review does not take the commit back from the critic, so two reviewers never set the gate.
   @Test func commentsTheReasonOnce() {
     let explained = copilotRequest { $0.isExplained = true }

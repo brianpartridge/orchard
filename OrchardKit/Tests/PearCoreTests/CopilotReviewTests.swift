@@ -170,6 +170,17 @@ import Testing
     )
   }
 
+  /// The snapshot read the threads before the review came, so it shows none of them.
+  @Test func aReviewFromAfterTheThreadsWaitsForTheNextTick() {
+    let pullRequest = unreviewedPullRequest { $0.copilotReviews = [review()] }
+
+    #expect(plan(reviewing: pullRequest, requests: [copilotRequest()], threadsReadAt: minute(5)) == [])
+    #expect(
+      plan(reviewing: pullRequest, requests: [copilotRequest()], threadsReadAt: minute(6))
+        == [.setPRReviewStatus(.success, pullRequest: 100, sha: "aaa")]
+    )
+  }
+
   @Test func aReviewOfAnOlderCommitDoesNotCount() {
     let pullRequest = unreviewedPullRequest { $0.copilotReviews = [review(of: "old")] }
 
@@ -188,6 +199,8 @@ import Testing
       "Copilot encountered an error and was unable to review this pull request.",
       "<!-- ccr-overview-v2 -->\n\nCopilot was not able to review this pull request.",
       "<!-- ccr-overview-v2 -->\n\nCopilot encountered an error and was unable to review this pull request.",
+      "<!-- ccr-overview-v3 -->\n\nCopilot is unable to review this pull request.",
+      "<!-- ccr-overview-v2 -->\n\n### Not reviewed\n\nCOPILOT COULDN'T REVIEW the files.",
       "A text that pear does not know.",
       "",
     ]

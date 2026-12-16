@@ -108,6 +108,7 @@ func plan(
   reviewer: PRReviewerSetting.Reviewer = .copilot,
   requests: [CopilotRequest] = [],
   runs: [Run] = [],
+  threadsReadAt: Date? = nil,
   now: Date = minute(10)
 ) -> [Action] {
   var snapshot = Snapshot(
@@ -116,6 +117,7 @@ func plan(
     truncated: []
   )
   snapshot.prReviewer = PRReviewerSetting(reviewer)
+  snapshot.threadsReadAt = threadsReadAt
   return Dispatcher.plan(
     snapshot: snapshot,
     runs: runs,

@@ -1,3 +1,5 @@
+import Foundation
+
 /// Everything that pear knows about the repo at one moment.
 public struct Snapshot: Equatable, Sendable {
   /// The open issues with the label `ticket` from a trusted person, oldest first.
@@ -16,6 +18,10 @@ public struct Snapshot: Equatable, Sendable {
   public var hasMoreUntrustedTickets = false
   /// Who reviews a PR after it leaves draft, from the settings file of this tick.
   public var prReviewer = PRReviewerSetting()
+  /// The threads in this snapshot have every review from before this time. A tick reads the
+  /// reviews of Copilot after the snapshot, so a newer review can come without its threads.
+  /// Nothing when every review is older than the threads.
+  public var threadsReadAt: Date?
 
   /// A list that GitHub cut off.
   public struct Truncation: Equatable, Sendable, CustomStringConvertible {
