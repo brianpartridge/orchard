@@ -59,7 +59,11 @@ To run one from the repo, without an install: `swift run --package-path OrchardK
 
 ### pear's tests
 
-`PearCoreTests` runs with every other test in `make test-host`, and the test budget there applies to it too, with one exception. Many of its tests start real `git`, `tar` and `python3` processes, and on GitHub's runner they take 1 to 3 seconds each. So `Scripts/check-test-budget.py` gives `PearCoreTests` only the 60-second budget for the whole suite, not the 1-second budget for each test. Issue #97 makes these tests faster and then removes the exception. Every other test module keeps both budgets.
+`PearCoreTests` runs with every other test in `make test-host`, and has the same budget: 1 second for each test, 60 for the whole suite. Many of its tests start real `git`, `tar` and `python3` processes, and each process costs about four times as much on GitHub's runner as on the Mac mini. So keep their number small:
+
+- A test that needs a remote and a clone gets them from `GitRepos`. It makes them once for the test run, and each test copies them. `GitRepos.push` sets a branch of the remote without `git push`, which starts six processes.
+- `CommandRunner.local` runs git's own program, not the `xcrun` shim in `/usr/bin`.
+- `make test-host` prints the ten slowest tests, and on CI the run's page shows them as a notice.
 
 ## How pear decides what runs next
 

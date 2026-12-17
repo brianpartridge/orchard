@@ -5,8 +5,7 @@ Usage: check-test-budget.py <results.xml>
 
 `swift test --xunit-output <results.xml>` writes the XCTest results there, and the
 Swift Testing results next to it in `<results>-swift-testing.xml`. This reads both.
-The budget is in the testing skill. The modules in SUITE_BUDGET_ONLY have only the
-60-second suite budget.
+The budget is in the testing skill. It prints the slowest tests in every run.
 """
 
 from __future__ import annotations
@@ -18,16 +17,7 @@ from pathlib import Path
 
 TEST_BUDGET = 1.0
 SUITE_BUDGET = 60.0
-SLOWEST_SHOWN = 5
-
-# These test modules have only the suite budget, not the 1-second one. PearCoreTests
-# starts real git, tar and python3 processes for the Mac tool, and on GitHub's runner
-# many of its tests take 1 to 3 seconds. Issue 97 makes them faster and removes this.
-SUITE_BUDGET_ONLY = ("PearCoreTests",)
-
-
-def has_test_budget(name: str) -> bool:
-    return name.split(".", 1)[0] not in SUITE_BUDGET_ONLY
+SLOWEST_SHOWN = 10
 
 
 def result_files(path: Path) -> list[Path]:
@@ -59,20 +49,22 @@ def main(path: Path) -> int:
     total = sum(time for _, time in times)
     slowest = sorted(times, key=lambda item: item[1], reverse=True)
 
+    names = ", ".join(f"{name} ({time:.2f}s)" for name, time in slowest[:SLOWEST_SHOWN])
+    summary = f"{len(times)} tests in {total:.1f}s. Slowest: {names}"
+    print(f"check-test-budget: {summary}")
+    # A notice shows on the run's page, so the times are there also when every test passes.
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::notice title=Test times::{summary}")
+
     broken = False
     for name, time in slowest:
-        if time > TEST_BUDGET and has_test_budget(name):
+        if time > TEST_BUDGET:
             fail(f"{name} took {time:.2f}s; a test has {TEST_BUDGET:.0f} second")
             broken = True
     if total > SUITE_BUDGET:
-        names = ", ".join(f"{name} ({time:.2f}s)" for name, time in slowest[:SLOWEST_SHOWN])
-        fail(f"the host suite took {total:.1f}s; it has {SUITE_BUDGET:.0f} seconds. Slowest: {names}")
+        fail(f"the host suite took {total:.1f}s; it has {SUITE_BUDGET:.0f} seconds")
         broken = True
-
-    if broken:
-        return 1
-    print(f"check-test-budget: {len(times)} tests in {total:.1f}s")
-    return 0
+    return 1 if broken else 0
 
 
 if __name__ == "__main__":

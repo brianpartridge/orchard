@@ -196,8 +196,8 @@ class TestBudget(Tree):
         self.results(0.2, 1.25)
         result = self.check()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("PlatformTests.KeychainTests.test1()", result.stdout)
-        self.assertNotIn("test0()", result.stdout)
+        self.assertIn("x PlatformTests.KeychainTests.test1() took 1.25s", result.stdout)
+        self.assertNotIn("x PlatformTests.KeychainTests.test0()", result.stdout)
 
     def test_a_slow_suite_fails_the_budget_and_names_the_slowest_tests(self) -> None:
         # Halves add up with no rounding error.
@@ -222,22 +222,21 @@ class TestBudget(Tree):
         result = self.check(GITHUB_ACTIONS="true")
         self.assertIn("::error title=Test budget::PlatformTests.KeychainTests.test0()", result.stdout)
 
-    def test_a_slow_pear_test_has_only_the_suite_budget(self) -> None:
-        self.results(2.5, suite="PearCoreTests.SupervisorTests")
-        result = self.check()
+    def test_ci_gets_the_slowest_tests_of_a_run_that_passes(self) -> None:
+        self.results(0.25, 0.5)
+        result = self.check(GITHUB_ACTIONS="true")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("1 tests", result.stdout)
+        self.assertIn(
+            "::notice title=Test times::2 tests in 0.8s. Slowest: "
+            "PlatformTests.KeychainTests.test1() (0.50s), PlatformTests.KeychainTests.test0() (0.25s)",
+            result.stdout,
+        )
 
-    def test_slow_pear_tests_still_count_for_the_suite(self) -> None:
-        self.results(*[2.5] * 25, suite="PearCoreTests.SupervisorTests")
+    def test_every_module_has_the_test_budget(self) -> None:
+        self.results(1.5, suite="PearCoreTests.SupervisorTests")
         result = self.check()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("62.5s", result.stdout)
-        self.assertIn("PearCoreTests.SupervisorTests.test0() (2.50s)", result.stdout)
-
-    def test_only_the_pear_module_is_exempt(self) -> None:
-        self.results(2.5, suite="PearCoreTestsHelpers.SupervisorTests")
-        self.assertEqual(self.check().returncode, 1)
+        self.assertIn("x PearCoreTests.SupervisorTests.test0() took 1.50s", result.stdout)
 
 
 if __name__ == "__main__":
