@@ -12,6 +12,10 @@ public enum StorageNames {
     "\(bundleID).applet.\(id.rawValue)"
   }
 
+  /// `net.brianpartridge.orchard.shell`: the shell's own key-value suite. No
+  /// applet suite can have this name, because theirs all contain `.applet.`.
+  public static let shell = "\(bundleID).shell"
+
   /// The name that a value moved aside from `key` gets: `__quarantine.<key>.<timestamp>`.
   static func quarantine(_ key: String, movedAt: String) -> String {
     "__quarantine.\(key).\(movedAt)"

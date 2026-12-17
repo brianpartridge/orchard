@@ -23,8 +23,12 @@ struct UserDefaultsSuites: Sendable {
 
   /// The suite `net.brianpartridge.orchard.applet.<id>`, the same object each time.
   func defaults(for id: AppletID) -> UserDefaults {
-    let name = StorageNames.applet(id)
-    return opened.withValue { opened in
+    defaults(named: StorageNames.applet(id))
+  }
+
+  /// The suite `name`, the same object each time.
+  func defaults(named name: String) -> UserDefaults {
+    opened.withValue { opened in
       if let defaults = opened[name] { return defaults }
       let defaults = UncheckedSendable(open(name))
       opened[name] = defaults
