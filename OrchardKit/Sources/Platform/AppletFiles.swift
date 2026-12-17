@@ -191,6 +191,7 @@ private struct LiveAppletFiles: Sendable {
     let components = path.split(separator: "/").map(String.init).filter { $0 != "." }
     guard !components.contains("..") else { throw AppletFilesError.outsideSandbox(path) }
     guard allowingSandbox || !components.isEmpty else { throw AppletFilesError.emptyPath }
+    guard !paths.sandboxIsALink else { throw AppletFilesError.outsideSandbox(path) }
     var url = paths.sandbox
     for component in components {
       url.append(component: component)
@@ -201,12 +202,6 @@ private struct LiveAppletFiles: Sendable {
 
   private func url(of components: [String]) -> URL {
     components.reduce(paths.sandbox) { $0.appending(component: $1) }
-  }
-
-  /// Looks at the item itself, and does not follow a link.
-  private func isSymbolicLink(_ url: URL) -> Bool {
-    let attributes = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
-    return attributes?[.type] as? FileAttributeType == .typeSymbolicLink
   }
 
   private func isDirectory(_ url: URL) -> Bool {

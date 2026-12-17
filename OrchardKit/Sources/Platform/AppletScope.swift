@@ -36,7 +36,17 @@ extension AppletPaths {
   /// Creates the sandbox directory, `Application Support/Applets/<id>/`, and
   /// the folders above it. It leaves a directory that exists as it is. Only
   /// the shell's host uses it.
+  ///
+  /// It throws ``AppletSandboxError/linked`` when the sandbox or the
+  /// `Applets` folder is a symbolic link, and changes nothing. The applet's
+  /// file calls refuse such a sandbox too.
   @_spi(AppletHost) public func createSandbox() throws {
+    guard !sandboxIsALink else { throw AppletSandboxError.linked }
     try FileManager.default.createDirectory(at: sandbox, withIntermediateDirectories: true)
   }
+}
+
+@_spi(AppletHost) public enum AppletSandboxError: Error, Equatable, Sendable {
+  /// The sandbox, or the `Applets` folder above it, is a symbolic link.
+  case linked
 }
