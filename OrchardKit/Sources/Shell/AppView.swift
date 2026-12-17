@@ -18,32 +18,39 @@ struct AppView: View {
   }
 }
 
-/// An open applet, with the shell's close button over it.
+/// An open applet, with the shell's close button above it.
 private struct AppletScreen: View {
   let root: AnyView?
   let close: () -> Void
 
   var body: some View {
-    ZStack(alignment: .topLeading) {
-      root
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      Button(action: close) {
-        Label {
-          Text("Close", bundle: .module, comment: "The button that closes an applet and shows the launcher.")
-        } icon: {
-          Image(systemName: "xmark")
-        }
-        .labelStyle(.iconOnly)
-        .font(.body.weight(.semibold))
-        .padding(Spacing.small)
-        .background(.regularMaterial, in: .circle)
-        .contentShape(.circle)
+    root
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      // An inset, so the button never covers the applet's own navigation bar.
+      .safeAreaInset(edge: .top, alignment: .leading, spacing: 0) {
+        closeButton
       }
-      .buttonStyle(.plain)
-      .pointerHover()
-      // ⌘W, the Mac's shortcut for closing what is in front.
-      .keyboardShortcut("w", modifiers: .command)
-      .padding(Spacing.medium)
+  }
+
+  private var closeButton: some View {
+    Button(action: close) {
+      Label {
+        Text("Close", bundle: .module, comment: "The button that closes an applet and shows the launcher.")
+      } icon: {
+        Image(systemName: "xmark")
+      }
+      .labelStyle(.iconOnly)
+      .font(.body.weight(.semibold))
+      .padding(Spacing.small)
+      .background(.regularMaterial, in: .circle)
+      .contentShape(.circle)
     }
+    .buttonStyle(.plain)
+    .pointerHover()
+    // Escape, the key that dismisses what is presented. Not ⌘W: on Mac
+    // Catalyst the system's Close menu item uses it for the window.
+    .keyboardShortcut(.cancelAction)
+    .padding(.horizontal, Spacing.medium)
+    .padding(.vertical, Spacing.small)
   }
 }

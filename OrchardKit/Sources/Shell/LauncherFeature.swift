@@ -76,7 +76,8 @@ import SwiftUI
   @Dependency(\.appletHost) var host
   @Dependency(\.appletLogger) var logger
   @Dependency(\.currentPlatform) var platform
-  @Dependency(\.keyValueStore) var store
+  /// The shell's own suite, not an applet's.
+  @Dependency(\.keyValueStore) var shellSettings
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
@@ -89,7 +90,7 @@ import SwiftUI
         return .none
 
       case .view(.task):
-        state.order = store.value(forKey: Self.orderKey, default: LauncherOrder())
+        state.order = shellSettings.value(forKey: Self.orderKey, default: LauncherOrder())
         return .run { [host, platform] send in
           let manifests = await host.manifests
           await send(.appletsLoaded(manifests.filter { $0.platforms.contains(platform) }.map(Tile.init)))
@@ -119,7 +120,7 @@ import SwiftUI
   /// saved in the order they happened.
   private func save(_ order: LauncherOrder) {
     do {
-      try store.set(order, forKey: Self.orderKey)
+      try shellSettings.set(order, forKey: Self.orderKey)
     } catch {
       logger.error("Could not save the launcher's order: \(String(describing: error), privacy: .public)")
     }
