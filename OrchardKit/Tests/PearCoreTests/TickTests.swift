@@ -15,27 +15,11 @@ import Testing
   init() async throws {
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
-    let remote = home.url.appending(path: "remote.git").path
-    let clone = folder.clone.path
-    for arguments in [
-      ["init", "--quiet", "--bare", "--initial-branch=main", remote],
-      ["clone", "--quiet", remote, clone],
-      Self.identity + ["-C", clone, "commit", "--quiet", "--allow-empty", "-m", "First"],
-      ["-C", clone, "push", "--quiet", "origin", "HEAD:main"],
-      ["-C", clone, "push", "--quiet", "origin", "HEAD:refs/heads/pear/1-a-ticket"],
-    ] {
-      let result = try await CommandRunner.live.run(Command("git", arguments))
-      try #require(result.exitCode == 0, "\(result.message)")
-    }
-    head = try await CommandRunner.live.run(Command("git", ["-C", clone, "rev-parse", "HEAD"])).text
+    head = try await GitRepos(home: home.url, clone: folder.clone, branches: ["pear/1-a-ticket"]).first
     // Without the file, each tick prints why the PR reviewer is the critic.
     try FileManager.default.createDirectory(at: folder.root, withIntermediateDirectories: true)
     try Data(#"{"prReviewer": "claude"}"#.utf8).write(to: folder.settings)
   }
-
-  private static let identity = [
-    "-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
-  ]
 
   private var store: RunStore { RunStore(folder: folder.runs) }
 
@@ -44,7 +28,7 @@ import Testing
     WorktreeManager(
       folder: folder,
       runner: CommandRunner { command in
-        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
+        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.local.run(command)
       }
     )
   }
@@ -68,7 +52,7 @@ import Testing
       runner: CommandRunner { [calls] command in
         let line = command.arguments.joined(separator: " ")
         switch command.executable {
-        case "git": return try await CommandRunner.live.run(command)
+        case "git": return try await CommandRunner.local.run(command)
         case "tmutil": return CommandResult()
         case "security": return CommandResult(output: Data("token\n".utf8))
         // Every tick asks for the status page last. `StatusPageTests` checks the command.
@@ -682,10 +666,10 @@ import Testing
     let worktree = try await manager.prepare(request(.implementer, "1"), branch: "pear/1-a-ticket")
     let commit = Command(
       "git",
-      Self.identity + ["-C", worktree.path, "commit", "--quiet", "--allow-empty", "-m", "Work"],
+      GitRepos.identity + ["-C", worktree.path, "commit", "--quiet", "--allow-empty", "-m", "Work"],
       environment: ["GIT_COMMITTER_DATE": "@300 +0000"]
     )
-    try #require(try await CommandRunner.live.run(commit).exitCode == 0)
+    try #require(try await CommandRunner.local.run(commit).exitCode == 0)
     try save(request(.implementer, "1")) {
       $0.worktree = worktree.path
       $0.session = 4242
@@ -743,7 +727,7 @@ import Testing
       try String(contentsOf: URL(filePath: moved).appending(path: "work.txt"), encoding: .utf8) == "work"
     )
     let remote = home.url.appending(path: "remote.git").path
-    let pushed = try await CommandRunner.live.run(
+    let pushed = try await CommandRunner.local.run(
       Command("git", ["-C", remote, "show", "\(salvage.branch ?? ""):work.txt"])
     )
     #expect(pushed.text == "work")

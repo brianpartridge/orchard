@@ -19,27 +19,15 @@ import Testing
       runner: CommandRunner { command in
         // Work goes on when the Mac cannot leave a folder out of its backups.
         if command.executable == "tmutil" { throw CocoaError(.executableNotLoadable) }
-        return try await CommandRunner.live.run(command)
+        return try await CommandRunner.local.run(command)
       }
     )
-    let remote = home.url.appending(path: "remote.git").path
-    try await Self.git(["init", "--quiet", "--bare", "--initial-branch=main", remote])
-    try await Self.git(["clone", "--quiet", remote, folder.clone.path])
-    try await commit("First", in: folder.clone)
-    try await git("push", "--quiet", "origin", "HEAD:main")
-  }
-
-  @discardableResult
-  private static func git(_ arguments: [String]) async throws -> String {
-    let identity = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-    let result = try await CommandRunner.live.run(Command("git", identity + arguments))
-    try #require(result.exitCode == 0, "\(result.message)")
-    return result.text
+    try await GitRepos(home: home.url, clone: folder.clone)
   }
 
   @discardableResult
   private func git(_ arguments: String..., in directory: URL? = nil) async throws -> String {
-    try await Self.git(["-C", (directory ?? folder.clone).path] + arguments)
+    try await GitRepos.git(["-C", (directory ?? folder.clone).path] + arguments)
   }
 
   @discardableResult
@@ -83,7 +71,7 @@ import Testing
     let manager = WorktreeManager(
       folder: folder,
       runner: CommandRunner { command in
-        guard command.executable == "tmutil" else { return try await CommandRunner.live.run(command) }
+        guard command.executable == "tmutil" else { return try await CommandRunner.local.run(command) }
         calls.commands.withLock { $0.append(command) }
         return CommandResult()
       }
@@ -132,7 +120,7 @@ import Testing
 
   @Test func startsFromCommitsThatTheCloneDoesNotHave() async throws {
     let other = home.url.appending(path: "other")
-    try await Self.git(["clone", "--quiet", home.url.appending(path: "remote.git").path, other.path])
+    try await GitRepos.git(["clone", "--quiet", home.url.appending(path: "remote.git").path, other.path])
     let main = try await commit("New on main", in: other)
     try await git("push", "--quiet", "origin", "HEAD:main", in: other)
     let pushed = try await commit("New on the branch", in: other)
@@ -248,7 +236,7 @@ import Testing
 
   @Test func leavesAFolderThatIsNotAWorktreeAlone() async throws {
     // git finds this one from each folder in it.
-    try await Self.git(["init", "--quiet", home.url.path])
+    try await GitRepos.git(["init", "--quiet", home.url.path])
     let path = folder.worktrees.appending(path: "1")
     try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
 
@@ -259,7 +247,7 @@ import Testing
 
   @Test func leavesAnotherRepoAlone() async throws {
     let path = folder.worktrees.appending(path: "review-100")
-    try await Self.git(["init", "--quiet", path.path])
+    try await GitRepos.git(["init", "--quiet", path.path])
 
     await #expect(throws: WorktreeManager.Problem.notAWorktree(path.path)) {
       try await manager.prepare(review("aaa"), branch: branch)
