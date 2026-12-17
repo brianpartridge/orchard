@@ -102,7 +102,9 @@ import Testing
       $0.order.pinned = ["garden"]
     }
 
-    #expect(shellStore.value(forKey: "launcher.v1", default: LauncherOrder()) == LauncherOrder(pinned: ["garden"]))
+    #expect(
+      shellStore.value(forKey: "launcher.v1", default: LauncherOrder()) == LauncherOrder(pinned: ["garden"])
+    )
   }
 
   @Test func hidesAppletsForAnotherPlatform() async {
