@@ -57,6 +57,10 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 
 To run one from the repo, without an install: `swift run --package-path OrchardKit pear status`.
 
+### pear's tests
+
+`PearCoreTests` runs with every other test in `make test-host`, and the test budget there applies to it too, with one exception. Many of its tests start real `git`, `tar` and `python3` processes, and on GitHub's runner they take 1 to 3 seconds each. So `Scripts/check-test-budget.py` gives `PearCoreTests` only the 60-second budget for the whole suite, not the 1-second budget for each test. Issue #97 makes these tests faster and then removes the exception. Every other test module keeps both budgets.
+
 ## How pear decides what runs next
 
 `Dispatcher.plan` in `PearCore` has the rules. It gets the GitHub state and the runs on this Mac, and returns a list of actions. `pear tick` does them.

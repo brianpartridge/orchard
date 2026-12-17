@@ -170,9 +170,11 @@ def target(name: str, *dependencies: dict[str, object], kind: str = "regular") -
 class TestBudget(Tree):
     """check-test-budget.py reads the files that `swift test --xunit-output` writes."""
 
-    def results(self, *times: float, file: str = "host-swift-testing.xml") -> None:
+    def results(
+        self, *times: float, file: str = "host-swift-testing.xml", suite: str = "PlatformTests.KeychainTests"
+    ) -> None:
         cases = "".join(
-            f'<testcase classname="PearCoreTests.SupervisorTests" name="test{index}()" time="{time}"/>'
+            f'<testcase classname="{suite}" name="test{index}()" time="{time}"/>'
             for index, time in enumerate(times)
         )
         self.write(f"results/{file}", f'<?xml version="1.0"?><testsuites><testsuite name="TestResults">{cases}</testsuite></testsuites>')
@@ -194,7 +196,7 @@ class TestBudget(Tree):
         self.results(0.2, 1.25)
         result = self.check()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("PearCoreTests.SupervisorTests.test1()", result.stdout)
+        self.assertIn("PlatformTests.KeychainTests.test1()", result.stdout)
         self.assertNotIn("test0()", result.stdout)
 
     def test_a_slow_suite_fails_the_budget_and_names_the_slowest_tests(self) -> None:
@@ -203,7 +205,7 @@ class TestBudget(Tree):
         result = self.check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("60.8s", result.stdout)
-        self.assertIn("PearCoreTests.SupervisorTests.test120() (0.75s)", result.stdout)
+        self.assertIn("PlatformTests.KeychainTests.test120() (0.75s)", result.stdout)
 
     def test_xctest_results_count_too(self) -> None:
         self.results(0.1)
@@ -218,7 +220,24 @@ class TestBudget(Tree):
     def test_ci_gets_an_annotation(self) -> None:
         self.results(1.5)
         result = self.check(GITHUB_ACTIONS="true")
-        self.assertIn("::error title=Test budget::PearCoreTests.SupervisorTests.test0()", result.stdout)
+        self.assertIn("::error title=Test budget::PlatformTests.KeychainTests.test0()", result.stdout)
+
+    def test_a_slow_pear_test_has_only_the_suite_budget(self) -> None:
+        self.results(2.5, suite="PearCoreTests.SupervisorTests")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("1 tests", result.stdout)
+
+    def test_slow_pear_tests_still_count_for_the_suite(self) -> None:
+        self.results(*[2.5] * 25, suite="PearCoreTests.SupervisorTests")
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("62.5s", result.stdout)
+        self.assertIn("PearCoreTests.SupervisorTests.test0() (2.50s)", result.stdout)
+
+    def test_only_the_pear_module_is_exempt(self) -> None:
+        self.results(2.5, suite="PearCoreTestsHelpers.SupervisorTests")
+        self.assertEqual(self.check().returncode, 1)
 
 
 if __name__ == "__main__":
