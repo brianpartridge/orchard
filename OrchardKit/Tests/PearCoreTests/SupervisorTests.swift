@@ -47,6 +47,21 @@ import Testing
     )
   }
 
+  /// Runs a guard hook of these tests as Python does. On GitHub's runner, the first start of
+  /// `/usr/bin/python3` takes seconds. What pear does with each exit code is what these test.
+  private static func python(_ command: Command) throws -> CommandResult {
+    #expect(command.arguments.first == "-I")
+    #expect(command.input.contains(#""tool_name": "Bash""#))
+    let hook = try String(contentsOfFile: try #require(command.arguments.last), encoding: .utf8)
+    let exitCodes = [
+      "import sys\nsys.exit(2)": 2,
+      "import sys\nsys.exit(0)": 0,
+      // A syntax error.
+      "this is not Python": 1,
+    ]
+    return CommandResult(exitCode: Int32(try #require(exitCodes[hook])))
+  }
+
   private func supervisor(
     claude: String = "echo started",
     main: [String: String] = main(),
@@ -64,7 +79,8 @@ import Testing
           case "api repos/brianpartridge/orchard/tarball/\(Self.sha)": try await Self.archive(main)
           default: throw CocoaError(.featureUnsupported)
           }
-        case "/usr/bin/tar", "/usr/bin/python3": try await CommandRunner.live.run(command)
+        case "/usr/bin/tar": try await CommandRunner.live.run(command)
+        case "/usr/bin/python3": try Self.python(command)
         default: throw CocoaError(.executableNotLoadable)
         }
       },
