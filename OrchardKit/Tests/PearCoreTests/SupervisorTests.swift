@@ -268,7 +268,8 @@ import Testing
   @Test func theDesignerIsAllowedOnlyToReadAndToWriteItsEpic() {
     #expect(
       WorkerRules.allowedToTheDesigner == [
-        "Read", "Glob", "Grep", "Bash(gh issue view:*)", "Bash(gh issue list:*)", "Bash(gh issue comment:*)",
+        "Read", "Glob", "Grep", "WebFetch(domain:github.com)", "Bash(gh issue view:*)",
+        "Bash(gh issue list:*)", "Bash(gh issue comment:*)",
         "Bash(gh issue edit:*)", "Bash(gh project view:*)", "Bash(gh project item-list:*)",
         "Bash(gh project field-list:*)", "Bash(gh project item-edit:*)", "Bash(ls:*)", "Bash(jq:*)",
         "Bash(head:*)", "Bash(tail:*)", "Bash(wc:*)", "Bash(date:*)",

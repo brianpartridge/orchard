@@ -97,12 +97,13 @@ struct WorkerRules {
 
   /// The designer gets no write access to the repo. Its folder is not a checkout, and a worker
   /// runs only the commands that its settings allow. So the designer gets these in place of the
-  /// allow list on `main`: tools and commands that read, and of the ones that write to GitHub,
-  /// only what its agent needs for the epic. No command here writes a file or starts another
-  /// command: not `make`, which runs any command with `--eval`, and not `sort`, which writes a
-  /// file with `-o`. The `:*` form is the one of the settings on `main`.
+  /// allow list on `main`: tools and commands that read, `WebFetch` of GitHub for the spec and the
+  /// plan, and of the ones that write to GitHub, only what its agent needs for the epic. No
+  /// command here writes a file or starts another command: not `make`, which runs any command
+  /// with `--eval`, and not `sort`, which writes a file with `-o`. The `:*` form is the one of
+  /// the settings on `main`.
   static let allowedToTheDesigner =
-    ["Read", "Glob", "Grep"]
+    ["Read", "Glob", "Grep", "WebFetch(domain:github.com)"]
     + [
       "gh issue view", "gh issue list", "gh issue comment", "gh issue edit", "gh project view",
       "gh project item-list", "gh project field-list", "gh project item-edit", "ls", "jq", "head", "tail",
