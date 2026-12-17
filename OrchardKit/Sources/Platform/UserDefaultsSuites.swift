@@ -9,15 +9,27 @@ import Foundation
 /// applet cannot open another applet's suite.
 struct UserDefaultsSuites: Sendable {
   private let open: @Sendable (_ name: String) -> UserDefaults
+  /// The suites opened so far, by name. Sharing needs one object for each
+  /// suite, or `@Shared(.appStorage)` misses changes, so an applet that opens
+  /// again after a reset gets the object it had. `UserDefaults` is not marked
+  /// `Sendable`, but Apple documents it as thread-safe, so it may cross threads.
+  private let opened = LockIsolated<[String: UncheckedSendable<UserDefaults>]>([:])
 
-  /// - Parameter open: Returns the suite with the given name.
+  /// - Parameter open: Returns the suite with the given name. It is called
+  ///   once for each name.
   init(open: @escaping @Sendable (_ name: String) -> UserDefaults) {
     self.open = open
   }
 
-  /// The suite `net.brianpartridge.orchard.applet.<id>`.
+  /// The suite `net.brianpartridge.orchard.applet.<id>`, the same object each time.
   func defaults(for id: AppletID) -> UserDefaults {
-    open(StorageNames.applet(id))
+    let name = StorageNames.applet(id)
+    return opened.withValue { opened in
+      if let defaults = opened[name] { return defaults }
+      let defaults = UncheckedSendable(open(name))
+      opened[name] = defaults
+      return defaults
+    }.value
   }
 
   /// The real suites of this device.
