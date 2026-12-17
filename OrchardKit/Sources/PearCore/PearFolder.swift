@@ -38,7 +38,7 @@ public struct PearFolder: Equatable, Sendable {
   public var gitHubConfig: URL { root.appending(path: "state/gh") }
 
   public func log(of record: RunRecord) -> URL {
-    root.appending(path: "logs/\(record.request.ticket)/\(record.id).log")
+    root.appending(path: "logs/\(record.request.subjectName)/\(record.id).log")
   }
 
   /// The end of the log of a run, for the status page. `StatusFile` names it with this path.

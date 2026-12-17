@@ -128,7 +128,12 @@ public struct Retirement: Sendable {
       if !retired.contains(name) {
         do {
           // The run records name the branches of a ticket whose worktree is gone.
-          let branches = Set(records.filter { $0.request.ticket == owner.number }.map(\.branch)).sorted()
+          // The number of a shaper, planner or designer is not a ticket.
+          let branches = Set(
+            records.filter { $0.request.role.worksOnTickets && $0.request.ticket == owner.number }.map(
+              \.branch
+            )
+          ).sorted()
           guard try await mergedHead(of: owner, branches: { branches }) != nil else { continue }
         } catch {
           // The next tick asks again.

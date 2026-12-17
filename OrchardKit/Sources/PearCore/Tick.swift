@@ -273,7 +273,8 @@ public struct Tick: Sendable {
           hitUsageLimit: record.usageLimitEndsAt != nil,
           lastActivity: isLive ? await lastActivity(of: record) : nil,
           stoppedAt: try store.loadStop(id: id)?.at,
-          salvage: record.salvage
+          salvage: record.salvage,
+          exitCode: record.exitCode
         )
       )
     }
@@ -300,8 +301,9 @@ private struct Executor {
   let plan: Tick.Plan
   let github: GitHubWriter
   let token: String
-  /// The issues and PRs with an action that failed. Their later actions wait for the next tick.
-  var failed: Set<Int> = []
+  /// The issues and PRs with an action that failed, by `key(of:)`. Their later actions wait for
+  /// the next tick.
+  var failed: Set<String> = []
   /// The tickets that this plan claims.
   var claimed: Set<Int> = []
 
@@ -384,6 +386,12 @@ private struct Executor {
       try copilotRequests.add(
         CopilotRequestEvent(pullRequest: number, sha: sha, at: tick.now(), event: .explained)
       )
+    case .addIdeaLabel(let label, let number):
+      try await github.addLabel(label, to: number, repo: tick.config.inboxRepo)
+    case .removeIdeaLabel(let label, let number):
+      try await github.removeLabel(label, from: number, repo: tick.config.inboxRepo)
+    case .commentOnIdea(let text, let number):
+      try await github.comment(text, on: number, repo: tick.config.inboxRepo)
     }
   }
 
@@ -456,6 +464,10 @@ private struct Executor {
   /// The order is important. After a stop between two steps, the next tick sees a claim
   /// with no run, and starts it again.
   private func start(_ request: WorkerRequest) async throws {
+    guard request.role.worksOnTickets else {
+      try await startEarly(request)
+      return
+    }
     guard let ticket = plan.snapshot.tickets.first(where: { $0.number == request.ticket }) else {
       throw Problem(description: "#\(request.ticket) is not in the snapshot.")
     }
@@ -504,10 +516,37 @@ private struct Executor {
     try tick.startSupervisor(record)
   }
 
+  /// Starts the shaper, the planner or the designer. They make their own branches, so the
+  /// worktree starts at `main`, and nothing claims an issue: the records on this Mac say what runs.
+  private func startEarly(_ request: WorkerRequest) async throws {
+    let startedAt = tick.now()
+    let time = startedAt.formatted(Date.ISO8601FormatStyle(dateSeparator: .omitted, timeSeparator: .omitted))
+    let id = "\(request.subjectName)-\(request.role.rawValue)-\(time)"
+    let store = RunStore(folder: tick.folder.runs)
+    guard try !store.ids().contains(id) else { throw Problem(description: "The run \(id) exists.") }
+    let branch = "main"
+    let worktree = try await WorktreeManager(folder: tick.folder, runner: tick.runner)
+      .prepare(request, branch: branch)
+    let record = RunRecord(
+      id: id,
+      request: request,
+      branch: branch,
+      worktree: worktree.path,
+      prompt: request.prompt,
+      isHighRisk: false,
+      startedAt: startedAt
+    )
+    try store.save(record)
+    try tick.startSupervisor(record)
+  }
+
+  /// The records of the work on tickets. The number of another record is not a ticket.
+  private var ticketRecords: [RunRecord] { plan.records.filter(\.request.role.worksOnTickets) }
+
   /// A stop after the label leaves a claim with no comment. The next tick adds it.
   private func needsLease(_ ticket: Ticket) -> Bool {
     claimed.contains(ticket.number)
-      || !plan.records.contains { $0.request.ticket == ticket.number }
+      || !ticketRecords.contains { $0.request.ticket == ticket.number }
         && !ticket.comments.contains {
           $0.author == tick.config.robotLogin && $0.body.contains(Lease.marker)
         }
@@ -515,7 +554,7 @@ private struct Executor {
 
   /// Brian can change the title of a ticket after the first run.
   private func branch(of ticket: Ticket) -> String {
-    plan.records.filter { $0.request.ticket == ticket.number }
+    ticketRecords.filter { $0.request.ticket == ticket.number }
       .max { $0.startedAt < $1.startedAt }?.branch
       ?? WorktreeManager.branch(ticket: ticket.number, title: ticket.title)
   }
@@ -534,26 +573,33 @@ private struct Executor {
     return file
   }
 
-  /// The numbers of the action, with each PR of a ticket and each ticket of a PR.
-  private func related(to action: Action) -> Set<Int> {
+  /// The issues and PRs of the action, with each PR of a ticket and each ticket of a PR. An idea
+  /// is in another repo, so its key is apart from the numbers of this repo.
+  private func related(to action: Action) -> Set<String> {
     var numbers: Set<Int>
     switch action {
     case .finishRun(let id, _), .stopRun(let id, _), .killRun(let id), .salvageRun(let id):
-      let request = plan.records.first { $0.id == id }?.request
-      numbers = Set([request?.ticket, request?.pullRequest].compactMap(\.self))
+      guard let request = plan.records.first(where: { $0.id == id })?.request else { return [] }
+      if request.role == .shaper { return [Self.ideaKey(request.ticket)] }
+      numbers = Set([request.ticket, request.pullRequest].compactMap(\.self))
     case .start(let request):
+      if request.role == .shaper { return [Self.ideaKey(request.ticket)] }
       numbers = Set([request.ticket, request.pullRequest].compactMap(\.self))
     case .addLabel(_, let number), .removeLabel(_, let number), .comment(_, let number),
       .setStatus(_, let number), .requestCopilotReview(let number, _), .setPRReviewStatus(_, let number, _),
       .explainCopilotFallback(_, let number, _):
       numbers = [number]
+    case .addIdeaLabel(_, let number), .removeIdeaLabel(_, let number), .commentOnIdea(_, let number):
+      return [Self.ideaKey(number)]
     }
     for pullRequest in plan.snapshot.pullRequests where pullRequest.isFromWorker(tick.config) {
       let group = Set(pullRequest.closingIssues + [pullRequest.number])
       if !group.isDisjoint(with: numbers) { numbers.formUnion(group) }
     }
-    return numbers
+    return Set(numbers.map { "#\($0)" })
   }
+
+  private static func ideaKey(_ number: Int) -> String { "idea #\(number)" }
 }
 
 /// Says on GitHub which worker has a ticket. The second line is for programs.

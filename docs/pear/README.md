@@ -35,9 +35,9 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | --- | --- |
 | `~/Development/orchard` | The main clone; `pear` and Claude Desktop run here |
 | `~/Development/orchard-inbox` | The private idea inbox |
-| `~/Development/pear/worktrees/<issue>` | One git worktree per running ticket |
+| `~/Development/pear/worktrees/<issue>` | One git worktree per running ticket. The shaper, the planner and the designer use `idea-<idea>`, `plan-<PR>` and `design-<epic>`. |
 | `~/Development/pear/builds/<worktree>` | The build products of one worktree. `pear` runs `tmutil addexclusion` on `builds`, so Time Machine skips them. |
-| `~/Development/pear/logs/<issue>/` | Run logs |
+| `~/Development/pear/logs/<issue>/` | Run logs. The logs of the shaper are in `logs/idea-<idea>/`, because an idea is in another repo. |
 | `~/Development/pear/quarantine/` | Everything `Scripts/pear-trash` and salvage moved aside |
 | `~/Development/pear/www/` | The status page, `status.json` and run log tails |
 | `~/Development/pear/settings.json` | The owner's settings of pear. See *The PR reviewer*. |
@@ -168,6 +168,24 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 | All green and auto-merge is off | Start the shepherd |
 | Anything else, such as a wait for CI or an approval | Wait |
 
+### Ideas, specs, plans and designs
+
+`pear` moves an idea to filed tickets, with Brian's gates between the steps. These workers do not take the place of a ticket. The shaper and the planner share one place (the worker `plan`), and the designer has one (`design`). The snapshot reads the open ideas of `orchard-inbox`, the open epics, and, with two searches, the 20 merged PRs of `pear-robot` from a `pear/spec-` branch and the 20 from a `pear/plan-` branch that changed last, in the same query. Other merged PRs cannot push a spec or a plan out of these lists, and a comment moves a PR to the front. `pear` leaves a merged PR alone when GitHub cut off its labels, because they can hide `needs:brian`, or its files (30 of them), because they can hide the spec or the plan. `pear status` names such a PR.
+
+| What `pear` sees | What it does |
+| --- | --- |
+| An idea in `orchard-inbox` with the Status Shaping | Starts the shaper. It did its job when the idea left Shaping, or asked with `needs:brian`. |
+| A merged PR of `pear-robot` from a branch `pear/spec-<slug>` that added a file in `docs/specs/` | Starts the planner, which writes the plan. |
+| A merged PR from a branch `pear/plan-<slug>` that added a file in `docs/plans/` | Starts the planner, which files the tickets. A PR that only changes a plan, such as the one with the issue numbers, starts nothing. |
+| An epic (label `epic`) with the Status Design | Starts the designer. It did its job when the epic left Design, or asked with `needs:brian`. |
+| A ticket in Design, with `approved:design` on it or on its epic | Sets the ticket to Ready, when Brian added the label the last time that someone added it. `pear` reads the last 20 labels that someone added to each issue. |
+
+- **The planner works on each merge once.** Its run records on this Mac say so. It did its job when `claude` ended without an error, because a plan PR or new tickets leave no sign that `pear` can tie to the merge.
+- **A question** works as for a ticket: when Brian comments after pear-robot's newest comment on the idea, the merged PR or the epic, `pear` removes `needs:brian`, and the worker starts again in the next tick. For an idea, the comment and the label are in `orchard-inbox`.
+- **A worker that ends two times before it did its job** gives the idea, the merged PR or the epic `pear:stuck` and a comment with the end of the log. A comment from Brian starts the count again.
+- **The worktree** of the shaper and the planner starts at `main` from GitHub, with no branch. The worker makes `pear/spec-<slug>` or `pear/plan-<slug>`. A branch of an earlier run stays, and a worktree with changes stays as it is, so the next start fails and says why. `pear` neither saves nor retires these worktrees. So when `pear` stopped a shaper or a planner because it was silent or ran too long, the idea or the merged PR gets `pear:stuck` and a comment: look at the worktree, move it aside, then comment and remove the label. A stopped designer starts again, because its folder holds no work.
+- **The designer gets no write access to the repo.** Its folder `design-<epic>` is not a checkout. A worker runs only the commands that its settings allow, and the designer gets its own allow list in place of the one on `main`: Read, Glob, Grep, WebFetch of `github.com` (for the spec and the plan), `gh issue view`, `gh issue list`, `gh project view`, `gh project item-list`, `gh project field-list`, `ls`, `jq`, `head`, `tail`, `wc` and `date`, and of the writes to GitHub, the three that it needs for the epic: `gh issue comment`, `gh issue edit` and `gh project item-edit`. So it has no `make`, `git`, `swift`, `xcodebuild`, `mkdir`, `touch`, `cp`, `mv` or script of the repo. As a second layer, its settings deny Edit, Write, `git`, `gh api`, `gh pr`, `gh repo`, `gh release`, `gh workflow`, `curl`, `gh issue create`, `gh issue close` and every command of `gh project` that writes, apart from `gh project item-edit`. The token of `pear-robot` can still write the repo, and those three commands reach every issue, not only the epic. Only a token without write access closes that.
+
 **The usage limit.** When the usage limit of Claude stops a run, the record gets the time when the limit ends. `pear` does not count the run as a failure, and starts nothing until that time. If you know that the limit ended early, run `pear tick --ignore-usage-limit` once.
 
 **The reserve.** `pear` keeps 10% of each usage window for you, such as the window for five hours and the window for a week. Each run records the newest use of the windows that Claude reports. When the newest record shows 90% or more of a window, `pear` starts nothing until that window resets. A run that already works goes on. `pear` sees only what its own runs report, so your own use since the last run does not count until the next run ends. `pear tick --ignore-usage-limit` starts a run anyway.
@@ -242,7 +260,7 @@ The worker gets only these variables:
 
 | Role | Normal run | When Claude Code refuses a Fable run |
 | --- | --- | --- |
-| shaper, planner | Fable at default effort (the agent file) | `--model opus --effort xhigh`, and the PR gets `model:fallback` |
+| shaper, planner | Fable at default effort (the agent file) | `--model opus --effort xhigh`. They have no PR, so no label says so; the run record does. |
 | critic | the agent file: Opus, high effort | none needed |
 | critic on `risk:high` | `--model fable`, with the agent file's high effort | the agent file, and the PR gets `model:fallback` |
 | designer, implementer, shepherd | the agent file | none needed |

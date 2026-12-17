@@ -11,19 +11,22 @@ struct GitHubWriter {
   var runner: CommandRunner
   var token: String
 
-  private var issues: String { "repos/\(config.owner)/\(config.repo)/issues" }
+  /// - Parameter repo: Nothing for the repo of the tickets.
+  private func issues(_ repo: String?) -> String { "repos/\(config.owner)/\(repo ?? config.repo)/issues" }
 
   /// GitHub uses the same address for an issue and a PR.
-  func addLabel(_ label: String, to number: Int) async throws {
-    try await gh(["api", "--silent", "-X", "POST", "\(issues)/\(number)/labels", "-f", "labels[]=\(label)"])
+  func addLabel(_ label: String, to number: Int, repo: String? = nil) async throws {
+    try await gh(
+      ["api", "--silent", "-X", "POST", "\(issues(repo))/\(number)/labels", "-f", "labels[]=\(label)"]
+    )
   }
 
-  func removeLabel(_ label: String, from number: Int) async throws {
-    try await gh(["api", "--silent", "-X", "DELETE", "\(issues)/\(number)/labels/\(label)"])
+  func removeLabel(_ label: String, from number: Int, repo: String? = nil) async throws {
+    try await gh(["api", "--silent", "-X", "DELETE", "\(issues(repo))/\(number)/labels/\(label)"])
   }
 
-  func comment(_ text: String, on number: Int) async throws {
-    let arguments = ["api", "--silent", "-X", "POST", "\(issues)/\(number)/comments", "-F", "body=@-"]
+  func comment(_ text: String, on number: Int, repo: String? = nil) async throws {
+    let arguments = ["api", "--silent", "-X", "POST", "\(issues(repo))/\(number)/comments", "-F", "body=@-"]
     try await gh(arguments, input: text)
   }
 

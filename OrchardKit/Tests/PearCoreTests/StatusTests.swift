@@ -270,6 +270,23 @@ import Testing
     #expect(statusFile([readyTicket(3), readyTicket(4)], workers: [worker]).queue.ready.map(\.number) == [4])
   }
 
+  /// The number of an idea, a merged PR or an epic is not a ticket.
+  @Test(arguments: [Role.shaper, .planner, .designer])
+  func anEarlyStageKeepsATicketOfTheSameNumberInTheQueue(role: Role) {
+    let worker = StatusFile.Worker(
+      run: "3-\(role.rawValue)-20261215T120000Z",
+      role: role,
+      worker: role.workers[0],
+      ticket: 3,
+      startedAt: noon(),
+      tail: "runs/3-\(role.rawValue)-20261215T120000Z.txt"
+    )
+
+    #expect(
+      statusFile([readyTicket(3), readyTicket(4)], workers: [worker]).queue.ready.map(\.number) == [3, 4]
+    )
+  }
+
   @Test func blockedTicketsNameTheirBlockers() {
     let file = statusFile([
       readyTicket(3) {

@@ -218,6 +218,86 @@ import Testing
     #expect(try log(record).hasSuffix("reviewed\n"))
   }
 
+  /// The agent files of the shaper and the planner ask for Fable. Opus takes over at xhigh effort.
+  @Test(arguments: [Role.shaper, .planner])
+  func theShaperAndThePlannerFallBackToOpus(role: Role) async throws {
+    _ = try save(role)
+    var main = Self.main()
+    main[".claude/agents/\(role.rawValue).md"] = "an agent"
+    let refusal = try #require(
+      Bundle.module.url(forResource: "fable-refusal", withExtension: "jsonl", subdirectory: "Fixtures")
+    )
+
+    try await supervisor(
+      claude: """
+        case "$*" in *"--model opus"*) echo shaped; exit 0 ;; esac
+        cat "\(refusal.path)"; exit 1
+        """,
+      main: main
+    ).run(id: "run")
+
+    #expect(try store.load(id: "run").usedFallbackModel)
+    let calls = try arguments()
+    #expect(calls.count == 2)
+    #expect(calls.first?.contains("--model") == false)
+    #expect(calls.last?.contains("--model opus --effort xhigh") == true)
+  }
+
+  /// The designer gets no write access to the repo: its own allow list replaces the one on `main`.
+  @Test func theDesignerCannotWriteFilesOrUseGit() async throws {
+    _ = try save(.designer)
+    var main = Self.main()
+    main[".claude/settings.json"] =
+      #"{"permissions": {"allow": ["Read", "Bash(make:*)", "Bash(git push:*)"], "deny": ["Bash(rm:*)"]}}"#
+    main[".claude/agents/designer.md"] = "an agent"
+
+    try await supervisor(main: main).run(id: "run")
+
+    let call = try #require(try arguments().first)
+    let allowed = WorkerRules.allowedToTheDesigner.map { "\"\($0)\"" }.joined(separator: ",")
+    let denied = WorkerRules.deniedToTheDesigner.map { "\"\($0)\"" }.joined(separator: ",")
+    #expect(call.contains(#""permissions":{"allow":[\#(allowed)],"deny":["Bash(rm:*)",\#(denied)]}"#))
+    #expect(call.contains(#""sandbox":{"allowUnsandboxedCommands":false,"enabled":true"#))
+    #expect(!call.contains("Bash(make:*)"))
+    #expect(denied.contains(#""Bash(git:*)""#))
+    #expect(denied.contains(#""Bash(gh project delete:*)""#))
+  }
+
+  /// No command that writes a file or starts another command, and of `gh`, only the ones for the
+  /// epic.
+  @Test func theDesignerIsAllowedOnlyToReadAndToWriteItsEpic() {
+    #expect(
+      WorkerRules.allowedToTheDesigner == [
+        "Read", "Glob", "Grep", "WebFetch(domain:github.com)", "Bash(gh issue view:*)",
+        "Bash(gh issue list:*)", "Bash(gh issue comment:*)",
+        "Bash(gh issue edit:*)", "Bash(gh project view:*)", "Bash(gh project item-list:*)",
+        "Bash(gh project field-list:*)", "Bash(gh project item-edit:*)", "Bash(ls:*)", "Bash(jq:*)",
+        "Bash(head:*)", "Bash(tail:*)", "Bash(wc:*)", "Bash(date:*)",
+      ]
+    )
+    let commands = [
+      "make", "mkdir", "touch", "cp", "mv", "swift", "xcodebuild", "git", "Scripts/", "sort", "sqlite3",
+    ]
+    for rule in WorkerRules.allowedToTheDesigner {
+      #expect(!commands.contains { rule.hasPrefix("Bash(\($0)") })
+      #expect(!WorkerRules.deniedToTheDesigner.contains(rule))
+    }
+  }
+
+  /// In the form of every `Bash` rule in the settings on `main`, and without the commands of
+  /// `gh` that write to GitHub, apart from the three that the designer agent needs.
+  @Test func theDesignerKeepsOnlyTheWritesOfItsEpic() {
+    let rules = WorkerRules.deniedToTheDesigner.filter { $0.hasPrefix("Bash(") }
+
+    #expect(rules.allSatisfy { $0.hasSuffix(":*)") })
+    for kept in ["gh issue comment", "gh issue edit", "gh project item-edit", "gh project item-list"] {
+      #expect(!rules.contains("Bash(\(kept):*)"))
+    }
+    for denied in ["gh issue create", "gh issue close", "gh project create", "gh project item-delete"] {
+      #expect(rules.contains("Bash(\(denied):*)"))
+    }
+  }
+
   @Test func aLimitOfFableDoesNotCountWhenOpusDidTheWork() async throws {
     _ = try save(.critic, isHighRisk: true)
 

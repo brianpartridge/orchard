@@ -21,6 +21,10 @@ public enum Action: Equatable, Sendable {
   case setPRReviewStatus(CheckState, pullRequest: Int, sha: String)
   /// Say on the PR why the critic reviews a commit in place of Copilot, then write that down.
   case explainCopilotFallback(String, pullRequest: Int, sha: String)
+  /// The number is an idea in the inbox repo.
+  case addIdeaLabel(String, to: Int)
+  case removeIdeaLabel(String, from: Int)
+  case commentOnIdea(String, on: Int)
 }
 
 extension Action: CustomStringConvertible {
@@ -34,6 +38,13 @@ extension Action: CustomStringConvertible {
       case .unfinished: return "Run \(id) ended before it did its job"
       case .hitUsageLimit: return "Run \(id) stopped at the usage limit"
       }
+    case .start(let request) where request.role == .shaper:
+      return "Start shaper \(request.worker) for idea #\(request.ticket)"
+    case .start(let request) where request.role == .planner:
+      let document = request.document?.rawValue ?? "spec"
+      return "Start planner \(request.worker) for the merged \(document) PR #\(request.ticket)"
+    case .start(let request) where request.role == .designer:
+      return "Start designer \(request.worker) for epic #\(request.ticket)"
     case .start(let request):
       let place = request.pullRequest.map { " on PR #\($0)" } ?? ""
       return "Start \(request.role.rawValue) \(request.worker) for #\(request.ticket)\(place)"
@@ -51,6 +62,9 @@ extension Action: CustomStringConvertible {
       return "Set \(Status.prReview) of commit \(sha.prefix(7)) of PR #\(number) to \(state.rawValue)"
     case .explainCopilotFallback(_, let number, let sha):
       return "Comment on PR #\(number) that the critic reviews commit \(sha.prefix(7))"
+    case .addIdeaLabel(let label, let number): return "Add \(label) to idea #\(number)"
+    case .removeIdeaLabel(let label, let number): return "Remove \(label) from idea #\(number)"
+    case .commentOnIdea(_, let number): return "Comment on idea #\(number)"
     }
   }
 }

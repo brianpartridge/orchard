@@ -1,11 +1,16 @@
-/// One query for the whole snapshot. It costs 81 of the 5,000 points in an hour.
+/// One query for the whole snapshot. It costs 87 of the 5,000 points in an hour.
 /// A list inside a list inside a list costs the most, so add one with care. The authors of
 /// the review threads cost 50.
-/// Each `first:` list asks for `hasNextPage`, so `Snapshot.truncated` can name it.
+/// Each `first:` list asks for `hasNextPage`, so `Snapshot.truncated` can name it. The searches
+/// for merged PRs do not: a cut-off list there only finds less. The labels and the files of a
+/// merged PR do, so that the planner skips one that hides `needs:brian` or its document.
 /// `timelineItems` and `comments` read from the end, so they ask for `hasPreviousPage`.
 /// `assignees` does not need it, because one assignee is enough to skip a ticket.
 let snapshotQuery = """
-  query($owner: String!, $repo: String!, $gate: String!, $robot: String!) {
+  query(
+    $owner: String!, $repo: String!, $inbox: String!, $gate: String!, $robot: String!, $specs: String!,
+    $plans: String!
+  ) {
     repository(owner: $owner, name: $repo) {
       nameWithOwner
       defaultBranchRef {
@@ -29,6 +34,20 @@ let snapshotQuery = """
         nodes { number author { ...account } }
       }
     }
+    # The ideas for the shaper. The repo is private.
+    inbox: repository(owner: $owner, name: $inbox) {
+      ownerIdeas: issues(
+        states: OPEN, first: 50, filterBy: {createdBy: $gate}, orderBy: {field: CREATED_AT, direction: ASC}
+      ) { ...ideas }
+      robotIdeas: issues(
+        states: OPEN, first: 50, filterBy: {createdBy: $robot}, orderBy: {field: CREATED_AT, direction: ASC}
+      ) { ...ideas }
+    }
+    # For the planner: the merged PRs of pear-robot from a spec or a plan branch, the newest
+    # first. Other merged PRs do not push one out of the list, and Brian's answer moves it to
+    # the front.
+    specs: search(type: ISSUE, query: $specs, first: 20) { nodes { ...merged } }
+    plans: search(type: ISSUE, query: $plans, first: 20) { nodes { ...merged } }
     # Not the list of the repo, because anyone can fill that one.
     robot: user(login: $robot) {
       pullRequests(states: OPEN, first: 50, orderBy: {field: CREATED_AT, direction: ASC}) {
@@ -120,7 +139,36 @@ let snapshotQuery = """
         }
       }
       comments(last: 50) { pageInfo { hasPreviousPage } nodes { author { ...account } createdAt body } }
+      # Who added `approved:design`. No `hasPreviousPage`: an older label only counts less.
+      labelEvents: timelineItems(last: 20, itemTypes: [LABELED_EVENT]) {
+        nodes { ... on LabeledEvent { createdAt actor { login } label { name } } }
+      }
     }
+  }
+
+  fragment ideas on IssueConnection {
+    pageInfo { hasNextPage }
+    nodes {
+      number
+      title
+      labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
+      projectItems(first: 20) {
+        pageInfo { hasNextPage }
+        nodes { project { number } status: fieldValueByName(name: "Status") { ...option } }
+      }
+      comments(last: 20) { nodes { author { ...account } createdAt body } }
+    }
+  }
+
+  fragment merged on PullRequest {
+    number
+    updatedAt
+    repository { nameWithOwner }
+    isCrossRepository
+    headRefName
+    labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
+    comments(last: 10) { nodes { author { ...account } createdAt body } }
+    files(first: 30) { pageInfo { hasNextPage } nodes { path changeType } }
   }
 
   fragment account on Actor { login type: __typename }
