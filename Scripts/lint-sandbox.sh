@@ -98,7 +98,17 @@ if [ -d "$sources/Applets" ]; then
     failures=$((failures + 1))
   fi
 fi
-check 'removeItem\(' "Never delete files; move them to quarantine through Platform" "$sources"
+# pear deletes the build products of merged work (#77) with one call, in this one file.
+build_products="$sources/PearCore/BuildProducts.swift"
+removals="$(grep -rnE --include='*.swift' 'removeItem\(' "$sources" 2>/dev/null | grep -vF "$build_products:" || true)"
+if [ -f "$build_products" ] && [ "$(grep -cE 'removeItem\(' "$build_products")" -gt 1 ]; then
+  removals="$(printf '%s\n%s' "$removals" "$(grep -nE 'removeItem\(' "$build_products" | sed "s|^|$build_products:|")")"
+fi
+if [ -n "$removals" ]; then
+  echo "x Never delete files; move them to quarantine through Platform"
+  echo "$removals" | sed -e '/^$/d' -e "s|$root/|    |"
+  failures=$((failures + 1))
+fi
 
 # CloudKit-ready schemas: UUID primary keys, no UNIQUE constraints.
 check '[^A-Za-z_]UNIQUE([^A-Za-z_]|$)' "No UNIQUE constraints; CloudKit cannot enforce them across devices" "$sources"

@@ -1,0 +1,421 @@
+<!doctype html>
+<!--
+  pear's status page. pear tick copies this file from main on GitHub to
+  ~/Development/pear/www/, beside status.json, when it changed. It has no
+  library and no build step.
+
+  Text from GitHub reaches the page only through textContent and
+  setAttribute, never as markup. The policy below also stops the browser from
+  turning a string into markup or code, and from loading anything but
+  status.json.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta name="referrer" content="no-referrer">
+<title>pear</title>
+<style>
+  :root {
+    --background: #f2f2f7;
+    --card: #ffffff;
+    --text: #1c1c1e;
+    --secondary: #6c6c70;
+    --separator: #d1d1d6;
+    --link: #0a64d6;
+    --green: #1f7a35;
+    --green-fill: #dcf3e2;
+    --orange: #9a4b00;
+    --orange-fill: #ffe9cc;
+    --red: #b3261e;
+    --red-fill: #fde0de;
+    --blue: #0a55b8;
+    --blue-fill: #dde9fb;
+    --grey-fill: #e5e5ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: #000000;
+      --card: #1c1c1e;
+      --text: #f2f2f7;
+      --secondary: #aeaeb2;
+      --separator: #3a3a3c;
+      --link: #5eaeff;
+      --green: #6fdc8c;
+      --green-fill: #12351d;
+      --orange: #ffb35c;
+      --orange-fill: #3d2606;
+      --red: #ff8a80;
+      --red-fill: #3f1412;
+      --blue: #8ab8ff;
+      --blue-fill: #10264a;
+      --grey-fill: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  /* The text size of the device, with Dynamic Type on an iPhone. Other sizes follow it. */
+  html {
+    -webkit-text-size-adjust: 100%;
+    font: 17px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    font: -apple-system-body;
+    line-height: 1.4;
+  }
+  body {
+    margin: 0;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    background: var(--background);
+    color: var(--text);
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 4px 12px; }
+  h1 { font-size: 1.65rem; margin: 0; }
+  h2 { font-size: 1.18rem; margin: 0 0 8px; }
+  h3 { font-size: 0.88rem; margin: 12px 0 4px; color: var(--secondary); text-transform: uppercase; letter-spacing: 0.03em; }
+  a { color: var(--link); }
+  section { background: var(--card); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 10px 0; border-top: 1px solid var(--separator); overflow-wrap: anywhere; }
+  li:first-child { border-top: none; padding-top: 2px; }
+  .muted { color: var(--secondary); font-size: 0.88rem; }
+  .line { font: 0.82rem/1.35 ui-monospace, Menlo, monospace; color: var(--secondary); margin-top: 4px; white-space: pre-wrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .chip { font-size: 0.76rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--grey-fill); color: var(--text); }
+  .chip.good { background: var(--green-fill); color: var(--green); }
+  .chip.warn { background: var(--orange-fill); color: var(--orange); }
+  .chip.bad { background: var(--red-fill); color: var(--red); }
+  .chip.info { background: var(--blue-fill); color: var(--blue); }
+  button.more {
+    display: block; width: 100%; margin-top: 8px; padding: 10px 12px; min-height: 44px;
+    border: none; border-radius: 10px; background: var(--grey-fill); color: var(--link);
+    font: inherit; font-weight: 600; cursor: pointer;
+  }
+  li:focus { outline: 2px solid var(--link); outline-offset: 2px; }
+  #banner { display: none; border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; font-weight: 600; }
+  #banner.shown { display: block; }
+  #banner.warn { background: var(--orange-fill); color: var(--orange); }
+  #banner.bad { background: var(--red-fill); color: var(--red); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>pear</h1>
+    <span class="muted" id="updated">Loading…</span>
+  </header>
+  <div id="banner" role="alert"></div>
+  <section><h2>Now</h2><div id="now"></div></section>
+  <section><h2>Waiting on Brian</h2><div id="waiting"></div></section>
+  <section><h2>PR pipeline</h2><div id="pipeline"></div></section>
+  <section><h2>Queue</h2><div id="queue"></div></section>
+  <section><h2>Shipping</h2><div id="shipping"></div></section>
+  <section><h2>History</h2><p class="muted">The last 7 days, newest first.</p><div id="history"></div></section>
+</main>
+<script>
+"use strict";
+
+const REFRESH_SECONDS = 15;
+const STALE_MINUTES = 15;
+const SCHEMA_VERSION = 1;
+const PAGE_SIZE = 10;
+// The owner and repo of PearConfig. GitHub sends a PR number on to its PR.
+const ISSUES = "https://github.com/brianpartridge/orchard/issues/";
+
+let status = null;
+let problem = null;
+let lastRead = null;
+// The number of rows that each list shows, by its key, when the owner opened more than PAGE_SIZE.
+const shown = {};
+
+// Builds an element. Each child is a node, text that stays text, or a list of them.
+function el(tag, attributes, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes || {})) {
+    node.setAttribute(name, value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+// A link only to GitHub or to a log tail beside this page. Any other address stays text.
+function safeHref(url) {
+  if (typeof url !== "string") return null;
+  if (/^runs\/[A-Za-z0-9._-]+\.txt$/.test(url)) return url;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:" && parsed.host === "github.com") return parsed.href;
+  } catch (error) {
+    return null;
+  }
+  return null;
+}
+
+function link(url, ...children) {
+  const href = safeHref(url);
+  return href ? el("a", { href }, ...children) : el("span", {}, ...children);
+}
+
+function issueLink(number) {
+  return Number.isInteger(number) ? link(ISSUES + number, "#" + number) : "#?";
+}
+
+function chip(text, tone) {
+  return el("span", { class: tone ? "chip " + tone : "chip" }, text);
+}
+
+// A list shows its first PAGE_SIZE rows, and "Show more" shows the next PAGE_SIZE. The key
+// names the list in `shown`, so a refresh keeps the rows that the owner opened.
+function list(key, items, empty, render) {
+  if (!Array.isArray(items) || items.length === 0) return el("p", { class: "muted" }, empty);
+  const count = shown[key] || PAGE_SIZE;
+  const rows = el("ul", { "data-list": key }, ...items.slice(0, count).map((item) => el("li", {}, ...render(item))));
+  const hidden = items.length - count;
+  if (hidden <= 0) return rows;
+  const button = el("button", { type: "button", class: "more" },
+    "Show more (" + hidden + (hidden === 1 ? " row hidden)" : " rows hidden)"));
+  button.addEventListener("click", () => showMore(key, count));
+  return el("div", {}, rows, button);
+}
+
+// Shows the next rows of a list, then moves the focus to the first new row.
+function showMore(key, count) {
+  shown[key] = count + PAGE_SIZE;
+  render();
+  const row = document.querySelector('ul[data-list="' + key + '"]')?.children[count];
+  if (row) {
+    row.setAttribute("tabindex", "-1");
+    row.focus();
+  }
+}
+
+function parseDate(text) {
+  if (typeof text !== "string") return null;
+  const date = new Date(text);
+  return isNaN(date.getTime()) ? null : date;
+}
+
+function duration(seconds) {
+  if (typeof seconds !== "number" || seconds < 0) return "?";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return Math.floor(seconds) + " s";
+  if (minutes < 60) return minutes + " min";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return hours + " h " + (minutes % 60) + " min";
+  return Math.floor(hours / 24) + " d " + (hours % 24) + " h";
+}
+
+function elapsed(text) {
+  const date = parseDate(text);
+  return date ? duration((Date.now() - date.getTime()) / 1000) : "?";
+}
+
+function age(text) {
+  const date = parseDate(text);
+  return date ? elapsed(text) + " ago" : "at an unknown time";
+}
+
+function time(text) {
+  const date = parseDate(text);
+  if (!date) return "unknown";
+  return date.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+const STATE_TONES = { success: "good", pending: "info", failure: "bad", cancelled: "warn" };
+const STAGE_NAMES = {
+  draft: "Draft",
+  prReview: "PR review",
+  ci: "CI",
+  autoMerge: "Auto-merge",
+  readyToMerge: "Ready to merge",
+};
+const OUTCOME_TONES = { finished: "good", askedBrian: "warn", unfinished: "bad", hitUsageLimit: "info" };
+const OUTCOME_NAMES = {
+  finished: "Finished",
+  askedBrian: "Asked Brian",
+  unfinished: "Unfinished",
+  hitUsageLimit: "Usage limit",
+};
+const STOP_NAMES = { silent: "stopped: silent", tooLong: "stopped: too long" };
+
+function renderNow(now) {
+  const workers = now && Array.isArray(now.workers) ? now.workers : [];
+  const tick = now && now.lastTick ? "Last tick " + time(now.lastTick) + " (" + age(now.lastTick) + ")" : "No tick yet";
+  return [
+    el("p", { class: "muted" }, tick),
+    list("workers", workers, "No worker runs.", (worker) => [
+      el("div", {}, el("strong", {}, worker.role + " " + worker.worker), " on ", issueLink(worker.ticket),
+        Number.isInteger(worker.pullRequest) ? [" · PR ", issueLink(worker.pullRequest)] : null),
+      el("div", { class: "chips" },
+        chip(worker.model || "model unknown"),
+        chip("for " + elapsed(worker.startedAt), "info"),
+        link(worker.tail, "log")),
+      worker.lastLine ? el("div", { class: "line" }, worker.lastLine) : null,
+    ]),
+  ];
+}
+
+function renderWaiting(items) {
+  return [
+    list("waiting", items, "Nothing waits on you.", (item) => [
+      el("div", {}, chip(item.kind === "pullRequest" ? "PR" : "Ticket", "warn"), " ",
+        link(item.url, "#" + item.number + " " + item.title)),
+      el("div", { class: "muted" }, item.since ? "Since " + age(item.since) : "Since unknown"),
+    ]),
+  ];
+}
+
+function renderPipeline(items) {
+  return [
+    list("pipeline", items, "No open PR.", (item) => {
+      const tickets = Array.isArray(item.tickets) ? item.tickets : [];
+      return [
+        el("div", {}, link(item.url, "#" + item.number + " " + item.title)),
+        el("div", { class: "chips" },
+          chip(STAGE_NAMES[item.stage] || String(item.stage), item.stage === "readyToMerge" || item.stage === "autoMerge" ? "good" : "info"),
+          chip("Review rounds " + item.reviewRounds),
+          chip("PR review " + (item.prReview || "none"), STATE_TONES[item.prReview]),
+          chip("CI " + (item.ci || "none"), STATE_TONES[item.ci]),
+          item.openThreads > 0 ? chip(item.openThreads + " open threads", "warn") : null,
+          chip(item.autoMerge ? "Auto-merge on" : "Auto-merge off", item.autoMerge ? "good" : null)),
+        tickets.length ? el("div", { class: "muted" }, "Closes ", ...joined(tickets.map(issueLink))) : null,
+      ];
+    }),
+  ];
+}
+
+function joined(nodes) {
+  return nodes.flatMap((node, index) => (index === 0 ? [node] : [", ", node]));
+}
+
+function renderQueue(queue) {
+  const parts = queue || {};
+  return [
+    el("h3", {}, "Ready, in dispatch order"),
+    list("ready", parts.ready, "No ticket is ready.", (ticket) => [
+      el("div", {}, link(ticket.url, "#" + ticket.number + " " + ticket.title)),
+      el("div", { class: "chips" }, ticket.priority ? chip(ticket.priority, "info") : null, ticket.size ? chip("Size " + ticket.size) : null),
+    ]),
+    el("h3", {}, "Blocked"),
+    list("blocked", parts.blocked, "No ticket is blocked.", (ticket) => [
+      el("div", {}, link(ticket.url, "#" + ticket.number + " " + ticket.title)),
+      el("div", { class: "muted" }, "Waits for ", ...joined((ticket.blockers || []).map(issueLink))),
+    ]),
+    el("h3", {}, "Stuck"),
+    list("stuck", parts.stuck, "No ticket is stuck.", (ticket) => [
+      el("div", {}, chip("Stuck", "bad"), " ", link(ticket.url, "#" + ticket.number + " " + ticket.title)),
+      el("div", { class: "line" }, ticket.reason || "No reason given."),
+    ]),
+  ];
+}
+
+function renderShipping(shipping) {
+  const known = shipping && typeof shipping === "object" && Object.keys(shipping).length > 0;
+  return [el("p", { class: "muted" }, known ? "pear recorded builds that this page cannot show yet." : "No build recorded yet.")];
+}
+
+function renderHistory(entries) {
+  return [
+    list("history", entries, "No run ended in the last 7 days.", (entry) => [
+      el("div", {}, el("strong", {}, entry.role + " " + entry.worker), " on ", issueLink(entry.ticket),
+        Number.isInteger(entry.pullRequest) ? [" · PR ", issueLink(entry.pullRequest)] : null),
+      el("div", { class: "chips" },
+        chip(OUTCOME_NAMES[entry.outcome] || String(entry.outcome), OUTCOME_TONES[entry.outcome]),
+        entry.stopped ? chip(STOP_NAMES[entry.stopped] || "stopped", "bad") : null,
+        chip(entry.durationSeconds === undefined ? "duration unknown" : duration(entry.durationSeconds)),
+        chip(entry.model || "model unknown")),
+      el("div", { class: "muted" }, "Ended " + (entry.endedAt ? time(entry.endedAt) : "unknown") + ", started " + time(entry.startedAt)),
+    ]),
+  ];
+}
+
+function fill(id, nodes) {
+  document.getElementById(id).replaceChildren(...nodes);
+}
+
+// The banner is an alert, so VoiceOver reads each change. The same text stays as it is.
+function showBanner(text, tone) {
+  const banner = document.getElementById("banner");
+  const className = text ? "shown " + tone : "";
+  if (banner.textContent === text && banner.className === className) return;
+  banner.textContent = text;
+  banner.className = className;
+}
+
+function render() {
+  if (problem) {
+    showBanner(problem, "bad");
+  } else if (status) {
+    const generated = parseDate(status.generatedAt);
+    const minutes = generated ? (Date.now() - generated.getTime()) / 60000 : Infinity;
+    if (minutes > STALE_MINUTES) {
+      // A fixed text, so VoiceOver does not read it again each minute. "Now" shows the age.
+      showBanner("status.json is more than " + STALE_MINUTES + " minutes old. Is pear tick running?", "warn");
+    } else {
+      showBanner("", "");
+    }
+  }
+  document.getElementById("updated").textContent = lastRead ? "Read " + age(lastRead.toISOString()) : "Not read yet";
+  if (!status) return;
+  fill("now", renderNow(status.now));
+  fill("waiting", renderWaiting(status.waitingOnBrian));
+  fill("pipeline", renderPipeline(status.pullRequests));
+  fill("queue", renderQueue(status.queue));
+  fill("shipping", renderShipping(status.shipping));
+  fill("history", renderHistory(status.history));
+}
+
+// The object in the text, or null when the text is not a JSON object.
+function readJSON(text) {
+  try {
+    const value = JSON.parse(text);
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("status.json", { cache: "no-store" });
+    if (response.status === 404) {
+      status = null;
+      problem = "status.json is missing. pear tick writes it on each tick. Is pear tick running?";
+    } else if (!response.ok) {
+      problem = "The Mac could not send status.json (HTTP " + response.status + ").";
+    } else {
+      const file = readJSON(await response.text());
+      if (file === null) {
+        problem = "status.json cannot be read: it is not a JSON object.";
+      } else if (file.schemaVersion !== SCHEMA_VERSION) {
+        problem = "status.json has schema version " + file.schemaVersion + ", and this page reads only version " + SCHEMA_VERSION + ".";
+      } else {
+        status = file;
+        problem = null;
+        lastRead = new Date();
+      }
+    }
+  } catch (error) {
+    problem = "status.json could not be read. Is the Mac awake and on this network?";
+  }
+  if (!status) {
+    for (const id of ["now", "waiting", "pipeline", "queue", "shipping", "history"]) {
+      fill(id, [el("p", { class: "muted" }, "No data.")]);
+    }
+  }
+  render();
+}
+
+refresh();
+setInterval(refresh, REFRESH_SECONDS * 1000);
+// Safari stops timers in a page in the background, so read the file at once when it comes back.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refresh();
+});
+</script>
+</body>
+</html>

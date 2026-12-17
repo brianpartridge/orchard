@@ -40,6 +40,10 @@ public struct PearConfig: Equatable, Sendable {
   public var reviewRoundLimit = 3
   /// A ticket that came back to Ready this many times is stuck.
   public var readyReturnLimit = 2
+  /// The critic reviews a commit when Copilot did not review it this long after the first request.
+  public var copilotWait: TimeInterval = 30 * 60
+  /// How far the clock of this Mac can be ahead of GitHub's.
+  public var clockSkew: TimeInterval = 60
 
   public init() {}
 }

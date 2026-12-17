@@ -95,6 +95,7 @@ public struct Tick: Sendable {
     await executor.runAll()
     await retire(plan.snapshot, token: token)
     writeStatus(plan.snapshot)
+    await installPage(token: token)
   }
 
   /// Last, so that it shows the runs that this tick started and judged. The tickets and PRs are
@@ -107,6 +108,15 @@ public struct Tick: Sendable {
       )
     } catch {
       print("Failed: write the status: \(error)")
+    }
+  }
+
+  private func installPage(token: String) async {
+    let github = GitHubWriter(config: config, runner: runner, token: token)
+    do {
+      try await StatusPage(folder: folder, github: github).install()
+    } catch {
+      print("Failed: install the status page: \(error)")
     }
   }
 
@@ -134,7 +144,13 @@ public struct Tick: Sendable {
   private func plan(token: String?) async throws -> Plan {
     // Before the snapshot: a worker that ends between the two would look like a failure.
     let (records, runs) = try await readRuns()
-    let snapshot = try await snapshot(token)
+    // Before the snapshot, and with the time that the clock of this Mac can be ahead of GitHub's.
+    let threadsReadAt = now().addingTimeInterval(-config.clockSkew)
+    var snapshot = try await snapshot(token)
+    snapshot.prReviewer = PRReviewerSetting(file: folder.settings)
+    snapshot.threadsReadAt = threadsReadAt
+    let copilotRequests = try CopilotRequestStore(file: folder.copilotRequests).requests()
+    await readCopilotReviews(into: &snapshot, requests: copilotRequests, token: token)
     let space = try freeSpace()
     let hasSpace = space >= config.neededSpace
     let limitEnd = usageLimitEnd(records)
@@ -143,6 +159,7 @@ public struct Tick: Sendable {
     let actions = Dispatcher.plan(
       snapshot: snapshot,
       runs: runs,
+      copilotRequests: copilotRequests,
       now: now(),
       canStart: canStart,
       config: config
@@ -156,6 +173,7 @@ public struct Tick: Sendable {
       "\(actions.count) actions",
     ]
     print("\(now().formatted(.iso8601)) \(counts.joined(separator: ", "))")
+    if snapshot.prReviewer.problem != nil { print("\(snapshot.prReviewer)") }
     if !hasSpace {
       let gigabyte = 1_000_000_000
       print(
@@ -183,6 +201,36 @@ public struct Tick: Sendable {
       print("This pear is older than commit \(newest.prefix(7)) on main. Run `make install-pear`.")
     }
     return Plan(snapshot: snapshot, records: records, actions: actions)
+  }
+
+  /// Adds Copilot's reviews to each PR out of draft that Copilot can review now: with the setting
+  /// `copilot`, or after a request for its head commit. Other PRs cost no call.
+  /// A PR whose reviews pear cannot read waits for the next tick. The tick goes on for the rest.
+  private func readCopilotReviews(
+    into snapshot: inout Snapshot,
+    requests: [CopilotRequest],
+    token: String?
+  ) async {
+    for index in snapshot.pullRequests.indices {
+      let pullRequest = snapshot.pullRequests[index]
+      let isRequested = requests.contains {
+        $0.pullRequest == pullRequest.number && $0.sha == pullRequest.headSHA
+      }
+      guard !pullRequest.isDraft, pullRequest.isFromWorker(config),
+        snapshot.prReviewer.reviewer == .copilot || isRequested
+      else { continue }
+      do {
+        snapshot.pullRequests[index].copilotReviews = try await CopilotReview.read(
+          pullRequest: pullRequest.number,
+          config: config,
+          runner: runner,
+          token: token
+        )
+      } catch {
+        snapshot.pullRequests[index].copilotReviews = nil
+        print("Failed: read the Copilot reviews of PR #\(pullRequest.number): \(error)")
+      }
+    }
   }
 
   /// Only the newest run counts. If it went on, an earlier limit is over.
@@ -327,6 +375,34 @@ private struct Executor {
       try await signal("KILL", session: session)
     case .salvageRun(let id):
       try await salvage(id)
+    case .requestCopilotReview(let number, let sha):
+      try await requestCopilotReview(number, sha: sha)
+    case .setPRReviewStatus(let state, _, let sha):
+      try await github.setPRReviewStatus(state, sha: sha)
+    case .explainCopilotFallback(let text, let number, let sha):
+      try await github.comment(text, on: number)
+      try copilotRequests.add(
+        CopilotRequestEvent(pullRequest: number, sha: sha, at: tick.now(), event: .explained)
+      )
+    }
+  }
+
+  private var copilotRequests: CopilotRequestStore { CopilotRequestStore(file: tick.folder.copilotRequests) }
+
+  /// The request is on the record before it goes out, so the wait for the review starts there.
+  /// A refusal is on the record too: the next tick starts the critic.
+  private func requestCopilotReview(_ number: Int, sha: String) async throws {
+    try copilotRequests.add(CopilotRequestEvent(pullRequest: number, sha: sha, at: tick.now(), event: .sent))
+    switch try await github.requestCopilotReview(pullRequest: number) {
+    case .accepted:
+      try copilotRequests.add(
+        CopilotRequestEvent(pullRequest: number, sha: sha, at: tick.now(), event: .accepted)
+      )
+    case .refused(let reason):
+      try copilotRequests.add(
+        CopilotRequestEvent(pullRequest: number, sha: sha, at: tick.now(), event: .refused, reason: reason)
+      )
+      throw Problem(description: "\(reason). The critic reviews the commit.")
     }
   }
 
@@ -343,10 +419,13 @@ private struct Executor {
     return try store.isLive(id: id) ? session : nil
   }
 
-  /// Sends a signal to every process in the session of a live run. The supervisor ignores
-  /// SIGTERM, so that it can write down the end of `claude`.
+  /// Sends a signal to every process in the process group of a live run. The supervisor
+  /// ignores SIGTERM, so that it can write down the end of `claude`.
+  ///
+  /// `pkill` on macOS has no option for a session. The supervisor leads its session, so the
+  /// id of its session is also the id of its process group, and `claude` stays in that group.
   private func signal(_ name: String, session: Int32) async throws {
-    let result = try await tick.runner.run(Command("pkill", ["-\(name)", "-s", "\(session)"]))
+    let result = try await tick.runner.run(Command("pkill", Tick.signalArguments(name, session: session)))
     // 1 means that no process was left.
     guard [0, 1].contains(result.exitCode) else { throw Problem(description: result.message) }
   }
@@ -465,7 +544,8 @@ private struct Executor {
     case .start(let request):
       numbers = Set([request.ticket, request.pullRequest].compactMap(\.self))
     case .addLabel(_, let number), .removeLabel(_, let number), .comment(_, let number),
-      .setStatus(_, let number):
+      .setStatus(_, let number), .requestCopilotReview(let number, _), .setPRReviewStatus(_, let number, _),
+      .explainCopilotFallback(_, let number, _):
       numbers = [number]
     }
     for pullRequest in plan.snapshot.pullRequests where pullRequest.isFromWorker(tick.config) {
@@ -512,5 +592,12 @@ struct Lease: Encodable {
         \(Self.marker) \(json) -->
         """
     }
+  }
+}
+
+extension Tick {
+  /// The arguments of `pkill` that send a signal to the process group of a run.
+  static func signalArguments(_ name: String, session: Int32) -> [String] {
+    ["-\(name)", "-g", "\(session)"]
   }
 }

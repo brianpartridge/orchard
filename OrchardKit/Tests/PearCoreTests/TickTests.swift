@@ -28,6 +28,9 @@ import Testing
       try #require(result.exitCode == 0, "\(result.message)")
     }
     head = try await CommandRunner.live.run(Command("git", ["-C", clone, "rev-parse", "HEAD"])).text
+    // Without the file, each tick prints why the PR reviewer is the critic.
+    try FileManager.default.createDirectory(at: folder.root, withIntermediateDirectories: true)
+    try Data(#"{"prReviewer": "claude"}"#.utf8).write(to: folder.settings)
   }
 
   private static let identity = [
@@ -68,6 +71,10 @@ import Testing
         case "git": return try await CommandRunner.live.run(command)
         case "tmutil": return CommandResult()
         case "security": return CommandResult(output: Data("token\n".utf8))
+        // Every tick asks for the status page last. `StatusPageTests` checks the command.
+        case "gh"
+        where line.contains("contents/\(StatusPage.pathInRepo)") && !(fails.map(line.contains) ?? false):
+          return CommandResult(output: Data("<p>Page</p>\n".utf8))
         default:
           calls.add("\(command.executable) \(line)", command)
           if let fails, line.contains(fails) {
@@ -218,7 +225,32 @@ import Testing
         "Plan: Start implementer 1 for #1",
       ]
     )
-    #expect(!FileManager.default.fileExists(atPath: folder.root.path))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.root.path) == ["settings.json"])
+  }
+
+  @Test func dryRunDeletesNoBuilds() async throws {
+    let builds = folder.builds.appending(path: "review-100")
+    try FileManager.default.createDirectory(at: builds, withIntermediateDirectories: true)
+    let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
+
+    try await tick([], replies: [pullRequest: #"{"state": "MERGED", "headRefOid": "\#(head)"}"#])
+      .run(isDryRun: true)
+
+    #expect(FileManager.default.fileExists(atPath: builds.path))
+    #expect(calls.lines == [])
+  }
+
+  @Test func deletesTheBuildsOfMergedWorkAfterTheActions() async throws {
+    let builds = folder.builds.appending(path: "review-100")
+    try FileManager.default.createDirectory(at: builds, withIntermediateDirectories: true)
+    let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
+
+    try await tick([], replies: [pullRequest: #"{"state": "MERGED", "headRefOid": "\#(head)"}"#]).run()
+
+    #expect(!FileManager.default.fileExists(atPath: builds.path))
+    #expect(
+      calls.printed.last == "Done: Delete builds/review-100, because its PR merged. That gave back Zero kB."
+    )
   }
 
   @Test func secondTickStopsAtTheLock() async throws {
@@ -336,6 +368,186 @@ import Testing
     )
   }
 
+  // MARK: The PR reviewer
+
+  @Test func saysWhyThePRReviewerIsClaude() async throws {
+    try Data(#"{"prReviewer": "gemini"}"#.utf8).write(to: folder.settings)
+
+    try await tick([]).run()
+
+    #expect(
+      calls.printed.dropFirst().first
+        == #"PR reviewer: claude, because prReviewer is "gemini", and pear knows only claude and copilot"#
+    )
+  }
+
+  private static let reviews =
+    "api --paginate --slurp repos/brianpartridge/orchard/pulls/100/reviews?per_page=100"
+  private static let copilotReview =
+    "api --include -X POST repos/brianpartridge/orchard/pulls/100/copilot-code-review"
+
+  private var copilotRequests: CopilotRequestStore { CopilotRequestStore(file: folder.copilotRequests) }
+
+  /// A tick with the setting `copilot`, and PR #100 of ticket 1 out of draft.
+  private func copilotTick(
+    _ pullRequest: PullRequest = unreviewedPullRequest(),
+    reviews: String = "[[]]",
+    request: String = "HTTP/2.0 201 Created\n\n{}"
+  ) throws -> Tick {
+    try Data(#"{"prReviewer": "copilot"}"#.utf8).write(to: folder.settings)
+    var tick = tick(
+      [claimedTicket(1) { $0.status = .inReview }],
+      [pullRequest],
+      replies: [Self.reviews: reviews]
+    )
+    let runner = tick.runner
+    tick.runner = CommandRunner { [calls, copilotRequests] command in
+      guard command.arguments.joined(separator: " ") == Self.copilotReview else {
+        return try await runner.run(command)
+      }
+      // The request is on the record before it goes out.
+      calls.add("gh \(Self.copilotReview) after \(try copilotRequests.requests().count) record", command)
+      return CommandResult(exitCode: request.contains(" 201 ") ? 0 : 1, output: Data(request.utf8))
+    }
+    return tick
+  }
+
+  @Test func asksCopilotAndRecordsTheRequestFirst() async throws {
+    try await copilotTick().run()
+
+    #expect(calls.lines == ["gh \(Self.reviews)", "gh \(Self.copilotReview) after 1 record"])
+    #expect(calls.commands.allSatisfy { $0.environment == ["GH_TOKEN": "token"] })
+    #expect(
+      try copilotRequests.requests() == [
+        CopilotRequest(pullRequest: 100, sha: "aaa", requestedAt: minute(9), isAccepted: true)
+      ]
+    )
+    #expect(calls.printed.contains("Done: Ask Copilot to review commit aaa of PR #100"))
+  }
+
+  @Test func recordsARefusal() async throws {
+    let refusal = "HTTP/2.0 422 Unprocessable Entity\n\n" + #"{"failure_reason": "QUOTA_EXCEEDED"}"#
+
+    try await copilotTick(request: refusal).run()
+
+    let reason = "GitHub refused the request with HTTP 422: QUOTA_EXCEEDED"
+    #expect(try copilotRequests.requests().map(\.refusal) == [reason])
+    #expect(
+      calls.printed.contains(
+        "Failed: Ask Copilot to review commit aaa of PR #100: \(reason). The critic reviews the commit."
+      )
+    )
+  }
+
+  @Test func setsTheGateWhenCopilotReviewed() async throws {
+    try copilotRequests.add(CopilotRequestEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .sent))
+    try copilotRequests.add(
+      CopilotRequestEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .accepted)
+    )
+    let review = """
+      [[{"user": {"login": "copilot-pull-request-reviewer[bot]", "type": "Bot"}, "body": "<!-- ccr-overview-v2 -->",
+        "commit_id": "aaa", "submitted_at": "1970-01-01T00:05:00Z", "is_copilot_code_review": true}]]
+      """
+
+    try await copilotTick(reviews: review).run()
+
+    #expect(
+      calls.lines == [
+        "gh \(Self.reviews)",
+        "gh api --silent -X POST repos/brianpartridge/orchard/statuses/aaa -f state=success "
+          + "-f context=pear/pr-review -f description=Copilot reviewed this commit, and none of its threads is open",
+      ]
+    )
+  }
+
+  /// The snapshot has the threads from before the review, so it would show none.
+  @Test func aReviewFromAfterTheSnapshotWaitsForTheNextTick() async throws {
+    try copilotRequests.add(
+      CopilotRequestEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .accepted)
+    )
+    // The tick reads the snapshot at minute 9.
+    let review = """
+      [[{"user": {"login": "copilot-pull-request-reviewer[bot]", "type": "Bot"}, "body": "<!-- ccr-overview-v2 -->",
+        "commit_id": "aaa", "submitted_at": "1970-01-01T00:08:30Z", "is_copilot_code_review": true}]]
+      """
+
+    try await copilotTick(reviews: review).run()
+
+    #expect(calls.lines == ["gh \(Self.reviews)"])
+  }
+
+  /// Only that PR waits for the next tick. The tick still reads the next PR and stops a silent worker.
+  @Test func aFailedReadOfTheReviewsStopsOnlyItsPR() async throws {
+    try Data(#"{"prReviewer": "copilot"}"#.utf8).write(to: folder.settings)
+    // PR 101 is still inside the wait, so it has nothing to do.
+    for (pullRequest, at) in [(100, 1), (101, 20)] {
+      try copilotRequests.add(
+        CopilotRequestEvent(pullRequest: pullRequest, sha: "aaa", at: minute(at), event: .accepted)
+      )
+    }
+    try save(request(.implementer, "1", ticket: 2)) { $0.session = 4242 }
+    let lock = try #require(try store.lock(id: "old"))
+    defer { lock.unlock() }
+    let nextPullRequest = unreviewedPullRequest {
+      $0.number = 101
+      $0.headBranch = "pear/3-a-ticket"
+      $0.closingIssues = [3]
+    }
+    let nextReviews = "api --paginate --slurp repos/brianpartridge/orchard/pulls/101/reviews?per_page=100"
+    var tick = tick(
+      [
+        claimedTicket(1) { $0.status = .inReview }, claimedTicket(2),
+        claimedTicket(3) { $0.status = .inReview },
+      ],
+      [unreviewedPullRequest(), nextPullRequest],
+      fails: "pulls/100/reviews",
+      replies: [nextReviews: "[[]]"]
+    )
+    tick.now = { minute(32) }
+
+    try await tick.run()
+
+    #expect(calls.lines == ["gh \(Self.reviews)", "gh \(nextReviews)", "pkill -TERM -g 4242"])
+    #expect(
+      calls.printed.contains("Failed: read the Copilot reviews of PR #100: gh failed with code 1: no")
+    )
+    #expect(try store.loadStop(id: "old") == RunStore.Stop(at: minute(32), reason: .silent))
+  }
+
+  @Test func explainsTheFallbackOnceAndStartsTheCritic() async throws {
+    let refused = CopilotRequestEvent(
+      pullRequest: 100,
+      sha: head,
+      at: minute(1),
+      event: .refused,
+      reason: "No quota"
+    )
+    try copilotRequests.add(refused)
+
+    try await copilotTick(unreviewedPullRequest { $0.headSHA = head }).run()
+
+    let comments = calls.commands.filter {
+      $0.arguments.contains("repos/brianpartridge/orchard/issues/100/comments")
+    }
+    #expect(
+      comments.map(\.input) == [
+        "Copilot cannot review commit \(head): No quota. The Claude critic reviews it instead."
+      ]
+    )
+    #expect(calls.lines.last == "start 1-critic-19700101T000900Z")
+    #expect(try copilotRequests.requests().map(\.isExplained) == [true])
+  }
+
+  @Test func asksGitHubNothingAboutCopilotWithClaude() async throws {
+    try await tick(
+      [claimedTicket(1) { $0.status = .inReview }],
+      [unreviewedPullRequest { $0.headSHA = head }]
+    ).run()
+
+    #expect(!calls.lines.contains { $0.contains("reviews") || $0.contains("copilot") })
+    #expect(calls.lines.last == "start 1-critic-19700101T000900Z")
+  }
+
   @Test func savesTheFailedCILogForTheShepherd() async throws {
     let failed = reviewedPullRequest {
       $0.headSHA = head
@@ -429,7 +641,7 @@ import Testing
 
     try await tick.run()
 
-    #expect(calls.lines == ["pkill -TERM -s 4242"])
+    #expect(calls.lines == ["pkill -TERM -g 4242"])
     #expect(try store.loadStop(id: "old") == RunStore.Stop(at: minute(32), reason: .silent))
   }
 
@@ -443,7 +655,7 @@ import Testing
 
     try await tick.run()
 
-    #expect(calls.lines == ["pkill -KILL -s 4242"])
+    #expect(calls.lines == ["pkill -KILL -g 4242"])
   }
 
   @Test func aWorkerThatWroteToItsLogGoesOn() async throws {
@@ -641,6 +853,7 @@ import Testing
     #expect(status.history.map(\.run) == ["old"])
     #expect(status.history.first?.outcome == .finished)
     #expect(try String(contentsOf: www.appending(path: "runs/live.txt"), encoding: .utf8) == "I work in ~.\n")
+    #expect(try String(contentsOf: www.appending(path: "index.html"), encoding: .utf8) == "<p>Page</p>\n")
     // The end of a run that just ended, once more.
     #expect(
       try String(contentsOf: www.appending(path: "runs/old.txt"), encoding: .utf8) == "The run has no log.\n"
@@ -665,6 +878,21 @@ import Testing
     #expect(current.now.workers.map(\.run) == ["live"])
     #expect(current.history == saved.history)
     #expect(current.generatedAt == minute(20))
+  }
+
+  @Test func aFailedPageInstallKeepsTheOldPageAndTheTickGoesOn() async throws {
+    let page = folder.root.appending(path: "www/index.html")
+    try FileManager.default.createDirectory(
+      at: page.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try Data("<p>Old</p>\n".utf8).write(to: page)
+
+    try await tick([claimedTicket(1)], fails: "contents/\(StatusPage.pathInRepo)").run()
+
+    #expect(calls.printed.contains { $0.hasPrefix("Failed: install the status page") })
+    #expect(FileManager.default.fileExists(atPath: folder.statusFile.path))
+    #expect(try String(contentsOf: page, encoding: .utf8) == "<p>Old</p>\n")
   }
 
   /// The first tick with a history adds the runs that ended long ago. The page showed none of

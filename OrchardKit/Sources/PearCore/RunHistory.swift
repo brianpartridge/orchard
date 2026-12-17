@@ -109,24 +109,6 @@ struct RunHistory: Sendable {
     }
   }
 
-  /// One write at the end of the file. If a crash left half a line, the new lines start on a
-  /// line of their own, and the half line stays as it is.
-  private func appendLines(_ data: Data, to file: URL) throws {
-    let descriptor = open(file.path, O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW_ANY, 0o644)
-    guard descriptor >= 0 else { throw POSIXError.last }
-    let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-    var info = stat()
-    guard fstat(descriptor, &info) == 0 else { throw POSIXError.last }
-    var lines = data
-    if info.st_size > 0 {
-      var last: UInt8 = 0
-      guard pread(descriptor, &last, 1, info.st_size - 1) == 1 else { throw POSIXError.last }
-      if last != UInt8(ascii: "\n") { lines.insert(UInt8(ascii: "\n"), at: 0) }
-    }
-    try handle.write(contentsOf: lines)
-    try handle.close()
-  }
-
   static var encoder: JSONEncoder {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
@@ -139,4 +121,22 @@ struct RunHistory: Sendable {
     decoder.dateDecodingStrategy = .iso8601
     return decoder
   }
+}
+
+/// One write at the end of a file of lines. If a crash left half a line, the new lines start on
+/// a line of their own, and the half line stays as it is.
+func appendLines(_ data: Data, to file: URL) throws {
+  let descriptor = open(file.path, O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW_ANY, 0o644)
+  guard descriptor >= 0 else { throw POSIXError.last }
+  let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+  var info = stat()
+  guard fstat(descriptor, &info) == 0 else { throw POSIXError.last }
+  var lines = data
+  if info.st_size > 0 {
+    var last: UInt8 = 0
+    guard pread(descriptor, &last, 1, info.st_size - 1) == 1 else { throw POSIXError.last }
+    if last != UInt8(ascii: "\n") { lines.insert(UInt8(ascii: "\n"), at: 0) }
+  }
+  try handle.write(contentsOf: lines)
+  try handle.close()
 }

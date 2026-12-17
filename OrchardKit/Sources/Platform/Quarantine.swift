@@ -78,22 +78,30 @@ public struct Quarantine: Sendable {
     timeZone: .gmt
   )
 
-  /// Up to this many short ids are tried when a timestamp is taken.
+  /// Up to this many names are tried for one move.
   private static let attempts = 16
+
+  /// The names to try, in order, for something moved aside at `date`: the
+  /// timestamp, then the timestamp with a short id from `uuid`. `uuid` runs
+  /// only when the name before was taken, so a move with no clash never reads `\.uuid`.
+  static func stamps(at date: Date, uuid: @escaping () -> UUID) -> some Sequence<String> {
+    let stamp = date.formatted(timestampStyle)
+    return (0..<attempts).lazy.map { attempt in
+      attempt == 0 ? stamp : "\(stamp)-\(uuid().uuidString.suffix(8).lowercased())"
+    }
+  }
 
   /// Claims a new entry folder. Creating it without intermediate folders fails
   /// when the name is taken, so two moves can never share an entry.
   private func makeEntry(movedAt: Date) throws -> URL {
     try FileManager.default.createDirectory(at: paths.quarantine, withIntermediateDirectories: true)
-    let stamp = movedAt.formatted(Self.timestampStyle)
-    var name = stamp
-    for _ in 0..<Self.attempts {
+    for name in Self.stamps(at: movedAt, uuid: { uuid() }) {
       let entry = paths.quarantine.appending(component: name, directoryHint: .isDirectory)
       do {
         try FileManager.default.createDirectory(at: entry, withIntermediateDirectories: false)
         return entry
       } catch CocoaError.fileWriteFileExists {
-        name = "\(stamp)-\(uuid().uuidString.suffix(8).lowercased())"
+        continue
       }
     }
     throw QuarantineError.noFreeEntryName
