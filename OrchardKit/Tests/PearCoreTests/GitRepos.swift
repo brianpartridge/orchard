@@ -41,11 +41,20 @@ struct GitRepos {
     for branch in branches { try push(first, to: branch) }
   }
 
-  /// Sets a branch of the remote to a commit that the remote has, as
-  /// `git push origin <commit>:refs/heads/<branch>` does, without its six processes.
+  /// Makes an empty commit in the remote, as when another clone pushed it.
+  func commit(_ message: String, after parent: String) async throws -> String {
+    try await Self.commit(message, after: parent, in: remote.path)
+  }
+
+  /// Sets a branch of the remote to a commit that the remote has, as a push from another
+  /// clone does. `git push` starts six processes.
   func push(_ commit: String, to branch: String) throws {
-    try Self.write(commit, to: remote.appending(path: "refs/heads/\(branch)"))
-    try Self.write(commit, to: clone.appending(path: ".git/refs/remotes/origin/\(branch)"))
+    let file = remote.appending(path: "refs/heads/\(branch)")
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try Data("\(commit)\n".utf8).write(to: file)
   }
 
   /// Runs `git` with the identity of the tests, and requires it to succeed.
@@ -56,12 +65,14 @@ struct GitRepos {
     return result.text
   }
 
-  private static func write(_ commit: String, to file: URL) throws {
-    try FileManager.default.createDirectory(
-      at: file.deletingLastPathComponent(),
-      withIntermediateDirectories: true
-    )
-    try Data("\(commit)\n".utf8).write(to: file)
+  /// git knows the empty tree without having it.
+  private static let emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+  fileprivate static func commit(_ message: String, after parent: String?, in repo: String) async throws
+    -> String
+  {
+    let parents = parent.map { ["-p", $0] } ?? []
+    return try await git(["-C", repo, "commit-tree"] + parents + ["-m", message, emptyTree])
   }
 
   /// The program that `git` in `PATH` starts. `/usr/bin/git` is a shim that looks for it
@@ -114,6 +125,7 @@ private actor Template {
     return try await task.value
   }
 
+  /// With as few processes as it can: the first test waits for them.
   private static func make() async throws -> Repos {
     guard let root = realpath(FileManager.default.temporaryDirectory.path, nil) else {
       throw POSIXError(.ENOENT)
@@ -121,23 +133,22 @@ private actor Template {
     defer { free(root) }
     let name = "pear-tests-template-\(UUID().uuidString)"
     let folder = URL(filePath: String(cString: root)).appending(path: name)
-    let remote = folder.appending(path: "remote.git").path
-    let clone = folder.appending(path: "clone").path
-    for arguments in [
-      ["init", "--quiet", "--bare", "--initial-branch=main", remote],
-      ["-C", remote, "config", "receive.autoGC", "false"],
-      ["clone", "--quiet", remote, clone],
-      ["-C", clone, "config", "maintenance.auto", "false"],
-      ["-C", clone, "config", "gc.auto", "0"],
-      ["-C", clone, "commit", "--quiet", "--allow-empty", "-m", "First"],
-      ["-C", clone, "push", "--quiet", "origin", "HEAD:main"],
-    ] {
-      try await GitRepos.git(arguments)
-    }
-    let first = try await GitRepos.git(["-C", clone, "rev-parse", "HEAD"])
-    let work = try await GitRepos.git(
-      ["-C", remote, "commit-tree", "-p", first, "-m", "The work", "\(first)^{tree}"]
-    )
-    return Repos(remote: URL(filePath: remote), clone: URL(filePath: clone), first: first, work: work)
+    let remote = folder.appending(path: "remote.git")
+    let clone = folder.appending(path: "clone")
+    try await GitRepos.git(["init", "--quiet", "--bare", "--initial-branch=main", remote.path])
+    try append("[receive]\n\tautoGC = false\n", to: remote.appending(path: "config"))
+    let first = try await GitRepos.commit("First", after: nil, in: remote.path)
+    let work = try await GitRepos.commit("The work", after: first, in: remote.path)
+    try Data("\(first)\n".utf8).write(to: remote.appending(path: "refs/heads/main"))
+    try await GitRepos.git(["clone", "--quiet", remote.path, clone.path])
+    try append("[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n", to: clone.appending(path: ".git/config"))
+    return Repos(remote: remote, clone: clone, first: first, work: work)
+  }
+
+  private static func append(_ text: String, to file: URL) throws {
+    let handle = try FileHandle(forWritingTo: file)
+    defer { try? handle.close() }
+    try handle.seekToEnd()
+    try handle.write(contentsOf: Data(text.utf8))
   }
 }

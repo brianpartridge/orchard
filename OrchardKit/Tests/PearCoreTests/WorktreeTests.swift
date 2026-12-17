@@ -9,6 +9,7 @@ import Testing
   private let home: TemporaryFolder
   private let folder: PearFolder
   private let manager: WorktreeManager
+  private let repos: GitRepos
   private let branch = "pear/1-a-ticket"
 
   init() async throws {
@@ -22,7 +23,7 @@ import Testing
         return try await CommandRunner.local.run(command)
       }
     )
-    _ = try await GitRepos(home: home.url, clone: folder.clone)
+    repos = try await GitRepos(home: home.url, clone: folder.clone)
   }
 
   @discardableResult
@@ -119,12 +120,10 @@ import Testing
   }
 
   @Test func startsFromCommitsThatTheCloneDoesNotHave() async throws {
-    let other = home.url.appending(path: "other")
-    try await GitRepos.git(["clone", "--quiet", home.url.appending(path: "remote.git").path, other.path])
-    let main = try await commit("New on main", in: other)
-    try await git("push", "--quiet", "origin", "HEAD:main", in: other)
-    let pushed = try await commit("New on the branch", in: other)
-    try await git("push", "--quiet", "origin", "HEAD:refs/heads/pear/2-pushed", in: other)
+    let main = try await repos.commit("New on main", after: repos.first)
+    try repos.push(main, to: "main")
+    let pushed = try await repos.commit("New on the branch", after: main)
+    try repos.push(pushed, to: "pear/2-pushed")
 
     let first = try await manager.prepare(request(.implementer, "1"), branch: branch)
     let second = try await manager.prepare(request(.implementer, "1", ticket: 2), branch: "pear/2-pushed")
