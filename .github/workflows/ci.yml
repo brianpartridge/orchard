@@ -38,40 +38,35 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: make format-check lint
 
-  # The iOS build, the Mac Catalyst build and the host tests run side by side, so
-  # a run with empty caches stays under the 10-minute budget. In one job, a
-  # normal run took 8 to 10 minutes. Never start a simulator here: on this
-  # runner that took 5 to 12 minutes for seconds of tests.
-  build-ios:
+  # Builds both platforms and runs the package tests. Never start a simulator
+  # here: on this runner that took 5 to 12 minutes for seconds of tests.
+  test:
     runs-on: xcode-27
-    # Find the cause of a slow run before you raise this.
+    # The budget is 10 minutes, and a normal run takes about 7. A run with empty
+    # caches takes almost 10: after a package or Xcode change, and on the first
+    # run on main after that. Find the cause before you raise this.
     timeout-minutes: 15
-    env: &build-env
+    env:
       # Nobody can answer a trust prompt here. Brian approves every change to
       # Package.resolved, so the macros and plugins are already reviewed.
       # Xcode reuses compiled code from the compilation cache below.
       XCODE_FLAGS: -skipMacroValidation -skipPackagePluginValidation COMPILATION_CACHE_ENABLE_CACHING=YES
     steps:
-      - &checkout
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # the scope step compares against the base
-      - &scope
-        name: Scope
+      - name: Scope
         id: scope
         # A change to Markdown only needs no build, test or lint. The job still
         # passes, because lint and test are required checks.
         run: python3 Scripts/ci-scope.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
-      - &select-xcode
-        name: Select the Xcode in .xcode-version
+      - name: Select the Xcode in .xcode-version
         if: steps.scope.outputs.code == 'true'
         run: sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
-      - &install-tools
-        name: Install the tools in mise.lock
+      - name: Install the tools in mise.lock
         if: steps.scope.outputs.code == 'true'
         uses: jdx/mise-action@v5
-      - &restore-packages
-        name: Restore the Swift packages
+      - name: Restore the Swift packages
         if: steps.scope.outputs.code == 'true'
         id: packages
         uses: actions/cache/restore@v6
@@ -80,84 +75,38 @@ jobs:
           path: &package-paths ~/Library/Caches/org.swift.swiftpm
           key: packages-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
           restore-keys: packages-${{ runner.os }}-
-      - &download-packages
-        name: Download the Swift packages
+      - name: Download the Swift packages
         if: steps.scope.outputs.code == 'true' && steps.packages.outputs.cache-hit != 'true'
         run: make resolve
-      - &save-packages
-        name: Save the Swift packages
+      - name: Save the Swift packages
         if: steps.scope.outputs.code == 'true' && steps.packages.outputs.cache-hit != 'true'
         # A saved key never changes, so save only a complete download. Saved before
-        # the builds, so a failed build does not lose it. When two jobs download at
-        # once, the first save wins and the other only warns.
+        # the builds, so a failed build does not lose it.
         uses: actions/cache/save@v6
         with:
           path: *package-paths
           key: ${{ steps.packages.outputs.cache-primary-key }}
-      - &restore-compilation
-        name: Restore the compilation cache
+      - name: Restore the compilation cache
         if: steps.scope.outputs.code == 'true'
         id: compilation
         uses: actions/cache/restore@v6
         with:
           path: &compilation-path .build/xcode/CompilationCache.noindex
-          # One cache for each job, because each builds for its own platform.
-          key: compilation-${{ github.job }}-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
+          key: compilation-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
       - name: Build for iOS
         if: steps.scope.outputs.code == 'true'
         run: make build
-      - &save-compilation
-        name: Save the compilation cache
+      - name: Build for Mac Catalyst
+        if: steps.scope.outputs.code == 'true'
+        run: make build-mac
+      - name: Save the compilation cache
         if: steps.scope.outputs.code == 'true' && steps.compilation.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: *compilation-path
           key: ${{ steps.compilation.outputs.cache-primary-key }}
-
-  build-mac:
-    runs-on: xcode-27
-    timeout-minutes: 15
-    env: *build-env
-    steps:
-      - *checkout
-      - *scope
-      - *select-xcode
-      - *install-tools
-      - *restore-packages
-      - *download-packages
-      - *save-packages
-      - *restore-compilation
-      - name: Build for Mac Catalyst
-        if: steps.scope.outputs.code == 'true'
-        run: make build-mac
-      - *save-compilation
-
-  # Every package test, on the Mac host, then the speed budget: 1 second for a
-  # test and 60 for the suite. A test over budget fails the job and is named.
-  host-tests:
-    runs-on: xcode-27
-    timeout-minutes: 15
-    steps:
-      - *checkout
-      - *scope
-      - *select-xcode
-      - *install-tools
-      - *restore-packages
       - name: Host tests
         if: steps.scope.outputs.code == 'true'
-        # swift test downloads what the cache lacks. The build jobs save it.
+        # Then the speed budget: a test over 1 second, or the suite over 60,
+        # fails the job and is named (Scripts/check-test-budget.py).
         run: make test-host
-
-  # The ruleset requires a check named test. It passes only when every job above
-  # passed, or skipped its steps for a change to Markdown only.
-  test:
-    needs: [build-ios, build-mac, host-tests]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Every build and test passed
-        run: |
-          for result in ${{ join(needs.*.result, ' ') }}; do
-            [ "$result" = success ] || { echo "a job ended with $result"; exit 1; }
-          done
