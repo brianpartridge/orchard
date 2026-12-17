@@ -138,17 +138,18 @@ private actor Template {
     try await GitRepos.git(["init", "--quiet", "--bare", "--initial-branch=main", remote.path])
     try append("[receive]\n\tautoGC = false\n", to: remote.appending(path: "config"))
     let first = try await GitRepos.commit("First", after: nil, in: remote.path)
-    let work = try await GitRepos.commit("The work", after: first, in: remote.path)
     try Data("\(first)\n".utf8).write(to: remote.appending(path: "refs/heads/main"))
     try await GitRepos.git(["clone", "--quiet", remote.path, clone.path])
     try append("[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n", to: clone.appending(path: ".git/config"))
+    // After the clone, which copies every object of a remote on this Mac.
+    let work = try await GitRepos.commit("The work", after: first, in: remote.path)
     return Repos(remote: remote, clone: clone, first: first, work: work)
   }
 
   private static func append(_ text: String, to file: URL) throws {
     let handle = try FileHandle(forWritingTo: file)
-    defer { try? handle.close() }
     try handle.seekToEnd()
     try handle.write(contentsOf: Data(text.utf8))
+    try handle.close()
   }
 }
