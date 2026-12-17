@@ -31,4 +31,20 @@ public struct AppletPaths: Equatable, Sendable {
       directoryHint: .isDirectory
     )
   }
+
+  /// Whether the sandbox, or the `Applets` folder above it, is a symbolic
+  /// link. A link there would take every file of the applet out of its sandbox.
+  var sandboxIsALink: Bool {
+    isSymbolicLink(sandbox) || isSymbolicLink(sandbox.deletingLastPathComponent())
+  }
+}
+
+/// Whether the item at `url` is a symbolic link. Looks at the item itself, and
+/// does not follow a link, also when `url` ends in `/`.
+func isSymbolicLink(_ url: URL) -> Bool {
+  var path = url.path(percentEncoded: false)
+  // With a trailing slash, the system follows a link at the end of the path.
+  while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+  let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+  return attributes?[.type] as? FileAttributeType == .typeSymbolicLink
 }

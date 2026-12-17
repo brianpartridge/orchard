@@ -1,6 +1,6 @@
 import Dependencies
 import Foundation
-import Platform
+@_spi(AppletHost) import Platform
 import Testing
 
 @Suite struct AppletFilesTests {
@@ -48,6 +48,37 @@ import Testing
     #expect(throws: AppletFilesError.outsideSandbox(path)) { try files.moveAside(path, reason: "Test.") }
     #expect(throws: AppletFilesError.outsideSandbox(path)) { try files.url(for: path) }
     #expect(try fileTree(at: outside) == ["secret.txt": "secret"])
+    #expect(!exists(paths.quarantine))
+  }
+
+  @Test(arguments: ["sandbox", "Applets folder"])
+  func refusesALinkedSandbox(link: String) throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let outside = roots.applicationSupport.appending(component: "Outside", directoryHint: .isDirectory)
+    try makeFile("counter/secret.txt", in: outside, text: "secret")
+    let applets = roots.applicationSupport.appending(component: "Applets")
+    if link == "sandbox" {
+      try FileManager.default.createDirectory(at: applets, withIntermediateDirectories: true)
+      try FileManager.default.createSymbolicLink(
+        at: applets.appending(component: "counter"),
+        withDestinationURL: outside.appending(component: "counter")
+      )
+    } else {
+      try FileManager.default.createSymbolicLink(at: applets, withDestinationURL: outside)
+    }
+    let files = files(for: "counter")
+
+    #expect(throws: AppletSandboxError.linked) { try paths.createSandbox() }
+    #expect(throws: AppletFilesError.outsideSandbox("secret.txt")) { try files.read("secret.txt") }
+    #expect(throws: AppletFilesError.outsideSandbox("new.txt")) {
+      try files.write(Data("new".utf8), to: "new.txt")
+    }
+    #expect(throws: AppletFilesError.outsideSandbox("")) { try files.list() }
+    #expect(throws: AppletFilesError.outsideSandbox("secret.txt")) {
+      try files.moveAside("secret.txt", reason: "Test.")
+    }
+    #expect(throws: AppletFilesError.outsideSandbox("new.txt")) { try files.url(for: "new.txt") }
+    #expect(try fileTree(at: outside) == ["counter/secret.txt": "secret"])
     #expect(!exists(paths.quarantine))
   }
 
