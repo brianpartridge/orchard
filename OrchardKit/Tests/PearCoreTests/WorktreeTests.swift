@@ -22,7 +22,7 @@ import Testing
         return try await CommandRunner.local.run(command)
       }
     )
-    try await GitRepos(home: home.url, clone: folder.clone)
+    _ = try await GitRepos(home: home.url, clone: folder.clone)
   }
 
   @discardableResult

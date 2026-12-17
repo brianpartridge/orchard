@@ -16,8 +16,7 @@ import Testing
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
     manager = Self.manager(folder)
-    remote = home.url.appending(path: "remote.git").path
-    try await GitRepos(home: home.url, clone: folder.clone)
+    remote = try await GitRepos(home: home.url, clone: folder.clone).remote.path
   }
 
   /// - Parameter failsPush: Each `git push` fails, as when GitHub cannot be reached.

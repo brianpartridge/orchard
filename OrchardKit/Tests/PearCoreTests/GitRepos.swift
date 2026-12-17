@@ -22,7 +22,6 @@ struct GitRepos {
 
   /// Makes `remote.git` in `home`, and a clone of it at `clone`. The remote has "First" on
   /// each of `branches` too.
-  @discardableResult
   init(home: URL, clone: URL, branches: [String] = []) async throws {
     let template = try await Template.shared.repos()
     remote = home.appending(path: "remote.git")
