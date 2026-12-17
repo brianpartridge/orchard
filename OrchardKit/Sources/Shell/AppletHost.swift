@@ -38,6 +38,12 @@ final class AppletHost {
     self.base = withEscapedDependencies { $0 }
   }
 
+  /// The manifest of every applet that the host can open. Reading it prepares
+  /// no applet.
+  var manifests: [AppletManifest] {
+    registry().map(\.manifest)
+  }
+
   /// Opens the applet `id`: prepares its scope if this process has not, then
   /// makes its session if none is open.
   ///
