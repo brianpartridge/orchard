@@ -35,7 +35,10 @@ enum UsageLimit {
   private static func events(_ output: Data) -> [Event.Info] {
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
+    // A line with no brace is no event. A log can have millions of them, and a failed
+    // decode costs much more than this check.
     return output.split(separator: UInt8(ascii: "\n"))
+      .filter { $0.contains(UInt8(ascii: "{")) }
       .compactMap { try? decoder.decode(Event.self, from: $0).rateLimitInfo }
   }
 
