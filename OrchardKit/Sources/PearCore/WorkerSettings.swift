@@ -57,10 +57,22 @@ struct WorkerSettings {
     try self.init(json: String(decoding: data, as: UTF8.self))
   }
 
+  /// The same settings, with these allow rules in place of the others. Each deny rule stays.
+  func allowingOnly(_ rules: [String]) throws -> WorkerSettings {
+    var settings = try Self.object(Data(json.utf8))
+    var permissions = settings["permissions"] as? [String: Any] ?? [:]
+    permissions["allow"] = rules
+    settings["permissions"] = permissions
+    return try Self.encoded(settings)
+  }
+
   /// The same settings, with more rules that deny a tool. A deny rule wins over each allow rule.
   func denying(_ rules: [String]) throws -> WorkerSettings {
-    var settings = try Self.object(Data(json.utf8))
-    settings = Self.merge(settings, ["permissions": ["deny": rules]])
+    let settings = try Self.object(Data(json.utf8))
+    return try Self.encoded(Self.merge(settings, ["permissions": ["deny": rules]]))
+  }
+
+  private static func encoded(_ settings: [String: Any]) throws -> WorkerSettings {
     let data = try JSONSerialization.data(
       withJSONObject: settings,
       options: [.sortedKeys, .withoutEscapingSlashes]

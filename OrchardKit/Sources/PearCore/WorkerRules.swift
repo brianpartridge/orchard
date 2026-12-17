@@ -77,7 +77,9 @@ struct WorkerRules {
     guard FileManager.default.fileExists(atPath: folder.appending(path: agent).path) else {
       throw Problem.incomplete(agent)
     }
-    let settings = role == .designer ? try settings.denying(Self.deniedToTheDesigner) : settings
+    let settings =
+      role == .designer
+      ? try settings.allowingOnly(Self.allowedToTheDesigner).denying(Self.deniedToTheDesigner) : settings
     return [
       "--agent", "\(Self.plugin):\(role.rawValue)",
       // No settings, hooks, plugins, agents or `AGENTS.md` of the worktree or of Brian.
@@ -93,12 +95,23 @@ struct WorkerRules {
 
   // MARK: Parts
 
-  /// The designer gets no write access to the repo. Its folder is not a checkout, and these
-  /// rules take away the tools that write files, git, and the commands of `gh` and `curl` that
-  /// can change the code on GitHub. A worker runs only the commands that the settings allow, and
-  /// of the ones that write to GitHub, the designer keeps only what its agent needs for the epic:
-  /// `gh issue comment`, `gh issue edit` and `gh project item-edit`. The `:*` form is the one of
-  /// the settings on `main`.
+  /// The designer gets no write access to the repo. Its folder is not a checkout, and a worker
+  /// runs only the commands that its settings allow. So the designer gets these in place of the
+  /// allow list on `main`: tools and commands that read, and of the ones that write to GitHub,
+  /// only what its agent needs for the epic. No command here writes a file or starts another
+  /// command: not `make`, which runs any command with `--eval`, and not `sort`, which writes a
+  /// file with `-o`. The `:*` form is the one of the settings on `main`.
+  static let allowedToTheDesigner =
+    ["Read", "Glob", "Grep"]
+    + [
+      "gh issue view", "gh issue list", "gh issue comment", "gh issue edit", "gh project view",
+      "gh project item-list", "gh project field-list", "gh project item-edit", "ls", "jq", "head", "tail",
+      "wc", "date",
+    ].map { "Bash(\($0):*)" }
+
+  /// A second layer under `allowedToTheDesigner`, in case the allow rules of a worker change: the
+  /// tools that write files, git, and the commands of `gh` and `curl` that can change the code on
+  /// GitHub.
   static let deniedToTheDesigner =
     [
       "Edit", "Write", "NotebookEdit", "Bash(git:*)", "Bash(gh api:*)", "Bash(gh pr:*)", "Bash(gh repo:*)",

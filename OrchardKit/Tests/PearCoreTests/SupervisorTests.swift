@@ -243,20 +243,44 @@ import Testing
     #expect(calls.last?.contains("--model opus --effort xhigh") == true)
   }
 
-  /// The designer gets no write access to the repo.
+  /// The designer gets no write access to the repo: its own allow list replaces the one on `main`.
   @Test func theDesignerCannotWriteFilesOrUseGit() async throws {
     _ = try save(.designer)
     var main = Self.main()
+    main[".claude/settings.json"] =
+      #"{"permissions": {"allow": ["Read", "Bash(make:*)", "Bash(git push:*)"], "deny": ["Bash(rm:*)"]}}"#
     main[".claude/agents/designer.md"] = "an agent"
 
     try await supervisor(main: main).run(id: "run")
 
     let call = try #require(try arguments().first)
+    let allowed = WorkerRules.allowedToTheDesigner.map { "\"\($0)\"" }.joined(separator: ",")
     let denied = WorkerRules.deniedToTheDesigner.map { "\"\($0)\"" }.joined(separator: ",")
-    #expect(call.contains(#""permissions":{"allow":["Read"],"deny":[\#(denied)]}"#))
+    #expect(call.contains(#""permissions":{"allow":[\#(allowed)],"deny":["Bash(rm:*)",\#(denied)]}"#))
     #expect(call.contains(#""sandbox":{"allowUnsandboxedCommands":false,"enabled":true"#))
+    #expect(!call.contains("Bash(make:*)"))
     #expect(denied.contains(#""Bash(git:*)""#))
     #expect(denied.contains(#""Bash(gh project delete:*)""#))
+  }
+
+  /// No command that writes a file or starts another command, and of `gh`, only the ones for the
+  /// epic.
+  @Test func theDesignerIsAllowedOnlyToReadAndToWriteItsEpic() {
+    #expect(
+      WorkerRules.allowedToTheDesigner == [
+        "Read", "Glob", "Grep", "Bash(gh issue view:*)", "Bash(gh issue list:*)", "Bash(gh issue comment:*)",
+        "Bash(gh issue edit:*)", "Bash(gh project view:*)", "Bash(gh project item-list:*)",
+        "Bash(gh project field-list:*)", "Bash(gh project item-edit:*)", "Bash(ls:*)", "Bash(jq:*)",
+        "Bash(head:*)", "Bash(tail:*)", "Bash(wc:*)", "Bash(date:*)",
+      ]
+    )
+    let commands = [
+      "make", "mkdir", "touch", "cp", "mv", "swift", "xcodebuild", "git", "Scripts/", "sort", "sqlite3",
+    ]
+    for rule in WorkerRules.allowedToTheDesigner {
+      #expect(!commands.contains { rule.hasPrefix("Bash(\($0)") })
+      #expect(!WorkerRules.deniedToTheDesigner.contains(rule))
+    }
   }
 
   /// In the form of every `Bash` rule in the settings on `main`, and without the commands of
