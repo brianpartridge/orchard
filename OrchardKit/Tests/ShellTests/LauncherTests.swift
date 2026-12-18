@@ -120,7 +120,7 @@ import Testing
     }
   }
 
-  @Test func hidesHiddenApplets() async {
+  @Test func hiddenAppletsHaveNoTile() async {
     let store = makeStore()
 
     await store.send(\.view.task)

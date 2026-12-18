@@ -30,6 +30,8 @@ final class AppletHost {
   private var sessions: [AppletID: AppletSession<AnyView>] = [:]
   /// How many ``withScope(of:_:)`` calls of each applet have not returned yet.
   private var running: [AppletID: Int] = [:]
+  /// The number of the newest change that ``present(change:_:)`` ran.
+  private var presentedChange = 0
 
   /// - Parameter registry: Every applet that the host can open. It is read
   ///   when an applet first opens, never at launch.
@@ -76,6 +78,15 @@ final class AppletHost {
   /// all. Their scopes stay, as with ``close(_:)``.
   func closeAll(except id: AppletID?) {
     sessions = sessions.filter { $0.key == id }
+  }
+
+  /// Runs `body` only when `change` is newer than every change that ran
+  /// before. The app numbers its changes of the open applet in the order it
+  /// makes them, so a change that runs late never undoes a newer one.
+  func present(change: Int, _ body: () -> Void) {
+    guard change > presentedChange else { return }
+    presentedChange = change
+    body()
   }
 
   /// Ends the session of the applet `id` and drops its scope, with what the

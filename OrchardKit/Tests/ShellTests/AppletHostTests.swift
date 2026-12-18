@@ -198,6 +198,17 @@ import URLRouting
     #expect(host.view(for: "tally") == nil)
   }
 
+  @Test func aLateChangeDoesNotUndoANewerOne() {
+    let host = makeHost()
+    var ran: [Int] = []
+
+    host.present(change: 2) { ran.append(2) }
+    host.present(change: 1) { ran.append(1) }
+    host.present(change: 3) { ran.append(3) }
+
+    #expect(ran == [2, 3])
+  }
+
   @Test func resetPreparesAgain() throws {
     let host = makeHost()
     try host.open("notes")
