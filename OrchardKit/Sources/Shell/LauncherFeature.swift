@@ -2,6 +2,7 @@ import AppletKit
 import ComposableArchitecture
 import Platform
 import SwiftUI
+import os
 
 /// The first screen: a tile for every visible applet that this platform shows.
 ///

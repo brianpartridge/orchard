@@ -1,6 +1,7 @@
 import AppletKit
 import ComposableArchitecture
 import Platform
+import os
 
 /// The root of the app: the launcher, and the one applet that is open over it.
 @Reducer struct AppFeature {
