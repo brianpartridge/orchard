@@ -173,7 +173,11 @@ class Flags(Sandbox):
         self.assertEqual(self.make("test-host").returncode, 0)
         calls = self.recorded()
         self.assertIn("--xunit-output .build/test-results/host.xml", calls)
-        self.assertIn("python3 Scripts/check-test-budget.py .build/test-results/host.xml", calls)
+        self.assertIn(
+            "python3 Scripts/check-test-budget.py .build/test-results/host.xml --since .build/test-results/started",
+            calls,
+        )
+        self.assertTrue((self.root / ".build/test-results/started").is_file())
 
     def test_a_failed_test_skips_the_budget(self) -> None:
         self.stub("swift", "exit 1")

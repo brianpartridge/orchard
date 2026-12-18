@@ -179,12 +179,43 @@ class TestBudget(Tree):
         )
         self.write(f"results/{file}", f'<?xml version="1.0"?><testsuites><testsuite name="TestResults">{cases}</testsuite></testsuites>')
 
-    def check(self, **variables: str) -> subprocess.CompletedProcess[str]:
+    def check(self, *arguments: str, **variables: str) -> subprocess.CompletedProcess[str]:
         env = {"PATH": os.environ["PATH"], **variables}
         return subprocess.run(
-            [sys.executable, str(CHECK_BUDGET), str(self.root / "results/host.xml")],
+            [sys.executable, str(CHECK_BUDGET), str(self.root / "results/host.xml"), *arguments],
             env=env, capture_output=True, text=True,
         )
+
+    def age(self, file: str, seconds: int) -> None:
+        """Sets the time of a file `seconds` back, with no wait."""
+        path = self.root / file
+        then = path.stat().st_mtime - seconds
+        os.utime(path, (then, then))
+
+    def test_results_from_an_earlier_run_are_skipped(self) -> None:
+        self.results(2.0, file="host.xml")
+        self.age("results/host.xml", 60)
+        self.write("results/started")
+        self.results(0.1)
+        result = self.check("--since", str(self.root / "results/started"))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("written before this run", result.stdout)
+        self.assertIn("1 tests", result.stdout)
+
+    def test_results_of_this_run_count(self) -> None:
+        self.write("results/started")
+        self.age("results/started", 60)
+        self.results(0.1)
+        self.results(2.0, file="host.xml")
+        self.assertEqual(self.check("--since", str(self.root / "results/started")).returncode, 1)
+
+    def test_only_stale_results_fail(self) -> None:
+        self.results(0.1)
+        self.age("results/host-swift-testing.xml", 60)
+        self.write("results/started")
+        result = self.check("--since", str(self.root / "results/started"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no test results", result.stdout)
 
     def test_a_fast_suite_passes(self) -> None:
         self.results(0.2, 0.9, 1.0)

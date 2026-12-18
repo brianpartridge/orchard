@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Fails when a host test takes over 1 second, or the whole suite over 60 seconds.
 
-Usage: check-test-budget.py <results.xml>
+Usage: check-test-budget.py <results.xml> [--since <marker>]
 
 `swift test --xunit-output <results.xml>` writes the XCTest results there, and the
 Swift Testing results next to it in `<results>-swift-testing.xml`. This reads both.
+Each file is written only when the run has tests of its kind, so a file can stay
+from an earlier run. With `--since`, a file older than the marker is skipped.
 The budget is in the testing skill. It prints the slowest tests in every run.
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -20,9 +23,19 @@ SUITE_BUDGET = 60.0
 SLOWEST_SHOWN = 10
 
 
-def result_files(path: Path) -> list[Path]:
+def result_files(path: Path, since: Path | None) -> list[Path]:
     swift_testing = path.with_name(f"{path.stem}-swift-testing{path.suffix}")
-    return [file for file in (path, swift_testing) if file.is_file()]
+    files = [file for file in (path, swift_testing) if file.is_file()]
+    if since is None:
+        return files
+    start = since.stat().st_mtime_ns
+    fresh = []
+    for file in files:
+        if file.stat().st_mtime_ns < start:
+            print(f"check-test-budget: skipped {file}, written before this run")
+        else:
+            fresh.append(file)
+    return fresh
 
 
 def read_times(files: list[Path]) -> list[tuple[str, float]]:
@@ -40,8 +53,8 @@ def fail(message: str) -> None:
         print(f"::error title=Test budget::{message}")
 
 
-def main(path: Path) -> int:
-    files = result_files(path)
+def main(path: Path, since: Path | None = None) -> int:
+    files = result_files(path, since)
     if not files:
         fail(f"no test results at {path}")
         return 1
@@ -68,4 +81,8 @@ def main(path: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1])))
+    parser = argparse.ArgumentParser(description="Checks the host tests against the speed budget.")
+    parser.add_argument("results", type=Path)
+    parser.add_argument("--since", type=Path, help="a file that the run touched before it started")
+    arguments = parser.parse_args()
+    sys.exit(main(arguments.results, arguments.since))
