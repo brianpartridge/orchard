@@ -43,8 +43,23 @@ enum LightsApplet: Applet {
   }
 }
 
+/// An applet that keeps its links but has no tile.
+enum CompassApplet: Applet {
+  static let manifest = AppletManifest(
+    id: "compass",
+    displayName: "Compass",
+    symbol: "safari",
+    tint: .red,
+    visibility: .hidden
+  )
+
+  static func makeSession() -> AppletSession<Text> {
+    AppletSession(rootView: Text(verbatim: "Compass")) { _ in false }
+  }
+}
+
 extension AppletHost {
-  /// A host with the four test applets, in this order.
+  /// A host with the five test applets, in this order.
   static func testApplets() -> AppletHost {
     AppletHost {
       [
@@ -52,6 +67,7 @@ extension AppletHost {
         AnyApplet(WeatherApplet.self),
         AnyApplet(TimerApplet.self),
         AnyApplet(LightsApplet.self),
+        AnyApplet(CompassApplet.self),
       ]
     }
   }

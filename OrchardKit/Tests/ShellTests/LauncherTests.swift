@@ -120,6 +120,17 @@ import Testing
     }
   }
 
+  @Test func hidesHiddenApplets() async {
+    let store = makeStore()
+
+    await store.send(\.view.task)
+    await store.receive(\.appletsLoaded) {
+      $0.applets = self.loaded().applets
+    }
+
+    #expect(!store.state.tiles.map(\.id).contains("compass"))
+  }
+
   @Test func keepsTheOrderOfAnAppletThisBuildDoesNotHave() async {
     let store = makeStore(loaded(recent: ["retired", "garden"], pinned: ["retired"]))
 

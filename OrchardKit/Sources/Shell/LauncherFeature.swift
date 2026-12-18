@@ -3,7 +3,7 @@ import ComposableArchitecture
 import Platform
 import SwiftUI
 
-/// The first screen: a tile for every applet that this platform shows.
+/// The first screen: a tile for every visible applet that this platform shows.
 ///
 /// Pinned applets come first, then the others. Inside each group, the most
 /// recently opened comes first, and an applet that never opened comes last, in
@@ -93,7 +93,9 @@ import SwiftUI
         state.order = shellSettings.value(forKey: Self.orderKey, default: LauncherOrder())
         return .run { [host, platform] send in
           let manifests = await host.manifests
-          await send(.appletsLoaded(manifests.filter { $0.platforms.contains(platform) }.map(Tile.init)))
+          // A hidden applet keeps its links, but has no tile.
+          let shown = manifests.filter { $0.visibility == .visible && $0.platforms.contains(platform) }
+          await send(.appletsLoaded(shown.map(Tile.init)))
         }
 
       case .view(.tileTapped(let id)):
