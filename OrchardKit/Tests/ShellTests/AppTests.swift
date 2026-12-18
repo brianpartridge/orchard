@@ -90,4 +90,58 @@ import Testing
 
     #expect(store.state.openApplet == nil)
   }
+
+  @Test func aFailedOpenKeepsTheOpenApplet() async throws {
+    try host.open("garden")
+    let store = makeStore(AppFeature.State(openApplet: OpenApplet(id: "garden")))
+
+    await store.send(\.launcher.delegate.open, "retired")
+    await store.finish()
+
+    #expect(store.state.openApplet == OpenApplet(id: "garden"))
+    #expect(host.view(for: "garden") != nil)
+  }
+
+  @Test func twoQuickOpensLeaveOneAppletOpen() async {
+    let store = makeStore()
+    // The first open may or may not run before the second cancels it. Either
+    // way, only the second applet stays open.
+    store.exhaustivity = .off
+
+    await store.send(\.launcher.delegate.open, "garden")
+    await store.send(\.launcher.delegate.open, "weather")
+    await store.finish()
+    await store.skipReceivedActions()
+
+    #expect(store.state.openApplet == OpenApplet(id: "weather"))
+    #expect(host.view(for: "garden") == nil)
+    #expect(host.view(for: "weather") != nil)
+  }
+
+  @Test func reopeningAtOnceAfterClosingKeepsTheApplet() async throws {
+    try host.open("garden")
+    let store = makeStore(AppFeature.State(openApplet: OpenApplet(id: "garden")))
+    store.exhaustivity = .off
+
+    await store.send(\.view.closeButtonTapped)
+    await store.send(\.launcher.delegate.open, "garden")
+    await store.finish()
+    await store.skipReceivedActions()
+
+    #expect(store.state.openApplet == OpenApplet(id: "garden"))
+    #expect(host.view(for: "garden") != nil)
+  }
+
+  @Test func aFailedOpenAfterClosingLeavesNothingOpen() async throws {
+    try host.open("garden")
+    let store = makeStore(AppFeature.State(openApplet: OpenApplet(id: "garden")))
+    store.exhaustivity = .off
+
+    await store.send(\.view.closeButtonTapped)
+    await store.send(\.launcher.delegate.open, "retired")
+    await store.finish()
+
+    #expect(store.state.openApplet == nil)
+    #expect(host.view(for: "garden") == nil)
+  }
 }

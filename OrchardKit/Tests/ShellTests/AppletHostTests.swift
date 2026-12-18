@@ -185,6 +185,19 @@ import URLRouting
     #expect(host.view(for: "notes") == nil)
   }
 
+  @Test func closingAllButOneKeepsOnlyThatSession() throws {
+    let host = makeHost()
+    try host.open("notes")
+    try host.open("tally")
+
+    host.closeAll(except: "tally")
+    #expect(host.view(for: "notes") == nil)
+    #expect(host.view(for: "tally") != nil)
+
+    host.closeAll(except: nil)
+    #expect(host.view(for: "tally") == nil)
+  }
+
   @Test func resetPreparesAgain() throws {
     let host = makeHost()
     try host.open("notes")

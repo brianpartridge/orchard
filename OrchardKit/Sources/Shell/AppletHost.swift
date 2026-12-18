@@ -72,6 +72,12 @@ final class AppletHost {
     sessions[id] = nil
   }
 
+  /// Ends every session except that of the applet `id`. With `nil`, ends them
+  /// all. Their scopes stay, as with ``close(_:)``.
+  func closeAll(except id: AppletID?) {
+    sessions = sessions.filter { $0.key == id }
+  }
+
   /// Ends the session of the applet `id` and drops its scope, with what the
   /// applet added to it, such as an open database. The next open prepares it
   /// again. Settings calls this before it moves the data aside or exports it.

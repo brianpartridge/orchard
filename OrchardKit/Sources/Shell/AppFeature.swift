@@ -38,20 +38,28 @@ import Platform
         return .none
 
       case .launcher(.delegate(.open(let id))):
-        let previous = state.openApplet?.id
+        // Exact here: an effect that changes `openApplet` later first cancels
+        // this one, and one that ran earlier already changed it.
+        let shown = state.openApplet?.id
         return .run { [host, logger] send in
-          do {
-            try await MainActor.run {
-              if let previous, previous != id { host.close(previous) }
+          await MainActor.run {
+            guard !Task.isCancelled else { return }
+            do {
               try host.open(id)
+              host.closeAll(except: id)
+              // In the same main-actor turn, so the state never names an
+              // applet whose session the host has closed.
+              send(.appletOpened(id))
+            } catch {
+              // The applet on screen stays open.
+              host.closeAll(except: shown)
+              logger.error(
+                "Could not open \(id.rawValue, privacy: .public): \(String(describing: error), privacy: .public)"
+              )
             }
-            await send(.appletOpened(id))
-          } catch {
-            logger.error(
-              "Could not open \(id.rawValue, privacy: .public): \(String(describing: error), privacy: .public)"
-            )
           }
         }
+        .cancellable(id: CancelID.presentation, cancelInFlight: true)
 
       case .launcher:
         return .none
@@ -61,14 +69,24 @@ import Platform
         return .none
 
       case .view(.closeButtonTapped), .view(.openAppletChanged(.none)):
-        guard let id = state.openApplet?.id else { return .none }
+        guard state.openApplet != nil else { return .none }
         state.openApplet = nil
         return .run { [host] _ in
-          await host.close(id)
+          await MainActor.run {
+            // A later open cancels this, so it never closes the applet it shows.
+            guard !Task.isCancelled else { return }
+            host.closeAll(except: nil)
+          }
         }
+        .cancellable(id: CancelID.presentation, cancelInFlight: true)
       }
     }
   }
+
+  /// The effects that open and close applets. Each one cancels the one before,
+  /// and runs its host calls in one main-actor turn, so the host's sessions
+  /// always follow the latest change of `openApplet`.
+  private enum CancelID { case presentation }
 }
 
 /// The applet that is open, by id.
