@@ -20,20 +20,10 @@ extension WorktreeManager {
     try folder.makeConfig()
     let time = date.formatted(Date.ISO8601FormatStyle(dateSeparator: .omitted, timeSeparator: .omitted))
     let branch = "\(Self.salvagePrefix)\(ticket)-\(time)"
-    let environment = [
-      // pear-robot's name on the commit, and its token for the push.
-      "GIT_CONFIG_GLOBAL": folder.gitConfig.path,
-      // The system config has the keychain helper, which knows Brian's login.
-      "GIT_CONFIG_NOSYSTEM": "1",
-      "GH_TOKEN": token,
-      "GH_CONFIG_DIR": folder.gitHubConfig.path,
-      // pear runs outside the sandbox. A hook of the worktree must not run there.
-      "GIT_CONFIG_COUNT": "2",
-      "GIT_CONFIG_KEY_0": "core.hooksPath",
-      "GIT_CONFIG_VALUE_0": "/dev/null",
-      "GIT_CONFIG_KEY_1": "commit.gpgSign",
-      "GIT_CONFIG_VALUE_1": "false",
-    ]
+    // pear-robot's token for the push.
+    let environment = commitEnvironment.merging(
+      ["GH_TOKEN": token, "GH_CONFIG_DIR": folder.gitHubConfig.path]
+    ) { $1 }
     func git(_ arguments: [String], in directory: URL? = worktree) async throws {
       try await self.git(arguments, in: directory, environment: environment)
     }
