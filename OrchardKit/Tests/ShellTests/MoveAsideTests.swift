@@ -74,6 +74,7 @@ import Testing
     }
     await store.receive(\.movedAside) {
       $0.rows[id: "garden"]?.isMovingAside = false
+      $0.loads = 1
     }
     let entries = try QuarantineInventory(roots: roots).entries()
     await store.receive(\.rowsLoaded) {
@@ -216,13 +217,33 @@ import Testing
     }
 
     // As when another applet's move aside ends and the lists load again.
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows[id: "garden"]?.size = .bytes(5)
     }
     // The move still runs, so neither action may start on this sandbox.
     await store.send(.view(.exportTapped("garden")))
     await store.send(.view(.moveAsideTapped("garden")))
+  }
+
+  @Test func anOlderLoadCannotBringBackMovedData() async {
+    // The load that `movedAside` started is the second; the first read the
+    // lists before the move and ends late.
+    let store = TestStore(
+      initialState: DataFeature.State(
+        rows: [DataRow(id: "garden", displayName: "Garden", symbol: "leaf")],
+        loads: 2
+      )
+    ) {
+      DataFeature()
+    } withDependencies: {
+      $0.appletHost = makeHost()
+      $0.storageRoots = roots
+    }
+
+    await store.send(.rowsLoaded([garden], entries: [], load: 1))
   }
 
   @Test func anAppletWithNoDataCannotMoveAside() async {

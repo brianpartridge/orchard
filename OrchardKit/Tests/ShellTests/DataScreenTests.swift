@@ -31,7 +31,9 @@ import Testing
     try Data("loose".utf8).write(to: roots.applicationSupport.appending(components: "Applets", "loose.txt"))
     let store = makeStore()
 
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows = [
         DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .bytes(5)),
@@ -75,7 +77,9 @@ import Testing
     )
     let store = makeStore()
 
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows = [
         DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .bytes(19)),
@@ -104,7 +108,9 @@ import Testing
     )
     let store = makeStore()
 
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows = [
         DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .bytes(18)),
@@ -131,7 +137,9 @@ import Testing
     }
     let store = makeStore()
 
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows = [
         DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .unknown),
@@ -159,7 +167,9 @@ import Testing
     }
     let store = makeStore()
 
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows = [
         DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .unknown),
@@ -186,7 +196,9 @@ import Testing
     }
     let store = makeStore()
 
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows = [
         DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .unknown),
@@ -214,7 +226,9 @@ import Testing
     let store = makeStore()
 
     // Nothing behind the link is listed: no size, and no retired row.
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows = [
         DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .unknown),
@@ -229,7 +243,9 @@ import Testing
   @Test func noSandboxesListsEveryAppletWithNoData() async {
     let store = makeStore()
 
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows = [
         DataRow(id: "garden", displayName: "Garden", symbol: "leaf"),

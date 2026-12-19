@@ -111,6 +111,50 @@ import Testing
     #expect(try fileTree(at: outside) == ["secret.txt": "secret"])
   }
 
+  @Test func refusesALinkedQuarantine() throws {
+    let outside = roots.applicationSupport.appending(component: "Outside", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      at: paths.quarantine.deletingLastPathComponent(),
+      withDestinationURL: outside
+    )
+    try expectALinkStopsTheMove(outside: outside)
+  }
+
+  @Test func refusesALinkedQuarantineFolderOfTheApplet() throws {
+    let outside = roots.applicationSupport.appending(component: "Outside", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(
+      at: paths.quarantine.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try FileManager.default.createSymbolicLink(at: paths.quarantine, withDestinationURL: outside)
+    try expectALinkStopsTheMove(outside: outside)
+  }
+
+  /// Tries to move a sandbox with one file and a setting aside, and checks
+  /// that nothing moved, nothing was written to `outside`, and the setting stayed.
+  func expectALinkStopsTheMove(outside: URL) throws {
+    try makeFile("counter.sqlite", in: paths.sandbox, text: "rows")
+    suites.defaults(for: appletID("counter")).set("green", forKey: "colour")
+
+    #expect(throws: QuarantineError.linked) {
+      try withDependencies {
+        $0.storageRoots = roots
+        $0.userDefaultsSuites = suites
+        $0.systemNotificationCenter = center.center
+        $0.date.now = movedAt
+        $0.uuid = .incrementing
+      } operation: {
+        try AppletDataMover().moveAside(appletID("counter"), reason: "Moved aside in Settings.")
+      }
+    }
+
+    #expect(try fileTree(at: paths.sandbox) == ["counter.sqlite": "rows"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: outside.path(percentEncoded: false)).isEmpty)
+    #expect(suites.defaults(for: appletID("counter")).string(forKey: "colour") == "green")
+  }
+
   @Test func cancelsOnlyTheAppletsNotifications() async {
     await withMover { await $0.cancelNotifications(of: appletID("counter")) }
 

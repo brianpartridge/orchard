@@ -24,7 +24,14 @@ struct DataView: View {
         )
       }
       Section {
-        if store.entries.isEmpty {
+        if store.quarantineIsUnreadable {
+          Text(
+            "The quarantine could not be read. Its data is still in Orchard.",
+            bundle: .module,
+            comment: "Data screen: the list of the quarantine could not be read."
+          )
+          .foregroundStyle(.secondary)
+        } else if store.entries.isEmpty {
           Text(
             "Nothing has been moved aside.",
             bundle: .module,

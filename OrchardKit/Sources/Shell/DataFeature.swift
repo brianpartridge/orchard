@@ -15,6 +15,12 @@ import os
   @ObservableState struct State: Equatable {
     var rows: IdentifiedArrayOf<DataRow> = []
     var entries: IdentifiedArrayOf<QuarantineRow> = []
+    /// Whether the last load could not list the quarantine. Its entries are
+    /// then unknown, not missing.
+    var quarantineIsUnreadable = false
+    /// The number of loads started. Only the lists of the last one show, so
+    /// an older load that ends late cannot bring back data that moved aside.
+    var loads = 0
     @Presents var alert: AlertState<Action.Alert>?
   }
 
@@ -26,7 +32,9 @@ import os
     case exportFinished(AppletID, URL)
     case movedAside(AppletID)
     case moveAsideFailed(AppletID, MoveAsideFailure)
-    case rowsLoaded([DataRow], entries: [QuarantineRow])
+    /// The lists of load number `load`. `entries` is `nil` when the
+    /// quarantine could not be listed.
+    case rowsLoaded([DataRow], entries: [QuarantineRow]?, load: Int)
     case view(View)
 
     @CasePathable
@@ -81,14 +89,15 @@ import os
 
       case .movedAside(let id):
         state.rows[id: id]?.isMovingAside = false
-        return load()
+        return load(&state)
 
       case .moveAsideFailed(let id, let failure):
         state.rows[id: id]?.isMovingAside = false
         state.alert = failure.alert
         return .none
 
-      case .rowsLoaded(let rows, let entries):
+      case .rowsLoaded(let rows, let entries, let load):
+        guard load == state.loads else { return .none }
         // An export or a move aside that runs, or a zip that is ready, stays
         // on its line when the lists load again.
         state.rows = IdentifiedArray(
@@ -101,8 +110,9 @@ import os
             return row
           }
         )
+        state.quarantineIsUnreadable = entries == nil
         state.entries = IdentifiedArray(
-          uniqueElements: entries.map { [old = state.entries] entry in
+          uniqueElements: (entries ?? []).map { [old = state.entries] entry in
             var entry = entry
             if let previous = old[id: entry.id] {
               entry.export = previous.export
@@ -128,7 +138,7 @@ import os
         return .none
 
       case .view(.task):
-        return load()
+        return load(&state)
       }
     }
     .ifLet(\.$alert, action: \.alert)
@@ -154,9 +164,10 @@ import os
     }
   }
 
-  /// Reads the sandboxes and the quarantine entries.
-  private func load() -> Effect<Action> {
-    .run { [host, logger, roots] send in
+  /// Starts a new load, which reads the sandboxes and the quarantine entries.
+  private func load(_ state: inout State) -> Effect<Action> {
+    state.loads += 1
+    return .run { [host, logger, roots, load = state.loads] send in
       let manifests = await host.manifests
       let sandboxes: [SandboxSize]?
       do {
@@ -165,17 +176,18 @@ import os
         logger.error("Could not list the sandboxes: \(String(describing: error), privacy: .public)")
         sandboxes = nil
       }
-      let entries: [QuarantineEntry]
+      let entries: [QuarantineEntry]?
       do {
         entries = try QuarantineInventory(roots: roots).entries()
       } catch {
         logger.error("Could not list the quarantine: \(String(describing: error), privacy: .public)")
-        entries = []
+        entries = nil
       }
       await send(
         .rowsLoaded(
           DataRow.rows(manifests: manifests, sandboxes: sandboxes),
-          entries: QuarantineRow.rows(manifests: manifests, entries: entries)
+          entries: entries.map { QuarantineRow.rows(manifests: manifests, entries: $0) },
+          load: load
         )
       )
     }

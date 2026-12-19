@@ -62,7 +62,9 @@ import Testing
     let gardenSize = try size(of: garden, dataSize: 5)
     let store = makeStore()
 
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows = [DataRow(id: "garden", displayName: "Garden", symbol: "leaf")]
       $0.entries = [
@@ -150,9 +152,45 @@ import Testing
       )
     )
 
-    await store.send(.view(.task))
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
     await store.receive(\.rowsLoaded) {
       $0.rows[id: "garden"]?.size = .noData
+    }
+  }
+
+  @Test func anUnreadableQuarantineSaysSo() async throws {
+    let outside = roots.applicationSupport.appending(component: "Outside", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(
+      at: outside.appending(components: "garden", "20261212T081000Z"),
+      withIntermediateDirectories: true
+    )
+    try FileManager.default.createSymbolicLink(
+      at: roots.applicationSupport.appending(component: "Quarantine"),
+      withDestinationURL: outside
+    )
+    let store = makeStore()
+
+    // The list is unknown, which the screen says, not empty.
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [DataRow(id: "garden", displayName: "Garden", symbol: "leaf")]
+      $0.quarantineIsUnreadable = true
+    }
+  }
+
+  @Test func aReadableQuarantineIsNoLongerUnreadable() async {
+    let store = makeStore(DataFeature.State(quarantineIsUnreadable: true))
+
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [DataRow(id: "garden", displayName: "Garden", symbol: "leaf")]
+      $0.quarantineIsUnreadable = false
     }
   }
 

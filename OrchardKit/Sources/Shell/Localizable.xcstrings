@@ -98,6 +98,9 @@
     "The applet is working in the background. Try again in a moment." : {
       "comment" : "Data screen: the message of the alert when the applet's background work stops an export or a move aside."
     },
+    "The quarantine could not be read. Its data is still in Orchard." : {
+      "comment" : "Data screen: the list of the quarantine could not be read."
+    },
     "This applet has no data to export." : {
       "comment" : "Data screen: the message of the alert when the applet turned out to have no data."
     },

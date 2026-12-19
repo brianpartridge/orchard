@@ -111,8 +111,11 @@ public struct Quarantine: Sendable {
   }
 
   /// Claims a new entry folder. Creating it without intermediate folders fails
-  /// when the name is taken, so two moves can never share an entry.
+  /// when the name is taken, so two moves can never share an entry. It throws
+  /// ``QuarantineError/linked``, and creates nothing, when the quarantine
+  /// folders are a symbolic link.
   private func makeEntry(movedAt: Date) throws -> URL {
+    guard !paths.quarantineIsALink else { throw QuarantineError.linked }
     try FileManager.default.createDirectory(at: paths.quarantine, withIntermediateDirectories: true)
     for name in Self.stamps(at: movedAt, uuid: { uuid() }) {
       let entry = paths.quarantine.appending(component: name, directoryHint: .isDirectory)
@@ -138,6 +141,9 @@ public enum QuarantineError: Error, Equatable, Sendable {
   case nothingToMove
   /// Every name tried for the entry was taken.
   case noFreeEntryName
+  /// The `Quarantine` folder, or the applet's folder in it, is a symbolic
+  /// link, so the data would move out of the quarantine. Nothing moved.
+  case linked
 }
 
 /// The `reason.json` of a quarantine entry.

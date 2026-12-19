@@ -32,7 +32,8 @@ import Foundation
   /// - Returns: The new entry.
   /// - Throws: ``QuarantineError/nothingToMove`` when the applet has no
   ///   sandbox, ``AppletSandboxError/linked`` when the sandbox or the `Applets`
-  ///   folder is a symbolic link, or the error of the move. When it throws,
+  ///   folder is a symbolic link, ``QuarantineError/linked`` when the
+  ///   quarantine folders are, or the error of the move. When it throws,
   ///   the sandbox and the suite are as they were.
   public func moveAside(_ id: AppletID, reason: String) throws -> URL {
     let paths = AppletPaths(id: id, roots: roots)
