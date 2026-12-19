@@ -107,7 +107,8 @@ import Testing
         [ticket],
         [
           reviewedPullRequest {
-            $0.checks["test"] = .cancelled; $0.autoMergeIsOn = true
+            $0.checks["test"] = .cancelled
+            $0.autoMergeIsOn = true
           }
         ]
       ) == []
