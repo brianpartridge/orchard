@@ -87,6 +87,62 @@ import Testing
     }
   }
 
+  @Test func aLinkCountsAsTheLinkNotItsTarget() async throws {
+    try makeSandboxFile("garden.sqlite", of: "garden", in: roots, text: "seeds")
+    let garden = AppletPaths(id: "garden", roots: roots).sandbox
+    // The link's own size is its target path: 13 bytes, not the 5 of the file.
+    try FileManager.default.createSymbolicLink(
+      atPath: garden.appending(component: "current").path(percentEncoded: false),
+      withDestinationPath: "garden.sqlite"
+    )
+    // A sandbox with only a link, whose target is not there.
+    let weather = AppletPaths(id: "weather", roots: roots).sandbox
+    try FileManager.default.createDirectory(at: weather, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      atPath: weather.appending(component: "gone").path(percentEncoded: false),
+      withDestinationPath: "nowhere"
+    )
+    let store = makeStore()
+
+    await store.send(.view(.task))
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .bytes(18)),
+        DataRow(id: "weather", displayName: "Weather", symbol: "cloud", size: .bytes(7)),
+        DataRow(id: "timer", displayName: "Timer", symbol: "timer"),
+        DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb"),
+        DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true),
+      ]
+    }
+  }
+
+  @Test func aSandboxThatCannotBeListedSaysSo() async throws {
+    try makeSandboxFile("garden.sqlite", of: "garden", in: roots, text: "seeds")
+    let garden = AppletPaths(id: "garden", roots: roots).sandbox
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0],
+      ofItemAtPath: garden.path(percentEncoded: false)
+    )
+    defer {
+      try? FileManager.default.setAttributes(
+        [.posixPermissions: 0o755],
+        ofItemAtPath: garden.path(percentEncoded: false)
+      )
+    }
+    let store = makeStore()
+
+    await store.send(.view(.task))
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .unknown),
+        DataRow(id: "weather", displayName: "Weather", symbol: "cloud"),
+        DataRow(id: "timer", displayName: "Timer", symbol: "timer"),
+        DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb"),
+        DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true),
+      ]
+    }
+  }
+
   @Test func aSandboxThatCannotBeReadSaysSo() async throws {
     try makeSandboxFile("Locked/garden.sqlite", of: "garden", in: roots, text: "seeds")
     try makeSandboxFile("weather.sqlite", of: "weather", in: roots, text: "rain")

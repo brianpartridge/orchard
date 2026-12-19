@@ -97,6 +97,19 @@ import Testing
     #expect(try String(contentsOf: zip, encoding: .utf8) == "already here")
   }
 
+  @Test func aFailureLeavesNoZip() throws {
+    let folder = root.appending(component: "garden", directoryHint: .isDirectory)
+    try makeFile("garden.sqlite", in: folder, text: "seeds")
+    try makeFile("locked", in: folder, text: "key")
+    let locked = folder.appending(component: "locked").path(percentEncoded: false)
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: locked) }
+    let zip = root.appending(component: "garden.zip")
+
+    #expect(throws: (any Error).self) { try writer.zip(folder, to: zip) }
+    #expect(!FileManager.default.fileExists(atPath: zip.path(percentEncoded: false)))
+  }
+
   @Test func checksumsMatchTheStandard() {
     var crc = CRC32()
     crc.update(Data("123456789".utf8))

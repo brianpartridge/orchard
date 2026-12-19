@@ -15,7 +15,21 @@ struct ZipWriter {
 
   /// Zips `folder` into a new file at `destination`. Throws, and writes
   /// nothing, when `destination` already exists.
+  ///
+  /// The zip is written to a hidden sibling, `.<name>.partial`, and moved to
+  /// `destination` only once it is complete. So a failure never leaves a
+  /// broken zip at `destination`; nothing deletes the partial file.
   func zip(_ folder: URL, to destination: URL) throws {
+    guard !FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) else {
+      throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: destination])
+    }
+    let partial = destination.deletingLastPathComponent()
+      .appending(component: ".\(destination.lastPathComponent).partial")
+    try write(folder, to: partial)
+    try FileManager.default.moveItem(at: partial, to: destination)
+  }
+
+  private func write(_ folder: URL, to destination: URL) throws {
     let base = folder.deletingLastPathComponent()
     let root = folder.lastPathComponent
     var paths = [root]

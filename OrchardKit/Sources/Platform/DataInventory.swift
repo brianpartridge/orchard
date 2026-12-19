@@ -47,10 +47,11 @@ public struct DataInventory: Sendable {
     return sandboxes.sorted { $0.id.rawValue < $1.id.rawValue }
   }
 
-  /// The sum of the sizes of the files below `directory`, as the file system
-  /// records them. The enumerator does not follow symbolic links.
+  /// The sum of the sizes of the files and symbolic links below `directory`,
+  /// as the file system records them. The enumerator does not follow
+  /// symbolic links, and a link's size is the length of its own target path.
   private func byteCount(below directory: URL) throws -> Int64 {
-    let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
+    let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
     var failure: (any Error)?
     guard
       let enumerator = FileManager.default.enumerator(
@@ -62,11 +63,11 @@ public struct DataInventory: Sendable {
           return false
         }
       )
-    else { return 0 }
+    else { throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: directory]) }
     var total: Int64 = 0
     for case let url as URL in enumerator {
       let values = try url.resourceValues(forKeys: Set(keys))
-      if values.isRegularFile == true {
+      if values.isRegularFile == true || values.isSymbolicLink == true {
         total += Int64(values.fileSize ?? 0)
       }
     }
@@ -78,7 +79,7 @@ public struct DataInventory: Sendable {
 /// A sandbox directory and the size of its files.
 public struct SandboxSize: Equatable, Sendable {
   public var id: AppletID
-  /// The sum of the sizes of the files in the sandbox, in bytes, or `nil`
+  /// The sum of the sizes of the files and symbolic links in the sandbox, in bytes, or `nil`
   /// when an item in the sandbox could not be read.
   public var byteCount: Int64?
 
