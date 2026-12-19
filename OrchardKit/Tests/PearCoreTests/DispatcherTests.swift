@@ -72,4 +72,15 @@ import Testing
     #expect(critic.prompt.hasPrefix("Review PR #100. "))
     #expect(critic.prompt.contains("gh pr merge 100 --auto --squash --match-head-commit aaa"))
   }
+
+  @Test func theCriticTurnsOnNoAutoMergeWhileAThreadIsOpen() {
+    let critic = request(.critic, "critic", sha: "aaa")
+
+    #expect(
+      critic.prompt.contains(
+        "only when no review thread of the PR is open, also none of your [style] comments"
+      )
+    )
+    #expect(critic.prompt.contains("Do not turn it on after a failure or while a thread is open"))
+  }
 }

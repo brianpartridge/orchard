@@ -57,9 +57,11 @@ public struct WorkerRequest: Codable, Equatable, Sendable {
     case (.critic, let number?):
       "Review PR #\(number)."
         + (headSHA.map {
-          " After you set pear/pr-review to success on commit \($0), turn on auto-merge as the last step: "
+          " After you set pear/pr-review to success on commit \($0), and only when no review thread "
+            + "of the PR is open, also none of your [style] comments, turn on auto-merge as the last step: "
             + "`gh pr merge \(number) --auto --squash --match-head-commit \($0)`. Do not turn it on after "
-            + "a failure. GitHub still waits for the checks, the resolved threads and the owner."
+            + "a failure or while a thread is open: pear turns it on once the last thread is resolved. "
+            + "GitHub still waits for the checks, the resolved threads and the owner."
         } ?? "")
     case (.reviewer, let number?): "Review PR #\(number)."
     case (.shepherd, let number?): "Work on PR #\(number) for issue #\(ticket). Follow AGENTS.md."

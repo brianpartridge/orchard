@@ -217,7 +217,7 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 
 | Who | When |
 | --- | --- |
-| The critic | As the last step of its run, after it set `pear/pr-review` to success. Its prompt from `pear` has the command. |
+| The critic | As the last step of its run, after it set `pear/pr-review` to success, when no thread is open, also none of its `[style]` comments. Its prompt from `pear` has the command. |
 | `pear`, as `pear-robot` | In the tick that sets `pear/pr-review` to success for a commit of Copilot, when no thread is open. Also in each later tick that sees a passed review, no open thread and auto-merge off, for example after the shepherd resolved the last thread, or when a critic did not turn it on. |
 
 Both use `gh pr merge <PR> --auto --squash --match-head-commit <commit>`, so GitHub refuses when a push came after the review. A failed CI job after that still starts the shepherd, and its push needs a new review.
@@ -336,7 +336,7 @@ Command-line flags override an agent file's `model` and `effort`. The next run t
 
 The author of a commit starts the `reviewer` agent before the push, and fixes or answers its findings. This early review runs before each push, for each value of `prReviewer`. Nothing on GitHub waits for it. `pear` runs the PR reviewer when a PR is out of draft and its head commit has no `pear/pr-review`. The PR reviewer is the Claude critic or Copilot, never both (see *The PR reviewer*). The critic runs with `PEAR_ROLE=critic`, which is what lets the guard hook accept `pear/pr-review` from it. The hook accepts no other status and no other role.
 
-The critic's steps: it reads the ticket and the diff, posts each finding as an inline comment, and sets `pear/pr-review` on the head commit. After a success, it turns on auto-merge for that commit as its last step (see *Auto-merge*). After a failure, it leaves auto-merge alone. A critic that set its status did its job, also without auto-merge, because then the next tick turns it on.
+The critic's steps: it reads the ticket and the diff, posts each finding as an inline comment, and sets `pear/pr-review` on the head commit. After a success with no open thread, it turns on auto-merge for that commit as its last step (see *Auto-merge*). After a failure, or while a thread is open, such as one of its `[style]` comments, it leaves auto-merge alone, and pear turns it on once the last thread is resolved. A critic that set its status did its job, also without auto-merge, because then the next tick turns it on.
 
 To run the critic by hand, for example on the phase 3 gate test PR:
 
