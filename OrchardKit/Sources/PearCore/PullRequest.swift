@@ -88,6 +88,10 @@ public struct PullRequest: Equatable, Sendable {
   /// Copilot's reviews of the PR. A tick reads them only when Copilot reviews the PR.
   /// Nothing when the tick could not read them; then the PR waits for the next tick.
   public var copilotReviews: [CopilotReview]? = []
+  /// The jobs `lint` and `test` of `checks` whose newest run GitHub cancelled before its first
+  /// step, because it had no runner. By name, with the id of their CI run. A job that GitHub
+  /// cancelled after it started, such as at the time limit, is not here.
+  public var jobsWithoutRunner: [String: Int] = [:]
 
   /// What CI and the PR reviewer said about one commit.
   public struct CommitResult: Equatable, Sendable {
