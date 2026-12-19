@@ -204,6 +204,27 @@ import Testing
     try await work.value
   }
 
+  @Test func loadingAgainKeepsAMoveRunning() async throws {
+    try makeSandboxFile("garden.sqlite", of: "garden", in: roots, text: "seeds")
+    var moving = garden
+    moving.isMovingAside = true
+    let store = TestStore(initialState: DataFeature.State(rows: [moving])) {
+      DataFeature()
+    } withDependencies: {
+      $0.appletHost = makeHost()
+      $0.storageRoots = roots
+    }
+
+    // As when another applet's move aside ends and the lists load again.
+    await store.send(.view(.task))
+    await store.receive(\.rowsLoaded) {
+      $0.rows[id: "garden"]?.size = .bytes(5)
+    }
+    // The move still runs, so neither action may start on this sandbox.
+    await store.send(.view(.exportTapped("garden")))
+    await store.send(.view(.moveAsideTapped("garden")))
+  }
+
   @Test func anAppletWithNoDataCannotMoveAside() async {
     let store = TestStore(
       initialState: DataFeature.State(rows: [DataRow(id: "garden", displayName: "Garden", symbol: "leaf")])
