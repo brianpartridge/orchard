@@ -14,23 +14,29 @@ import Testing
   let host: AppletHost
 
   init() {
-    let log = log
-    let client = notifications.client
-    host = withDependencies {
+    host = Self.makeHost(log: log, notifications: notifications)
+  }
+
+  /// A host with the two test applets, in the test's dependencies. Hosts of
+  /// one test share the shell's suite, as after a relaunch.
+  static func makeHost(log: HostLog, notifications: NotificationRecorder) -> AppletHost {
+    withDependencies {
       $0.hostLog = log
-      $0.shellNotifications = client
+      $0.shellNotifications = notifications.client
     } operation: {
-      Self.makeHost()
+      AppletHost { [AnyApplet(AlmanacApplet.self), AnyApplet(TallyApplet.self)] }
     }
   }
 
-  /// A host with the two test applets, in the test's dependencies.
-  static func makeHost() -> AppletHost {
-    AppletHost { [AnyApplet(AlmanacApplet.self), AnyApplet(TallyApplet.self)] }
-  }
-
-  func makeStore(_ state: AppFeature.State = AppFeature.State()) -> TestStoreOf<AppFeature> {
-    TestStore(initialState: state) {
+  /// A store of the app. Without `host` and `notifications`, it uses the suite's.
+  func makeStore(
+    _ state: AppFeature.State = AppFeature.State(),
+    host: AppletHost? = nil,
+    notifications: NotificationRecorder? = nil
+  ) -> TestStoreOf<AppFeature> {
+    let host = host ?? self.host
+    let notifications = notifications ?? self.notifications
+    return TestStore(initialState: state) {
       AppFeature()
     } withDependencies: {
       $0.appletHost = host
@@ -42,17 +48,19 @@ import Testing
 
   /// A store that has launched, and has set the app badge from the saved counts.
   func launchedStore(
-    _ state: AppFeature.State = AppFeature.State()
+    _ state: AppFeature.State = AppFeature.State(),
+    host: AppletHost? = nil,
+    notifications: NotificationRecorder? = nil
   ) async -> (TestStoreOf<AppFeature>, TestStoreTask) {
-    let store = makeStore(state)
+    let store = makeStore(state, host: host, notifications: notifications)
     let listening = await store.send(.launched)
     await store.receive(\.badgeCountsChanged, [:])
     return (store, listening)
   }
 
-  /// What the applet `id` does to set its own count.
-  func setBadgeCount(_ count: Int, in id: AppletID) async throws {
-    try await host.withScope(of: id) {
+  /// What the applet `id` does to set its own count. Without `host`, in the suite's.
+  func setBadgeCount(_ count: Int, in id: AppletID, host: AppletHost? = nil) async throws {
+    try await (host ?? self.host).withScope(of: id) {
       @Dependency(\.appletContext) var context
       context.setBadgeCount(count)
     }
@@ -135,7 +143,8 @@ import Testing
     // test store first. The recorders fail the test when anything asks.
     let (store, listening) = await launchedStore()
     await listening.cancel()
-    #expect(store.state.openApplet == nil)
+    // The store must outlive its effects, or it reports them as still running.
+    _ = store
 
     // Its own recorder: the taps are one stream with one reader.
     let launch = NotificationRecorder()
@@ -153,18 +162,19 @@ import Testing
     #expect(log.events.isEmpty)
   }
 
-  @Test func anAppletAsksThroughTheShell() async throws {
-    let notifications = NotificationRecorder(grantsPermission: true)
-    let host = withDependencies {
-      $0.shellNotifications = notifications.client
-    } operation: {
-      Self.makeHost()
-    }
-
-    let granted = try await host.withScope(of: "almanac") {
+  /// What the applet `id` does to ask for permission, in `host`.
+  func requestPermission(in id: AppletID, host: AppletHost) async throws -> Bool {
+    try await host.withScope(of: id) {
       @Dependency(\.appletContext) var context
       return await context.requestNotificationPermission()
     }
+  }
+
+  @Test func anAppletAsksThroughTheShell() async throws {
+    let notifications = NotificationRecorder(grantsPermission: true)
+    let host = Self.makeHost(log: log, notifications: notifications)
+
+    let granted = try await requestPermission(in: "almanac", host: host)
 
     #expect(granted)
     #expect(notifications.authorizationRequests == 1)
@@ -172,38 +182,39 @@ import Testing
 
   @Test func aGrantSetsTheBadgeAgain() async throws {
     let notifications = NotificationRecorder(grantsPermission: true)
-    let host = withDependencies {
-      $0.shellNotifications = notifications.client
-    } operation: {
-      Self.makeHost()
-    }
-    let store = TestStore(initialState: AppFeature.State()) {
-      AppFeature()
-    } withDependencies: {
-      $0.appletHost = host
-      $0.currentPlatform = .iPhone
-      $0.shellNotifications = notifications.client
-      $0.scopeToShell()
-    }
-    let listening = await store.send(.launched)
-    await store.receive(\.badgeCountsChanged, [:])
-    try await host.withScope(of: "almanac") {
-      @Dependency(\.appletContext) var context
-      context.setBadgeCount(3)
-    }
+    let host = Self.makeHost(log: log, notifications: notifications)
+    let (store, listening) = await launchedStore(host: host, notifications: notifications)
+    try await setBadgeCount(3, in: "almanac", host: host)
     await store.receive(\.badgeCountsChanged, ["almanac": 3]) {
       $0.launcher.badgeCounts = ["almanac": 3]
     }
 
     // Before the grant, the system ignored the badge of 3.
-    _ = try await host.withScope(of: "almanac") {
-      @Dependency(\.appletContext) var context
-      return await context.requestNotificationPermission()
-    }
+    #expect(try await requestPermission(in: "almanac", host: host))
 
     await store.receive(\.badgeCountsChanged, ["almanac": 3])
     await listening.cancel()
     #expect(notifications.badges == [0, 3, 3])
+  }
+
+  @Test func aDenialDoesNotSetTheBadgeAgain() async throws {
+    let notifications = NotificationRecorder(grantsPermission: false)
+    let host = Self.makeHost(log: log, notifications: notifications)
+    let (store, listening) = await launchedStore(host: host, notifications: notifications)
+    try await setBadgeCount(3, in: "almanac", host: host)
+    await store.receive(\.badgeCountsChanged, ["almanac": 3]) {
+      $0.launcher.badgeCounts = ["almanac": 3]
+    }
+
+    #expect(try await !requestPermission(in: "almanac", host: host))
+
+    // The next change is the applet's own, with no second 3 before it.
+    try await setBadgeCount(2, in: "almanac", host: host)
+    await store.receive(\.badgeCountsChanged, ["almanac": 2]) {
+      $0.launcher.badgeCounts = ["almanac": 2]
+    }
+    await listening.cancel()
+    #expect(notifications.badges == [0, 3, 2])
   }
 
   @Test func anAppletOpensTheSystemSettings() async throws {
@@ -235,20 +246,8 @@ import Testing
     try await setBadgeCount(3, in: "almanac")
     try await setBadgeCount(2, in: "tally")
     // A relaunch: a new host with the same suites, and no applet open.
-    let relaunched = withDependencies {
-      $0.hostLog = log
-      $0.shellNotifications = notifications.client
-    } operation: {
-      Self.makeHost()
-    }
-    let store = TestStore(initialState: AppFeature.State()) {
-      AppFeature()
-    } withDependencies: {
-      $0.appletHost = relaunched
-      $0.currentPlatform = .iPhone
-      $0.shellNotifications = notifications.client
-      $0.scopeToShell()
-    }
+    let relaunched = Self.makeHost(log: log, notifications: notifications)
+    let store = makeStore(host: relaunched)
 
     let listening = await store.send(.launched)
     await store.receive(\.badgeCountsChanged, ["almanac": 3, "tally": 2]) {

@@ -13,7 +13,8 @@ import os
 /// An applet sets its count through its `AppletContext`, from any isolation.
 /// The counts are saved at once, so the app badge is the right sum after a
 /// launch, before any applet opens. Each listener of ``changes()`` gets the
-/// counts when it starts and after each change.
+/// counts when it starts, after each change, and again when the user allows
+/// notifications.
 final class BadgeCounts: Sendable {
   /// The key of the counts in the shell's suite.
   static let key = "badges.v1"
@@ -47,9 +48,7 @@ final class BadgeCounts: Sendable {
       } catch {
         logger.error("Could not save the badge counts: \(String(describing: error), privacy: .public)")
       }
-      for continuation in listeners.continuations.values {
-        continuation.yield(counts)
-      }
+      publish(counts, to: listeners)
     }
   }
 
@@ -58,10 +57,15 @@ final class BadgeCounts: Sendable {
   /// the shell calls this when the user does.
   func republish() {
     listeners.withValue { listeners in
-      let counts = store.value(forKey: Self.key, default: [String: Int]())
-      for continuation in listeners.continuations.values {
-        continuation.yield(counts)
-      }
+      publish(store.value(forKey: Self.key, default: [String: Int]()), to: listeners)
+    }
+  }
+
+  /// Gives `counts` to every listener. Call it inside the lock, so listeners
+  /// get the counts in the order they were saved.
+  private func publish(_ counts: [String: Int], to listeners: Listeners) {
+    for continuation in listeners.continuations.values {
+      continuation.yield(counts)
     }
   }
 
