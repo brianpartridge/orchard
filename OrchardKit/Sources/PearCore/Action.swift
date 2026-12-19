@@ -24,6 +24,9 @@ public enum Action: Equatable, Sendable {
   /// Turn on auto-merge for the head commit that the PR reviewer passed. GitHub merges only when
   /// the head is still this commit, the required checks passed and every conversation is resolved.
   case turnOnAutoMerge(pullRequest: Int, sha: String)
+  /// Start the failed and cancelled jobs of a CI run of the head commit again, after GitHub
+  /// cancelled these jobs before their first step. Write the restart down first.
+  case restartCIJobs(pullRequest: Int, sha: String, run: Int, jobs: [String])
   /// The number is an idea in the inbox repo.
   case addIdeaLabel(String, to: Int)
   case removeIdeaLabel(String, from: Int)
@@ -68,6 +71,10 @@ extension Action: CustomStringConvertible {
       return "Comment on PR #\(number) that the critic reviews commit \(sha.prefix(7))"
     case .turnOnAutoMerge(let number, let sha):
       return "Turn on auto-merge for commit \(sha.prefix(7)) of PR #\(number)"
+    case .restartCIJobs(let number, let sha, let run, let jobs):
+      let names = jobs.joined(separator: " and ")
+      return "Start the CI job\(jobs.count == 1 ? "" : "s") \(names) of run \(run) again, "
+        + "for commit \(sha.prefix(7)) of PR #\(number), because GitHub had no runner"
     case .addIdeaLabel(let label, let number): return "Add \(label) to idea #\(number)"
     case .removeIdeaLabel(let label, let number): return "Remove \(label) from idea #\(number)"
     case .commentOnIdea(_, let number): return "Comment on idea #\(number)"

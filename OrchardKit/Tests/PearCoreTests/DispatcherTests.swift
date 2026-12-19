@@ -83,4 +83,109 @@ import Testing
     )
     #expect(critic.prompt.contains("Do not turn it on after a failure or while a thread is open"))
   }
+
+  // MARK: CI jobs that got no runner
+
+  /// Auto-merge is on, so the PR has no other action. GitHub cancelled `test` of run 7001
+  /// before its first step.
+  private func noRunner(_ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
+    reviewedPullRequest {
+      $0.autoMergeIsOn = true
+      $0.checks["test"] = .cancelled
+      $0.jobsWithoutRunner = ["test": 7001]
+      change(&$0)
+    }
+  }
+
+  private func restart(_ jobs: [String], run: Int = 7001, sha: String = "aaa") -> Action {
+    .restartCIJobs(pullRequest: 100, sha: sha, run: run, jobs: jobs)
+  }
+
+  private func restarted(_ jobs: [String], sha: String = "aaa") -> CIRestart {
+    CIRestart(pullRequest: 100, sha: sha, run: 7001, jobs: jobs, at: minute(5))
+  }
+
+  @Test func restartsAJobThatGotNoRunner() {
+    #expect(plan([ticket], [noRunner()]) == [restart(["test"])])
+  }
+
+  @Test func restartsEachRunOnce() {
+    let sameRun = noRunner {
+      $0.checks["lint"] = .cancelled
+      $0.jobsWithoutRunner = ["lint": 7001, "test": 7001]
+    }
+    let twoRuns = noRunner {
+      $0.checks["lint"] = .cancelled
+      $0.jobsWithoutRunner = ["lint": 7002, "test": 7001]
+    }
+
+    #expect(plan([ticket], [sameRun]) == [restart(["lint", "test"])])
+    #expect(plan([ticket], [twoRuns]) == [restart(["test"]), restart(["lint"], run: 7002)])
+  }
+
+  @Test func restartsEachJobOnlyOncePerCommit() {
+    let both = noRunner {
+      $0.checks["lint"] = .cancelled
+      $0.jobsWithoutRunner = ["lint": 7001, "test": 7001]
+    }
+
+    #expect(plan([ticket], [noRunner()], ciRestarts: [restarted(["test"])]) == [])
+    #expect(plan([ticket], [both], ciRestarts: [restarted(["lint"])]) == [restart(["test"])])
+  }
+
+  @Test func aJobCancelledAfterItStartedWaitsForTheOwner() {
+    #expect(plan([ticket], [noRunner { $0.jobsWithoutRunner = [:] }]) == [])
+  }
+
+  @Test func aNewCommitCanRestartAgain() {
+    #expect(
+      plan([ticket], [noRunner()], ciRestarts: [restarted(["test"], sha: "zzz")]) == [restart(["test"])]
+    )
+  }
+
+  /// The shepherd repairs `lint` and pushes, and the push starts CI again.
+  @Test func aFailedJobStartsNoRestart() {
+    #expect(
+      plan([ticket], [noRunner { $0.checks["lint"] = .failure }]) == [
+        .start(request(.shepherd, "shepherd", sha: "aaa"))
+      ]
+    )
+  }
+
+  /// CI does not need the worktree.
+  @Test func restartsWhileAWorkerRuns() {
+    let critic = run(request(.critic, "critic", sha: "aaa"), .live)
+
+    #expect(plan([ticket], [noRunner()], runs: [critic], now: minute(2)) == [restart(["test"])])
+  }
+
+  @Test(arguments: ["needs:brian", "pear:stuck"])
+  func restartsNothingWhileTheTicketWaits(label: String) {
+    var waiting = ticket
+    waiting.labels.insert(label)
+
+    #expect(plan([waiting], [noRunner()]) == [])
+  }
+
+  /// Without auto-merge, the PR gives its place away to wait for a cancelled job. The restart
+  /// keeps it, because CI runs again.
+  @Test func aRestartedJobKeepsThePlace() {
+    var settings = PearSettings.withoutWorkLimits
+    settings.workerCount = 1
+    let restartable = noRunner { $0.autoMergeIsOn = false }
+    let waiting = noRunner {
+      $0.autoMergeIsOn = false
+      $0.jobsWithoutRunner = [:]
+    }
+
+    #expect(
+      plan([ticket, readyTicket(2)], [restartable], settings: settings) == [
+        restart(["test"]), .turnOnAutoMerge(pullRequest: 100, sha: "aaa"),
+      ]
+    )
+    #expect(
+      plan([ticket, readyTicket(2)], [waiting], settings: settings)
+        == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")] + claim(2, worker: "1")
+    )
+  }
 }

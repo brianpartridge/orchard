@@ -95,6 +95,7 @@ import Testing
     _ pullRequests: [PullRequest] = [],
     workers: [StatusFile.Worker] = [],
     history: [HistoryEntry] = [],
+    ciRestarts: [CIRestart] = [],
     settings: Result<PearSettings, PearSettings.Problem> = .success(.running)
   ) -> StatusFile {
     StatusFile(
@@ -102,6 +103,7 @@ import Testing
       settings: settings,
       workers: workers,
       history: history,
+      ciRestarts: ciRestarts,
       lastTick: noon(),
       generatedAt: noon(),
       config: PearConfig(),
@@ -211,7 +213,11 @@ import Testing
       ),
     ]
 
-    let file = statusFile(tickets, pullRequests, workers: workers, history: history)
+    let restarts = [
+      CIRestart(pullRequest: 90, sha: "bbb", run: 4711, jobs: ["test"], at: noon(minus: 15))
+    ]
+
+    let file = statusFile(tickets, pullRequests, workers: workers, history: history, ciRestarts: restarts)
     let json = String(decoding: try StatusFile.encoder.encode(file), as: UTF8.self)
 
     let fixture = try #require(

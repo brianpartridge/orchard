@@ -33,6 +33,7 @@ public struct StatusReport: Sendable {
       settings: settings,
       workers: last?.workers ?? [],
       history: history.lastSevenDays(now: now),
+      ciRestarts: ciRestarts(now: now),
       lastTick: last?.lastTick,
       generatedAt: now,
       config: config,
@@ -72,12 +73,18 @@ public struct StatusReport: Sendable {
       settings: settings,
       workers: workers,
       history: history.lastSevenDays(now: now),
+      ciRestarts: ciRestarts(now: now),
       lastTick: now,
       generatedAt: now,
       config: config,
       home: folder.home
     )
     try save(try StatusFile.encoder.encode(status), to: folder.statusFile)
+  }
+
+  /// The restarts of CI jobs on the days of the history, newest first.
+  private func ciRestarts(now: Date) -> [CIRestart] {
+    CIRestartStore(file: folder.ciRestarts).restarts(since: history.startOfLastSevenDays(now: now))
   }
 
   private func tail(of record: RunRecord) -> URL {

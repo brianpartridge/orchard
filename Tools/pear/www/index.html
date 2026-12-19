@@ -122,6 +122,7 @@ const SCHEMA_VERSION = 1;
 const PAGE_SIZE = 10;
 // The owner and repo of PearConfig. GitHub sends a PR number on to its PR.
 const ISSUES = "https://github.com/brianpartridge/orchard/issues/";
+const RUNS = "https://github.com/brianpartridge/orchard/actions/runs/";
 
 let status = null;
 let problem = null;
@@ -318,18 +319,39 @@ function renderShipping(shipping) {
   return [el("p", { class: "muted" }, known ? "pear recorded builds that this page cannot show yet." : "No build recorded yet.")];
 }
 
-function renderHistory(entries) {
+// The runs and the restarts of CI jobs in one list, newest first. A row with no time goes last.
+function renderHistory(entries, restarts) {
+  const runs = (Array.isArray(entries) ? entries : []).map((entry) => ({ at: entry.endedAt || entry.startedAt, entry }));
+  const jobs = (Array.isArray(restarts) ? restarts : []).map((restart) => ({ at: restart.at, restart }));
+  const millis = (item) => parseDate(item.at)?.getTime() ?? -Infinity;
+  const items = runs.concat(jobs).sort((a, b) => millis(b) - millis(a));
   return [
-    list("history", entries, "No run ended in the last 7 days.", (entry) => [
-      el("div", {}, el("strong", {}, entry.role + " " + entry.worker), " on ", issueLink(entry.ticket),
-        Number.isInteger(entry.pullRequest) ? [" · PR ", issueLink(entry.pullRequest)] : null),
-      el("div", { class: "chips" },
-        chip(OUTCOME_NAMES[entry.outcome] || String(entry.outcome), OUTCOME_TONES[entry.outcome]),
-        entry.stopped ? chip(STOP_NAMES[entry.stopped] || "stopped", "bad") : null,
-        chip(entry.durationSeconds === undefined ? "duration unknown" : duration(entry.durationSeconds)),
-        chip(entry.model || "model unknown")),
-      el("div", { class: "muted" }, "Ended " + (entry.endedAt ? time(entry.endedAt) : "unknown") + ", started " + time(entry.startedAt)),
-    ]),
+    list("history", items, "No run ended in the last 7 days.", (item) =>
+      item.restart ? renderRestart(item.restart) : renderRun(item.entry)),
+  ];
+}
+
+function renderRun(entry) {
+  return [
+    el("div", {}, el("strong", {}, entry.role + " " + entry.worker), " on ", issueLink(entry.ticket),
+      Number.isInteger(entry.pullRequest) ? [" · PR ", issueLink(entry.pullRequest)] : null),
+    el("div", { class: "chips" },
+      chip(OUTCOME_NAMES[entry.outcome] || String(entry.outcome), OUTCOME_TONES[entry.outcome]),
+      entry.stopped ? chip(STOP_NAMES[entry.stopped] || "stopped", "bad") : null,
+      chip(entry.durationSeconds === undefined ? "duration unknown" : duration(entry.durationSeconds)),
+      chip(entry.model || "model unknown")),
+    el("div", { class: "muted" }, "Ended " + (entry.endedAt ? time(entry.endedAt) : "unknown") + ", started " + time(entry.startedAt)),
+  ];
+}
+
+// pear started CI jobs again that GitHub cancelled before their first step.
+function renderRestart(restart) {
+  const jobs = Array.isArray(restart.jobs) ? restart.jobs.map(String) : [];
+  const run = Number.isInteger(restart.run) ? link(RUNS + restart.run, "run " + restart.run) : "run ?";
+  return [
+    el("div", {}, el("strong", {}, "CI restart"), " on PR ", issueLink(restart.pullRequest)),
+    el("div", { class: "chips" }, chip(jobs.length ? jobs.join(" and ") : "jobs unknown", "info"), run),
+    el("div", { class: "muted" }, "GitHub had no runner. pear started the jobs again " + time(restart.at)),
   ];
 }
 
@@ -366,7 +388,7 @@ function render() {
   fill("pipeline", renderPipeline(status.pullRequests));
   fill("queue", renderQueue(status.queue));
   fill("shipping", renderShipping(status.shipping));
-  fill("history", renderHistory(status.history));
+  fill("history", renderHistory(status.history, status.ciRestarts));
 }
 
 // The object in the text, or null when the text is not a JSON object.

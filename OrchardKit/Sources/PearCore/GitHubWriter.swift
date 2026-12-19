@@ -123,6 +123,11 @@ struct GitHubWriter {
     )
   }
 
+  /// Starts the failed and cancelled jobs of a CI run again.
+  func rerunFailedJobs(run: Int) async throws {
+    try await gh(["run", "rerun", "\(run)", "--failed", "-R", "\(config.owner)/\(config.repo)"])
+  }
+
   /// The bytes of a file on `main`.
   func file(_ path: String) async throws -> Data {
     let repo = "\(config.owner)/\(config.repo)"

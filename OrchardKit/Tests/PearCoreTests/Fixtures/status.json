@@ -1,4 +1,15 @@
 {
+  "ciRestarts" : [
+    {
+      "at" : "2026-12-15T11:45:00Z",
+      "jobs" : [
+        "test"
+      ],
+      "pullRequest" : 90,
+      "run" : 4711,
+      "sha" : "bbb"
+    }
+  ],
   "generatedAt" : "2026-12-15T12:00:00Z",
   "history" : [
     {

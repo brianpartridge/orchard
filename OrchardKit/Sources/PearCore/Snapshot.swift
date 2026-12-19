@@ -59,9 +59,17 @@ public struct Snapshot: Equatable, Sendable {
 
 extension Snapshot {
   /// One line for each CI job that a person must start again.
-  var cancelledJobs: [String] {
+  var cancelledJobs: [String] { cancelledJobs(apartFrom: []) }
+
+  /// One line for each CI job that a person must start again, without the ones that these
+  /// actions start again.
+  func cancelledJobs(apartFrom actions: [Action]) -> [String] {
     pullRequests.flatMap { pullRequest in
-      ["lint", "test"].filter { pullRequest.checks[$0] == .cancelled }.map {
+      let restarted = actions.flatMap { action -> [String] in
+        guard case .restartCIJobs(pullRequest.number, _, _, let jobs) = action else { return [] }
+        return jobs
+      }
+      return ["lint", "test"].filter { pullRequest.checks[$0] == .cancelled && !restarted.contains($0) }.map {
         "PR #\(pullRequest.number) waits for you: GitHub cancelled the CI job \($0). Start it again."
       }
     }

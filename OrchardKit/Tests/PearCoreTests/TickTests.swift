@@ -440,6 +440,63 @@ import Testing
     )
   }
 
+  /// GitHub cancelled `test` of run 7001 before its first step. Auto-merge is on, so the PR has
+  /// no other action.
+  private var jobWithoutRunner: PullRequest {
+    reviewedPullRequest {
+      $0.autoMergeIsOn = true
+      $0.checks["test"] = .cancelled
+      $0.jobsWithoutRunner = ["test": 7001]
+    }
+  }
+
+  private let restartLine =
+    "Start the CI job test of run 7001 again, for commit aaa of PR #100, because GitHub had no runner"
+
+  @Test func restartsAJobThatGotNoRunner() async throws {
+    let tickets = [claimedTicket(1) { $0.status = .inReview }]
+
+    try await tick(tickets, [jobWithoutRunner]).run()
+    try await tick(tickets, [jobWithoutRunner]).run()
+
+    #expect(calls.lines == ["gh run rerun 7001 --failed -R brianpartridge/orchard"])
+    #expect(
+      calls.printed == [
+        "1970-01-01T00:09:00Z Mode run: 0 ready, 1 running, 1 PRs, 0 workers, 1 actions",
+        "Done: \(restartLine)",
+        "1970-01-01T00:09:00Z Mode run: 0 ready, 1 running, 1 PRs, 0 workers, 0 actions",
+        "PR #100 waits for you: GitHub cancelled the CI job test. Start it again.",
+      ]
+    )
+    #expect(
+      try CIRestartStore(file: folder.ciRestarts).restarts() == [
+        CIRestart(pullRequest: 100, sha: "aaa", run: 7001, jobs: ["test"], at: minute(9))
+      ]
+    )
+    let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
+    #expect(status.ciRestarts?.map(\.run) == [7001])
+  }
+
+  /// pear wrote the restart down first, so it does not try again.
+  @Test func aFailedRestartWaitsForTheOwner() async throws {
+    let tickets = [claimedTicket(1) { $0.status = .inReview }]
+
+    try await tick(tickets, [jobWithoutRunner], fails: "run rerun").run()
+    try await tick(tickets, [jobWithoutRunner]).run()
+
+    #expect(calls.lines == ["gh run rerun 7001 --failed -R brianpartridge/orchard"])
+    #expect(calls.printed.contains { $0.hasPrefix("Failed: \(restartLine): ") })
+    #expect(calls.printed.last == "PR #100 waits for you: GitHub cancelled the CI job test. Start it again.")
+  }
+
+  @Test func aDryRunPlansTheRestartAndSendsNothing() async throws {
+    try await tick([claimedTicket(1) { $0.status = .inReview }], [jobWithoutRunner]).run(isDryRun: true)
+
+    #expect(calls.lines == [])
+    #expect(calls.printed.last == "Plan: \(restartLine)")
+    #expect(!FileManager.default.fileExists(atPath: folder.ciRestarts.path))
+  }
+
   // MARK: The settings
 
   /// A live run of ticket 1 whose supervisor holds its lock, so pear can stop it.
