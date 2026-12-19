@@ -334,7 +334,10 @@ import Testing
     )
     json["settings"] = nil
 
-    let decoded = try StatusFile.decoder.decode(StatusFile.self, from: JSONSerialization.data(withJSONObject: json))
+    let decoded = try StatusFile.decoder.decode(
+      StatusFile.self,
+      from: JSONSerialization.data(withJSONObject: json)
+    )
 
     file.settings = nil
     #expect(decoded == file)
