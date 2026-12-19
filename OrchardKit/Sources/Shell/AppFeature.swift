@@ -161,7 +161,18 @@ import os
         // the link from the start.
         var recognized = true
         if let target, let link {
-          recognized = result.shown == target && ((try? host.send(link, to: target)) ?? false)
+          if result.shown == target {
+            do {
+              recognized = try host.send(link, to: target)
+            } catch {
+              logger.error(
+                "Could not give \(target.rawValue, privacy: .public) its link: \(String(describing: error), privacy: .public)"
+              )
+              recognized = false
+            }
+          } else {
+            recognized = false
+          }
         }
         // In the same main-actor turn as the host's change, so the state never
         // names an applet without a session.
