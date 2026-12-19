@@ -16,7 +16,11 @@ public struct OrchardShell {
     // The host is read here, outside the store's overrides, so its applets
     // never start from the shell's suite.
     @Dependency(\.appletHost) var host
+    @Dependency(\.shellNotifications) var notifications
     self.host = host
+    // Before launch ends, or the system gives a cold-start tap to nobody.
+    // Nothing here asks for permission: only an applet does.
+    notifications.becomeDelegate()
     let platform = AppletPlatform.current
     store = Store(initialState: AppFeature.State()) {
       AppFeature()
@@ -25,6 +29,7 @@ public struct OrchardShell {
       $0.currentPlatform = platform
       $0.scopeToShell()
     }
+    store.send(.launched)
   }
 
   public var rootView: some View {

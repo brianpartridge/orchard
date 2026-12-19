@@ -9,6 +9,18 @@ public struct AppletContext: Sendable {
   /// Shows "Link not recognised", for a link whose route parsed but whose
   /// item the applet cannot find.
   public var reportUnrecognizedLink: @Sendable () -> Void
+  /// Asks the user for permission to show notifications. Call it only when the
+  /// user turns on something that needs them, never at launch. The system
+  /// prompts only once, so a later call gives the earlier answer.
+  ///
+  /// - Returns: Whether Orchard may show notifications.
+  public var requestNotificationPermission: @Sendable () async -> Bool = { false }
+  /// Opens Orchard's notification settings, for a user who said no.
+  public var openSystemSettings: @Sendable () async -> Void
+  /// Sets the applet's own badge count. Its tile shows it, and the app icon
+  /// shows the sum of every applet's count. Zero or less shows none. The
+  /// count stays until the applet sets another.
+  public var setBadgeCount: @Sendable (_ count: Int) -> Void
 }
 
 extension AppletContext: TestDependencyKey {

@@ -54,6 +54,7 @@ import URLRouting
     let shell = withDependencies {
       $0.storageRoots = roots
       $0.appletHost = host
+      $0.shellNotifications = NotificationRecorder().client
     } operation: {
       OrchardShell()
     }
