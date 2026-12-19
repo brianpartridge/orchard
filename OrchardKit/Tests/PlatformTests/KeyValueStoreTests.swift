@@ -2,7 +2,7 @@ import Dependencies
 import Foundation
 import Testing
 
-@testable import Platform
+@_spi(AppletHost) @testable import Platform
 
 @Suite struct KeyValueStoreTests {
   let suites = UserDefaultsSuites.testValue
@@ -55,6 +55,27 @@ import Testing
     _ = KeyValueStore.live(id: appletID("counter"), suites: suites)
 
     #expect(names.value == ["net.brianpartridge.orchard.applet.counter"])
+  }
+
+  @Test func theShellHasItsOwnSuite() throws {
+    let names = LockIsolated<[String]>([])
+    let suites = suites
+    let shell = withDependencies {
+      $0.userDefaultsSuites = UserDefaultsSuites { name in
+        names.withValue { $0.append(name) }
+        return suites.defaults(named: name)
+      }
+      $0.scopeToShell()
+    } operation: {
+      @Dependency(\.keyValueStore) var store
+      return store
+    }
+
+    try shell.set(1, forKey: "launcher.v1")
+
+    #expect(names.value == ["net.brianpartridge.orchard.shell"])
+    #expect(shell.value(forKey: "launcher.v1", default: 0) == 1)
+    #expect(store(for: "shell").value(forKey: "launcher.v1", default: 0) == 0)
   }
 
   @Test func keepsTheRawValueWhenDecodingFails() {

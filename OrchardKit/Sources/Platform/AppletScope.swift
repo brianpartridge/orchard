@@ -2,6 +2,7 @@ import AppletKit
 import Dependencies
 import Foundation
 import Sharing
+import os
 
 extension DependencyValues {
   /// Gives every storage client and the logger to the applet `id`.
@@ -28,6 +29,25 @@ extension DependencyValues {
       scoped.defaultAppStorage = defaults
       scoped.keychain = .live(id: id, backend: values.keychainBackend)
       return scoped
+    }
+  }
+}
+
+extension DependencyValues {
+  /// Gives the key-value store to the shell's own suite,
+  /// `net.brianpartridge.orchard.shell`, for what the shell keeps about
+  /// itself, such as the launcher's order. Messages go to the `_shell`
+  /// category, a name that no applet id can have.
+  ///
+  /// It is SPI for the same reason as ``scope(to:)``: an applet must never
+  /// reach the shell's suite. An applet's scope replaces both values.
+  @_spi(AppletHost) public mutating func scopeToShell() {
+    appletLogger = Logger(subsystem: StorageNames.bundleID, category: "_shell")
+    let values = self
+    keyValueStore = Dependencies.withDependencies {
+      $0 = values
+    } operation: {
+      KeyValueStore(defaults: values.userDefaultsSuites.defaults(named: StorageNames.shell))
     }
   }
 }

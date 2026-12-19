@@ -1,12 +1,21 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Close" : {
+      "comment" : "The button that closes an applet and shows the launcher."
+    },
     "No applets yet" : {
       "comment" : "Launcher message when no applet is installed."
     },
     "Orchard" : {
       "comment" : "The name of the app.",
       "shouldTranslate" : false
+    },
+    "Pin" : {
+      "comment" : "Menu item that pins an applet's tile first."
+    },
+    "Unpin" : {
+      "comment" : "Menu item that unpins an applet's tile."
     }
   },
   "version" : "1.0"
