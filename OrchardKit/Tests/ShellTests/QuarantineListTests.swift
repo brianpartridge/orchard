@@ -170,9 +170,21 @@ import Testing
       at: roots.applicationSupport.appending(component: "Quarantine"),
       withDestinationURL: outside
     )
-    let store = makeStore()
+    // A line from an earlier load, whose export runs.
+    var exporting = QuarantineRow(
+      entry: QuarantineEntry(
+        applet: "garden",
+        name: "20261212T080000Z",
+        url: AppletPaths(id: "garden", roots: roots).quarantine.appending(component: "20261212T080000Z"),
+        record: nil,
+        byteCount: nil
+      )
+    )
+    exporting.export = .exporting
+    let store = makeStore(DataFeature.State(entries: [exporting]))
 
-    // The list is unknown, which the screen says, not empty.
+    // The list is unknown, which the screen says, not empty. The earlier
+    // line stays, so its export can finish.
     await store.send(.view(.task)) {
       $0.loads = 1
     }

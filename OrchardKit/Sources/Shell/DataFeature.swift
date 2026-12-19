@@ -16,7 +16,7 @@ import os
     var rows: IdentifiedArrayOf<DataRow> = []
     var entries: IdentifiedArrayOf<QuarantineRow> = []
     /// Whether the last load could not list the quarantine. Its entries are
-    /// then unknown, not missing.
+    /// then unknown, not missing, and the lines of an earlier load stay.
     var quarantineIsUnreadable = false
     /// The number of loads started. Only the lists of the last one show, so
     /// an older load that ends late cannot bring back data that moved aside.
@@ -50,6 +50,8 @@ import os
       case task
     }
   }
+
+  enum CancelID { case load }
 
   /// What `reason.json` says about a move aside that Brian asked for.
   static let moveAsideReason = "Moved aside in Settings."
@@ -110,9 +112,12 @@ import os
             return row
           }
         )
+        // When the quarantine cannot be listed, the lines it had stay, so an
+        // export that runs on one can still finish.
         state.quarantineIsUnreadable = entries == nil
+        guard let entries else { return .none }
         state.entries = IdentifiedArray(
-          uniqueElements: (entries ?? []).map { [old = state.entries] entry in
+          uniqueElements: entries.map { [old = state.entries] entry in
             var entry = entry
             if let previous = old[id: entry.id] {
               entry.export = previous.export
@@ -164,7 +169,9 @@ import os
     }
   }
 
-  /// Starts a new load, which reads the sandboxes and the quarantine entries.
+  /// Starts a new load, which reads the sandboxes and the quarantine entries,
+  /// Only the lists of the newest load show: an older load is cancelled, and
+  /// its lists are dropped by their number if they still arrive.
   private func load(_ state: inout State) -> Effect<Action> {
     state.loads += 1
     return .run { [host, logger, roots, load = state.loads] send in
@@ -191,6 +198,7 @@ import os
         )
       )
     }
+    .cancellable(id: CancelID.load, cancelInFlight: true)
   }
 
   /// Resets the applet `id`, so that nothing of it writes, and moves its data

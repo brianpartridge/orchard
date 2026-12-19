@@ -26,7 +26,7 @@ struct DataView: View {
       Section {
         if store.quarantineIsUnreadable {
           Text(
-            "The quarantine could not be read. Its data is still in Orchard.",
+            "The quarantine could not be read. Nothing in it was changed.",
             bundle: .module,
             comment: "Data screen: the list of the quarantine could not be read."
           )
