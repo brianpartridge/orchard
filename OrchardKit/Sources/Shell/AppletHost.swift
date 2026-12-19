@@ -35,6 +35,9 @@ final class AppletHost {
   private var presentedChange = 0
   private var presented: AppletID?
 
+  /// What applets report through `AppletContext.reportUnrecognizedLink()`.
+  nonisolated let linkReports = LinkReports()
+
   /// - Parameter registry: Every applet that the host can open. It is read
   ///   when an applet first opens, never at launch.
   nonisolated init(registry: @escaping @MainActor @Sendable () -> [AnyApplet]) {
@@ -188,8 +191,10 @@ final class AppletHost {
         let logger = $0.appletLogger
         $0.appletContext = AppletContext(
           id: { id },
-          // Ticket #34 shows the "Link not recognised" banner here.
-          reportUnrecognizedLink: { logger.notice("The applet did not recognise a link") }
+          reportUnrecognizedLink: { [linkReports] in
+            logger.notice("The applet did not recognise a link")
+            linkReports.report()
+          }
         )
       } operation: {
         @Dependency(\.self) var scoped

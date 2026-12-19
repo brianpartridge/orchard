@@ -1,9 +1,12 @@
 import AppletKit
 import ComposableArchitecture
+import Foundation
 import Platform
+import URLRouting
 import os
 
-/// The root of the app: the launcher, and the one applet that is open over it.
+/// The root of the app: the launcher, the one applet that is open over it, and
+/// the router for `orchard://` links.
 @Reducer struct AppFeature {
   @ObservableState struct State: Equatable {
     var launcher = LauncherFeature.State()
@@ -13,10 +16,16 @@ import os
     /// screen. Each request carries its number, and the host skips one that
     /// is older than a request it already ran.
     var presentationChanges = 0
+    /// Whether the "Link not recognised" banner shows.
+    var isShowingUnrecognizedLink = false
   }
 
   enum Action: ViewAction {
+    /// The banner's time is up.
+    case bannerTimerEnded
     case launcher(LauncherFeature.Action)
+    /// A link, or the item it names, was not recognised.
+    case linkNotRecognized
     /// The host ran change number `change`, and `AppletID` is on screen now.
     case presented(AppletID?, change: Int)
     case view(View)
@@ -27,11 +36,24 @@ import os
       /// The presentation changed outside the store, as when the system
       /// dismisses a sheet on macOS.
       case openAppletChanged(OpenApplet?)
+      /// The system gave the app a link, also on a cold start.
+      case openURL(URL)
+      /// The app's window appeared. Its reports of unrecognised links last as
+      /// long as the window.
+      case task
     }
   }
 
+  enum CancelID {
+    case banner
+  }
+
+  /// How long the banner shows.
+  static let bannerDuration: Duration = .seconds(4)
+
   @Dependency(\.appletHost) var host
   @Dependency(\.appletLogger) var logger
+  @Dependency(\.continuousClock) var clock
 
   var body: some Reducer<State, Action> {
     Scope(\.launcher, action: \.launcher) {
@@ -39,11 +61,18 @@ import os
     }
     Reduce { state, action in
       switch action {
+      case .bannerTimerEnded:
+        state.isShowingUnrecognizedLink = false
+        return .none
+
       case .launcher(.delegate(.open(let id))):
         return present(id, &state)
 
       case .launcher:
         return .none
+
+      case .linkNotRecognized:
+        return showBanner(&state)
 
       case .presented(let id, let change):
         // The host matches `id` now. A late change leaves the launcher alone
@@ -63,18 +92,61 @@ import os
         guard state.openApplet != nil else { return .none }
         state.openApplet = nil
         return present(nil, &state)
+
+      case .view(.openURL(let url)):
+        return open(DeepLink(url: url), &state)
+
+      case .view(.task):
+        return .run { [reports = host.linkReports] send in
+          for await _ in reports.reports() {
+            await send(.linkNotRecognized)
+          }
+        }
       }
     }
   }
 
+  /// Follows a link. `nil` is a link that did not parse.
+  private func open(_ link: DeepLink?, _ state: inout State) -> Effect<Action> {
+    switch link {
+    case .launcher:
+      // Always a change, so that it also overtakes an open that has not run yet.
+      state.openApplet = nil
+      return present(nil, &state)
+
+    case .applet(let id, let request):
+      return present(id, sending: request, &state)
+
+    case nil:
+      // The launcher, as for an applet that this build does not have.
+      state.openApplet = nil
+      return .merge(present(nil, &state), showBanner(&state))
+    }
+  }
+
+  /// Shows the banner for ``bannerDuration``. A new report starts it again.
+  private func showBanner(_ state: inout State) -> Effect<Action> {
+    state.isShowingUnrecognizedLink = true
+    return .run { [clock] send in
+      try await clock.sleep(for: Self.bannerDuration)
+      await send(.bannerTimerEnded)
+    }
+    .cancellable(id: CancelID.banner, cancelInFlight: true)
+  }
+
   /// Asks the host to make `target` the applet on screen, or to end every
-  /// session with `nil`.
-  private func present(_ target: AppletID?, _ state: inout State) -> Effect<Action> {
+  /// session with `nil`. With `link`, the host then gives it to `target`.
+  private func present(
+    _ target: AppletID?,
+    sending link: URLRequestData? = nil,
+    _ state: inout State
+  ) -> Effect<Action> {
     state.presentationChanges += 1
     let change = state.presentationChanges
-    // An applet on screen stays when the next one cannot open. After a close,
+    // A tap keeps the applet on screen when the next one cannot open. A link
+    // that cannot open its applet shows the launcher, and after a close
     // nothing stays.
-    let keepShown = state.openApplet != nil
+    let keepShown = link == nil && state.openApplet != nil
     return .run { [host, logger] send in
       await MainActor.run {
         guard let result = host.present(target, change: change, keepingShownOnFailure: keepShown) else {
@@ -85,9 +157,18 @@ import os
             "Could not open \(target.rawValue, privacy: .public): \(String(describing: error), privacy: .public)"
           )
         }
+        // Before the state names the applet, so that it shows the screen of
+        // the link from the start.
+        var recognized = true
+        if let target, let link {
+          recognized = result.shown == target && ((try? host.send(link, to: target)) ?? false)
+        }
         // In the same main-actor turn as the host's change, so the state never
         // names an applet without a session.
         send(.presented(result.shown, change: change))
+        if !recognized {
+          send(.linkNotRecognized)
+        }
       }
     }
   }

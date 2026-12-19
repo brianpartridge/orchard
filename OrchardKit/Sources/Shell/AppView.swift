@@ -10,11 +10,32 @@ struct AppView: View {
 
   var body: some View {
     LauncherView(store: store.scope(\.launcher, action: \.launcher))
+      .unrecognizedLinkBanner(isPresented: store.isShowingUnrecognizedLink)
       .fullScreen(item: $store.openApplet.sending(\.view.openAppletChanged)) { applet in
         AppletScreen(root: host.view(for: applet.id)) {
           send(.closeButtonTapped)
         }
+        // Again inside the presentation, which covers the launcher.
+        .unrecognizedLinkBanner(isPresented: store.isShowingUnrecognizedLink)
       }
+      .onOpenURL { url in
+        send(.openURL(url))
+      }
+      .task { await send(.task).finish() }
+  }
+}
+
+extension View {
+  /// The "Link not recognised" banner. It never takes a tap.
+  fileprivate func unrecognizedLinkBanner(isPresented: Bool) -> some View {
+    banner(
+      isPresented: isPresented,
+      message: Text(
+        "Link not recognised",
+        bundle: .module,
+        comment: "Banner when Orchard cannot follow an orchard:// link, or cannot find what it names."
+      )
+    )
   }
 }
 
