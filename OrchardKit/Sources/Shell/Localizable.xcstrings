@@ -1,17 +1,35 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "About" : {
+      "comment" : "The Settings page with Orchard's version, build and commit."
+    },
     "Actions" : {
       "comment" : "Data screen: the menu of what can be done with the data."
     },
     "All of its data and settings move to the quarantine below, where you can still export them. %@ then starts empty." : {
       "comment" : "Data screen: the message of the alert that asks before an applet's data moves aside. The argument is the applet's name."
     },
+    "Build" : {
+      "comment" : "About: the label of the build number."
+    },
     "Cancel" : {
       "comment" : "Data screen: the button that keeps the data where it is."
     },
     "Close" : {
       "comment" : "The button that closes an applet and shows the launcher."
+    },
+    "Commit" : {
+      "comment" : "About: the label of the git commit of the build."
+    },
+    "Copied" : {
+      "comment" : "About: the button after it copied the version."
+    },
+    "Copy" : {
+      "comment" : "About: the button that copies the version, build and commit."
+    },
+    "Copy puts the version, the build and the commit on the pasteboard, for a bug report." : {
+      "comment" : "About: the footer below the Copy button."
     },
     "Could not export" : {
       "comment" : "Data screen: the title of the alert when an export gives no zip."
@@ -109,6 +127,9 @@
     },
     "Unpin" : {
       "comment" : "Menu item that unpins an applet's tile."
+    },
+    "Version" : {
+      "comment" : "About: the label of Orchard's version."
     }
   },
   "version" : "1.0"

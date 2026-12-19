@@ -17,6 +17,7 @@ import ComposableArchitecture
   }
 
   @Reducer enum Path {
+    case about(AboutFeature)
     case data(DataFeature)
   }
 

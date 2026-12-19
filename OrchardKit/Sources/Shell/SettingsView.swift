@@ -16,6 +16,13 @@ struct SettingsView: View {
             Image(systemName: "externaldrive")
           }
         }
+        NavigationLink(state: SettingsFeature.Path.State.about(AboutFeature.State())) {
+          Label {
+            Text("About", bundle: .module, comment: "The Settings page with Orchard's version, build and commit.")
+          } icon: {
+            Image(systemName: "info.circle")
+          }
+        }
       }
       .groupedListStyle()
       .navigationTitle(Text("Settings", bundle: .module, comment: "The title of Orchard's Settings."))
@@ -31,6 +38,8 @@ struct SettingsView: View {
       }
     } destination: { store in
       switch store.case {
+      case .about(let store):
+        AboutView(store: store)
       case .data(let store):
         DataView(store: store)
       }
