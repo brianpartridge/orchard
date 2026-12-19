@@ -37,6 +37,13 @@ public struct AppletPaths: Equatable, Sendable {
   var sandboxIsALink: Bool {
     isSymbolicLink(sandbox) || isSymbolicLink(sandbox.deletingLastPathComponent())
   }
+
+  /// Whether the applet's quarantine folder, or the `Quarantine` folder above
+  /// it, is a symbolic link. A link there would take moved data out of the
+  /// quarantine.
+  var quarantineIsALink: Bool {
+    isSymbolicLink(quarantine) || isSymbolicLink(quarantine.deletingLastPathComponent())
+  }
 }
 
 /// Whether the item at `url` is a symbolic link. Looks at the item itself, and

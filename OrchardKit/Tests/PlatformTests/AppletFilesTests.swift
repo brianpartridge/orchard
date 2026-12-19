@@ -157,6 +157,24 @@ import Testing
     #expect(try QuarantineRecord(entry: entry).item == "notes")
   }
 
+  @Test func movingAsideIntoALinkedQuarantineMovesNothing() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let outside = roots.applicationSupport.appending(component: "Outside", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      at: paths.quarantine.deletingLastPathComponent(),
+      withDestinationURL: outside
+    )
+    let files = files(for: "counter")
+    try files.write(Data("one".utf8), to: "notes/today.txt")
+
+    #expect(throws: QuarantineError.linked) {
+      try files.moveAside("notes", reason: "The applet cleared its notes.")
+    }
+    #expect(try fileTree(at: paths.sandbox) == ["notes/today.txt": "one"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: outside.path(percentEncoded: false)).isEmpty)
+  }
+
   @Test func movingAsideAMissingPathMovesNothing() throws {
     let paths = AppletPaths(id: appletID("counter"), roots: roots)
     let files = files(for: "counter")
