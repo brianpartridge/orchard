@@ -8,10 +8,13 @@ final class BackgroundTaskRecorder: Sendable {
   private let registrations = LockIsolated<[String]>([])
   /// Whether the system accepts a registration.
   private let accepts: Bool
+  /// What happens while the system takes a plan, after it is recorded.
+  private let whilePlanning: @Sendable () -> Void
 
-  init(log: HostLog, accepts: Bool = true) {
+  init(log: HostLog, accepts: Bool = true, whilePlanning: @escaping @Sendable () -> Void = {}) {
     self.log = log
     self.accepts = accepts
+    self.whilePlanning = whilePlanning
   }
 
   /// Every identifier that the shell registered, in order.
@@ -23,7 +26,10 @@ final class BackgroundTaskRecorder: Sendable {
         self.registrations.withValue { $0.append(identifier) }
         return self.accepts
       },
-      schedule: { identifier in self.log.record("plan \(identifier)") }
+      schedule: { identifier in
+        self.log.record("plan \(identifier)")
+        self.whilePlanning()
+      }
     )
   }
 }

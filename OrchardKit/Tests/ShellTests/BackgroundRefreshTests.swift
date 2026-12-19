@@ -184,6 +184,20 @@ import os
     try host.reset("winter")
   }
 
+  @Test func aRunThatEndsWhilePlanningOpensNoApplet() async {
+    let host = makeHost()
+    let run = RunRecorder()
+    let tasks = BackgroundTaskRecorder(log: log) { run.expire() }
+    let refresh = makeRefresh(host: host, tasks: tasks)
+
+    launch("seeds", in: refresh, run: run)
+    await run.waitUntilComplete()
+
+    #expect(run.results == [false])
+    #expect(log.events == ["plan net.brianpartridge.orchard.seeds.refresh"])
+    #expect(!exists(sandbox("seeds")))
+  }
+
   @Test func aRunForAnUnknownAppletFails() async {
     let host = makeHost()
     let refresh = makeRefresh(host: host, tasks: BackgroundTaskRecorder(log: log))

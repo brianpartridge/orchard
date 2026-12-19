@@ -1,9 +1,9 @@
 extension AppletManifest {
   /// The start of every background task identifier: the bundle id.
-  public static let backgroundTaskPrefix = "net.brianpartridge.orchard"
+  static let backgroundTaskPrefix = "net.brianpartridge.orchard"
 
   /// The background mode in `UIBackgroundModes` that a refresh task needs.
-  public static let backgroundRefreshMode = "fetch"
+  static let backgroundRefreshMode = "fetch"
 
   /// The names of the applet's background refresh tasks, in the order of its
   /// capabilities.
