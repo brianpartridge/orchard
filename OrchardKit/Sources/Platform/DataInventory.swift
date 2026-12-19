@@ -1,0 +1,81 @@
+import AppletKit
+import Foundation
+
+/// The sandbox directories in `Application Support/Applets/`, with their sizes.
+///
+/// It reads only the names and sizes that the file system keeps about each
+/// item. So it opens no file inside a sandbox, and it needs no applet: a
+/// sandbox whose applet is not in this build is listed too.
+public struct DataInventory: Sendable {
+  public let roots: StorageRoots
+
+  public init(roots: StorageRoots) {
+    self.roots = roots
+  }
+
+  /// Every sandbox directory, sorted by id, with the size of its files.
+  ///
+  /// An item whose name is no applet id, a file, and a symbolic link are not
+  /// sandboxes the shell made, so they are left out. A symbolic link inside a
+  /// sandbox counts as the link, not as what it points to.
+  public func sandboxes() throws -> [SandboxSize] {
+    let applets = roots.applicationSupport.appending(component: "Applets", directoryHint: .isDirectory)
+    guard !isSymbolicLink(applets) else { return [] }
+    let items: [URL]
+    do {
+      items = try FileManager.default.contentsOfDirectory(
+        at: applets,
+        includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]
+      )
+    } catch CocoaError.fileReadNoSuchFile {
+      return []
+    }
+    var sandboxes: [SandboxSize] = []
+    for item in items {
+      guard let id = AppletID(rawValue: item.lastPathComponent) else { continue }
+      let values = try item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+      guard values.isSymbolicLink != true, values.isDirectory == true else { continue }
+      sandboxes.append(SandboxSize(id: id, byteCount: try byteCount(below: item)))
+    }
+    return sandboxes.sorted { $0.id.rawValue < $1.id.rawValue }
+  }
+
+  /// The sum of the sizes of the files below `directory`, as the file system
+  /// records them. The enumerator does not follow symbolic links.
+  private func byteCount(below directory: URL) throws -> Int64 {
+    let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
+    var failure: (any Error)?
+    guard
+      let enumerator = FileManager.default.enumerator(
+        at: directory,
+        includingPropertiesForKeys: keys,
+        options: [],
+        errorHandler: { _, error in
+          failure = error
+          return false
+        }
+      )
+    else { return 0 }
+    var total: Int64 = 0
+    for case let url as URL in enumerator {
+      let values = try url.resourceValues(forKeys: Set(keys))
+      if values.isRegularFile == true {
+        total += Int64(values.fileSize ?? 0)
+      }
+    }
+    if let failure { throw failure }
+    return total
+  }
+}
+
+/// A sandbox directory and the size of its files.
+public struct SandboxSize: Equatable, Sendable {
+  public var id: AppletID
+  /// The sum of the sizes of the files in the sandbox, in bytes.
+  public var byteCount: Int64
+
+  public init(id: AppletID, byteCount: Int64) {
+    self.id = id
+    self.byteCount = byteCount
+  }
+}
