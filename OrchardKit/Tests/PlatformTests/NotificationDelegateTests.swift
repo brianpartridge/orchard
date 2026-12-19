@@ -63,5 +63,6 @@ import UserNotifications
   @Test func aNotificationShowsWhileOrchardIsOpen() {
     #expect(NotificationDelegate.presentationOptions.contains(.banner))
     #expect(NotificationDelegate.presentationOptions.contains(.list))
+    #expect(NotificationDelegate.presentationOptions.contains(.sound))
   }
 }
