@@ -9,12 +9,15 @@ public enum Dispatcher {
   ///   - copilotRequests: What pear asked of Copilot, from `state/pr-reviews.jsonl`.
   ///   - now: The time of the tick, for the limits of a live worker and the wait for Copilot.
   ///   - canStart: When this is false, the plan starts no worker. Everything else goes on.
+  ///   - settings: The owner's settings. Nothing when pear cannot use the file: then the plan is
+  ///     the one of mode `stop`.
   public static func plan(
     snapshot: Snapshot,
     runs: [Run],
     copilotRequests: [CopilotRequest] = [],
     now: Date,
     canStart: Bool = true,
+    settings: PearSettings?,
     config: PearConfig = PearConfig()
   ) -> [Action] {
     var planner = Planner(
@@ -23,14 +26,18 @@ public enum Dispatcher {
       copilotRequests: copilotRequests,
       now: now,
       canStart: canStart,
+      settings: settings,
       config: config
     )
-    planner.stopStuckRuns()
+    planner.stopRuns()
     planner.judgeEndedRuns()
     // After the judgement, and before any start: a retry may start only when the work is safe.
     planner.salvageStoppedRuns()
-    planner.continueRunningTickets()
-    planner.startReadyTickets()
+    // In `pause` and `stop`, pear takes no ticket and starts no worker, and the work on GitHub
+    // waits. It only looks after the runs on this Mac.
+    guard let settings, settings.mode == .run else { return planner.actions }
+    planner.continueRunningTickets(settings)
+    planner.startReadyTickets(settings)
     planner.freeDesignedTickets()
     planner.continueEarlyStages()
     return planner.actions
@@ -42,6 +49,8 @@ private struct Planner {
   let copilotRequests: [CopilotRequest]
   let now: Date
   let canStart: Bool
+  /// Nothing when pear cannot use the file of the settings.
+  let settings: PearSettings?
   let config: PearConfig
   var runs: [Run]
   /// The tickets with work that pear could not save. Nothing starts for them.
@@ -70,12 +79,14 @@ private struct Planner {
     copilotRequests: [CopilotRequest],
     now: Date,
     canStart: Bool,
+    settings: PearSettings?,
     config: PearConfig
   ) {
     self.snapshot = snapshot
     self.copilotRequests = copilotRequests
     self.now = now
     self.canStart = canStart
+    self.settings = settings
     self.runs = runs
     self.config = config
     live = runs.filter { $0.state == .live }.map(\.request)
@@ -96,17 +107,22 @@ private struct Planner {
 
   // MARK: Runs
 
-  /// Stops a live worker that is silent or runs too long. One that did not stop by the next
-  /// tick gets SIGKILL. The failed run then counts for the retry limit, so it starts once more.
-  mutating func stopStuckRuns() {
+  /// Stops each live worker in mode `stop`, also when pear cannot use the settings. In the other
+  /// modes, it stops a live worker that is silent or runs too long. One that did not stop by the
+  /// next tick gets SIGKILL. The failed run then counts for the retry limit, so it starts once more.
+  mutating func stopRuns() {
     for run in runs where run.state == .live {
       let lastSign = max(run.startedAt, run.lastActivity ?? .distantPast)
       if run.stoppedAt != nil {
         actions.append(.killRun(id: run.id))
-      } else if now.timeIntervalSince(run.startedAt) >= config.runLimit {
-        actions.append(.stopRun(id: run.id, .tooLong))
-      } else if now.timeIntervalSince(lastSign) >= config.silenceLimit {
-        actions.append(.stopRun(id: run.id, .silent))
+      } else if let settings, settings.mode != .stop {
+        if now.timeIntervalSince(run.startedAt) >= settings.runLimit {
+          actions.append(.stopRun(id: run.id, .tooLong))
+        } else if now.timeIntervalSince(lastSign) >= settings.silenceLimit {
+          actions.append(.stopRun(id: run.id, .silent))
+        }
+      } else {
+        actions.append(.stopRun(id: run.id, .stopMode))
       }
     }
   }
@@ -192,7 +208,7 @@ private struct Planner {
 
   // MARK: Running tickets
 
-  mutating func continueRunningTickets() {
+  mutating func continueRunningTickets(_ settings: PearSettings) {
     // A ticket with an assignee belongs to that person, also when it is claimed.
     for ticket in tickets where ticket.isRunning && ticket.assignees.isEmpty {
       let pullRequest = pullRequest(for: ticket)
@@ -208,7 +224,7 @@ private struct Planner {
       if has(Label.stuck, ticket, pullRequest) { continue }
 
       guard let pullRequest else {
-        if takePlace(ticket.number) { start(.implementer, ticket, nil) }
+        if takePlace(ticket.number, settings) { start(.implementer, ticket, nil) }
         continue
       }
       guard handled.insert(pullRequest.number).inserted else { continue }
@@ -216,13 +232,13 @@ private struct Planner {
       let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest)
       if role == nil, waitsForOwner(pullRequest) { continue }
       // A PR that waits for CI keeps its place, so that pear brings it to its merge first.
-      guard takePlace(pullRequest.number), let role else { continue }
+      guard takePlace(pullRequest.number, settings), let role else { continue }
       guard role == .critic else {
         start(role, ticket, pullRequest)
         continue
       }
       // A PR that waits for Copilot keeps its place too.
-      switch prReview(of: pullRequest) {
+      switch prReview(of: pullRequest, reviewer: settings.prReviewer) {
       case .critic(let explanation):
         start(.critic, ticket, pullRequest, first: explanation.map { [$0] } ?? [])
       case .copilot(let steps):
@@ -244,12 +260,12 @@ private struct Planner {
   /// The reviewer of a commit does not change: a request to Copilot keeps the commit with Copilot,
   /// and a verdict of the critic keeps it with the critic. So a new setting applies from the next
   /// commit that has neither.
-  func prReview(of pullRequest: PullRequest) -> PRReview {
+  func prReview(of pullRequest: PullRequest, reviewer: PearSettings.Reviewer) -> PRReview {
     let sha = pullRequest.headSHA
     guard let request = copilotRequests.last(where: { $0.pullRequest == pullRequest.number && $0.sha == sha })
     else {
       let verdict = pullRequest.statuses[Status.prReview].map { $0.state != .pending } ?? false
-      guard snapshot.prReviewer.reviewer == .copilot, !verdict else { return .critic(explanation: nil) }
+      guard reviewer == .copilot, !verdict else { return .critic(explanation: nil) }
       return .copilot([.requestCopilotReview(pullRequest: pullRequest.number, sha: sha)])
     }
     if request.isExplained { return .critic(explanation: nil) }
@@ -333,9 +349,9 @@ private struct Planner {
   }
 
   /// False when pear works on enough tickets already.
-  mutating func takePlace(_ number: Int) -> Bool {
+  mutating func takePlace(_ number: Int, _ settings: PearSettings) -> Bool {
     if working.contains(number) { return true }
-    guard working.count < config.workingTickets else { return false }
+    guard working.count < settings.workerCount else { return false }
     working.insert(number)
     return true
   }
@@ -395,7 +411,7 @@ private struct Planner {
 
   // MARK: Ready tickets
 
-  mutating func startReadyTickets() {
+  mutating func startReadyTickets(_ settings: PearSettings) {
     guard showsEveryItem else { return }
     var open = Set(
       tickets.filter { $0.isRunning && $0.assignees.isEmpty }.map {
@@ -422,7 +438,9 @@ private struct Planner {
       let modules = modulesInUse(apartFrom: ticket)
       guard modules.isDisjoint(with: ticket.body.modules.map { $0.lowercased() }) else { continue }
       let number = pullRequest?.number ?? ticket.number
-      guard open.contains(number) || open.count < config.openTickets, takePlace(number) else { return }
+      guard open.contains(number) || open.count < settings.openTickets, takePlace(number, settings) else {
+        return
+      }
       open.insert(number)
       let claim: [Action] = [
         .addLabel(Label.claimed, to: ticket.number), .setStatus(.inProgress, ticket: ticket.number),
@@ -722,8 +740,9 @@ private struct Planner {
 
   func stoppedComment(_ run: Run) -> String {
     """
-    pear stopped run `\(run.id)`, because it was silent or ran too long. Its worktree can have work \
-    that is nowhere else, so pear does not start the \(run.request.role.rawValue) again. Look at the \
+    pear stopped run `\(run.id)`: it was silent or ran too long, or pear was in mode stop. Its \
+    worktree can have work that is nowhere else, so pear does not start the \
+    \(run.request.role.rawValue) again. Look at the \
     worktree on the Mac, and move it aside by hand, with `git worktree move`. Then write a comment \
     here, and remove the label `\(Label.stuck)`.
     """

@@ -12,7 +12,7 @@ import Testing
   private func plan(_ documents: [MergedDocument], runs: [Run] = []) -> [Action] {
     var snapshot = Snapshot(tickets: [], pullRequests: [], truncated: [])
     snapshot.mergedDocuments = documents
-    return Dispatcher.plan(snapshot: snapshot, runs: runs, now: minute(10), config: .withoutWorkLimits)
+    return Dispatcher.plan(snapshot: snapshot, runs: runs, now: minute(10), settings: .withoutWorkLimits)
   }
 
   private func planner(_ number: Int, _ kind: MergedDocument.Kind) -> WorkerRequest {

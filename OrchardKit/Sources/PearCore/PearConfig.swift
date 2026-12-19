@@ -1,6 +1,6 @@
 import Foundation
 
-/// The fixed names that pear works with.
+/// The fixed names and limits that pear works with. The owner's limits are in `PearSettings`.
 public struct PearConfig: Equatable, Sendable {
   public var owner = "brianpartridge"
   public var repo = "orchard"
@@ -18,24 +18,9 @@ public struct PearConfig: Equatable, Sendable {
   /// The item in Brian's keychain that has the token of `robotLogin`.
   public var tokenService = "pear-robot-github"
 
-  /// pear starts nothing below this many free bytes. One worktree needs about 5 GB.
-  public var neededSpace = 20_000_000_000
+  // The limits of "Stuck detection" in section 6 of the spec. The limits of a live worker are in
+  // `PearSettings`.
 
-  /// How many tickets pear works on at the same time. One that waits for the owner does not
-  /// count.
-  public var workingTickets = 1
-  /// pear takes no new ticket while this many are open, also when each one waits for the owner.
-  public var openTickets = 3
-  /// pear starts nothing while less than this part of a usage window of the Claude plan is
-  /// left, so that the owner keeps some for other work.
-  public var usageReserve = 0.10
-
-  // The limits of "Stuck detection" in section 6 of the spec.
-
-  /// pear stops a worker with no log output and no commit for this long.
-  public var silenceLimit: TimeInterval = 30 * 60
-  /// pear stops a worker that runs this long.
-  public var runLimit: TimeInterval = 2 * 60 * 60
   /// This many pushes in a row with red CI make a ticket stuck.
   public var redPushLimit = 3
   /// More review rounds than this, with an open bug thread, ask Brian.

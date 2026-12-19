@@ -34,7 +34,7 @@ import Testing
   private func plan(_ tickets: [Ticket], epics: [EpicIssue], runs: [Run] = []) -> [Action] {
     var snapshot = Snapshot(tickets: tickets, pullRequests: [], truncated: [])
     snapshot.epics = epics
-    return Dispatcher.plan(snapshot: snapshot, runs: runs, now: minute(10), config: .withoutWorkLimits)
+    return Dispatcher.plan(snapshot: snapshot, runs: runs, now: minute(10), settings: .withoutWorkLimits)
   }
 
   private let designer = WorkerRequest(role: .designer, worker: "design", ticket: 7)

@@ -71,7 +71,6 @@ import Testing
         Ready tickets: 1
         Running tickets: 1
         Open PRs: 1
-        PR reviewer: claude
         #21 has no Test plan, Status in the Project
         Ignored: the author of ticket #22 is not trusted
         Ignored: more tickets can have an author who is not trusted
@@ -95,10 +94,12 @@ import Testing
     _ tickets: [Ticket],
     _ pullRequests: [PullRequest] = [],
     workers: [StatusFile.Worker] = [],
-    history: [HistoryEntry] = []
+    history: [HistoryEntry] = [],
+    settings: Result<PearSettings, PearSettings.Problem> = .success(.running)
   ) -> StatusFile {
     StatusFile(
       snapshot: Snapshot(tickets: tickets, pullRequests: pullRequests, truncated: []),
+      settings: settings,
       workers: workers,
       history: history,
       lastTick: noon(),
@@ -323,6 +324,37 @@ import Testing
 
     #expect(file.queue.stuck.map(\.number) == [3, 4])
     #expect(file.queue.stuck.map(\.reason) == ["CI failed on the last 3 pushes in a row.", nil])
+  }
+
+  /// `settings` is new in schema version 1, so a reader still reads a file that an older pear wrote.
+  @Test func readsAFileWithoutTheSettings() throws {
+    var file = statusFile([])
+    var json = try #require(
+      try JSONSerialization.jsonObject(with: StatusFile.encoder.encode(file)) as? [String: Any]
+    )
+    json["settings"] = nil
+
+    let decoded = try StatusFile.decoder.decode(
+      StatusFile.self,
+      from: JSONSerialization.data(withJSONObject: json)
+    )
+
+    file.settings = nil
+    #expect(decoded == file)
+  }
+
+  @Test func showsEveryValueOfTheSettings() {
+    #expect(statusFile([]).settings == StatusFile.Settings(values: .running))
+  }
+
+  /// The page is open to the home network, so the path has `~`.
+  @Test func showsTheProblemOfTheSettings() {
+    let problem = PearSettings.Problem("/Users/someone/Development/pear/settings.json has no mode")
+
+    #expect(
+      statusFile([], settings: .failure(problem)).settings
+        == StatusFile.Settings(problem: "~/Development/pear/settings.json has no mode")
+    )
   }
 
   /// The page is open to the home network.

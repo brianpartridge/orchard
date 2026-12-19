@@ -10,6 +10,8 @@ public struct StatusFile: Codable, Equatable, Sendable {
   public var schemaVersion = Self.currentSchemaVersion
   /// When pear wrote this file.
   public var generatedAt: Date
+  /// Nothing in a file that a pear from before the settings file wrote.
+  public var settings: Settings?
   public var now: Now
   public var waitingOnBrian: [WaitingItem]
   public var pullRequests: [PipelineItem]
@@ -18,6 +20,13 @@ public struct StatusFile: Codable, Equatable, Sendable {
   public var shipping: Shipping
   /// The runs that ended on the last seven days, newest first.
   public var history: [HistoryEntry]
+
+  /// The owner's settings of this tick: every value, or why pear cannot use the file.
+  public struct Settings: Codable, Equatable, Sendable {
+    /// Nothing when pear cannot use the file. Then pear acts as in mode `stop`.
+    public var values: PearSettings?
+    public var problem: String?
+  }
 
   public struct Now: Codable, Equatable, Sendable {
     /// Nothing when no tick wrote a status file yet.
@@ -147,6 +156,7 @@ extension StatusFile {
   ///   - home: Text that has this path gets `~` for it.
   init(
     snapshot: Snapshot,
+    settings: Result<PearSettings, PearSettings.Problem>,
     workers: [Worker],
     history: [HistoryEntry],
     lastTick: Date?,
@@ -168,6 +178,10 @@ extension StatusFile {
     }
 
     self.generatedAt = generatedAt
+    switch settings {
+    case .success(let values): self.settings = Settings(values: values)
+    case .failure(let problem): self.settings = Settings(problem: links.clean(problem.description))
+    }
     now = Now(lastTick: lastTick, workers: workers.map { links.clean($0) })
     waitingOnBrian =
       tickets.filter { $0.labels.contains(Label.needsBrian) }.map { ticket in

@@ -92,20 +92,20 @@ func plan(
   runs: [Run] = [],
   truncated: [Snapshot.Truncation] = [],
   now: Date = minute(10),
-  config: PearConfig = .withoutWorkLimits
+  settings: PearSettings? = .withoutWorkLimits
 ) -> [Action] {
   Dispatcher.plan(
     snapshot: Snapshot(tickets: tickets, pullRequests: pullRequests, truncated: truncated),
     runs: runs,
     now: now,
-    config: config
+    settings: settings
   )
 }
 
 /// The plan for ticket 1, in review on this PR, with the setting `prReviewer`.
 func plan(
   reviewing pullRequest: PullRequest,
-  reviewer: PRReviewerSetting.Reviewer = .copilot,
+  reviewer: PearSettings.Reviewer = .copilot,
   requests: [CopilotRequest] = [],
   runs: [Run] = [],
   threadsReadAt: Date? = nil,
@@ -116,14 +116,15 @@ func plan(
     pullRequests: [pullRequest],
     truncated: []
   )
-  snapshot.prReviewer = PRReviewerSetting(reviewer)
   snapshot.threadsReadAt = threadsReadAt
+  var settings = PearSettings.withoutWorkLimits
+  settings.prReviewer = reviewer
   return Dispatcher.plan(
     snapshot: snapshot,
     runs: runs,
     copilotRequests: requests,
     now: now,
-    config: .withoutWorkLimits
+    settings: settings
   )
 }
 
@@ -142,13 +143,36 @@ func copilotRequest(_ change: (inout CopilotRequest) -> Void = { _ in }) -> Copi
   return request
 }
 
-extension PearConfig {
-  /// `WorkLimitTests` has the tests of the limits.
-  static var withoutWorkLimits: PearConfig {
-    var config = PearConfig()
-    config.workingTickets = 9
-    config.openTickets = 9
-    return config
+extension PearSettings {
+  /// The values of `pear settings --create`, with mode `run`.
+  static var running: PearSettings {
+    PearSettings(
+      mode: .run,
+      workerCount: 1,
+      openTickets: 3,
+      usageReservePercent: 10,
+      neededSpaceGB: 20,
+      silenceMinutes: 30,
+      runMinutes: 120,
+      prReviewer: .claude
+    )
+  }
+
+  /// `WorkLimitTests` has the tests of the limits. The file allows at most 5, but the
+  /// dispatcher does not check.
+  static var withoutWorkLimits: PearSettings {
+    var settings = running
+    settings.workerCount = 9
+    settings.openTickets = 9
+    return settings
+  }
+}
+
+extension PearFolder {
+  /// Writes the file of the settings, as the owner does.
+  func save(_ settings: PearSettings) throws {
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    try JSONEncoder().encode(settings).write(to: self.settings)
   }
 }
 

@@ -54,6 +54,7 @@ extension Action: CustomStringConvertible {
     case .setStatus(let status, let ticket): return "Set the Status of #\(ticket) to \(status.rawValue)"
     case .stopRun(let id, .silent): return "Stop run \(id), because it was silent for too long"
     case .stopRun(let id, .tooLong): return "Stop run \(id), because it ran for too long"
+    case .stopRun(let id, .stopMode): return "Stop run \(id), because pear is in mode stop"
     case .killRun(let id): return "Kill run \(id), because it did not stop"
     case .salvageRun(let id): return "Save the work of run \(id) and move its worktree to the quarantine"
     case .requestCopilotReview(let number, let sha):

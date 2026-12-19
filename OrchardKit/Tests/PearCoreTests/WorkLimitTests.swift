@@ -9,11 +9,11 @@ import Testing
     _ tickets: [Ticket],
     _ pullRequests: [PullRequest] = [],
     runs: [Run] = [],
-    _ change: (inout PearConfig) -> Void = { _ in }
+    _ change: (inout PearSettings) -> Void = { _ in }
   ) -> [Action] {
-    var config = PearConfig()
-    change(&config)
-    return PearCoreTests.plan(tickets, pullRequests, runs: runs, config: config)
+    var settings = PearSettings.running
+    change(&settings)
+    return PearCoreTests.plan(tickets, pullRequests, runs: runs, settings: settings)
   }
 
   private func openTicket(_ number: Int, _ change: (inout Ticket) -> Void = { _ in }) -> Ticket {
@@ -44,15 +44,22 @@ import Testing
     )
   }
 
-  @Test func theLiveTickUsesTheWorkerCount() {
-    let pear = URL(filePath: "/usr/local/bin/pear")
-
-    #expect(Tick.live(pear: pear, ignoresUsageLimit: false).config.workingTickets == 1)
-    #expect(Tick.live(pear: pear, ignoresUsageLimit: false, workerCount: 2).config.workingTickets == 2)
-  }
-
   @Test func startsOneReadyTicket() {
     #expect(plan([readyTicket(1), readyTicket(2)]) == claim(1, worker: "1"))
+  }
+
+  @Test func theWorkerCountComesFromTheSettings() {
+    #expect(
+      plan([readyTicket(1), readyTicket(2)]) { $0.workerCount = 2 }
+        == claim(1, worker: "1") + claim(2, worker: "2")
+    )
+  }
+
+  @Test func theLimitOfOpenTicketsComesFromTheSettings() {
+    let open = (1...2).map { openTicket($0) }
+    let waiting = (1...2).map { reviewed($0) { $0.autoMergeIsOn = true } }
+
+    #expect(plan(open + [readyTicket(3)], waiting) { $0.openTickets = 2 } == [])
   }
 
   @Test func finishesAnOpenTicketBeforeItStartsANewOne() {
@@ -117,12 +124,12 @@ import Testing
 
     #expect(
       plan([openTicket(1), openTicket(2), openTicket(3)], [shared, reviewed(3)]) {
-        $0.workingTickets = 2
+        $0.workerCount = 2
       } == [shepherd(1)]
     )
     #expect(
       plan([openTicket(1), openTicket(2), openTicket(3)], [shared, reviewed(3) { $0.statuses = [:] }]) {
-        $0.workingTickets = 2
+        $0.workerCount = 2
       }.count == 2
     )
   }
