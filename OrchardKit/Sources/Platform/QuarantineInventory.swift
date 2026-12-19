@@ -24,7 +24,7 @@ import Foundation
   ///
   /// - Throws: ``DataInventoryError/linked`` when the `Quarantine` folder is a
   ///   symbolic link, and lists nothing behind it, or the error of listing
-  ///   the `Quarantine` folder itself.
+  ///   the `Quarantine` folder or the folder of one applet in it.
   public func entries() throws -> [QuarantineEntry] {
     let quarantine = roots.applicationSupport.appending(component: "Quarantine", directoryHint: .isDirectory)
     guard !isSymbolicLink(quarantine) else { throw DataInventoryError.linked }
@@ -37,9 +37,9 @@ import Foundation
     var entries: [QuarantineEntry] = []
     for folder in applets {
       guard let id = AppletID(rawValue: folder.lastPathComponent), isFolder(folder) else { continue }
-      // A folder that cannot be listed hides its entries, but not the others.
-      let items =
-        (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+      // A folder that cannot be listed throws, so that no list leaves its
+      // entries out without saying so.
+      let items = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
       for item in items where isFolder(item) {
         let url = AppletPaths(id: id, roots: roots).quarantine.appending(
           component: item.lastPathComponent,

@@ -103,4 +103,20 @@ import Testing
 
     #expect(throws: DataInventoryError.linked) { try QuarantineInventory(roots: roots).entries() }
   }
+
+  @Test func anUnlistableAppletFolderThrows() throws {
+    try makeFile(
+      "counter.sqlite",
+      in: AppletPaths(id: appletID("counter"), roots: roots).sandbox,
+      text: "rows"
+    )
+    try quarantine("counter").moveSandbox(reason: "Moved aside in Settings.")
+    let folder = AppletPaths(id: appletID("counter"), roots: roots).quarantine
+    let path = folder.path(percentEncoded: false)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path) }
+
+    // The list says that it could not read the folder, and leaves out nothing silently.
+    #expect(throws: (any Error).self) { try QuarantineInventory(roots: roots).entries() }
+  }
 }

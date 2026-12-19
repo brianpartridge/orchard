@@ -59,12 +59,14 @@ public struct SandboxExporter: Sendable {
   /// caller needs to stop nothing first.
   ///
   /// - Throws: ``SandboxExportError/nothingToExport`` when the entry is not
-  ///   there, ``SandboxExportError/linked`` when it is a symbolic link, or the
-  ///   error of the copy.
+  ///   there, ``SandboxExportError/linked`` when it, the applet's quarantine
+  ///   folder or the `Quarantine` folder is a symbolic link, or the error of
+  ///   the copy.
   ///
   /// It is SPI, so that no applet can copy another applet's quarantined data.
   @_spi(AppletHost) public func copyEntry(_ entry: QuarantineEntry) throws -> SandboxCopy {
-    guard !isSymbolicLink(entry.url) else { throw SandboxExportError.linked }
+    let paths = AppletPaths(id: entry.applet, roots: roots)
+    guard !paths.quarantineIsALink, !isSymbolicLink(entry.url) else { throw SandboxExportError.linked }
     guard FileManager.default.fileExists(atPath: entry.url.path(percentEncoded: false)) else {
       throw SandboxExportError.nothingToExport
     }
@@ -121,6 +123,7 @@ public struct SandboxCopy: Equatable, Sendable {
 public enum SandboxExportError: Error, Equatable, Sendable {
   /// The applet has no sandbox directory.
   case nothingToExport
-  /// The sandbox, or the `Applets` folder above it, is a symbolic link.
+  /// The sandbox or the quarantine entry, or a folder above it in
+  /// `Applets` or `Quarantine`, is a symbolic link.
   case linked
 }

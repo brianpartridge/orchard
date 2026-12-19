@@ -100,4 +100,50 @@ import Testing
     )
     #expect(try fileTree(at: outside) == ["garden/secret.txt": "secret"])
   }
+
+  @Test(arguments: ["entry", "applet folder", "Quarantine folder"])
+  func refusesALinkedQuarantineEntry(link: String) throws {
+    let outside = roots.applicationSupport.appending(component: "Outside", directoryHint: .isDirectory)
+    try makeFile("garden/20261212T081000Z/data/secret.txt", in: outside, text: "secret")
+    let quarantine = roots.applicationSupport.appending(component: "Quarantine")
+    switch link {
+    case "entry":
+      try FileManager.default.createDirectory(
+        at: quarantine.appending(component: "garden"),
+        withIntermediateDirectories: true
+      )
+      try FileManager.default.createSymbolicLink(
+        at: quarantine.appending(components: "garden", "20261212T081000Z"),
+        withDestinationURL: outside.appending(components: "garden", "20261212T081000Z")
+      )
+    case "applet folder":
+      try FileManager.default.createDirectory(at: quarantine, withIntermediateDirectories: true)
+      try FileManager.default.createSymbolicLink(
+        at: quarantine.appending(component: "garden"),
+        withDestinationURL: outside.appending(component: "garden")
+      )
+    default:
+      try FileManager.default.createSymbolicLink(at: quarantine, withDestinationURL: outside)
+    }
+    // An entry listed before the link was made.
+    let entry = QuarantineEntry(
+      applet: appletID("garden"),
+      name: "20261212T081000Z",
+      url: AppletPaths(id: appletID("garden"), roots: roots).quarantine.appending(
+        component: "20261212T081000Z",
+        directoryHint: .isDirectory
+      ),
+      record: nil,
+      byteCount: nil
+    )
+
+    #expect(throws: SandboxExportError.linked) { try makeExporter().copyEntry(entry) }
+    // Nothing was copied.
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: roots.temporary.appending(component: "Exports").path(percentEncoded: false)
+      )
+    )
+    #expect(try fileTree(at: outside) == ["garden/20261212T081000Z/data/secret.txt": "secret"])
+  }
 }
