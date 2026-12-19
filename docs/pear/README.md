@@ -57,6 +57,15 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 
 To run one from the repo, without an install: `swift run --package-path OrchardKit pear status`.
 
+### pear's tests
+
+`PearCoreTests` runs with every other test in `make test-host`, and has the same budget: 1 second for each test, 60 for the whole suite. Many of its tests start real `git` and `tar` processes, and each process costs about four times as much on GitHub's runner as on the Mac mini. So keep their number small:
+
+- A test that needs a remote and a clone gets them from `GitRepos`. It makes them once for the test run, and each test copies them. For work that another clone pushed, `GitRepos.commit` makes a commit in the remote and `GitRepos.push` sets a branch there, without `git push`, which starts six processes. Its suite has the trait `.gitTemplate`, so that the suite makes them before its first test, and no one test pays for them.
+- `CommandRunner.local` runs git's own program, not the `xcrun` shim in `/usr/bin`.
+- The first start of `/usr/bin/python3` on GitHub's runner takes seconds, so a test gives pear the exit code of a guard hook, as `SupervisorTests` does.
+- `make test-host` prints the ten slowest tests, and on CI the run's page shows them as a notice.
+
 ## How pear decides what runs next
 
 `Dispatcher.plan` in `PearCore` has the rules. It gets the GitHub state and the runs on this Mac, and returns a list of actions. `pear tick` does them.

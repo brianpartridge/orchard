@@ -5,9 +5,10 @@ import Testing
 @testable import PearCore
 
 /// These use real `git`, with a folder on this Mac as the remote. `gh` gets fixed replies.
-@Suite struct RetirementTests {
+@Suite(.gitTemplate) struct RetirementTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
+  private let repos: GitRepos
   private let branch = "pear/1-a-ticket"
   private let printed = Locked<[String]>([])
   private let ghCalls = Locked<[String]>([])
@@ -19,31 +20,18 @@ import Testing
   init() async throws {
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
-    let remote = home.url.appending(path: "remote.git").path
-    try await Self.git(["init", "--quiet", "--bare", "--initial-branch=main", remote])
-    try await Self.git(["clone", "--quiet", remote, folder.clone.path])
-    try await git("commit", "--quiet", "--allow-empty", "-m", "First")
-    try await git("push", "--quiet", "origin", "HEAD:main")
-    try await git("push", "--quiet", "origin", "HEAD:refs/heads/\(branch)")
-  }
-
-  @discardableResult
-  private static func git(_ arguments: [String]) async throws -> String {
-    let identity = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-    let result = try await CommandRunner.live.run(Command("git", identity + arguments))
-    try #require(result.exitCode == 0, "\(result.message)")
-    return result.text
+    repos = try await GitRepos(home: home.url, clone: folder.clone, branches: [branch])
   }
 
   @discardableResult
   private func git(_ arguments: String..., in directory: URL? = nil) async throws -> String {
-    try await Self.git(["-C", (directory ?? folder.clone).path] + arguments)
+    try await GitRepos.git(["-C", (directory ?? folder.clone).path] + arguments)
   }
 
   private var runner: CommandRunner {
     CommandRunner { [ghCalls, mergedHead, fails] command in
       switch command.executable {
-      case "git": return try await CommandRunner.live.run(command)
+      case "git": return try await CommandRunner.local.run(command)
       case "tmutil": return CommandResult()
       default:
         let line = command.arguments.joined(separator: " ")
@@ -87,12 +75,11 @@ import Testing
 
   /// The worktree of ticket 1 with the pushed head of its PR, and the review worktree of PR 100.
   private func mergedWork() async throws -> (work: URL, review: URL) {
+    // The worker pushed "The work" to the branch of the ticket.
+    try repos.push(repos.work, to: branch)
+    mergedHead.withLock { $0 = repos.work }
     let work = try await manager.prepare(request(.implementer, "1"), branch: branch)
-    try await git("commit", "--quiet", "--allow-empty", "-m", "The work", in: work)
-    try await git("push", "--quiet", "origin", "HEAD:refs/heads/\(branch)", in: work)
-    let head = try await git("rev-parse", "HEAD", in: work)
-    mergedHead.withLock { $0 = head }
-    let review = try await manager.prepare(request(.critic, "critic", sha: head), branch: branch)
+    let review = try await manager.prepare(request(.critic, "critic", sha: repos.work), branch: branch)
     return (work, review)
   }
 

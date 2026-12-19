@@ -4,7 +4,7 @@ import Testing
 @testable import PearCore
 
 /// These use real `git`, with a folder on this Mac as the remote.
-@Suite struct SalvageTests {
+@Suite(.gitTemplate) struct SalvageTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
   private let manager: WorktreeManager
@@ -16,11 +16,7 @@ import Testing
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
     manager = Self.manager(folder)
-    remote = home.url.appending(path: "remote.git").path
-    try await Self.git(["init", "--quiet", "--bare", "--initial-branch=main", remote])
-    try await Self.git(["clone", "--quiet", remote, folder.clone.path])
-    try await git("commit", "--quiet", "--allow-empty", "-m", "First", in: folder.clone)
-    try await git("push", "--quiet", "origin", "HEAD:main", in: folder.clone)
+    remote = try await GitRepos(home: home.url, clone: folder.clone).remote.path
   }
 
   /// - Parameter failsPush: Each `git push` fails, as when GitHub cannot be reached.
@@ -32,22 +28,14 @@ import Testing
         if failsPush, command.arguments.contains("push") {
           return CommandResult(exitCode: 1, errorOutput: Data("Could not reach GitHub.".utf8))
         }
-        return try await CommandRunner.live.run(command)
+        return try await CommandRunner.local.run(command)
       }
     )
   }
 
   @discardableResult
-  private static func git(_ arguments: [String]) async throws -> String {
-    let identity = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-    let result = try await CommandRunner.live.run(Command("git", identity + arguments))
-    try #require(result.exitCode == 0, "\(result.message)")
-    return result.text
-  }
-
-  @discardableResult
   private func git(_ arguments: String..., in directory: URL) async throws -> String {
-    try await Self.git(["-C", directory.path] + arguments)
+    try await GitRepos.git(["-C", directory.path] + arguments)
   }
 
   private func write(_ text: String, to name: String, in directory: URL) throws {

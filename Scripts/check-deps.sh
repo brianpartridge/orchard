@@ -2,12 +2,16 @@
 # Enforces Orchard's module rules (orchard-architecture skill):
 #   - an applet target (<Name>Applet) never depends on Shell, AppletRegistry or another applet
 #   - Shell reaches applets only through AppletRegistry
-#   - AppletKit, Platform and DesignSystem never depend on Shell, the registry or an applet
+#   - Platform and DesignSystem never depend on Shell, the registry or an applet
+#   - AppletKit depends on no other module here: only on Apple's and Point-Free's libraries
 #   - pear and the app's modules never depend on each other, also not in tests
+#
+# Usage: check-deps.sh [root]. The root is the repo by default; tests pass a
+# small tree of their own.
 
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "${1:-$(dirname "$0")/..}" && pwd)"
 package="$root/OrchardKit"
 
 if [ ! -f "$package/Package.swift" ]; then
@@ -36,7 +40,10 @@ violations="$(swift package --package-path "$package" ${swiftpm_flags[@]+"${swif
     elif $target == "Shell" then
       $deps[] | select(endswith("Applet"))
       | "Shell must reach \(.) through AppletRegistry"
-    elif ($target == "AppletKit" or $target == "Platform" or $target == "DesignSystem") then
+    elif $target == "AppletKit" then
+      $deps[] | select(IN($modules[]))
+      | "AppletKit depends only on Apple and Point-Free libraries, not on \(.)"
+    elif ($target == "Platform" or $target == "DesignSystem") then
       $deps[] | select(. == "Shell" or . == "AppletRegistry" or endswith("Applet"))
       | "\($target) is a foundation module and must not depend on \(.)"
     else empty end
