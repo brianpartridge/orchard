@@ -2,7 +2,7 @@ import AppletKit
 import ComposableArchitecture
 import Foundation
 import OrchardTestSupport
-import Platform
+@_spi(AppletHost) import Platform
 import Testing
 
 @testable import Shell
@@ -133,6 +133,27 @@ import Testing
     )
     // The entry is still there, as it was.
     #expect(try QuarantineInventory(roots: roots).entries() == entries)
+  }
+
+  @Test func loadingAgainKeepsAReadyZip() async throws {
+    _ = try quarantine("garden", file: "garden.sqlite", text: "seeds", reason: "Moved aside in Settings.")
+    let entries = try QuarantineInventory(roots: roots).entries()
+    let zip = URL(filePath: "/tmp/garden.zip")
+    var row = QuarantineRow(entry: try #require(entries.first), displayName: "Garden", symbol: "leaf")
+    row.export = .ready(zip)
+    let store = makeStore(
+      DataFeature.State(
+        rows: [
+          DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .bytes(5), export: .ready(zip))
+        ],
+        entries: [row]
+      )
+    )
+
+    await store.send(.view(.task))
+    await store.receive(\.rowsLoaded) {
+      $0.rows[id: "garden"]?.size = .noData
+    }
   }
 
   @Test func aMissingEntrySaysSo() async throws {

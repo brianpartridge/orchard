@@ -61,7 +61,9 @@ public struct SandboxExporter: Sendable {
   /// - Throws: ``SandboxExportError/nothingToExport`` when the entry is not
   ///   there, ``SandboxExportError/linked`` when it is a symbolic link, or the
   ///   error of the copy.
-  public func copyEntry(_ entry: QuarantineEntry) throws -> SandboxCopy {
+  ///
+  /// It is SPI, so that no applet can copy another applet's quarantined data.
+  @_spi(AppletHost) public func copyEntry(_ entry: QuarantineEntry) throws -> SandboxCopy {
     guard !isSymbolicLink(entry.url) else { throw SandboxExportError.linked }
     guard FileManager.default.fileExists(atPath: entry.url.path(percentEncoded: false)) else {
       throw SandboxExportError.nothingToExport

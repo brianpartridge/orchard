@@ -89,8 +89,27 @@ import os
         return .none
 
       case .rowsLoaded(let rows, let entries):
-        state.rows = IdentifiedArray(uniqueElements: rows)
-        state.entries = IdentifiedArray(uniqueElements: entries)
+        // An export or a move aside that runs, or a zip that is ready, stays
+        // on its line when the lists load again.
+        state.rows = IdentifiedArray(
+          uniqueElements: rows.map { [old = state.rows] row in
+            var row = row
+            if let previous = old[id: row.id] {
+              row.export = previous.export
+              row.isMovingAside = previous.isMovingAside
+            }
+            return row
+          }
+        )
+        state.entries = IdentifiedArray(
+          uniqueElements: entries.map { [old = state.entries] entry in
+            var entry = entry
+            if let previous = old[id: entry.id] {
+              entry.export = previous.export
+            }
+            return entry
+          }
+        )
         return .none
 
       case .view(.exportEntryTapped(let id)):
@@ -264,7 +283,9 @@ struct DataRow: Equatable, Identifiable, Sendable {
     size != .noData && export != .exporting && !isMovingAside
   }
 
-  /// Whether Move Data Aside can start: the applet may have data, and nothing runs on it.
+  /// Whether Move Data Aside can start: the applet may have data, and nothing
+  /// runs on it. These are the same rules as for Export, on purpose: only one
+  /// of the two may run on a sandbox at a time.
   var canMoveAside: Bool { canExport }
 
   enum Size: Equatable, Sendable {

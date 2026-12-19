@@ -1,6 +1,6 @@
 import Dependencies
 import Foundation
-import Platform
+@_spi(AppletHost) import Platform
 import Testing
 
 @Suite struct QuarantineInventoryTests {
@@ -61,6 +61,17 @@ import Testing
     // The time comes from the folder's name.
     #expect(entries.first?.movedAt == movedAt)
     #expect(entries.first?.byteCount == 12)
+  }
+
+  @Test func takesTheTimeFromANameWithAnID() throws {
+    let entry = roots.applicationSupport.appending(
+      components: "Quarantine",
+      "counter",
+      "20261212T081000Z-0000000a"
+    )
+    try makeFile("data/counter.sqlite", in: entry, text: "rows")
+
+    #expect(try QuarantineInventory(roots: roots).entries().first?.movedAt == movedAt)
   }
 
   @Test func leavesOutWhatOrchardDidNotMake() throws {

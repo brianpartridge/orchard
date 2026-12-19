@@ -6,7 +6,9 @@ import Foundation
 /// It reads each entry's `reason.json` and the sizes that the file system
 /// keeps. It opens no other file, and nothing inside a sandbox. It needs no
 /// applet, so the entries of an applet that is not in this build are listed too.
-public struct QuarantineInventory: Sendable {
+///
+/// It is SPI, so that no applet can read another applet's quarantined data.
+@_spi(AppletHost) public struct QuarantineInventory: Sendable {
   public let roots: StorageRoots
 
   public init(roots: StorageRoots) {
@@ -93,6 +95,7 @@ public struct QuarantineEntry: Equatable, Identifiable, Sendable {
   /// When the data moved: from `reason.json`, or from the folder's name when
   /// that cannot be read.
   public var movedAt: Date? {
-    record?.movedAt ?? (try? Date(String(name.prefix(16)), strategy: Quarantine.timestampStyle))
+    // A name is the timestamp, then `-` and a short id when two moves met.
+    record?.movedAt ?? (try? Date(String(name.prefix { $0 != "-" }), strategy: Quarantine.timestampStyle))
   }
 }

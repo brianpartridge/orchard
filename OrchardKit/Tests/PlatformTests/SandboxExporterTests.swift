@@ -2,7 +2,7 @@ import AppletKit
 import Dependencies
 import Foundation
 import OrchardTestSupport
-import Platform
+@_spi(AppletHost) import Platform
 import Testing
 
 @Suite struct SandboxExporterTests {
