@@ -5,7 +5,7 @@ import Testing
 @testable import PearCore
 
 /// These use real `git`, with a folder on this Mac as the remote.
-@Suite struct WorktreeTests {
+@Suite(.gitTemplate) struct WorktreeTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
   private let manager: WorktreeManager

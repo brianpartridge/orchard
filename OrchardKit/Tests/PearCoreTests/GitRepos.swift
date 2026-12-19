@@ -91,6 +91,26 @@ extension CommandRunner {
   }
 }
 
+/// Makes the repos of `GitRepos` before the first test of the suite starts. The work happens
+/// once for the test run, so it belongs to no one test: without this, the first test of the
+/// run pays for it, and on a slow runner that goes over a test's budget of 1 second.
+struct GitTemplateTrait: SuiteTrait, TestScoping {
+  func provideScope(
+    for test: Test,
+    testCase: Test.Case?,
+    performing function: @Sendable () async throws -> Void
+  ) async throws {
+    _ = try await Template.shared.executable()
+    _ = try await Template.shared.repos()
+    try await function()
+  }
+}
+
+extension Trait where Self == GitTemplateTrait {
+  /// For each suite that uses `GitRepos` or `CommandRunner.local`.
+  static var gitTemplate: Self { Self() }
+}
+
 /// The repos that each test copies. They stay in the temporary folder after the tests, as
 /// one small folder for each test run, because nothing runs after the last test.
 private actor Template {

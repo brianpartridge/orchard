@@ -6,7 +6,7 @@ import Testing
 
 /// These use real `git`, with a folder on this Mac as the remote. Every other command
 /// gets a fixed reply.
-@Suite struct TickTests {
+@Suite(.gitTemplate) struct TickTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
   private let calls = Calls()

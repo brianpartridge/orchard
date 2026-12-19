@@ -5,7 +5,7 @@ import Testing
 @testable import PearCore
 
 /// These use real `git`, with a folder on this Mac as the remote. `gh` gets fixed replies.
-@Suite struct RetirementTests {
+@Suite(.gitTemplate) struct RetirementTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
   private let repos: GitRepos
