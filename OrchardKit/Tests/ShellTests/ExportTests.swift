@@ -1,6 +1,7 @@
 import AppletKit
 import ComposableArchitecture
 import Foundation
+import OrchardTestSupport
 import Platform
 import SwiftUI
 import Testing
@@ -29,6 +30,7 @@ import Testing
       $0.appletHost = host
       $0.storageRoots = roots
       $0.date.now = exportedAt
+      $0.timeZone = TimeZone(identifier: "UTC")!
       $0.uuid = .incrementing
     }
   }

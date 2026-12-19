@@ -16,9 +16,10 @@ import Foundation
 public struct SandboxExporter: Sendable {
   public let roots: StorageRoots
   @Dependency(\.date.now) private var now
+  @Dependency(\.timeZone) private var timeZone
   @Dependency(\.uuid) private var uuid
 
-  /// Reads the date and ids from the dependencies of the caller.
+  /// Reads the date, the time zone and ids from the dependencies of the caller.
   public init(roots: StorageRoots) {
     self.roots = roots
   }
@@ -57,22 +58,8 @@ public struct SandboxExporter: Sendable {
   public func archive(_ copy: SandboxCopy) throws -> URL {
     let name = "\(copy.id.rawValue)-\(copy.madeAt.formatted(Quarantine.timestampStyle)).zip"
     let destination = copy.directory.deletingLastPathComponent().appending(component: name)
-    var coordinationError: NSError?
-    var result: Result<URL, any Error> = .failure(SandboxExportError.noArchive)
-    // With `.forUploading`, the coordinator zips a directory into a file of
-    // its own, which exists only until the accessor returns.
-    NSFileCoordinator().coordinate(
-      readingItemAt: copy.directory,
-      options: .forUploading,
-      error: &coordinationError
-    ) { zip in
-      result = Result {
-        try FileManager.default.copyItem(at: zip, to: destination)
-        return destination
-      }
-    }
-    if let coordinationError { throw coordinationError }
-    return try result.get()
+    try ZipWriter(timeZone: timeZone).zip(copy.directory, to: destination)
+    return destination
   }
 
   /// The folder in the temporary root that holds every export.
@@ -93,6 +80,4 @@ public enum SandboxExportError: Error, Equatable, Sendable {
   case nothingToExport
   /// The sandbox, or the `Applets` folder above it, is a symbolic link.
   case linked
-  /// The coordinator gave no zip.
-  case noArchive
 }

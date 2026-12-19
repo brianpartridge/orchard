@@ -1,6 +1,7 @@
 import AppletKit
 import Dependencies
 import Foundation
+import OrchardTestSupport
 import Platform
 import Testing
 
@@ -10,6 +11,7 @@ import Testing
   func makeExporter() -> SandboxExporter {
     withDependencies {
       $0.date.now = movedAt
+      $0.timeZone = TimeZone(identifier: "UTC")!
       $0.uuid = .incrementing
     } operation: {
       SandboxExporter(roots: roots)
@@ -26,6 +28,6 @@ import Testing
 
     #expect(try fileTree(at: copy.directory) == ["garden.sqlite": "seeds"])
     #expect(archive.lastPathComponent == "garden-20261212T081000Z.zip")
-    #expect(exists(archive))
+    #expect(try zipEntries(at: archive) == ["garden/garden.sqlite": Data("seeds".utf8)])
   }
 }

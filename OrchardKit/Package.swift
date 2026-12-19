@@ -112,6 +112,7 @@ let package = Package(
     .testTarget(
       name: "PlatformTests",
       dependencies: [
+        "OrchardTestSupport",
         "Platform",
         .product(name: "Sharing", package: "swift-sharing"),
       ],
@@ -132,6 +133,7 @@ let package = Package(
       name: "ShellTests",
       dependencies: [
         "AppletKit",
+        "OrchardTestSupport",
         "Platform",
         "Shell",
       ],
