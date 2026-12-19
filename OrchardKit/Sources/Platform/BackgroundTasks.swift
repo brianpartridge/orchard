@@ -42,10 +42,11 @@ import Foundation
   public var schedule: @Sendable (_ identifier: String) async throws -> Void
 
   public init(
-    register: @escaping @MainActor @Sendable (
-      _ identifier: String,
-      _ launch: @escaping @Sendable (BackgroundRun) -> Void
-    ) -> Bool,
+    register:
+      @escaping @MainActor @Sendable (
+        _ identifier: String,
+        _ launch: @escaping @Sendable (BackgroundRun) -> Void
+      ) -> Bool,
     schedule: @escaping @Sendable (_ identifier: String) async throws -> Void
   ) {
     self.register = register

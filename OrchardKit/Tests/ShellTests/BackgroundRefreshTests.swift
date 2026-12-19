@@ -42,6 +42,12 @@ import os
     BackgroundRefresh(host: host, tasks: tasks.client, logger: Logger(.disabled))
   }
 
+  /// Starts a run of the task `refresh` of the applet `id`, as the system does.
+  func launch(_ id: AppletID, in refresh: BackgroundRefresh, run: RunRecorder) {
+    let identifier = "net.brianpartridge.orchard.\(id.rawValue).refresh"
+    refresh.launcher(applet: id, task: "refresh", identifier: identifier)(run.run)
+  }
+
   func sandbox(_ id: AppletID) -> URL {
     AppletPaths(id: id, roots: roots).sandbox
   }
@@ -88,7 +94,7 @@ import os
     let refresh = makeRefresh(host: host, tasks: BackgroundTaskRecorder(log: log))
     let run = RunRecorder()
 
-    refresh.launcher(applet: "seeds", task: "refresh", identifier: "net.brianpartridge.orchard.seeds.refresh")(run.run)
+    launch("seeds", in: refresh, run: run)
     await run.waitUntilComplete()
 
     #expect(
@@ -106,10 +112,13 @@ import os
     let refresh = makeRefresh(host: host, tasks: BackgroundTaskRecorder(log: log))
     let run = RunRecorder()
 
-    refresh.launcher(applet: "seeds", task: "refresh", identifier: "net.brianpartridge.orchard.seeds.refresh")(run.run)
+    launch("seeds", in: refresh, run: run)
     await run.waitUntilComplete()
 
-    #expect(try String(contentsOf: sandbox("seeds").appending(component: "refreshed.txt"), encoding: .utf8) == "seeds")
+    #expect(
+      try String(contentsOf: sandbox("seeds").appending(component: "refreshed.txt"), encoding: .utf8)
+        == "seeds"
+    )
     #expect(!exists(sandbox("frost")))
     #expect(host.view(for: "seeds") == nil)
     #expect(run.results == [true])
@@ -121,7 +130,7 @@ import os
     let refresh = makeRefresh(host: host, tasks: BackgroundTaskRecorder(log: log))
     let run = RunRecorder()
 
-    refresh.launcher(applet: "seeds", task: "refresh", identifier: "net.brianpartridge.orchard.seeds.refresh")(run.run)
+    launch("seeds", in: refresh, run: run)
     await run.waitUntilComplete()
 
     #expect(
@@ -138,7 +147,7 @@ import os
     let refresh = makeRefresh(host: host, tasks: BackgroundTaskRecorder(log: log))
     let run = RunRecorder()
 
-    refresh.launcher(applet: "frost", task: "refresh", identifier: "net.brianpartridge.orchard.frost.refresh")(run.run)
+    launch("frost", in: refresh, run: run)
     await run.waitUntilComplete()
 
     #expect(run.results == [false])
@@ -152,7 +161,7 @@ import os
     let refresh = makeRefresh(host: host, tasks: BackgroundTaskRecorder(log: log))
     let run = RunRecorder()
 
-    refresh.launcher(applet: "winter", task: "refresh", identifier: "net.brianpartridge.orchard.winter.refresh")(run.run)
+    launch("winter", in: refresh, run: run)
     for await _ in started { break }
     #expect(throws: AppletHostError.busy("winter")) {
       try host.reset("winter")
@@ -169,7 +178,9 @@ import os
         "cancelled winter",
       ]
     )
-    #expect(try String(contentsOf: sandbox("winter").appending(component: "saved.txt"), encoding: .utf8) == "kept")
+    #expect(
+      try String(contentsOf: sandbox("winter").appending(component: "saved.txt"), encoding: .utf8) == "kept"
+    )
     try host.reset("winter")
   }
 
@@ -178,7 +189,7 @@ import os
     let refresh = makeRefresh(host: host, tasks: BackgroundTaskRecorder(log: log))
     let run = RunRecorder()
 
-    refresh.launcher(applet: "retired", task: "refresh", identifier: "net.brianpartridge.orchard.retired.refresh")(run.run)
+    launch("retired", in: refresh, run: run)
     await run.waitUntilComplete()
 
     #expect(run.results == [false])

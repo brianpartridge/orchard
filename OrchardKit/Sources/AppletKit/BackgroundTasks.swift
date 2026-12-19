@@ -33,11 +33,11 @@ extension AppletManifest {
 
   /// A way in which the app's `Info.plist` and the manifests disagree.
   public enum InfoPlistViolation: Hashable, Sendable {
-    /// A manifest names this task, and `BGTaskSchedulerPermittedIdentifiers`
-    /// does not list it. The system would refuse to register it.
+    /// A manifest names this task, and the permitted task identifiers in
+    /// `Info.plist` do not list it. The system would refuse to register it.
     case taskNotPermitted(String)
-    /// `BGTaskSchedulerPermittedIdentifiers` lists this task, and no manifest
-    /// names it. The system requires a handler for every listed task.
+    /// The permitted task identifiers in `Info.plist` list this task, and no
+    /// manifest names it. The system requires a handler for every listed task.
     case taskWithoutApplet(String)
     /// A capability needs this mode in `UIBackgroundModes`, and it is missing.
     case missingBackgroundMode(String)
@@ -46,7 +46,7 @@ extension AppletManifest {
   /// Every way in which `Info.plist` and `manifests` disagree.
   ///
   /// - Parameters:
-  ///   - permittedTaskIdentifiers: `BGTaskSchedulerPermittedIdentifiers`.
+  ///   - permittedTaskIdentifiers: The permitted task identifiers in `Info.plist`.
   ///   - backgroundModes: `UIBackgroundModes`.
   public static func infoPlistViolations(
     in manifests: [AppletManifest],

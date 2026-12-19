@@ -98,7 +98,11 @@ struct RegistryTests {
     let manifests = [manifest(id: "quotes", capabilities: [.backgroundRefresh(task: "refresh")])]
 
     #expect(
-      AppletManifest.infoPlistViolations(in: manifests, permittedTaskIdentifiers: [], backgroundModes: ["fetch"])
+      AppletManifest.infoPlistViolations(
+        in: manifests,
+        permittedTaskIdentifiers: [],
+        backgroundModes: ["fetch"]
+      )
         == [.taskNotPermitted("net.brianpartridge.orchard.quotes.refresh")]
     )
   }
