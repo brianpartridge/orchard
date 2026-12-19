@@ -16,6 +16,7 @@ let snapshotQuery = """
       defaultBranchRef {
         target {
           ... on Commit {
+            oid
             core: history(first: 1, path: "OrchardKit/Sources/PearCore") { nodes { oid committedDate } }
             tool: history(first: 1, path: "OrchardKit/Sources/pear") { nodes { oid committedDate } }
           }

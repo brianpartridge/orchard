@@ -28,6 +28,10 @@ import Testing
     #expect(try recordedSnapshot().newestPearCommit == "0ad97c42a663f70f911f71601fa023e39b5553b0")
   }
 
+  @Test func readsTheCommitOfMain() throws {
+    #expect(try recordedSnapshot().mainCommit == "24eacba09ad7d208563a9b628f0c8118dca67e76")
+  }
+
   @Test func decodesChecksAndStatusesOnTheHeadCommit() throws {
     let pullRequest = try #require(recordedSnapshot().pullRequests.first)
 
