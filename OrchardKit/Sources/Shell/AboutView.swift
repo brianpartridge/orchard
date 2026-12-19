@@ -39,7 +39,11 @@ struct AboutView: View {
               }
             } else {
               Label {
-                Text("Copy", bundle: .module, comment: "About: the button that copies the version, build and commit.")
+                Text(
+                  "Copy",
+                  bundle: .module,
+                  comment: "About: the button that copies the version, build and commit."
+                )
               } icon: {
                 Image(systemName: "doc.on.doc")
               }

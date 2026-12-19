@@ -18,7 +18,11 @@ struct SettingsView: View {
         }
         NavigationLink(state: SettingsFeature.Path.State.about(AboutFeature.State())) {
           Label {
-            Text("About", bundle: .module, comment: "The Settings page with Orchard's version, build and commit.")
+            Text(
+              "About",
+              bundle: .module,
+              comment: "The Settings page with Orchard's version, build and commit."
+            )
           } icon: {
             Image(systemName: "info.circle")
           }
