@@ -67,8 +67,9 @@ extension AppletManifest {
   /// and silently drops the rest. Every applet shares them.
   public static let notificationLimit = 64
 
-  /// `BGTaskScheduler` keeps at most this many pending app refresh requests for
-  /// the whole app, and refuses the rest. Every applet shares them.
+  /// The system's background task scheduler keeps at most this many pending app
+  /// refresh requests for the whole app, and refuses the rest. Every applet
+  /// shares them.
   public static let refreshTaskLimit = 1
 
   /// A rule that a set of manifests breaks.
