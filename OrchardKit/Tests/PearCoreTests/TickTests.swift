@@ -566,6 +566,33 @@ import Testing
     #expect(calls.lines == [])
   }
 
+  /// The stop needs neither the free space nor the requests to Copilot, so a failure to read them
+  /// keeps no worker running and the status still says why.
+  @Test(arguments: [false, true])
+  func theStopNeedsNeitherTheDiskNorTheCopilotRequests(isBadFile: Bool) async throws {
+    if isBadFile {
+      try Data("{".utf8).write(to: folder.settings)
+    } else {
+      try saveSettings { $0.mode = .stop }
+    }
+    // Reading a folder as a file fails.
+    try FileManager.default.createDirectory(at: folder.copilotRequests, withIntermediateDirectories: true)
+    let lock = try liveWorker()
+    defer { lock.unlock() }
+    var tick = tick([claimedTicket(1)])
+    tick.freeSpace = { throw CocoaError(.fileReadUnknown) }
+
+    if isBadFile {
+      await #expect(throws: PearSettings.Problem.self) { try await tick.run() }
+    } else {
+      try await tick.run()
+    }
+
+    #expect(calls.lines == ["pkill -TERM -g 4242"])
+    #expect(try store.loadStop(id: "old") == RunStore.Stop(at: minute(9), reason: .stopMode))
+    #expect(FileManager.default.fileExists(atPath: folder.statusFile.path))
+  }
+
   /// The page shows that pear is stopped, and why.
   @Test func aBadFileStillWritesTheStatus() async throws {
     try Data("{".utf8).write(to: folder.settings)

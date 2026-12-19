@@ -170,19 +170,23 @@ public struct Tick: Sendable {
     let threadsReadAt = now().addingTimeInterval(-config.clockSkew)
     var snapshot = try await snapshot(token)
     snapshot.threadsReadAt = threadsReadAt
-    let copilotRequests = try CopilotRequestStore(file: folder.copilotRequests).requests()
+    // Only `run` reads the requests and the disk. In the other modes a failure there must not
+    // keep the tick from stopping the workers and writing the status.
+    var copilotRequests: [CopilotRequest] = []
+    var space: Int?
     if let running {
+      copilotRequests = try CopilotRequestStore(file: folder.copilotRequests).requests()
       await readCopilotReviews(
         into: &snapshot,
         requests: copilotRequests,
         reviewer: running.prReviewer,
         token: token
       )
+      space = try freeSpace()
     }
-    let space = try freeSpace()
     // The space that pear needs, when the disk has less.
     let neededSpace: Int? =
-      if let running, space < running.neededSpace { running.neededSpace } else { nil }
+      if let running, let space, space < running.neededSpace { running.neededSpace } else { nil }
     let limitEnd = running == nil ? nil : usageLimitEnd(records)
     let reserve = running.flatMap { limitEnd == nil ? usedReserve(records, $0) : nil }
     let canStart = running != nil && neededSpace == nil && limitEnd == nil && reserve == nil
@@ -204,7 +208,7 @@ public struct Tick: Sendable {
       "\(actions.count) actions",
     ]
     print("\(now().formatted(.iso8601)) Mode \(mode.rawValue): \(counts.joined(separator: ", "))")
-    if let neededSpace {
+    if let neededSpace, let space {
       let gigabyte = 1_000_000_000
       print(
         "pear starts nothing: the disk has \(space / gigabyte) GB free, and pear needs "

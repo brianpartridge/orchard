@@ -326,6 +326,20 @@ import Testing
     #expect(file.queue.stuck.map(\.reason) == ["CI failed on the last 3 pushes in a row.", nil])
   }
 
+  /// `settings` is new in schema version 1, so a reader still reads a file that an older pear wrote.
+  @Test func readsAFileWithoutTheSettings() throws {
+    var file = statusFile([])
+    var json = try #require(
+      try JSONSerialization.jsonObject(with: StatusFile.encoder.encode(file)) as? [String: Any]
+    )
+    json["settings"] = nil
+
+    let decoded = try StatusFile.decoder.decode(StatusFile.self, from: JSONSerialization.data(withJSONObject: json))
+
+    file.settings = nil
+    #expect(decoded == file)
+  }
+
   @Test func showsEveryValueOfTheSettings() {
     #expect(statusFile([]).settings == StatusFile.Settings(values: .running))
   }

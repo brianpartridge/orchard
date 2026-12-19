@@ -10,7 +10,8 @@ public struct StatusFile: Codable, Equatable, Sendable {
   public var schemaVersion = Self.currentSchemaVersion
   /// When pear wrote this file.
   public var generatedAt: Date
-  public var settings: Settings
+  /// Nothing in a file that a pear from before the settings file wrote.
+  public var settings: Settings?
   public var now: Now
   public var waitingOnBrian: [WaitingItem]
   public var pullRequests: [PipelineItem]
