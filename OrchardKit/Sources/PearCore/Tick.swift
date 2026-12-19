@@ -181,7 +181,8 @@ public struct Tick: Sendable {
     }
     let space = try freeSpace()
     // The space that pear needs, when the disk has less.
-    let neededSpace = running.flatMap { space < $0.neededSpace ? $0.neededSpace : nil }
+    let neededSpace: Int? =
+      if let running, space < running.neededSpace { running.neededSpace } else { nil }
     let limitEnd = running == nil ? nil : usageLimitEnd(records)
     let reserve = running.flatMap { limitEnd == nil ? usedReserve(records, $0) : nil }
     let canStart = running != nil && neededSpace == nil && limitEnd == nil && reserve == nil
