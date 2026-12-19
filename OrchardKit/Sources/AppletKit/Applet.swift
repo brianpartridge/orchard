@@ -4,8 +4,9 @@ import URLRouting
 
 /// One applet, as the shell sees it.
 ///
-/// The shell calls `prepareDependencies(_:)` once, then `makeSession()`, both
-/// inside a dependency scope where every storage client belongs to this applet.
+/// The shell calls `prepareDependencies(_:)` once, then `makeSession()` or
+/// `refresh(task:)`, all inside a dependency scope where every storage client
+/// belongs to this applet.
 @MainActor
 public protocol Applet {
   associatedtype Root: View
@@ -17,10 +18,22 @@ public protocol Applet {
   static func prepareDependencies(_ dependencies: inout DependencyValues)
 
   static func makeSession() -> AppletSession<Root>
+
+  /// Does the work of the background task `task`, one of the names in the
+  /// manifest's `.backgroundRefresh` capabilities.
+  ///
+  /// The shell calls it inside the applet's scope, after
+  /// `prepareDependencies(_:)`, and with no session. The work must be short and
+  /// safe to repeat. When the system ends the run, the task is cancelled: the
+  /// work stops at once and leaves its data whole, for example by writing in
+  /// one transaction. A run that throws counts as failed.
+  static func refresh(task: String) async throws
 }
 
 extension Applet {
   public static func prepareDependencies(_ dependencies: inout DependencyValues) {}
+
+  public static func refresh(task: String) async throws {}
 }
 
 /// An open applet: its root view, and the way to give it a link.
@@ -44,10 +57,12 @@ public struct AnyApplet {
   public let manifest: AppletManifest
   private let prepare: @MainActor (inout DependencyValues) -> Void
   private let session: @MainActor () -> AppletSession<AnyView>
+  private let backgroundRefresh: @MainActor (String) async throws -> Void
 
   public init<A: Applet>(_ applet: A.Type) {
     manifest = A.manifest
     prepare = { A.prepareDependencies(&$0) }
+    backgroundRefresh = { try await A.refresh(task: $0) }
     session = {
       let session = A.makeSession()
       return AppletSession(rootView: AnyView(session.rootView), open: session.open)
@@ -60,5 +75,9 @@ public struct AnyApplet {
 
   public func makeSession() -> AppletSession<AnyView> {
     session()
+  }
+
+  public func refresh(task: String) async throws {
+    try await backgroundRefresh(task)
   }
 }

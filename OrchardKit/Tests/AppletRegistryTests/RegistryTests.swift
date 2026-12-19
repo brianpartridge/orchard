@@ -1,5 +1,6 @@
 import AppletKit
 import AppletRegistry
+import Foundation
 import Testing
 
 @MainActor
@@ -61,6 +62,106 @@ struct RegistryTests {
         .notificationBudgetsOverLimit(total: 70),
       ]
     )
+  }
+
+  @Test
+  func infoPlistListsEveryTask() throws {
+    // OrchardKit/Tests/AppletRegistryTests/RegistryTests.swift -> the repo.
+    let repo = URL(filePath: #filePath)
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+    let data = try Data(contentsOf: repo.appending(path: "App/Info.plist"))
+    let plist = try #require(
+      try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+    )
+
+    #expect(
+      AppletManifest.infoPlistViolations(
+        in: AppletRegistry.all.map(\.manifest),
+        permittedTaskIdentifiers: plist["BGTaskSchedulerPermittedIdentifiers"] as? [String] ?? [],
+        backgroundModes: plist["UIBackgroundModes"] as? [String] ?? []
+      ) == []
+    )
+  }
+
+  @Test
+  func namesATaskAfterItsApplet() {
+    let quotes = manifest(id: "quotes", capabilities: [.backgroundRefresh(task: "refresh")])
+
+    #expect(quotes.backgroundTaskIdentifiers == ["net.brianpartridge.orchard.quotes.refresh"])
+  }
+
+  @Test
+  func findsATaskThatInfoPlistDoesNotList() {
+    let manifests = [manifest(id: "quotes", capabilities: [.backgroundRefresh(task: "refresh")])]
+
+    #expect(
+      AppletManifest.infoPlistViolations(in: manifests, permittedTaskIdentifiers: [], backgroundModes: ["fetch"])
+        == [.taskNotPermitted("net.brianpartridge.orchard.quotes.refresh")]
+    )
+  }
+
+  @Test
+  func findsATaskThatNoAppletNames() {
+    #expect(
+      AppletManifest.infoPlistViolations(
+        in: [manifest(id: "quotes")],
+        permittedTaskIdentifiers: ["net.brianpartridge.orchard.quotes.refresh"],
+        backgroundModes: []
+      ) == [.taskWithoutApplet("net.brianpartridge.orchard.quotes.refresh")]
+    )
+  }
+
+  @Test
+  func findsAMissingBackgroundMode() {
+    let manifests = [manifest(id: "quotes", capabilities: [.backgroundRefresh(task: "refresh")])]
+
+    #expect(
+      AppletManifest.infoPlistViolations(
+        in: manifests,
+        permittedTaskIdentifiers: ["net.brianpartridge.orchard.quotes.refresh"],
+        backgroundModes: ["remote-notification"]
+      ) == [.missingBackgroundMode("fetch")]
+    )
+  }
+
+  @Test
+  func acceptsAMatchingInfoPlist() {
+    let manifests = [manifest(id: "quotes", capabilities: [.backgroundRefresh(task: "refresh")])]
+
+    #expect(
+      AppletManifest.infoPlistViolations(
+        in: manifests,
+        permittedTaskIdentifiers: ["net.brianpartridge.orchard.quotes.refresh"],
+        backgroundModes: ["fetch"]
+      ) == []
+    )
+  }
+
+  @Test
+  func findsABadTaskName() {
+    let manifests = [manifest(id: "quotes", capabilities: [.backgroundRefresh(task: "Daily.Refresh")])]
+
+    #expect(AppletManifest.violations(in: manifests) == [.badTaskName("quotes", "Daily.Refresh")])
+  }
+
+  @Test
+  func findsARepeatedTask() {
+    let manifests = [
+      manifest(
+        id: "quotes",
+        capabilities: [
+          .backgroundRefresh(task: "refresh"),
+          .backgroundRefresh(task: "refresh"),
+          .backgroundRefresh(task: "refresh"),
+        ]
+      ),
+      manifest(id: "counter", capabilities: [.backgroundRefresh(task: "refresh")]),
+    ]
+
+    #expect(AppletManifest.violations(in: manifests) == [.repeatedTask("quotes", "refresh")])
   }
 
   private func manifest(id: AppletID, capabilities: [AppletCapability] = []) -> AppletManifest {

@@ -169,6 +169,18 @@ final class AppletHost {
     return try await scope.yield(operation)
   }
 
+  /// Runs the background task `task` of the applet `id` inside its scope,
+  /// prepared first if necessary. It makes no session.
+  ///
+  /// - Throws: ``AppletHostError/unknownApplet(_:)`` when no applet has this
+  ///   id, or what the applet's work throws.
+  func refresh(_ id: AppletID, task: String) async throws {
+    let applet = try applet(id)
+    try await withScope(of: id) {
+      try await applet.refresh(task: task)
+    }
+  }
+
   private func applet(_ id: AppletID) throws -> AnyApplet {
     guard let applet = registry().first(where: { $0.manifest.id == id }) else {
       throw AppletHostError.unknownApplet(id)

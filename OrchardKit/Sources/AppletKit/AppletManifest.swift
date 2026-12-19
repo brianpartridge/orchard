@@ -73,10 +73,15 @@ extension AppletManifest {
     case negativeNotificationBudget(AppletID)
     /// The budgets of every applet add up to more than `notificationLimit`.
     case notificationBudgetsOverLimit(total: Int)
+    /// A background task name that breaks the rule for applet ids.
+    case badTaskName(AppletID, String)
+    /// An applet names the same background task twice. The system ends the
+    /// app when a task registers a second time.
+    case repeatedTask(AppletID, String)
   }
 
   /// Every rule that `manifests` break together, in the order of the manifests.
-  /// A repeated id is named once.
+  /// A repeated id, or a task repeated in one applet, is named once.
   public static func violations(in manifests: [AppletManifest]) -> [Violation] {
     var violations: [Violation] = []
     var seen: Set<AppletID> = []
@@ -94,6 +99,16 @@ extension AppletManifest {
         violations.append(.negativeNotificationBudget(manifest.id))
       } else {
         total += budget
+      }
+      var tasks: Set<String> = []
+      var repeatedTasks: Set<String> = []
+      for task in manifest.backgroundTasks {
+        if !isValidTaskName(task) {
+          violations.append(.badTaskName(manifest.id, task))
+        }
+        if !tasks.insert(task).inserted, repeatedTasks.insert(task).inserted {
+          violations.append(.repeatedTask(manifest.id, task))
+        }
       }
     }
     if total > notificationLimit {
