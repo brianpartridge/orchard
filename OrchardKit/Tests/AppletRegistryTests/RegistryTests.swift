@@ -165,7 +165,32 @@ struct RegistryTests {
       manifest(id: "counter", capabilities: [.backgroundRefresh(task: "refresh")]),
     ]
 
-    #expect(AppletManifest.violations(in: manifests) == [.repeatedTask("quotes", "refresh")])
+    #expect(
+      AppletManifest.violations(in: manifests) == [
+        .repeatedTask("quotes", "refresh"),
+        .refreshTasksOverLimit(total: 2),
+      ]
+    )
+  }
+
+  @Test
+  func findsRefreshTasksOverLimit() {
+    let manifests = [
+      manifest(id: "quotes", capabilities: [.backgroundRefresh(task: "refresh")]),
+      manifest(id: "counter", capabilities: [.backgroundRefresh(task: "tidy")]),
+    ]
+
+    #expect(AppletManifest.violations(in: manifests) == [.refreshTasksOverLimit(total: 2)])
+  }
+
+  @Test
+  func acceptsOneRefreshTask() {
+    let manifests = [
+      manifest(id: "quotes", capabilities: [.backgroundRefresh(task: "refresh")]),
+      manifest(id: "counter"),
+    ]
+
+    #expect(AppletManifest.violations(in: manifests) == [])
   }
 
   private func manifest(id: AppletID, capabilities: [AppletCapability] = []) -> AppletManifest {

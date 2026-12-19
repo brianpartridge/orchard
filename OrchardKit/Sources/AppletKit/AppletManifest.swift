@@ -46,6 +46,7 @@ public enum AppletCapability: Hashable, Sendable {
   /// Up to `budget` pending local notifications at a time.
   case localNotifications(budget: Int)
   /// A background refresh task named `net.brianpartridge.orchard.<id>.<task>`.
+  /// The whole app may have at most `AppletManifest.refreshTaskLimit` of them.
   case backgroundRefresh(task: String)
 }
 
@@ -66,6 +67,10 @@ extension AppletManifest {
   /// and silently drops the rest. Every applet shares them.
   public static let notificationLimit = 64
 
+  /// `BGTaskScheduler` keeps at most this many pending app refresh requests for
+  /// the whole app, and refuses the rest. Every applet shares them.
+  public static let refreshTaskLimit = 1
+
   /// A rule that a set of manifests breaks.
   public enum Violation: Hashable, Sendable {
     case badID(String)
@@ -78,6 +83,9 @@ extension AppletManifest {
     /// An applet names the same background task twice. The system ends the
     /// app when a task registers a second time.
     case repeatedTask(AppletID, String)
+    /// Every applet together names more background tasks than
+    /// `refreshTaskLimit`. The system would never run the extra ones.
+    case refreshTasksOverLimit(total: Int)
   }
 
   /// Every rule that `manifests` break together, in the order of the manifests.
@@ -87,6 +95,7 @@ extension AppletManifest {
     var seen: Set<AppletID> = []
     var repeated: Set<AppletID> = []
     var total = 0
+    var identifiers: Set<String> = []
     for manifest in manifests {
       if AppletID(rawValue: manifest.id.rawValue) == nil {
         violations.append(.badID(manifest.id.rawValue))
@@ -109,10 +118,14 @@ extension AppletManifest {
         if !tasks.insert(task).inserted, repeatedTasks.insert(task).inserted {
           violations.append(.repeatedTask(manifest.id, task))
         }
+        identifiers.insert(manifest.backgroundTaskIdentifier(task))
       }
     }
     if total > notificationLimit {
       violations.append(.notificationBudgetsOverLimit(total: total))
+    }
+    if identifiers.count > refreshTaskLimit {
+      violations.append(.refreshTasksOverLimit(total: identifiers.count))
     }
     return violations
   }
