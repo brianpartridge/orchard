@@ -8,6 +8,8 @@ Swift Testing results next to it in `<results>-swift-testing.xml`. This reads bo
 Each file is written only when the run has tests of its kind, so a file can stay
 from an earlier run. With `--since`, a file older than the marker is skipped.
 The budget is in the testing skill. It prints the slowest tests in every run.
+The suite total is the sum of the test times, so one-time setup in a suite trait,
+such as `.gitTemplate` in PearCoreTests, is outside both budgets.
 """
 
 from __future__ import annotations

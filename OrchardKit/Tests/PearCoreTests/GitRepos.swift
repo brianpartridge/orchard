@@ -6,7 +6,8 @@ import Testing
 /// A remote on this Mac and a clone of it, for the tests that use real `git`.
 ///
 /// Each process of `git` costs time, and on GitHub's runner several times more than on a Mac
-/// mini. So the first test makes the repos once, and each test copies them. git runs without
+/// mini. So the suite trait `.gitTemplate` makes the repos once, before the first test, and
+/// each test copies them. git runs without
 /// the `xcrun` shim in `/usr/bin`, and without its automatic upkeep after each push and fetch.
 struct GitRepos {
   static let identity = [
@@ -100,7 +101,6 @@ struct GitTemplateTrait: SuiteTrait, TestScoping {
     testCase: Test.Case?,
     performing function: @Sendable () async throws -> Void
   ) async throws {
-    _ = try await Template.shared.executable()
     _ = try await Template.shared.repos()
     try await function()
   }
@@ -145,7 +145,7 @@ private actor Template {
     return try await task.value
   }
 
-  /// With as few processes as it can: the first test waits for them.
+  /// With as few processes as it can: the first suite with `.gitTemplate` waits for them.
   private static func make() async throws -> Repos {
     guard let root = realpath(FileManager.default.temporaryDirectory.path, nil) else {
       throw POSIXError(.ENOENT)
