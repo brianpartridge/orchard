@@ -5,7 +5,8 @@ import Sharing
 import os
 
 extension DependencyValues {
-  /// Gives every storage client and the logger to the applet `id`.
+  /// Gives every storage client and the logger to the applet `id`. The shell
+  /// passes the applet's manifest instead, which adds its notifications.
   ///
   /// Its files are rooted at its sandbox directory in `storageRoots`, its
   /// key-value store and `@Shared(.appStorage)` use its suite, its keychain
@@ -30,6 +31,22 @@ extension DependencyValues {
       scoped.keychain = .live(id: id, backend: values.keychainBackend)
       return scoped
     }
+  }
+
+  /// Gives every client of ``scope(to:)`` and the notification client to the
+  /// applet that `manifest` describes. Its notifications keep to its id and
+  /// its manifest's budget.
+  ///
+  /// Each call makes a new client with its own turn. So the shell calls it
+  /// once for each scope that it keeps, and every client of the applet comes
+  /// from that scope.
+  @_spi(AppletHost) public mutating func scope(to manifest: AppletManifest) {
+    scope(to: manifest.id)
+    notifications = .live(
+      for: manifest,
+      center: systemNotificationCenter,
+      turn: NotificationTurn()
+    )
   }
 }
 

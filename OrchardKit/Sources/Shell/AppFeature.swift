@@ -1,7 +1,7 @@
 import AppletKit
 import ComposableArchitecture
 import Foundation
-import Platform
+@_spi(AppletHost) import Platform
 import URLRouting
 import os
 
@@ -21,11 +21,18 @@ import os
   }
 
   enum Action: ViewAction {
+    /// The applets' badge counts, by raw id, when the app launched or after a change.
+    case badgeCountsChanged([String: Int])
     /// The banner's time is up.
     case bannerTimerEnded
+    /// The shell exists, before launch ends. It listens for notification
+    /// taps and badge counts from now on. Only ``OrchardShell`` sends it, once.
+    case launched
     case launcher(LauncherFeature.Action)
     /// A link, or the item it names, was not recognised.
     case linkNotRecognized
+    /// The user tapped one of Orchard's notifications, also on a cold start.
+    case notificationTapped(NotificationTap)
     /// The host ran change number `change`, and `AppletID` is on screen now.
     case presented(AppletID?, change: Int)
     case view(View)
@@ -54,6 +61,7 @@ import os
   @Dependency(\.appletHost) var host
   @Dependency(\.appletLogger) var logger
   @Dependency(\.continuousClock) var clock
+  @Dependency(\.shellNotifications) var notifications
 
   var body: some Reducer<State, Action> {
     Scope(\.launcher, action: \.launcher) {
@@ -61,9 +69,38 @@ import os
     }
     Reduce { state, action in
       switch action {
+      case .badgeCountsChanged(let counts):
+        state.launcher.badgeCounts = counts
+        return .none
+
       case .bannerTimerEnded:
         state.isShowingUnrecognizedLink = false
         return .none
+
+      case .launched:
+        // Both streams start here, before launch ends, so that nothing waits
+        // for an effect to start. The taps keep a cold-start tap until now.
+        let taps = notifications.taps()
+        let badgeCounts = host.badges.changes()
+        return .merge(
+          .run { send in
+            for await tap in taps {
+              await send(.notificationTapped(tap))
+            }
+          },
+          .run { [host, logger, notifications] send in
+            let known = Set(await host.manifests.map(\.id.rawValue))
+            // One change at a time, so an older sum never replaces a newer one.
+            for await counts in badgeCounts {
+              await send(.badgeCountsChanged(counts))
+              do {
+                try await notifications.setBadgeCount(BadgeCounts.sum(of: counts, among: known))
+              } catch {
+                logger.error("Could not set the app badge: \(String(describing: error), privacy: .public)")
+              }
+            }
+          }
+        )
 
       case .launcher(.delegate(.open(let id))):
         return present(id, &state)
@@ -73,6 +110,12 @@ import os
 
       case .linkNotRecognized:
         return showBanner(&state)
+
+      case .notificationTapped(let tap):
+        // The same router as `orchard://` links. A notification without a
+        // link opens the launcher.
+        guard let link = tap.link else { return open(.launcher, &state) }
+        return open(DeepLink(url: link), &state)
 
       case .presented(let id, let change):
         // The host matches `id` now. A late change leaves the launcher alone

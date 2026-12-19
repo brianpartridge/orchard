@@ -15,6 +15,8 @@ import os
     /// Every applet that this platform shows, in the registry's order.
     var applets: [Tile] = []
     var order = LauncherOrder()
+    /// Each applet's own badge count, by raw id. The app sets it.
+    var badgeCounts: [String: Int] = [:]
 
     /// The tiles in the launcher's order.
     var tiles: [Tile] {
@@ -34,6 +36,11 @@ import os
 
     func isPinned(_ id: AppletID) -> Bool {
       order.pinned.contains(id.rawValue)
+    }
+
+    /// The count on the tile of the applet `id`: its own, never the sum.
+    func badgeCount(for id: AppletID) -> Int {
+      badgeCounts[id.rawValue, default: 0]
     }
 
     /// Pinned first, then by recency, then by the registry's order.

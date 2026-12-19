@@ -23,7 +23,12 @@ struct LauncherView: View {
           ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: Spacing.medium)]) {
               ForEach(store.tiles) { tile in
-                AppletTile(Text(tile.displayName), symbol: tile.symbol, tint: tile.tint) {
+                AppletTile(
+                  Text(tile.displayName),
+                  symbol: tile.symbol,
+                  tint: tile.tint,
+                  badgeCount: store.state.badgeCount(for: tile.id)
+                ) {
                   send(.tileTapped(tile.id))
                 }
                 .contextMenu {

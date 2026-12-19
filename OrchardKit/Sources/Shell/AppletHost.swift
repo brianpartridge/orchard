@@ -37,12 +37,21 @@ final class AppletHost {
 
   /// What applets report through `AppletContext.reportUnrecognizedLink()`.
   nonisolated let linkReports = LinkReports()
+  /// What applets set through `AppletContext.setBadgeCount(_:)`, in the shell's suite.
+  nonisolated let badges: BadgeCounts
 
   /// - Parameter registry: Every applet that the host can open. It is read
   ///   when an applet first opens, never at launch.
   nonisolated init(registry: @escaping @MainActor @Sendable () -> [AnyApplet]) {
     self.registry = registry
     self.base = withEscapedDependencies { $0 }
+    self.badges = withDependencies {
+      $0.scopeToShell()
+    } operation: {
+      @Dependency(\.keyValueStore) var store
+      @Dependency(\.appletLogger) var logger
+      return BadgeCounts(store: store, logger: logger)
+    }
   }
 
   /// The manifest of every applet that the host can open. Reading it prepares
@@ -186,14 +195,34 @@ final class AppletHost {
     if let scope = scopes[id] { return scope }
     let scope = base.yield {
       withDependencies {
-        $0.scope(to: id)
+        $0.scope(to: applet.manifest)
         // A whole new value: the shell has no context outside an applet to change.
         let logger = $0.appletLogger
+        let notifications = $0.shellNotifications
         $0.appletContext = AppletContext(
           id: { id },
           reportUnrecognizedLink: { [linkReports] in
             logger.notice("The applet did not recognise a link")
             linkReports.report()
+          },
+          requestNotificationPermission: { [badges] in
+            do {
+              let granted = try await notifications.requestAuthorization()
+              // Counts set before the user said yes are not on the app icon yet.
+              if granted { badges.republish() }
+              return granted
+            } catch {
+              logger.error(
+                "Could not ask for notification permission: \(String(describing: error), privacy: .public)"
+              )
+              return false
+            }
+          },
+          openSystemSettings: {
+            await notifications.openSettings()
+          },
+          setBadgeCount: { [badges] count in
+            badges.set(count, for: id)
           }
         )
       } operation: {
