@@ -71,6 +71,20 @@ import URLRouting
     #expect(host.view(for: "library") == nil)
   }
 
+  @Test func aLinkClosesSettings() async throws {
+    var state = AppFeature.State()
+    state.launcher.settings = SettingsFeature.State()
+    let store = makeStore(state)
+
+    await store.send(\.view.openURL, try link("orchard://library")) {
+      $0.launcher.settings = nil
+      $0.presentationChanges = 1
+    }
+    await store.receive(\.presented) {
+      $0.openApplet = OpenApplet(id: "library")
+    }
+  }
+
   @Test func opensTheAppletThenSendsTheRoute() async throws {
     // A new host and store, as on a cold start: nothing is prepared yet.
     let store = makeStore()

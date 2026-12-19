@@ -82,6 +82,23 @@ import Testing
     #expect(log.events == ["session almanac", "link almanac day/2026-12-12"])
   }
 
+  @Test func aTapClosesSettings() async {
+    var state = AppFeature.State()
+    state.launcher.settings = SettingsFeature.State()
+    let (store, listening) = await launchedStore(state)
+
+    notifications.tap("orchard://almanac/day/2026-12-12")
+
+    await store.receive(\.notificationTapped) {
+      $0.launcher.settings = nil
+      $0.presentationChanges = 1
+    }
+    await store.receive(\.presented) {
+      $0.openApplet = OpenApplet(id: "almanac")
+    }
+    await listening.cancel()
+  }
+
   @Test func aTapBeforeLaunchIsKept() async {
     let store = makeStore()
     // The tap and the saved badge counts reach the store in either order.
