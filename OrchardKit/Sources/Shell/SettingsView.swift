@@ -1,0 +1,39 @@
+import ComposableArchitecture
+import DesignSystem
+import SwiftUI
+
+@ViewAction(for: SettingsFeature.self)
+struct SettingsView: View {
+  @Bindable var store: StoreOf<SettingsFeature>
+
+  var body: some View {
+    NavigationStack(path: $store.scope(\.path, action: \.path)) {
+      List {
+        NavigationLink(state: SettingsFeature.Path.State.data(DataFeature.State())) {
+          Label {
+            Text("Data", bundle: .module, comment: "The Settings page that lists each applet's data.")
+          } icon: {
+            Image(systemName: "externaldrive")
+          }
+        }
+      }
+      .groupedListStyle()
+      .navigationTitle(Text("Settings", bundle: .module, comment: "The title of Orchard's Settings."))
+      .inlineTitle()
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button {
+            send(.doneButtonTapped)
+          } label: {
+            Text("Done", bundle: .module, comment: "The button that closes Settings.")
+          }
+        }
+      }
+    } destination: { store in
+      switch store.case {
+      case .data(let store):
+        DataView(store: store)
+      }
+    }
+  }
+}

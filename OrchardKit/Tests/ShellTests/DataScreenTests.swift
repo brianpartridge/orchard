@@ -1,0 +1,104 @@
+import AppletKit
+import ComposableArchitecture
+import Foundation
+import Platform
+import Testing
+
+@testable import Shell
+
+@MainActor
+@Suite struct DataScreenTests {
+  let roots = StorageRoots.testValue
+  let host = AppletHost.testApplets()
+
+  func makeStore() -> TestStoreOf<DataFeature> {
+    TestStore(initialState: DataFeature.State()) {
+      DataFeature()
+    } withDependencies: {
+      $0.appletHost = host
+      $0.storageRoots = roots
+    }
+  }
+
+  @Test func listsHiddenAndRetiredApplets() async throws {
+    try makeSandboxFile("garden.sqlite", of: "garden", in: roots, text: "seeds")
+    try makeSandboxFile("almanac.sqlite", of: "almanac", in: roots, text: "1897")
+    // Neither is a sandbox that the shell made.
+    try FileManager.default.createDirectory(
+      at: roots.applicationSupport.appending(components: "Applets", "Not An ID"),
+      withIntermediateDirectories: true
+    )
+    try Data("loose".utf8).write(to: roots.applicationSupport.appending(components: "Applets", "loose.txt"))
+    let store = makeStore()
+
+    await store.send(.view(.task))
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", byteCount: 5),
+        DataRow(id: "weather", displayName: "Weather", symbol: "cloud"),
+        DataRow(id: "timer", displayName: "Timer", symbol: "timer"),
+        DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb"),
+        DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true),
+        DataRow(id: "almanac", byteCount: 4),
+      ]
+    }
+
+    #expect(store.state.rows[id: "almanac"]?.isRetired == true)
+    #expect(store.state.rows[id: "compass"]?.isRetired == false)
+    // Listing prepared no applet: no new sandbox, and no session.
+    #expect(try appletFolders(in: roots) == ["Not An ID", "almanac", "garden", "loose.txt"])
+    #expect(host.view(for: "garden") == nil)
+    #expect(host.view(for: "compass") == nil)
+  }
+
+  @Test func showsTheSizes() async throws {
+    try makeSandboxFile("garden.sqlite", of: "garden", in: roots, text: "seeds")
+    try makeSandboxFile("Backups/before-migration/garden.sqlite", of: "garden", in: roots, text: "old")
+    try makeSandboxFile(".hidden", of: "garden", in: roots, text: "x")
+    // A file that nothing may open still has its size: the screen reads
+    // only what the file system records about it.
+    let locked = AppletPaths(id: "garden", roots: roots).sandbox.appending(component: "locked")
+    try Data("1234567890".utf8).write(to: locked)
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0],
+      ofItemAtPath: locked.path(percentEncoded: false)
+    )
+    defer {
+      try? FileManager.default.setAttributes(
+        [.posixPermissions: 0o644],
+        ofItemAtPath: locked.path(percentEncoded: false)
+      )
+    }
+    try FileManager.default.createDirectory(
+      at: AppletPaths(id: "weather", roots: roots).sandbox,
+      withIntermediateDirectories: true
+    )
+    let store = makeStore()
+
+    await store.send(.view(.task))
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", byteCount: 19),
+        DataRow(id: "weather", displayName: "Weather", symbol: "cloud", byteCount: 0),
+        DataRow(id: "timer", displayName: "Timer", symbol: "timer"),
+        DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb"),
+        DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true),
+      ]
+    }
+  }
+
+  @Test func noSandboxesListsEveryAppletWithNoData() async {
+    let store = makeStore()
+
+    await store.send(.view(.task))
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf"),
+        DataRow(id: "weather", displayName: "Weather", symbol: "cloud"),
+        DataRow(id: "timer", displayName: "Timer", symbol: "timer"),
+        DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb"),
+        DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true),
+      ]
+    }
+  }
+}

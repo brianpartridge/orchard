@@ -17,6 +17,7 @@ import os
     var order = LauncherOrder()
     /// Each applet's own badge count, by raw id. The app sets it.
     var badgeCounts: [String: Int] = [:]
+    @Presents var settings: SettingsFeature.State?
 
     /// The tiles in the launcher's order.
     var tiles: [Tile] {
@@ -61,6 +62,7 @@ import os
   enum Action: ViewAction {
     case appletsLoaded([Tile])
     case delegate(Delegate)
+    case settings(PresentationAction<SettingsFeature.Action>)
     case view(View)
 
     @CasePathable
@@ -74,6 +76,7 @@ import os
       case task
       case tileTapped(AppletID)
       case pinTapped(AppletID)
+      case settingsButtonTapped
       case unpinTapped(AppletID)
     }
   }
@@ -94,7 +97,7 @@ import os
         state.applets = applets
         return .none
 
-      case .delegate:
+      case .delegate, .settings:
         return .none
 
       case .view(.task):
@@ -118,11 +121,18 @@ import os
         save(state.order)
         return .none
 
+      case .view(.settingsButtonTapped):
+        state.settings = SettingsFeature.State()
+        return .none
+
       case .view(.unpinTapped(let id)):
         state.order.pinned.removeAll { $0 == id.rawValue }
         save(state.order)
         return .none
       }
+    }
+    .ifLet(\.$settings, action: \.settings) {
+      SettingsFeature()
     }
   }
 

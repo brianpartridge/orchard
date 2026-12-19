@@ -4,7 +4,7 @@ import SwiftUI
 
 @ViewAction(for: LauncherFeature.self)
 struct LauncherView: View {
-  let store: StoreOf<LauncherFeature>
+  @Bindable var store: StoreOf<LauncherFeature>
 
   @ScaledMetric(relativeTo: .title) private var tileWidth: CGFloat = 96
 
@@ -61,6 +61,25 @@ struct LauncherView: View {
         }
       }
       .navigationTitle(Text("Orchard", bundle: .module))
+      .toolbar {
+        ToolbarItem(placement: .primaryToolbarItem) {
+          Button {
+            send(.settingsButtonTapped)
+          } label: {
+            Label {
+              Text("Settings", bundle: .module, comment: "The title of Orchard's Settings.")
+            } icon: {
+              Image(systemName: "gearshape")
+            }
+          }
+          .pointerHover()
+          // The usual shortcut for an app's settings on the Mac.
+          .keyboardShortcut(",", modifiers: .command)
+        }
+      }
+    }
+    .sheet(item: $store.scope(\.settings, action: \.settings)) { store in
+      SettingsView(store: store)
     }
     .task { await send(.task).finish() }
   }
