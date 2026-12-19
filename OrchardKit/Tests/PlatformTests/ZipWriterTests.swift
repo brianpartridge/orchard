@@ -63,17 +63,28 @@ import Testing
   @Test func storesALinkAsItsTargetWithoutFollowingIt() throws {
     let folder = root.appending(component: "garden", directoryHint: .isDirectory)
     try makeFile("outside.txt", in: root, text: "not in the sandbox")
+    try makeFile("Outside/secret.txt", in: root, text: "not in the sandbox")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(
       atPath: folder.appending(component: "link").path(percentEncoded: false),
       withDestinationPath: "../outside.txt"
     )
+    try FileManager.default.createSymbolicLink(
+      atPath: folder.appending(component: "folderLink").path(percentEncoded: false),
+      withDestinationPath: "../Outside"
+    )
     let zip = root.appending(component: "garden.zip")
 
     try writer.zip(folder, to: zip)
 
-    #expect(try zipEntries(at: zip) == ["garden/link": Data("../outside.txt".utf8)])
+    #expect(
+      try zipEntries(at: zip) == [
+        "garden/link": Data("../outside.txt".utf8),
+        "garden/folderLink": Data("../Outside".utf8),
+      ]
+    )
     #expect(try zipModes(at: zip)["garden/link"].map { $0 & 0o170000 } == 0o120000)
+    #expect(try zipModes(at: zip)["garden/folderLink"].map { $0 & 0o170000 } == 0o120000)
   }
 
   @Test func neverOverwritesAFile() throws {

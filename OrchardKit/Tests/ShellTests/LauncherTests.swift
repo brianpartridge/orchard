@@ -51,6 +51,25 @@ import Testing
     #expect(store.state.tiles.map(\.id) == ["lights", "timer", "garden", "weather"])
   }
 
+  @Test func settingsButtonOpensSettings() async {
+    let store = makeStore(loaded())
+
+    await store.send(\.view.settingsButtonTapped) {
+      $0.settings = SettingsFeature.State()
+    }
+  }
+
+  @Test func doneClosesSettings() async {
+    var state = loaded()
+    state.settings = SettingsFeature.State()
+    let store = makeStore(state)
+
+    await store.send(\.settings.presented.view.doneButtonTapped)
+    await store.receive(\.settings.dismiss) {
+      $0.settings = nil
+    }
+  }
+
   @Test func openingMovesAnAppletForward() async {
     let store = makeStore(loaded(recent: ["garden", "weather"]))
 

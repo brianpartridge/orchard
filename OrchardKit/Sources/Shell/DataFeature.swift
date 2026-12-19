@@ -53,7 +53,7 @@ import os
         return .none
 
       case .view(.exportTapped(let id)):
-        guard let row = state.rows[id: id], row.byteCount != nil, row.export != .exporting else {
+        guard let row = state.rows[id: id], row.size != .noData, row.export != .exporting else {
           return .none
         }
         state.rows[id: id]?.export = .exporting
@@ -62,12 +62,12 @@ import os
       case .view(.task):
         return .run { [host, logger, roots] send in
           let manifests = await host.manifests
-          let sandboxes: [SandboxSize]
+          let sandboxes: [SandboxSize]?
           do {
             sandboxes = try DataInventory(roots: roots).sandboxes()
           } catch {
             logger.error("Could not list the sandboxes: \(String(describing: error), privacy: .public)")
-            sandboxes = []
+            sandboxes = nil
           }
           await send(.rowsLoaded(DataRow.rows(manifests: manifests, sandboxes: sandboxes)))
         }
@@ -116,12 +116,20 @@ struct DataRow: Equatable, Identifiable, Sendable {
   var displayName: LocalizedStringResource?
   var symbol: String?
   var isHidden = false
-  /// The size of the sandbox's files, or `nil` when the applet has no sandbox.
-  var byteCount: Int64?
+  var size: Size = .noData
   var export: Export = .none
 
   /// Whether this build has no applet with this id.
   var isRetired: Bool { displayName == nil }
+
+  enum Size: Equatable, Sendable {
+    /// The applet has no sandbox.
+    case noData
+    /// The sum of the sizes of the sandbox's files.
+    case bytes(Int64)
+    /// The sandbox, or the list of sandboxes, could not be read.
+    case unknown
+  }
 
   enum Export: Equatable, Sendable {
     case none
@@ -131,8 +139,10 @@ struct DataRow: Equatable, Identifiable, Sendable {
   }
 
   /// Each applet in the registry's order, then each retired sandbox by id.
-  static func rows(manifests: [AppletManifest], sandboxes: [SandboxSize]) -> [DataRow] {
-    let sizes = Dictionary(sandboxes.map { ($0.id, $0.byteCount) }, uniquingKeysWith: { first, _ in first })
+  /// With no `sandboxes`, because they could not be listed, each applet's
+  /// size is unknown.
+  static func rows(manifests: [AppletManifest], sandboxes: [SandboxSize]?) -> [DataRow] {
+    let sizes = Dictionary(uniqueKeysWithValues: (sandboxes ?? []).map { ($0.id, Size($0.byteCount)) })
     let known = Set(manifests.map(\.id))
     let applets = manifests.map { manifest in
       DataRow(
@@ -140,13 +150,20 @@ struct DataRow: Equatable, Identifiable, Sendable {
         displayName: manifest.displayName,
         symbol: manifest.symbol,
         isHidden: manifest.visibility == .hidden,
-        byteCount: sizes[manifest.id]
+        size: sandboxes == nil ? .unknown : sizes[manifest.id] ?? .noData
       )
     }
-    let retired = sandboxes.filter { !known.contains($0.id) }.map { sandbox in
-      DataRow(id: sandbox.id, byteCount: sandbox.byteCount)
+    let retired = (sandboxes ?? []).filter { !known.contains($0.id) }.map { sandbox in
+      DataRow(id: sandbox.id, size: Size(sandbox.byteCount))
     }
     return applets + retired
+  }
+}
+
+extension DataRow.Size {
+  /// The size of a sandbox that exists: unknown when it could not be read.
+  init(_ byteCount: Int64?) {
+    self = byteCount.map(Self.bytes) ?? .unknown
   }
 }
 

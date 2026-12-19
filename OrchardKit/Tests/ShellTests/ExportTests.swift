@@ -35,7 +35,7 @@ import Testing
     }
   }
 
-  let garden = DataRow(id: "garden", displayName: "Garden", symbol: "leaf", byteCount: 1)
+  let garden = DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .bytes(1))
 
   @Test func theZipHasEveryFile() async throws {
     try makeSandboxFile("garden.sqlite", of: "garden", in: roots, text: "seeds")
@@ -104,7 +104,7 @@ import Testing
 
   @Test func exportWorksForARetiredApplet() async throws {
     try makeSandboxFile("almanac.sqlite", of: "almanac", in: roots, text: "1897")
-    let store = makeStore(rows: [DataRow(id: "almanac", byteCount: 4)], host: makeHost())
+    let store = makeStore(rows: [DataRow(id: "almanac", size: .bytes(4))], host: makeHost())
     let archive = expectedArchive(of: "almanac", in: roots)
 
     await store.send(.view(.exportTapped("almanac"))) {

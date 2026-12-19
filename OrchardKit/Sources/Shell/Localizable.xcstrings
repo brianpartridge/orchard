@@ -4,11 +4,38 @@
     "Close" : {
       "comment" : "The button that closes an applet and shows the launcher."
     },
+    "Could not export" : {
+      "comment" : "Data screen: the title of the alert when an export gives no zip."
+    },
+    "Data" : {
+      "comment" : "The Settings page that lists each applet's data."
+    },
+    "Done" : {
+      "comment" : "The button that closes Settings."
+    },
+    "Export" : {
+      "comment" : "Data screen: makes a zip of the applet's data."
+    },
+    "Export makes one zip of every file that an applet keeps. It changes nothing." : {
+      "comment" : "Footer of the Data screen in Settings."
+    },
+    "Exporting" : {
+      "comment" : "Data screen: the zip is being made."
+    },
+    "Hidden" : {
+      "comment" : "Data screen: the applet has no tile in the launcher."
+    },
     "Link not recognised" : {
       "comment" : "Banner when Orchard cannot follow an orchard:// link, or cannot find what it names."
     },
     "No applets yet" : {
       "comment" : "Launcher message when no applet is installed."
+    },
+    "No data" : {
+      "comment" : "Data screen: the applet has never kept anything."
+    },
+    "Nothing was changed. The data is still in Orchard." : {
+      "comment" : "Data screen: the message of the alert when the copy or the zip failed."
     },
     "Orchard" : {
       "comment" : "The name of the app.",
@@ -16,6 +43,21 @@
     },
     "Pin" : {
       "comment" : "Menu item that pins an applet's tile first."
+    },
+    "Retired" : {
+      "comment" : "Data screen: this build has no applet for this data."
+    },
+    "Settings" : {
+      "comment" : "The title of Orchard's Settings."
+    },
+    "Share" : {
+      "comment" : "Data screen: shares the zip that Export made."
+    },
+    "Size unknown" : {
+      "comment" : "Data screen: the applet's data could not be read."
+    },
+    "The applet is working in the background. Try again in a moment." : {
+      "comment" : "Data screen: the message of the alert when the applet's background work stops an export."
     },
     "Unpin" : {
       "comment" : "Menu item that unpins an applet's tile."

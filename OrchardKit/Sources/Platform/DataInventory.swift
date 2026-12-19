@@ -17,7 +17,11 @@ public struct DataInventory: Sendable {
   ///
   /// An item whose name is no applet id, a file, and a symbolic link are not
   /// sandboxes the shell made, so they are left out. A symbolic link inside a
-  /// sandbox counts as the link, not as what it points to.
+  /// sandbox counts as the link, not as what it points to. When an item in a
+  /// sandbox cannot be read, that sandbox has no size, and the others keep
+  /// theirs.
+  ///
+  /// - Throws: The error of listing the `Applets` folder itself.
   public func sandboxes() throws -> [SandboxSize] {
     let applets = roots.applicationSupport.appending(component: "Applets", directoryHint: .isDirectory)
     guard !isSymbolicLink(applets) else { return [] }
@@ -33,9 +37,12 @@ public struct DataInventory: Sendable {
     var sandboxes: [SandboxSize] = []
     for item in items {
       guard let id = AppletID(rawValue: item.lastPathComponent) else { continue }
-      let values = try item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+      guard let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else {
+        sandboxes.append(SandboxSize(id: id, byteCount: nil))
+        continue
+      }
       guard values.isSymbolicLink != true, values.isDirectory == true else { continue }
-      sandboxes.append(SandboxSize(id: id, byteCount: try byteCount(below: item)))
+      sandboxes.append(SandboxSize(id: id, byteCount: try? byteCount(below: item)))
     }
     return sandboxes.sorted { $0.id.rawValue < $1.id.rawValue }
   }
@@ -71,10 +78,11 @@ public struct DataInventory: Sendable {
 /// A sandbox directory and the size of its files.
 public struct SandboxSize: Equatable, Sendable {
   public var id: AppletID
-  /// The sum of the sizes of the files in the sandbox, in bytes.
-  public var byteCount: Int64
+  /// The sum of the sizes of the files in the sandbox, in bytes, or `nil`
+  /// when an item in the sandbox could not be read.
+  public var byteCount: Int64?
 
-  public init(id: AppletID, byteCount: Int64) {
+  public init(id: AppletID, byteCount: Int64?) {
     self.id = id
     self.byteCount = byteCount
   }

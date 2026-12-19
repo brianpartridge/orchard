@@ -34,12 +34,12 @@ import Testing
     await store.send(.view(.task))
     await store.receive(\.rowsLoaded) {
       $0.rows = [
-        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", byteCount: 5),
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .bytes(5)),
         DataRow(id: "weather", displayName: "Weather", symbol: "cloud"),
         DataRow(id: "timer", displayName: "Timer", symbol: "timer"),
         DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb"),
         DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true),
-        DataRow(id: "almanac", byteCount: 4),
+        DataRow(id: "almanac", size: .bytes(4)),
       ]
     }
 
@@ -78,11 +78,66 @@ import Testing
     await store.send(.view(.task))
     await store.receive(\.rowsLoaded) {
       $0.rows = [
-        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", byteCount: 19),
-        DataRow(id: "weather", displayName: "Weather", symbol: "cloud", byteCount: 0),
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .bytes(19)),
+        DataRow(id: "weather", displayName: "Weather", symbol: "cloud", size: .bytes(0)),
         DataRow(id: "timer", displayName: "Timer", symbol: "timer"),
         DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb"),
         DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true),
+      ]
+    }
+  }
+
+  @Test func aSandboxThatCannotBeReadSaysSo() async throws {
+    try makeSandboxFile("Locked/garden.sqlite", of: "garden", in: roots, text: "seeds")
+    try makeSandboxFile("weather.sqlite", of: "weather", in: roots, text: "rain")
+    let locked = AppletPaths(id: "garden", roots: roots).sandbox.appending(component: "Locked")
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0],
+      ofItemAtPath: locked.path(percentEncoded: false)
+    )
+    defer {
+      try? FileManager.default.setAttributes(
+        [.posixPermissions: 0o755],
+        ofItemAtPath: locked.path(percentEncoded: false)
+      )
+    }
+    let store = makeStore()
+
+    await store.send(.view(.task))
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .unknown),
+        DataRow(id: "weather", displayName: "Weather", symbol: "cloud", size: .bytes(4)),
+        DataRow(id: "timer", displayName: "Timer", symbol: "timer"),
+        DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb"),
+        DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true),
+      ]
+    }
+  }
+
+  @Test func aListThatCannotBeReadShowsNoSizes() async throws {
+    try makeSandboxFile("garden.sqlite", of: "garden", in: roots, text: "seeds")
+    let applets = roots.applicationSupport.appending(component: "Applets")
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0],
+      ofItemAtPath: applets.path(percentEncoded: false)
+    )
+    defer {
+      try? FileManager.default.setAttributes(
+        [.posixPermissions: 0o755],
+        ofItemAtPath: applets.path(percentEncoded: false)
+      )
+    }
+    let store = makeStore()
+
+    await store.send(.view(.task))
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .unknown),
+        DataRow(id: "weather", displayName: "Weather", symbol: "cloud", size: .unknown),
+        DataRow(id: "timer", displayName: "Timer", symbol: "timer", size: .unknown),
+        DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb", size: .unknown),
+        DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true, size: .unknown),
       ]
     }
   }

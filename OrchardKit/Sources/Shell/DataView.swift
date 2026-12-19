@@ -35,9 +35,15 @@ struct DataView: View {
 private struct DataRowView: View {
   let row: DataRow
   let export: () -> Void
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    HStack(spacing: Spacing.medium) {
+    // At the accessibility text sizes, the action goes below the name.
+    let layout =
+      dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.small))
+      : AnyLayout(HStackLayout(spacing: Spacing.medium))
+    layout {
       Label {
         VStack(alignment: .leading, spacing: Spacing.xxSmall) {
           name
@@ -48,7 +54,9 @@ private struct DataRowView: View {
       } icon: {
         Image(systemName: row.symbol ?? "archivebox")
       }
-      Spacer(minLength: Spacing.small)
+      if !dynamicTypeSize.isAccessibilitySize {
+        Spacer(minLength: Spacing.small)
+      }
       action
     }
   }
@@ -63,10 +71,13 @@ private struct DataRowView: View {
 
   @ViewBuilder private var details: some View {
     HStack(spacing: Spacing.xSmall) {
-      if let byteCount = row.byteCount {
-        Text(byteCount, format: .byteCount(style: .file))
-      } else {
+      switch row.size {
+      case .noData:
         Text("No data", bundle: .module, comment: "Data screen: the applet has never kept anything.")
+      case .bytes(let byteCount):
+        Text(byteCount, format: .byteCount(style: .file))
+      case .unknown:
+        Text("Size unknown", bundle: .module, comment: "Data screen: the applet's data could not be read.")
       }
       if row.isRetired {
         Text("Retired", bundle: .module, comment: "Data screen: this build has no applet for this data.")
@@ -79,7 +90,7 @@ private struct DataRowView: View {
   @ViewBuilder private var action: some View {
     switch row.export {
     case .none:
-      if row.byteCount != nil {
+      if row.size != .noData {
         Button(action: export) {
           Text("Export", bundle: .module, comment: "Data screen: makes a zip of the applet's data.")
         }
@@ -88,6 +99,9 @@ private struct DataRowView: View {
       }
     case .exporting:
       ProgressView()
+        .accessibilityLabel(
+          Text("Exporting", bundle: .module, comment: "Data screen: the zip is being made.")
+        )
     case .ready(let archive):
       ShareLink(item: archive) {
         Label {
