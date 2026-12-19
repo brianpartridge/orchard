@@ -11,6 +11,9 @@ public struct Snapshot: Equatable, Sendable {
   public var truncated: [Truncation]
   /// The newest commit on `main` that changed the code of pear.
   public var newestPearCommit: String?
+  /// The commit of `main`. pear merges this one into a PR with a conflict, never the local
+  /// `origin/main`, because a worker can change that ref.
+  public var mainCommit: String? = nil
   /// Open issues with the label `ticket` from anyone else. pear never works on them.
   public var untrustedTickets: [Int] = []
   /// GitHub has older tickets than the ones in `untrustedTickets`. This is not in `truncated`,

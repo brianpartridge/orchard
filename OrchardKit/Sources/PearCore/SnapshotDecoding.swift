@@ -49,6 +49,7 @@ extension Snapshot {
     hasMoreUntrustedTickets = repository.newestTickets.hasMore
 
     let main = repository.defaultBranchRef?.target
+    mainCommit = main?.oid
     newestPearCommit =
       ((main?.core.nodes ?? []) + (main?.tool.nodes ?? []))
       .max { $0.committedDate < $1.committedDate }?.oid
@@ -285,6 +286,7 @@ private struct Response: Decodable {
         var committedDate: Date
       }
 
+      var oid: String
       var core: Connection<Commit>
       var tool: Connection<Commit>
     }
