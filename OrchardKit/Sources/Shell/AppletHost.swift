@@ -30,8 +30,10 @@ final class AppletHost {
   private var sessions: [AppletID: AppletSession<AnyView>] = [:]
   /// How many ``withScope(of:_:)`` calls of each applet have not returned yet.
   private var running: [AppletID: Int] = [:]
-  /// The number of the newest change that ``present(change:_:)`` ran.
+  /// The number of the newest change that ``present(_:change:keepingShownOnFailure:)``
+  /// ran, and the applet that it left on screen.
   private var presentedChange = 0
+  private var presented: AppletID?
 
   /// - Parameter registry: Every applet that the host can open. It is read
   ///   when an applet first opens, never at launch.
@@ -80,13 +82,39 @@ final class AppletHost {
     sessions = sessions.filter { $0.key == id }
   }
 
-  /// Runs `body` only when `change` is newer than every change that ran
-  /// before. The app numbers its changes of the open applet in the order it
-  /// makes them, so a change that runs late never undoes a newer one.
-  func present(change: Int, _ body: () -> Void) {
-    guard change > presentedChange else { return }
+  /// Makes `target` the applet on screen, with the only session, as change
+  /// number `change` of the app. With `nil`, ends every session.
+  ///
+  /// The app numbers its changes in the order it makes them, and they can run
+  /// late. A change that is older than one that already ran does nothing, so
+  /// it never undoes a newer one.
+  ///
+  /// - Parameter keepingShownOnFailure: When `target` cannot open, whether
+  ///   the applet on screen stays. Otherwise every session ends.
+  /// - Returns: What is on screen after the change, or `nil` when the change
+  ///   is too old to run.
+  func present(
+    _ target: AppletID?,
+    change: Int,
+    keepingShownOnFailure: Bool
+  ) -> Presentation? {
+    guard change > presentedChange else { return nil }
     presentedChange = change
-    body()
+    var result = Presentation()
+    if let target {
+      do {
+        try open(target)
+        result.shown = target
+      } catch {
+        result.error = error
+        if keepingShownOnFailure, let presented, sessions[presented] != nil {
+          result.shown = presented
+        }
+      }
+    }
+    presented = result.shown
+    closeAll(except: result.shown)
+    return result
   }
 
   /// Ends the session of the applet `id` and drops its scope, with what the
@@ -188,6 +216,14 @@ final class AppletHost {
       )
     }
   }
+}
+
+/// What ``AppletHost/present(_:change:keepingShownOnFailure:)`` left on screen.
+struct Presentation {
+  /// The applet on screen, the only one with a session, or `nil`.
+  var shown: AppletID?
+  /// Why the applet that the change asked for did not open.
+  var error: (any Error)?
 }
 
 enum AppletHostError: Error, Equatable, Sendable {

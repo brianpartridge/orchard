@@ -9,19 +9,16 @@ import os
     var launcher = LauncherFeature.State()
     /// The applet shown full screen. One applet is open at a time.
     var openApplet: OpenApplet?
-    /// How many times the reducer has asked the host to change which applet
-    /// is open. Each request carries its number. The host runs only one that
-    /// is newer than every request it ran before, and the reducer takes a
-    /// result only from the newest request.
+    /// How many times the reducer has asked the host to change the applet on
+    /// screen. Each request carries its number, and the host skips one that
+    /// is older than a request it already ran.
     var presentationChanges = 0
   }
 
   enum Action: ViewAction {
-    /// The host opened the applet, in change number `change`.
-    case appletOpened(AppletID, change: Int)
-    /// The host could not open the applet of change number `change`.
-    case appletOpenFailed(change: Int)
     case launcher(LauncherFeature.Action)
+    /// The host ran change number `change`, and `AppletID` is on screen now.
+    case presented(AppletID?, change: Int)
     case view(View)
 
     @CasePathable
@@ -42,42 +39,20 @@ import os
     }
     Reduce { state, action in
       switch action {
-      case .appletOpened(let id, let change):
-        // A newer change has not run yet, or the host would have skipped this
-        // one. When it runs, it makes the host match the state.
-        guard change == state.presentationChanges else { return .none }
-        state.openApplet = OpenApplet(id: id)
-        return .none
-
-      case .appletOpenFailed(let change):
-        guard change == state.presentationChanges else { return .none }
-        // No newer change exists, so the state is exact: the host keeps only
-        // the applet on screen, if any.
-        return closeAll(except: state.openApplet?.id, &state)
-
       case .launcher(.delegate(.open(let id))):
-        state.presentationChanges += 1
-        let change = state.presentationChanges
-        return .run { [host, logger] send in
-          await MainActor.run {
-            host.present(change: change) {
-              do {
-                try host.open(id)
-                host.closeAll(except: id)
-                // In the same main-actor turn, so the state never names an
-                // applet whose session the host has closed.
-                send(.appletOpened(id, change: change))
-              } catch {
-                logger.error(
-                  "Could not open \(id.rawValue, privacy: .public): \(String(describing: error), privacy: .public)"
-                )
-                send(.appletOpenFailed(change: change))
-              }
-            }
-          }
-        }
+        return present(id, &state)
 
       case .launcher:
+        return .none
+
+      case .presented(let id, let change):
+        // The host matches `id` now. A late change leaves the launcher alone
+        // when the user closed the applet: a newer change has not run yet, or
+        // the host would have skipped this one, and that change reports too.
+        guard change == state.presentationChanges || state.openApplet != nil else {
+          return .none
+        }
+        state.openApplet = id.map(OpenApplet.init)
         return .none
 
       case .view(.openAppletChanged(.some)):
@@ -87,20 +62,32 @@ import os
       case .view(.closeButtonTapped), .view(.openAppletChanged(.none)):
         guard state.openApplet != nil else { return .none }
         state.openApplet = nil
-        return closeAll(except: nil, &state)
+        return present(nil, &state)
       }
     }
   }
 
-  /// Asks the host to end every session except that of `id`.
-  private func closeAll(except id: AppletID?, _ state: inout State) -> Effect<Action> {
+  /// Asks the host to make `target` the applet on screen, or to end every
+  /// session with `nil`.
+  private func present(_ target: AppletID?, _ state: inout State) -> Effect<Action> {
     state.presentationChanges += 1
     let change = state.presentationChanges
-    return .run { [host] _ in
+    // An applet on screen stays when the next one cannot open. After a close,
+    // nothing stays.
+    let keepShown = state.openApplet != nil
+    return .run { [host, logger] send in
       await MainActor.run {
-        host.present(change: change) {
-          host.closeAll(except: id)
+        guard let result = host.present(target, change: change, keepingShownOnFailure: keepShown) else {
+          return
         }
+        if let target, let error = result.error {
+          logger.error(
+            "Could not open \(target.rawValue, privacy: .public): \(String(describing: error), privacy: .public)"
+          )
+        }
+        // In the same main-actor turn as the host's change, so the state never
+        // names an applet without a session.
+        send(.presented(result.shown, change: change))
       }
     }
   }

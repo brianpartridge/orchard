@@ -198,15 +198,48 @@ import URLRouting
     #expect(host.view(for: "tally") == nil)
   }
 
+  @Test func presentingKeepsOnlyThatSession() throws {
+    let host = makeHost()
+    try host.open("notes")
+
+    let result = host.present("tally", change: 1, keepingShownOnFailure: false)
+
+    #expect(result?.shown == "tally")
+    #expect(result?.error == nil)
+    #expect(host.view(for: "notes") == nil)
+    #expect(host.view(for: "tally") != nil)
+  }
+
   @Test func aLateChangeDoesNotUndoANewerOne() {
     let host = makeHost()
-    var ran: [Int] = []
 
-    host.present(change: 2) { ran.append(2) }
-    host.present(change: 1) { ran.append(1) }
-    host.present(change: 3) { ran.append(3) }
+    _ = host.present("tally", change: 2, keepingShownOnFailure: false)
+    let late = host.present("notes", change: 1, keepingShownOnFailure: false)
 
-    #expect(ran == [2, 3])
+    #expect(late == nil)
+    #expect(host.view(for: "notes") == nil)
+    #expect(host.view(for: "tally") != nil)
+  }
+
+  @Test func aFailedChangeCanKeepTheShownApplet() {
+    let host = makeHost()
+    _ = host.present("notes", change: 1, keepingShownOnFailure: false)
+
+    let result = host.present("retired", change: 2, keepingShownOnFailure: true)
+
+    #expect(result?.shown == "notes")
+    #expect(result?.error as? AppletHostError == .unknownApplet("retired"))
+    #expect(host.view(for: "notes") != nil)
+  }
+
+  @Test func aFailedChangeCanEndEverySession() {
+    let host = makeHost()
+    _ = host.present("notes", change: 1, keepingShownOnFailure: false)
+
+    let result = host.present("retired", change: 2, keepingShownOnFailure: false)
+
+    #expect(result?.shown == nil)
+    #expect(host.view(for: "notes") == nil)
   }
 
   @Test func resetPreparesAgain() throws {
