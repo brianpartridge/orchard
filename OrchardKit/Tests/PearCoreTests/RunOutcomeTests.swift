@@ -46,7 +46,21 @@ import Testing
     #expect(outcome(.critic, reviewed(nil)) == .unfinished)
   }
 
-  @Test func aShepherdPushesOrAnswersOrTurnsOnAutoMerge() {
+  @Test func aCriticThatPassedAndTurnedOnAutoMergeIsFinished() {
+    let merging = reviewedPullRequest { $0.autoMergeIsOn = true }
+    var running = merging
+    running.checks["test"] = .pending
+
+    #expect(outcome(.critic, merging) == .finished)
+    #expect(outcome(.critic, running) == .finished)
+  }
+
+  /// pear turns on auto-merge in the next tick, so a new critic would not help.
+  @Test func aCriticThatPassedWithoutAutoMergeIsFinished() {
+    #expect(outcome(.critic, reviewedPullRequest()) == .finished)
+  }
+
+  @Test func aShepherdPushesOrAnswers() {
     let failed = reviewedPullRequest {
       $0.statuses["pear/pr-review"] = status(.failure)
       $0.openThreadCount = 1
@@ -59,7 +73,7 @@ import Testing
     #expect(outcome(.shepherd, failed) == .unfinished)
     #expect(outcome(.shepherd, answered) == .finished)
     #expect(outcome(.shepherd, pushed) == .finished)
-    #expect(outcome(.shepherd, reviewedPullRequest()) == .unfinished)
+    #expect(outcome(.shepherd, reviewedPullRequest()) == .finished)
     #expect(outcome(.shepherd, reviewedPullRequest { $0.autoMergeIsOn = true }) == .finished)
   }
 

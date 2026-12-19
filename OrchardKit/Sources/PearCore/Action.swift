@@ -21,6 +21,9 @@ public enum Action: Equatable, Sendable {
   case setPRReviewStatus(CheckState, pullRequest: Int, sha: String)
   /// Say on the PR why the critic reviews a commit in place of Copilot, then write that down.
   case explainCopilotFallback(String, pullRequest: Int, sha: String)
+  /// Turn on auto-merge for the head commit that the PR reviewer passed. GitHub merges only when
+  /// the head is still this commit, the required checks passed and every conversation is resolved.
+  case turnOnAutoMerge(pullRequest: Int, sha: String)
   /// The number is an idea in the inbox repo.
   case addIdeaLabel(String, to: Int)
   case removeIdeaLabel(String, from: Int)
@@ -63,6 +66,8 @@ extension Action: CustomStringConvertible {
       return "Set \(Status.prReview) of commit \(sha.prefix(7)) of PR #\(number) to \(state.rawValue)"
     case .explainCopilotFallback(_, let number, let sha):
       return "Comment on PR #\(number) that the critic reviews commit \(sha.prefix(7))"
+    case .turnOnAutoMerge(let number, let sha):
+      return "Turn on auto-merge for commit \(sha.prefix(7)) of PR #\(number)"
     case .addIdeaLabel(let label, let number): return "Add \(label) to idea #\(number)"
     case .removeIdeaLabel(let label, let number): return "Remove \(label) from idea #\(number)"
     case .commentOnIdea(_, let number): return "Comment on idea #\(number)"

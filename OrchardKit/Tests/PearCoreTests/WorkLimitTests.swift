@@ -32,6 +32,14 @@ import Testing
     }
   }
 
+  /// The PR of a ticket, with a failed CI job, so it needs the shepherd.
+  private func failing(_ ticket: Int, _ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
+    reviewed(ticket) {
+      $0.checks["lint"] = .failure
+      change(&$0)
+    }
+  }
+
   private func shepherd(_ ticket: Int) -> Action {
     .start(
       WorkerRequest(
@@ -65,12 +73,12 @@ import Testing
   @Test func finishesAnOpenTicketBeforeItStartsANewOne() {
     let ready = readyTicket(2) { $0.priority = .p0 }
 
-    #expect(plan([openTicket(1), ready], [reviewed(1)]) == [shepherd(1)])
+    #expect(plan([openTicket(1), ready], [failing(1)]) == [shepherd(1)])
   }
 
   @Test func worksOnTheOpenTicketWithTheHighestPriority() {
     let urgent = openTicket(2) { $0.priority = .p0 }
-    let pullRequests = [reviewed(1) { $0.statuses = [:] }, reviewed(2)]
+    let pullRequests = [reviewed(1) { $0.statuses = [:] }, failing(2)]
 
     #expect(plan([openTicket(1), urgent], pullRequests) == [shepherd(2)])
   }
@@ -78,11 +86,17 @@ import Testing
   @Test func aLiveRunKeepsThePlace() {
     let live = run(request(.implementer, "1", ticket: 2), .live)
 
-    #expect(plan([openTicket(1), claimedTicket(2), readyTicket(3)], [reviewed(1)], runs: [live]) == [])
+    #expect(plan([openTicket(1), claimedTicket(2), readyTicket(3)], [failing(1)], runs: [live]) == [])
   }
 
   @Test func aPRThatWaitsForCIKeepsThePlace() {
-    let pullRequests = [reviewed(1) { $0.checks["test"] = .pending }, reviewed(2)]
+    let pullRequests = [
+      reviewed(1) {
+        $0.checks["test"] = .pending
+        $0.autoMergeIsOn = true
+      },
+      failing(2),
+    ]
 
     #expect(plan([openTicket(1), openTicket(2), readyTicket(3)], pullRequests) == [])
   }
@@ -91,7 +105,10 @@ import Testing
     arguments: [
       { $0.isDraft = true },
       { $0.untrustedThreadCount = 1 },
-      { $0.checks["test"] = .cancelled },
+      {
+        $0.checks["test"] = .cancelled
+        $0.autoMergeIsOn = true
+      },
       // Every check is green, so GitHub waits for an approval.
       { $0.autoMergeIsOn = true },
       { $0.labels = ["needs:brian"] },
@@ -99,7 +116,7 @@ import Testing
     ] as [@Sendable (inout PullRequest) -> Void]
   )
   func aPRThatWaitsForTheOwnerGivesItsPlaceAway(change: @Sendable (inout PullRequest) -> Void) {
-    let pullRequests = [reviewed(1, change), reviewed(2)]
+    let pullRequests = [reviewed(1, change), failing(2)]
 
     #expect(plan([openTicket(1), openTicket(2)], pullRequests) == [shepherd(2)])
     #expect(plan([openTicket(1), readyTicket(2)], [pullRequests[0]]) == claim(2, worker: "1"))
@@ -120,10 +137,10 @@ import Testing
   }
 
   @Test func aPRThatClosesTwoTicketsTakesOnePlace() {
-    let shared = reviewed(1) { $0.closingIssues = [1, 2] }
+    let shared = failing(1) { $0.closingIssues = [1, 2] }
 
     #expect(
-      plan([openTicket(1), openTicket(2), openTicket(3)], [shared, reviewed(3)]) {
+      plan([openTicket(1), openTicket(2), openTicket(3)], [shared, failing(3)]) {
         $0.workerCount = 2
       } == [shepherd(1)]
     )

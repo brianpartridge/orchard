@@ -707,7 +707,7 @@ import Testing
     )
   }
 
-  @Test func setsTheGateWhenCopilotReviewed() async throws {
+  @Test func setsTheGateAndTurnsOnAutoMergeWhenCopilotReviewed() async throws {
     try copilotRequests.add(CopilotRequestEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .sent))
     try copilotRequests.add(
       CopilotRequestEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .accepted)
@@ -724,6 +724,7 @@ import Testing
         "gh \(Self.reviews)",
         "gh api --silent -X POST repos/brianpartridge/orchard/statuses/aaa -f state=success "
           + "-f context=pear/pr-review -f description=Copilot reviewed this commit, and none of its threads is open",
+        "gh pr merge 100 --repo brianpartridge/orchard --auto --squash --match-head-commit aaa",
       ]
     )
   }

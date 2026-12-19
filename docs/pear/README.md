@@ -209,9 +209,18 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 | `lint` or `test` failed, or there is a merge conflict | Start the shepherd |
 | `pear/pr-review` is missing or pending | Run the PR reviewer: start the critic, or ask Copilot (see *The PR reviewer*) |
 | A thread of a trusted author is open | Start the shepherd |
-| `pear/pr-review` failed and no thread is open | Start the critic again, because the shepherd answered without a push. For a commit of Copilot, set `pear/pr-review` to success. |
-| All green and auto-merge is off | Start the shepherd |
+| `pear/pr-review` failed and no thread is open | Start the critic again, because the shepherd answered without a push. For a commit of Copilot, set `pear/pr-review` to success, and turn on auto-merge in the same tick. |
+| `pear/pr-review` passed, no thread is open, and auto-merge is off | Turn on auto-merge, with no worker. CI can still run. |
 | Anything else, such as a wait for CI or an approval | Wait |
+
+**Auto-merge.** GitHub merges a PR with auto-merge only when the required checks (`lint`, `test` and `pear/pr-review`) passed, every conversation is resolved, and the owner approved a PR that changes a code-owned path. So auto-merge goes on as soon as the PR reviewer passes the head commit, and no shepherd starts only for it.
+
+| Who | When |
+| --- | --- |
+| The critic | As the last step of its run, after it set `pear/pr-review` to success. Its prompt from `pear` has the command. |
+| `pear`, as `pear-robot` | In the tick that sets `pear/pr-review` to success for a commit of Copilot, when no thread is open. Also in each later tick that sees a passed review, no open thread and auto-merge off, for example after the shepherd resolved the last thread, or when a critic did not turn it on. |
+
+Both use `gh pr merge <PR> --auto --squash --match-head-commit <commit>`, so GitHub refuses when a push came after the review. A failed CI job after that still starts the shepherd, and its push needs a new review.
 
 **A merge conflict.** Before `pear` starts the shepherd for a PR with a conflict, it merges `main` into the worktree of the ticket itself (#87). In the sandbox, a merge stops halfway when `main` changed a protected file, such as one in `.claude/` (see *The sandbox*). `pear` merges the commit of `main` that the snapshot read from GitHub, never the local `origin/main`, because a worker can change that ref. It fetches that commit from GitHub, and commits as `pear-robot`, with no hook and no signature.
 
@@ -325,7 +334,11 @@ Command-line flags override an agent file's `model` and `effort`. The next run t
 
 ### Reviews
 
-The author of a commit starts the `reviewer` agent before the push, and fixes or answers its findings. This early review runs before each push, for each value of `prReviewer`. Nothing on GitHub waits for it. `pear` runs the PR reviewer when a PR is out of draft and its head commit has no `pear/pr-review`. The PR reviewer is the Claude critic or Copilot, never both (see *The PR reviewer*). The critic runs with `PEAR_ROLE=critic`, which is what lets the guard hook accept `pear/pr-review` from it. The hook accepts no other status and no other role. To run the critic by hand, for example on the phase 3 gate test PR:
+The author of a commit starts the `reviewer` agent before the push, and fixes or answers its findings. This early review runs before each push, for each value of `prReviewer`. Nothing on GitHub waits for it. `pear` runs the PR reviewer when a PR is out of draft and its head commit has no `pear/pr-review`. The PR reviewer is the Claude critic or Copilot, never both (see *The PR reviewer*). The critic runs with `PEAR_ROLE=critic`, which is what lets the guard hook accept `pear/pr-review` from it. The hook accepts no other status and no other role.
+
+The critic's steps: it reads the ticket and the diff, posts each finding as an inline comment, and sets `pear/pr-review` on the head commit. After a success, it turns on auto-merge for that commit as its last step (see *Auto-merge*). After a failure, it leaves auto-merge alone. A critic that set its status did its job, also without auto-merge, because then the next tick turns it on.
+
+To run the critic by hand, for example on the phase 3 gate test PR:
 
 ```
 cd ~/Development/orchard
@@ -345,7 +358,7 @@ With `copilot`, no worker runs for the review:
 
 - **Request.** For each new head commit, pear asks for one review as `pear-robot`, with `POST /repos/{owner}/{repo}/pulls/{number}/copilot-code-review`. It writes the PR, the commit and the time in `state/pr-reviews.jsonl` before it sends the request. GitHub answers 201, or 409 when a review is on its way, and both are fine. pear sends no effort level, so the Copilot settings of `pear-robot` decide it. GitHub bills the account that asks, so `pear-robot` needs the Copilot plan. Keep its budget for additional usage at $0, so that the critic takes over when the credits run out.
 - **Result.** A review counts when GitHub marks it with `is_copilot_code_review`, its author is the bot `copilot-pull-request-reviewer`, and its `commit_id` is the head commit. Copilot starts each review with an overview. A review without it, or one that says that Copilot could not review, does not count.
-- **Gate.** Copilot posts no commit status, so pear sets `pear/pr-review`: success when Copilot reviewed the head commit and none of its threads is open, failure while one is. It writes only when the value changes. So after the shepherd resolves the last thread, the next tick sets success, with no new review. A review that arrived after the tick read the threads sets the gate in the next tick, so that pear never sees a review without its threads. It still ends the wait below.
+- **Gate.** Copilot posts no commit status, so pear sets `pear/pr-review`: success when Copilot reviewed the head commit and none of its threads is open, failure while one is. It writes only when the value changes. So after the shepherd resolves the last thread, the next tick sets success, with no new review. A tick that sets success also turns on auto-merge, when no thread is open. A review that arrived after the tick read the threads sets the gate in the next tick, so that pear never sees a review without its threads. It still ends the wait below.
 - **Fallback.** The critic reviews the commit when GitHub refuses the request with 403 or 422, for example because the credits ran out, when Copilot posts a review of the commit that does not count, or when no review arrived 30 minutes after the first request. Another answer, such as 429 or 503, is tried again in each tick until then. pear comments the reason on the PR once, when it starts the critic. After that the commit is the critic's, also when Copilot's review comes later. When pear cannot read Copilot's reviews of a PR, the tick prints a `Failed:` line, and that PR waits for the next tick: the gate stays as it is, and the 30 minutes do not start the critic, because Copilot may have reviewed the commit.
 
 Keep automatic Copilot reviews off, in the ruleset and in the settings of `pear-robot`. pear requests each review, so an automatic review would review each commit two times. In the repo's Copilot settings, keep "Block reviews requested with an external Copilot license" off, because `pear-robot` has its own plan. Keep Copilot approvals off.

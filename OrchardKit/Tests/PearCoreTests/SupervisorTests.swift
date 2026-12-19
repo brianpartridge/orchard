@@ -124,7 +124,7 @@ import Testing
       try arguments() == [
         "-p --agent orchard:critic --setting-sources  --settings \(settings) "
           + "--plugin-dir \(rules)/orchard --append-system-prompt-file \(rules)/rules.md --strict-mcp-config "
-          + "--permission-mode dontAsk --output-format stream-json --verbose --name critic #100 Review PR #100."
+          + "--permission-mode dontAsk --output-format stream-json --verbose --name critic #100 \(request(.critic, "critic", sha: "aaa").prompt)"
       ]
     )
     let text = try String(contentsOfFile: "\(rules)/rules.md", encoding: .utf8)
