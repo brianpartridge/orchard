@@ -58,6 +58,27 @@ struct GitRepos {
     try Data("\(commit)\n".utf8).write(to: file)
   }
 
+  /// Makes a commit after the tip of `branch` in the remote that writes each file, and moves the
+  /// branch to it, as a push from another clone does. It is one process of `git fast-import`,
+  /// where a commit in a clone and `git push` start ten.
+  /// - Returns: The commit.
+  @discardableResult
+  func commit(writing files: [String: String], onto branch: String) async throws -> String {
+    func data(_ text: String) -> String { "data \(text.utf8.count)\n\(text)\n" }
+    var stream = "commit refs/heads/\(branch)\nmark :1\ncommitter T <t@example.com> 0 +0000\n"
+    stream += data("Change \(files.keys.sorted().joined(separator: ", ")) on \(branch)")
+    // `^0`, because fast-import does not let a branch start from itself.
+    stream += "from refs/heads/\(branch)^0\n"
+    for (path, text) in files.sorted(by: { $0.key < $1.key }) {
+      stream += "M 100644 inline \(path)\n" + data(text)
+    }
+    stream += "\nget-mark :1\n"
+    let command = Command("git", ["-C", remote.path, "fast-import", "--quiet"], input: stream)
+    let result = try await CommandRunner.local.run(command)
+    try #require(result.exitCode == 0, "\(result.message)")
+    return result.text
+  }
+
   /// Runs `git` with the identity of the tests, and requires it to succeed.
   @discardableResult
   static func git(_ arguments: [String]) async throws -> String {
