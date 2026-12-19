@@ -21,10 +21,12 @@ public struct DataInventory: Sendable {
   /// sandbox cannot be read, that sandbox has no size, and the others keep
   /// theirs.
   ///
-  /// - Throws: The error of listing the `Applets` folder itself.
+  /// - Throws: ``DataInventoryError/linked`` when the `Applets` folder is a
+  ///   symbolic link, which it lists nothing behind, or the error of listing
+  ///   the `Applets` folder itself.
   public func sandboxes() throws -> [SandboxSize] {
     let applets = roots.applicationSupport.appending(component: "Applets", directoryHint: .isDirectory)
-    guard !isSymbolicLink(applets) else { return [] }
+    guard !isSymbolicLink(applets) else { throw DataInventoryError.linked }
     let items: [URL]
     do {
       items = try FileManager.default.contentsOfDirectory(
@@ -74,6 +76,11 @@ public struct DataInventory: Sendable {
     if let failure { throw failure }
     return total
   }
+}
+
+public enum DataInventoryError: Error, Equatable, Sendable {
+  /// The `Applets` folder is a symbolic link.
+  case linked
 }
 
 /// A sandbox directory and the size of its files.

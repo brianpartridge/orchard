@@ -198,6 +198,34 @@ import Testing
     }
   }
 
+  @Test func aLinkedAppletsFolderShowsNoSizes() async throws {
+    let outside = roots.applicationSupport.appending(component: "Outside", directoryHint: .isDirectory)
+    for id in ["garden", "almanac"] {
+      try FileManager.default.createDirectory(
+        at: outside.appending(component: id),
+        withIntermediateDirectories: true
+      )
+    }
+    try Data("seeds".utf8).write(to: outside.appending(components: "garden", "garden.sqlite"))
+    try FileManager.default.createSymbolicLink(
+      at: roots.applicationSupport.appending(component: "Applets"),
+      withDestinationURL: outside
+    )
+    let store = makeStore()
+
+    // Nothing behind the link is listed: no size, and no retired row.
+    await store.send(.view(.task))
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .unknown),
+        DataRow(id: "weather", displayName: "Weather", symbol: "cloud", size: .unknown),
+        DataRow(id: "timer", displayName: "Timer", symbol: "timer", size: .unknown),
+        DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb", size: .unknown),
+        DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true, size: .unknown),
+      ]
+    }
+  }
+
   @Test func noSandboxesListsEveryAppletWithNoData() async {
     let store = makeStore()
 
