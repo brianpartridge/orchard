@@ -122,6 +122,21 @@ import Testing
     #expect(plan([openTicket(1), readyTicket(2)], [pullRequests[0]]) == claim(2, worker: "1"))
   }
 
+  @Test func aPRWhoseAutoMergePearTurnsOnGivesItsPlaceAwayWhenCIIsGreen() {
+    let autoMerge = Action.turnOnAutoMerge(pullRequest: 101, sha: "aaa")
+
+    #expect(plan([openTicket(1), openTicket(2)], [reviewed(1), failing(2)]) == [autoMerge, shepherd(2)])
+    #expect(plan([openTicket(1), readyTicket(2)], [reviewed(1)]) == [autoMerge] + claim(2, worker: "1"))
+  }
+
+  @Test func aPRWhoseAutoMergePearTurnsOnKeepsItsPlaceWhileCIRuns() {
+    let pullRequests = [reviewed(1) { $0.checks["test"] = .pending }, failing(2)]
+
+    #expect(
+      plan([openTicket(1), openTicket(2)], pullRequests) == [.turnOnAutoMerge(pullRequest: 101, sha: "aaa")]
+    )
+  }
+
   @Test func takesNoNewTicketWhenEnoughAreOpen() {
     let open = (1...3).map { openTicket($0) }
     let waiting = (1...3).map { reviewed($0) { $0.autoMergeIsOn = true } }

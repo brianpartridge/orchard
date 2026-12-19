@@ -231,9 +231,14 @@ private struct Planner {
       guard handled.insert(pullRequest.number).inserted else { continue }
       if askForHelp(ticket, pullRequest) { continue }
       let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest)
-      // It needs no worker, so it needs no place either.
-      if role == nil, canTurnOnAutoMerge(pullRequest) { actions.append(turnOnAutoMerge(pullRequest)) }
-      if role == nil, waitsForOwner(pullRequest) { continue }
+      // It needs no worker. The rest of the plan sees auto-merge on, so a PR with green CI
+      // gives its place away in this tick, as it does in the next one.
+      var expected = pullRequest
+      if role == nil, canTurnOnAutoMerge(pullRequest) {
+        actions.append(turnOnAutoMerge(pullRequest))
+        expected.autoMergeIsOn = true
+      }
+      if role == nil, waitsForOwner(expected) { continue }
       // A PR that waits for CI keeps its place, so that pear brings it to its merge first.
       guard takePlace(pullRequest.number, settings), let role else { continue }
       guard role == .critic else {
