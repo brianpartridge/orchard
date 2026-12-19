@@ -80,19 +80,39 @@ import Testing
   }
 
   @Test(arguments: ["lint", "test"])
-  func waitsForCI(check: String) {
-    #expect(plan([ticket], [reviewedPullRequest { $0.checks[check] = .pending }]) == [])
-    #expect(plan([ticket], [reviewedPullRequest { $0.checks[check] = nil }]) == [])
+  func waitsForCIWithAutoMergeOn(check: String) {
+    func merging(_ state: CheckState?) -> PullRequest {
+      reviewedPullRequest {
+        $0.autoMergeIsOn = true
+        $0.checks[check] = state
+      }
+    }
+
+    #expect(plan([ticket], [merging(.pending)]) == [])
+    #expect(plan([ticket], [merging(nil)]) == [])
   }
 
-  @Test func startsTheShepherdWhenAllIsGreen() {
-    #expect(
-      plan([ticket], [reviewedPullRequest()]) == [.start(request(.shepherd, "shepherd", sha: "aaa"))]
-    )
+  @Test func turnsOnAutoMergeWhenAllIsGreen() {
+    #expect(plan([ticket], [reviewedPullRequest()]) == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")])
   }
 
   @Test func aCancelledJobStartsNoShepherd() {
-    #expect(plan([ticket], [reviewedPullRequest { $0.checks["test"] = .cancelled }]) == [])
+    #expect(
+      plan([ticket], [reviewedPullRequest { $0.checks["test"] = .cancelled }]) == [
+        .turnOnAutoMerge(pullRequest: 100, sha: "aaa")
+      ]
+    )
+    #expect(
+      plan(
+        [ticket],
+        [
+          reviewedPullRequest {
+            $0.checks["test"] = .cancelled
+            $0.autoMergeIsOn = true
+          }
+        ]
+      ) == []
+    )
   }
 
   @Test func aThreadFromAStrangerStartsNoShepherd() {
@@ -138,12 +158,15 @@ import Testing
     }
 
     #expect(
-      plan([ticket], [older, reviewedPullRequest()]) == [.start(request(.shepherd, "shepherd", sha: "aaa"))]
+      plan([ticket], [older, reviewedPullRequest()]) == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")]
     )
   }
 
   @Test func startsOneWorkerForAPRThatClosesTwoTickets() {
-    let pullRequest = reviewedPullRequest { $0.closingIssues = [1, 2] }
+    let pullRequest = reviewedPullRequest {
+      $0.closingIssues = [1, 2]
+      $0.checks["lint"] = .failure
+    }
     let other = claimedTicket(2) { $0.status = .inReview }
 
     #expect(

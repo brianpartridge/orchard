@@ -128,8 +128,10 @@ import Testing
     let pullRequest = unreviewedPullRequest { $0.copilotReviews = [review()] }
 
     #expect(
-      plan(reviewing: pullRequest, requests: [copilotRequest()])
-        == [.setPRReviewStatus(.success, pullRequest: 100, sha: "aaa")]
+      plan(reviewing: pullRequest, requests: [copilotRequest()]) == [
+        .setPRReviewStatus(.success, pullRequest: 100, sha: "aaa"),
+        .turnOnAutoMerge(pullRequest: 100, sha: "aaa"),
+      ]
     )
   }
 
@@ -151,8 +153,10 @@ import Testing
       ]
     )
     #expect(
-      plan(reviewing: resolved, requests: [copilotRequest()])
-        == [.setPRReviewStatus(.success, pullRequest: 100, sha: "aaa")]
+      plan(reviewing: resolved, requests: [copilotRequest()]) == [
+        .setPRReviewStatus(.success, pullRequest: 100, sha: "aaa"),
+        .turnOnAutoMerge(pullRequest: 100, sha: "aaa"),
+      ]
     )
   }
 
@@ -165,7 +169,7 @@ import Testing
 
     #expect(
       plan(reviewing: pullRequest, requests: [copilotRequest()]) == [
-        .start(request(.shepherd, "shepherd", sha: "aaa"))
+        .turnOnAutoMerge(pullRequest: 100, sha: "aaa")
       ]
     )
   }
@@ -176,8 +180,10 @@ import Testing
 
     #expect(plan(reviewing: pullRequest, requests: [copilotRequest()], threadsReadAt: minute(5)) == [])
     #expect(
-      plan(reviewing: pullRequest, requests: [copilotRequest()], threadsReadAt: minute(6))
-        == [.setPRReviewStatus(.success, pullRequest: 100, sha: "aaa")]
+      plan(reviewing: pullRequest, requests: [copilotRequest()], threadsReadAt: minute(6)) == [
+        .setPRReviewStatus(.success, pullRequest: 100, sha: "aaa"),
+        .turnOnAutoMerge(pullRequest: 100, sha: "aaa"),
+      ]
     )
   }
 

@@ -420,6 +420,8 @@ private struct Executor {
       try copilotRequests.add(
         CopilotRequestEvent(pullRequest: number, sha: sha, at: tick.now(), event: .explained)
       )
+    case .turnOnAutoMerge(let number, let sha):
+      try await github.turnOnAutoMerge(pullRequest: number, sha: sha)
     case .addIdeaLabel(let label, let number):
       try await github.addLabel(label, to: number, repo: tick.config.inboxRepo)
     case .removeIdeaLabel(let label, let number):
@@ -643,7 +645,7 @@ private struct Executor {
       numbers = Set([request.ticket, request.pullRequest].compactMap(\.self))
     case .addLabel(_, let number), .removeLabel(_, let number), .comment(_, let number),
       .setStatus(_, let number), .requestCopilotReview(let number, _), .setPRReviewStatus(_, let number, _),
-      .explainCopilotFallback(_, let number, _):
+      .explainCopilotFallback(_, let number, _), .turnOnAutoMerge(let number, _):
       numbers = [number]
     case .addIdeaLabel(_, let number), .removeIdeaLabel(_, let number), .commentOnIdea(_, let number):
       return [Self.ideaKey(number)]

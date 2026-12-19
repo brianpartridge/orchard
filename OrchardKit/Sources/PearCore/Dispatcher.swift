@@ -193,13 +193,14 @@ private struct Planner {
     case .reviewer:
       return true
     case .critic:
+      // Auto-merge does not count: after a pass without it, pear turns it on with no worker.
       // A push came in, so nobody waits for a review of the older commit.
       guard run.request.headSHA == pullRequest.headSHA else { return true }
       guard let verdict = pullRequest.statuses[Status.prReview] else { return false }
       return verdict.createdAt >= run.startedAt && verdict.state != .pending
     case .shepherd:
       // It pushed, so the PR needs a new review, or nothing is left for a shepherd.
-      // Auto-merge alone proves nothing, because it can be on from an earlier run.
+      // Auto-merge proves nothing, because pear or the critic turns it on.
       return run.request.headSHA != pullRequest.headSHA || nextRole(for: pullRequest) != .shepherd
     case .shaper, .planner, .designer:
       return false
@@ -230,7 +231,14 @@ private struct Planner {
       guard handled.insert(pullRequest.number).inserted else { continue }
       if askForHelp(ticket, pullRequest) { continue }
       let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest)
-      if role == nil, waitsForOwner(pullRequest) { continue }
+      // It needs no worker. With auto-merge on, a PR with green CI waits only for the owner, so
+      // it gives its place away in this tick, as it would in the next one.
+      var expected = pullRequest
+      if role == nil, canTurnOnAutoMerge(pullRequest) {
+        actions.append(turnOnAutoMerge(pullRequest))
+        expected.autoMergeIsOn = true
+      }
+      if role == nil, waitsForOwner(expected) { continue }
       // A PR that waits for CI keeps its place, so that pear brings it to its merge first.
       guard takePlace(pullRequest.number, settings), let role else { continue }
       guard role == .critic else {
@@ -288,7 +296,13 @@ private struct Planner {
       guard reviews.allSatisfy({ $0.submittedAt < threadsReadAt }) else { return .copilot([]) }
       let state: CheckState = pullRequest.openCopilotThreadCount == 0 ? .success : .failure
       guard pullRequest.statuses[Status.prReview]?.state != state else { return .copilot([]) }
-      return .copilot([.setPRReviewStatus(state, pullRequest: pullRequest.number, sha: sha)])
+      // Auto-merge comes in the same tick as the verdict, with no worker.
+      var judged = pullRequest
+      judged.statuses[Status.prReview] = PullRequest.CommitStatus(state: state, createdAt: now)
+      return .copilot(
+        [.setPRReviewStatus(state, pullRequest: pullRequest.number, sha: sha)]
+          + (canTurnOnAutoMerge(judged) ? [turnOnAutoMerge(pullRequest)] : [])
+      )
     }
     // Copilot answered, so waiting longer brings no review.
     if copilotReviews.contains(where: { $0.sha == sha }) {
@@ -388,13 +402,20 @@ private struct Planner {
     if prReview == nil || prReview == .pending { return .critic }
     if pullRequest.openThreadCount > 0 { return .shepherd }
     if prReview == .failure { return .critic }
-    // With a thread that no worker may answer, a shepherd could not finish.
-    if ci.allSatisfy({ $0 == .success }), prReview == .success, !pullRequest.autoMergeIsOn,
-      pullRequest.untrustedThreadCount == 0
-    {
-      return .shepherd
-    }
+    // pear turns on auto-merge itself, so no role has work: see `canTurnOnAutoMerge`.
     return nil
+  }
+
+  /// The PR reviewer passed the head commit, no thread is open, and auto-merge is off. CI can
+  /// still run: GitHub waits for the required checks, and for the owner's approval.
+  func canTurnOnAutoMerge(_ pullRequest: PullRequest) -> Bool {
+    !pullRequest.isDraft && !pullRequest.autoMergeIsOn
+      && pullRequest.statuses[Status.prReview]?.state == .success
+      && pullRequest.openThreadCount == 0 && pullRequest.untrustedThreadCount == 0
+  }
+
+  func turnOnAutoMerge(_ pullRequest: PullRequest) -> Action {
+    .turnOnAutoMerge(pullRequest: pullRequest.number, sha: pullRequest.headSHA)
   }
 
   /// An implementer can stop with a question, or die, before it takes the PR out of

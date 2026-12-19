@@ -41,7 +41,7 @@ import Testing
         [claimedTicket(1) { $0.status = .inReview }, readyTicket(2)],
         [reviewedPullRequest()],
         truncated: [Snapshot.Truncation(list: .openIssues)]
-      ) == [.start(request(.shepherd, "shepherd", sha: "aaa"))]
+      ) == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")]
     )
   }
 
@@ -78,7 +78,7 @@ import Testing
           Snapshot.Truncation(list: .comments, number: 1),
           Snapshot.Truncation(list: .labelEvents, number: 100),
         ]
-      ) == [.start(request(.shepherd, "shepherd", sha: "aaa"))]
+      ) == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")]
     )
   }
 }

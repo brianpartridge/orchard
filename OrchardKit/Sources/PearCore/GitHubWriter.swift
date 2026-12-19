@@ -114,6 +114,15 @@ struct GitHubWriter {
     )
   }
 
+  /// Turns on auto-merge with a squash, as the critic does. With `--match-head-commit`, GitHub
+  /// refuses when a push came after the review.
+  func turnOnAutoMerge(pullRequest number: Int, sha: String) async throws {
+    try await gh(
+      ["pr", "merge", "\(number)", "--repo", "\(config.owner)/\(config.repo)", "--auto", "--squash"]
+        + ["--match-head-commit", sha]
+    )
+  }
+
   /// The bytes of a file on `main`.
   func file(_ path: String) async throws -> Data {
     let repo = "\(config.owner)/\(config.repo)"

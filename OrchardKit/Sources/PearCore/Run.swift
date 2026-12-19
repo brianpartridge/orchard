@@ -54,7 +54,16 @@ public struct WorkerRequest: Codable, Equatable, Sendable {
   /// What the worker gets to read first. Its agent file has the rest.
   public var prompt: String {
     switch (role, pullRequest) {
-    case (.reviewer, let number?), (.critic, let number?): "Review PR #\(number)."
+    case (.critic, let number?):
+      "Review PR #\(number)."
+        + (headSHA.map {
+          " After you set pear/pr-review to success on commit \($0), and only when no review thread "
+            + "of the PR is open, also none of your [style] comments, turn on auto-merge as the last step: "
+            + "`gh pr merge \(number) --auto --squash --match-head-commit \($0)`. Do not turn it on after "
+            + "a failure or while a thread is open: pear turns it on once the last thread is resolved. "
+            + "GitHub still waits for the checks, the resolved threads and the owner."
+        } ?? "")
+    case (.reviewer, let number?): "Review PR #\(number)."
     case (.shepherd, let number?): "Work on PR #\(number) for issue #\(ticket). Follow AGENTS.md."
     case (.shaper, _): "Shape idea #\(ticket) of the orchard-inbox repo. Follow AGENTS.md."
     case (.planner, _) where document == .plan:
