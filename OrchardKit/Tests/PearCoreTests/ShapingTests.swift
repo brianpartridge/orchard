@@ -14,7 +14,7 @@ import Testing
     var snapshot = Snapshot(tickets: [], pullRequests: [], truncated: [])
     snapshot.ideas = ideas
     snapshot.hasMoreIdeas = hasMoreIdeas
-    return Dispatcher.plan(snapshot: snapshot, runs: runs, now: minute(10), config: .withoutWorkLimits)
+    return Dispatcher.plan(snapshot: snapshot, runs: runs, now: minute(10), settings: .withoutWorkLimits)
   }
 
   private func comment(_ author: String, _ minutes: Int) -> Ticket.Comment {
@@ -66,10 +66,7 @@ import Testing
   @Test func runsBesideTheWorkOnATicket() {
     var snapshot = Snapshot(tickets: [readyTicket(1)], pullRequests: [], truncated: [])
     snapshot.ideas = [idea()]
-    var config = PearConfig()
-    config.workingTickets = 1
-
-    let actions = Dispatcher.plan(snapshot: snapshot, runs: [], now: minute(10), config: config)
+    let actions = Dispatcher.plan(snapshot: snapshot, runs: [], now: minute(10), settings: .running)
 
     #expect(actions == claim(1, worker: "1") + [.start(shaper)])
   }

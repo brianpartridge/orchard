@@ -27,9 +27,8 @@ import Testing
     try await git("commit", "--quiet", "-m", "First", in: other)
     try await git("push", "--quiet", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/\(branch)", in: other)
     try await Self.git(["clone", "--quiet", remote, folder.clone.path])
-    // Without the file, each tick prints why the PR reviewer is the critic.
-    try FileManager.default.createDirectory(at: folder.root, withIntermediateDirectories: true)
-    try Data(#"{"prReviewer": "claude"}"#.utf8).write(to: folder.settings)
+    // Without the file, the tick acts as in mode stop.
+    try folder.save(.running)
   }
 
   @discardableResult
@@ -80,7 +79,6 @@ import Testing
   private func tick(main: String) -> Tick {
     Tick(
       folder: folder,
-      config: .withoutWorkLimits,
       runner: CommandRunner { command in
         switch command.executable {
         case "git": try await CommandRunner.live.run(command)

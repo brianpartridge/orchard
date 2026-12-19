@@ -46,17 +46,13 @@ public struct Tick: Sendable {
   }
 
   /// - Parameter pear: The full path of this program, to start the supervisors with.
-  /// - Parameter workerCount: How many tickets pear works on at the same time.
-  public static func live(pear: URL, ignoresUsageLimit: Bool, workerCount: Int = 1) -> Tick {
+  public static func live(pear: URL, ignoresUsageLimit: Bool) -> Tick {
     let folder = PearFolder()
-    var config = PearConfig()
-    config.workingTickets = workerCount
     // `make install-pear` writes this file next to the program.
     let stamp = pear.deletingLastPathComponent().appending(path: "pear.commit")
     let builtFrom = try? String(contentsOf: stamp, encoding: .utf8)
     return Tick(
       folder: folder,
-      config: config,
       snapshot: { try await GitHubClient.live(token: $0).snapshot() },
       startSupervisor: { try Supervisor(folder: folder).start($0, pear: pear.path) },
       freeSpace: {
@@ -74,9 +70,13 @@ public struct Tick: Sendable {
     )
   }
 
+  /// When pear cannot use the settings, the tick acts as in mode `stop`, then throws
+  /// `PearSettings.Problem`, so that `pear tick` exits with an error.
   public func run(isDryRun: Bool = false) async throws {
     guard !isDryRun else {
-      for action in try await plan(token: nil).actions { print("Plan: \(action)") }
+      let settings = readSettings(showsEveryValue: true)
+      for action in try await plan(token: nil, settings: settings).actions { print("Plan: \(action)") }
+      _ = try settings.get()
       return
     }
     try FileManager.default.createDirectory(
@@ -89,21 +89,38 @@ public struct Tick: Sendable {
     }
     defer { lock.unlock() }
 
+    let settings = readSettings(showsEveryValue: false)
     let token = try await RobotToken.read(config: config, runner: runner)
-    let plan = try await plan(token: token)
+    let plan = try await plan(token: token, settings: settings)
     var executor = Executor(tick: self, plan: plan, token: token)
     await executor.runAll()
     await retire(plan.snapshot, token: token)
-    writeStatus(plan.snapshot)
+    writeStatus(plan.snapshot, settings: settings)
     await installPage(token: token)
+    // Last, so that the stop and the salvage ran first.
+    _ = try settings.get()
+  }
+
+  /// Reads the settings before anything else. When pear cannot use them, it prints the one line
+  /// that names the problem.
+  private func readSettings(showsEveryValue: Bool) -> Result<PearSettings, PearSettings.Problem> {
+    let settings = PearSettings.read(file: folder.settings)
+    switch settings {
+    case .success:
+      if showsEveryValue { print(PearSettings.line(settings)) }
+    case .failure:
+      print("\(now().formatted(.iso8601)) \(PearSettings.line(settings))")
+    }
+    return settings
   }
 
   /// Last, so that it shows the runs that this tick started and judged. The tickets and PRs are
   /// the ones that the plan read.
-  private func writeStatus(_ snapshot: Snapshot) {
+  private func writeStatus(_ snapshot: Snapshot, settings: Result<PearSettings, PearSettings.Problem>) {
     do {
       try StatusReport(folder: folder, config: config, timeZone: timeZone).write(
         snapshot: snapshot,
+        settings: settings,
         now: now()
       )
     } catch {
@@ -141,27 +158,39 @@ public struct Tick: Sendable {
     var actions: [Action]
   }
 
-  private func plan(token: String?) async throws -> Plan {
+  private func plan(token: String?, settings: Result<PearSettings, PearSettings.Problem>) async throws -> Plan {
+    let settings = try? settings.get()
+    let mode = settings?.mode ?? .stop
+    // Only `run` starts workers, so only then do their limits count.
+    let running = mode == .run ? settings : nil
     // Before the snapshot: a worker that ends between the two would look like a failure.
     let (records, runs) = try await readRuns()
     // Before the snapshot, and with the time that the clock of this Mac can be ahead of GitHub's.
     let threadsReadAt = now().addingTimeInterval(-config.clockSkew)
     var snapshot = try await snapshot(token)
-    snapshot.prReviewer = PRReviewerSetting(file: folder.settings)
     snapshot.threadsReadAt = threadsReadAt
     let copilotRequests = try CopilotRequestStore(file: folder.copilotRequests).requests()
-    await readCopilotReviews(into: &snapshot, requests: copilotRequests, token: token)
+    if let running {
+      await readCopilotReviews(
+        into: &snapshot,
+        requests: copilotRequests,
+        reviewer: running.prReviewer,
+        token: token
+      )
+    }
     let space = try freeSpace()
-    let hasSpace = space >= config.neededSpace
-    let limitEnd = usageLimitEnd(records)
-    let reserve = limitEnd == nil ? usedReserve(records) : nil
-    let canStart = hasSpace && limitEnd == nil && reserve == nil
+    // The space that pear needs, when the disk has less.
+    let neededSpace = running.flatMap { space < $0.neededSpace ? $0.neededSpace : nil }
+    let limitEnd = running == nil ? nil : usageLimitEnd(records)
+    let reserve = running.flatMap { limitEnd == nil ? usedReserve(records, $0) : nil }
+    let canStart = running != nil && neededSpace == nil && limitEnd == nil && reserve == nil
     let actions = Dispatcher.plan(
       snapshot: snapshot,
       runs: runs,
       copilotRequests: copilotRequests,
       now: now(),
       canStart: canStart,
+      settings: settings,
       config: config
     )
 
@@ -172,13 +201,12 @@ public struct Tick: Sendable {
       "\(runs.count { $0.state == .live }) workers",
       "\(actions.count) actions",
     ]
-    print("\(now().formatted(.iso8601)) \(counts.joined(separator: ", "))")
-    if snapshot.prReviewer.problem != nil { print("\(snapshot.prReviewer)") }
-    if !hasSpace {
+    print("\(now().formatted(.iso8601)) Mode \(mode.rawValue): \(counts.joined(separator: ", "))")
+    if let neededSpace {
       let gigabyte = 1_000_000_000
       print(
         "pear starts nothing: the disk has \(space / gigabyte) GB free, and pear needs "
-          + "\(config.neededSpace / gigabyte) GB."
+          + "\(neededSpace / gigabyte) GB."
       )
     }
     if let limitEnd {
@@ -187,12 +215,11 @@ public struct Tick: Sendable {
           + "stopped the last run. To start now, use --ignore-usage-limit."
       )
     }
-    if let reserve {
+    if let reserve, let running {
       let percent = Int((reserve.utilization * 100).rounded())
-      let kept = Int((config.usageReserve * 100).rounded())
       print(
         "pear starts nothing until \(reserve.resetsAt.formatted(.iso8601)), because the \(reserve.name) "
-          + "usage of Claude is at \(percent)%, and pear keeps \(kept)% for you. "
+          + "usage of Claude is at \(percent)%, and pear keeps \(running.usageReservePercent)% for you. "
           + "To start now, use --ignore-usage-limit."
       )
     }
@@ -209,6 +236,7 @@ public struct Tick: Sendable {
   private func readCopilotReviews(
     into snapshot: inout Snapshot,
     requests: [CopilotRequest],
+    reviewer: PearSettings.Reviewer,
     token: String?
   ) async {
     for index in snapshot.pullRequests.indices {
@@ -217,7 +245,7 @@ public struct Tick: Sendable {
         $0.pullRequest == pullRequest.number && $0.sha == pullRequest.headSHA
       }
       guard !pullRequest.isDraft, pullRequest.isFromWorker(config),
-        snapshot.prReviewer.reviewer == .copilot || isRequested
+        reviewer == .copilot || isRequested
       else { continue }
       do {
         snapshot.pullRequests[index].copilotReviews = try await CopilotReview.read(
@@ -244,12 +272,12 @@ public struct Tick: Sendable {
 
   /// The window that is too full for a new run, from the newest run that saw the use of the
   /// plan. When more than one is too full, the one that resets last.
-  private func usedReserve(_ records: [RunRecord]) -> UsageWindow? {
+  private func usedReserve(_ records: [RunRecord], _ settings: PearSettings) -> UsageWindow? {
     guard !ignoresUsageLimit else { return nil }
     let newest = records.filter { $0.usage != nil }
       .max { ($0.endedAt ?? $0.startedAt) < ($1.endedAt ?? $1.startedAt) }
     return newest?.usage?
-      .filter { $0.utilization >= 1 - config.usageReserve && $0.resetsAt > now() }
+      .filter { $0.utilization >= 1 - settings.usageReserve && $0.resetsAt > now() }
       .max { $0.resetsAt < $1.resetsAt }
   }
 

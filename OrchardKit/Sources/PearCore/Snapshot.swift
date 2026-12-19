@@ -19,8 +19,6 @@ public struct Snapshot: Equatable, Sendable {
   /// GitHub has older tickets than the ones in `untrustedTickets`. This is not in `truncated`,
   /// because anyone can cause it, and it must not stop the work.
   public var hasMoreUntrustedTickets = false
-  /// Who reviews a PR after it leaves draft, from the settings file of this tick.
-  public var prReviewer = PRReviewerSetting()
   /// The threads in this snapshot have every review from before this time. A tick reads the
   /// reviews of Copilot after the snapshot, so a newer review can come without its threads.
   /// Nothing when every review is older than the threads.
@@ -75,7 +73,6 @@ extension Snapshot {
       "Ready tickets: \(tickets.count(where: \.isReady))",
       "Running tickets: \(tickets.count(where: \.isRunning))",
       "Open PRs: \(pullRequests.count)",
-      prReviewer.description,
     ]
     lines += tickets.filter { !$0.missing.isEmpty }.map { ticket in
       "#\(ticket.number) has no \(ticket.missing.joined(separator: ", "))"

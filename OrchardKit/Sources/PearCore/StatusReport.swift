@@ -22,10 +22,15 @@ public struct StatusReport: Sendable {
 
   /// The tickets and PRs of `snapshot`, with the workers of the last tick and the history on the
   /// disk. It changes no file and takes no lock, so it can run during a tick.
-  public func current(snapshot: Snapshot, now: Date) -> StatusFile {
+  public func current(
+    snapshot: Snapshot,
+    settings: Result<PearSettings, PearSettings.Problem>,
+    now: Date
+  ) -> StatusFile {
     let last = lastNow()
     return StatusFile(
       snapshot: snapshot,
+      settings: settings,
       workers: last?.workers ?? [],
       history: history.lastSevenDays(now: now),
       lastTick: last?.lastTick,
@@ -38,7 +43,7 @@ public struct StatusReport: Sendable {
   /// Adds each run that ended to the history, then writes the end of each running log and
   /// `www/status.json`. Each of the last two goes to a temporary name first, then replaces the
   /// old file, so the page never reads half a file. Only the tick calls this.
-  func write(snapshot: Snapshot, now: Date) throws {
+  func write(snapshot: Snapshot, settings: Result<PearSettings, PearSettings.Problem>, now: Date) throws {
     let records = try store.records()
     let live = records.filter(\.isLive).map(\.record)
     let finished = records.filter { !$0.isLive && $0.record.outcome != nil }.map(\.record)
@@ -64,6 +69,7 @@ public struct StatusReport: Sendable {
 
     let status = StatusFile(
       snapshot: snapshot,
+      settings: settings,
       workers: workers,
       history: history.lastSevenDays(now: now),
       lastTick: now,

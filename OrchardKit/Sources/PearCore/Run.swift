@@ -117,7 +117,7 @@ public struct Run: Equatable, Sendable {
   public var hitUsageLimit = false
   /// The newest log output or commit of a live worker. Nothing when it has neither.
   public var lastActivity: Date?
-  /// When pear stopped it, because it was silent or ran too long.
+  /// When pear stopped it: it was silent or ran too long, or pear was in mode `stop`.
   public var stoppedAt: Date?
   /// What happened to the work of a stopped worker. Nothing until pear saved it.
   public var salvage: Salvage?
@@ -127,10 +127,12 @@ public struct Run: Equatable, Sendable {
 
 /// Why pear stopped a worker.
 public enum StopReason: String, Codable, Sendable {
-  /// It had no log output and no commit for `PearConfig.silenceLimit`.
+  /// It had no log output and no commit for `PearSettings.silenceMinutes`.
   case silent
-  /// It ran for `PearConfig.runLimit`.
+  /// It ran for `PearSettings.runMinutes`.
   case tooLong
+  /// The settings say `stop`, or pear cannot use them.
+  case stopMode
 }
 
 /// What pear did with the work of a stopped worker, before a retry could start.

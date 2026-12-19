@@ -104,6 +104,18 @@
     ]
   },
   "schemaVersion" : 1,
+  "settings" : {
+    "values" : {
+      "mode" : "run",
+      "neededSpaceGB" : 20,
+      "openTickets" : 3,
+      "prReviewer" : "claude",
+      "runMinutes" : 120,
+      "silenceMinutes" : 30,
+      "usageReservePercent" : 10,
+      "workerCount" : 1
+    }
+  },
   "shipping" : {
 
   },
