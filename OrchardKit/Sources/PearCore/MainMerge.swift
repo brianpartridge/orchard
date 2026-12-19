@@ -29,9 +29,7 @@ extension WorktreeManager {
       throw Problem.liveRun(worktree.path)
     }
     guard try await !isMerging(worktree) else { throw Problem.mergeInProgress(worktree.path) }
-    guard try await !hidesChanges(worktree) else { throw Problem.hasChanges(worktree.path) }
-    let changes = try await git(["status", "--porcelain", "--untracked-files=all"], in: worktree)
-    guard changes.isEmpty else { throw Problem.hasChanges(worktree.path) }
+    try await requireNoChanges(worktree)
 
     // From GitHub, because a worker can change each ref in the clone.
     try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", main])
@@ -64,8 +62,7 @@ extension WorktreeManager {
   /// remove, such as `CLAUDE.local.md` when `main` adds a file with that name. Nothing when there
   /// is none.
   private func ignoredPath(replacedBy main: String, in worktree: URL) async throws -> String? {
-    let ignoredArguments = ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]
-    let ignored = try await paths(ignoredArguments, in: worktree)
+    let ignored = try await ignoredPaths(worktree)
     guard !ignored.isEmpty else { return nil }
     // Every path where the tree of `main` is not the tree of the branch. The merge writes no other.
     let changed = try await paths(
@@ -81,13 +78,6 @@ extension WorktreeManager {
       if let hit { return hit }
     }
     return nil
-  }
-
-  /// The paths that a git command lists with `-z`. Not `text`, which trims the spaces at the ends.
-  private func paths(_ arguments: [String], in worktree: URL) async throws -> [String] {
-    let listing = try await run(arguments, in: worktree)
-    guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
-    return String(decoding: listing.output, as: UTF8.self).split(separator: "\0").map(String.init)
   }
 
   private func isMerging(_ worktree: URL) async throws -> Bool {

@@ -122,8 +122,10 @@ import Testing
   @Test func mergesTheCommitFromGitHub() async throws {
     let head = try await push("b.txt", "branch\n", onto: branch)
     let read = try await push("c.txt", "main\n", onto: "main")
-    // `main` moves on after the snapshot, and the tick's fetch brings it into `origin/main`.
-    try await push("d.txt", "newer\n", onto: "main")
+    // `main` moves on after the snapshot, and the local `origin/main` has the newer commit.
+    let newer = try await push("d.txt", "newer\n", onto: "main")
+    try await git("fetch", "--quiet", "origin", in: folder.clone)
+    #expect(try await git("rev-parse", "refs/remotes/origin/main", in: folder.clone) == newer)
 
     try await tick(main: read).run()
 
@@ -189,6 +191,23 @@ import Testing
     #expect(try await !isMerging())
     #expect(try text("a.txt") == "branch\n")
     #expect(try text("notes.txt") == "notes\n")
+  }
+
+  /// A worker can set these bits in the index of its worktree. git status then hides the change.
+  @Test(arguments: ["--skip-worktree", "--assume-unchanged"])
+  func refusesAWorktreeThatHidesChanges(bit: String) async throws {
+    let main = try await push("c.txt", "main\n", onto: "main")
+    _ = try await manager.prepare(shepherd, branch: branch)
+    let head = try await git("rev-parse", "HEAD", in: worktree)
+    try Data("changed\n".utf8).write(to: worktree.appending(path: "a.txt"))
+    try await git("update-index", bit, "a.txt", in: worktree)
+
+    await #expect(throws: WorktreeManager.Problem.hasChanges(worktree.path)) {
+      try await manager.mergeMain(main, into: worktree)
+    }
+
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == head)
+    #expect(try text("a.txt") == "changed\n")
   }
 
   /// The dispatcher starts no shepherd while a run of the ticket lives, so this asks the

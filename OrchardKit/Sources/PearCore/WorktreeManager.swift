@@ -180,14 +180,8 @@ public struct WorktreeManager: Sendable {
     // It goes to `git` as an argument.
     guard Self.isCommitID(mergedHead) else { throw Problem.notACommit(mergedHead) }
     guard try await exists(worktree) else { return }
-    guard try await !hidesChanges(worktree) else { throw Problem.hasChanges(worktree.path) }
-    let changes = try await git(["status", "--porcelain", "--untracked-files=all"], in: worktree)
-    guard changes.isEmpty else { throw Problem.hasChanges(worktree.path) }
-    let ignoredArguments = ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]
-    let listing = try await run(ignoredArguments, in: worktree)
-    guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
-    // Not `text`, which trims the spaces at the ends of a name.
-    let ignored = String(decoding: listing.output, as: UTF8.self).split(separator: "\0").map(String.init)
+    try await requireNoChanges(worktree)
+    let ignored = try await ignoredPaths(worktree)
     // git also lists each untracked folder above an ignored path, such as `Sources/X/.claude/`
     // above `Sources/X/.claude/.cc-writes/`. The paths below such a folder decide. A folder
     // with nothing below it in the list is ignored as a whole, and decides itself.
@@ -206,10 +200,34 @@ public struct WorktreeManager: Sendable {
     try await git(["worktree", "remove", worktree.path])
   }
 
+  /// Throws `hasChanges` when the worktree has a changed or untracked file, or one that the index
+  /// hides from `git status`.
+  func requireNoChanges(_ worktree: URL) async throws {
+    guard try await !hidesChanges(worktree) else { throw Problem.hasChanges(worktree.path) }
+    let changes = try await git(["status", "--porcelain", "--untracked-files=all"], in: worktree)
+    guard changes.isEmpty else { throw Problem.hasChanges(worktree.path) }
+  }
+
+  /// The ignored files of a worktree. An ignored folder is one entry, which ends with `/`.
+  func ignoredPaths(_ worktree: URL) async throws -> [String] {
+    try await paths(
+      ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
+      in: worktree
+    )
+  }
+
+  /// The paths that a git command lists with `-z`.
+  func paths(_ arguments: [String], in worktree: URL) async throws -> [String] {
+    let listing = try await run(arguments, in: worktree)
+    guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
+    // Not `text`, which trims the spaces at the ends of a name.
+    return String(decoding: listing.output, as: UTF8.self).split(separator: "\0").map(String.init)
+  }
+
   /// Whether a file in the index has the skip-worktree or the assume-unchanged bit. A worker
   /// can set them in the index of its worktree, and then neither `git status` nor
   /// `git worktree remove` sees a change to that file.
-  func hidesChanges(_ worktree: URL) async throws -> Bool {
+  private func hidesChanges(_ worktree: URL) async throws -> Bool {
     let listing = try await run(["ls-files", "-v", "-z"], in: worktree)
     guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
     // Each entry is a tag, a space and the path. `S` is skip-worktree, a lowercase tag is
