@@ -168,6 +168,14 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 | All green and auto-merge is off | Start the shepherd |
 | Anything else, such as a wait for CI or an approval | Wait |
 
+**A merge conflict.** Before `pear` starts the shepherd for a PR with a conflict, it merges `main` into the worktree of the ticket itself (#87). In the sandbox, a merge stops halfway when `main` changed a protected file, such as one in `.claude/` (see *The sandbox*). `pear` merges the commit of `main` that the snapshot read from GitHub, never the local `origin/main`, because a worker can change that ref. It fetches that commit from GitHub, and commits as `pear-robot`, with no hook and no signature.
+
+- **With conflicts,** the conflict markers stay in the files and the merge stays in progress. The prompt tells the shepherd to resolve them, commit the merge, and push it after the early review.
+- **Without conflicts,** `pear` commits the merge. The prompt tells the shepherd to push it after `make verify`.
+- **When the branch has `main` already,** nothing changes, and the prompt says nothing.
+- **`pear` merges only into a worktree with no live run, no changed or untracked file, no file with the skip-worktree or assume-unchanged bit, and no merge in progress.** It also refuses when `main` has a file where the worktree has an ignored file or folder, such as `CLAUDE.local.md`, because git writes over ignored files in a merge. Otherwise the start of the shepherd fails, the tick says why, and nothing changes. Look at the worktree, and commit, push or move aside what is in it.
+- **A dry run** merges nothing.
+
 ### Ideas, specs, plans and designs
 
 `pear` moves an idea to filed tickets, with Brian's gates between the steps. These workers do not take the place of a ticket. The shaper and the planner share one place (the worker `plan`), and the designer has one (`design`). The snapshot reads the open ideas of `orchard-inbox`, the open epics, and, with two searches, the 20 merged PRs of `pear-robot` from a `pear/spec-` branch and the 20 from a `pear/plan-` branch that changed last, in the same query. Other merged PRs cannot push a spec or a plan out of these lists, and a comment moves a PR to the front. `pear` leaves a merged PR alone when GitHub cut off its labels, because they can hide `needs:brian`, or its files (30 of them), because they can hide the spec or the plan. `pear status` names such a PR.
@@ -350,7 +358,7 @@ Each of these has a reason. Remove one only after a worker passes the checks bel
 
 - **A worker can change every ref and object** in the shared `.git`: `origin/main`, tags, other branches, and the main clone's `HEAD` and index. So `pear` asks GitHub for the worker settings and for the commit where a new worktree starts. It ignores `refs/replace`, and refuses a local branch with commits that are not on GitHub. An object file with false content still gets through.
 - **A worker can read the rules of a branch.** It loads the ones from `main`, but the text of a PR can still ask it to do something.
-- **A merge of `main` that changes a protected file** stops halfway in the sandbox. A worker checks first, and asks.
+- **A merge of `main` that changes a protected file** stops halfway in the sandbox. So `pear` merges `main` before it starts a shepherd for a PR with a conflict (see *A merge conflict*). A worker that merges by itself checks first, and asks.
 - **A worker can write in the worktree data of other workers** in `~/Development/orchard/.git`, and in the whole `builds` folder.
 - **Other programs of Brian's share the temporary folder.** A worker can change their files there, except `xcrun_db`.
 - **Hooks** run outside the sandbox. A worker has only the guard hook from `main`.

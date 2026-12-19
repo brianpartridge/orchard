@@ -501,8 +501,11 @@ private struct Executor {
         tick.print("Failed: save the CI log of #\(ticket.number): \(error)")
       }
     }
-    let worktree = try await WorktreeManager(folder: tick.folder, runner: tick.runner)
-      .prepare(request, branch: branch)
+    let manager = WorktreeManager(folder: tick.folder, runner: tick.runner)
+    let worktree = try await manager.prepare(request, branch: branch)
+    if request.role == .shepherd, pullRequest?.mergeability == .conflicting {
+      prompt += try await mergeMain(into: worktree, manager)
+    }
     let record = RunRecord(
       id: id,
       request: request,
@@ -514,6 +517,25 @@ private struct Executor {
     )
     try store.save(record)
     try tick.startSupervisor(record)
+  }
+
+  /// Merges the commit of `main` from the snapshot into the worktree, because the sandbox of the
+  /// shepherd stops a merge that changes a protected file.
+  /// - Returns: What the shepherd still has to do, for the end of its prompt.
+  private func mergeMain(into worktree: URL, _ manager: WorktreeManager) async throws -> String {
+    guard let main = plan.snapshot.mainCommit else {
+      throw Problem(description: "GitHub named no commit of main, so pear cannot merge it.")
+    }
+    let merged = "pear merged main (\(main.prefix(7))) into the worktree"
+    switch try await manager.mergeMain(main, into: worktree) {
+    case .conflicts:
+      return " \(merged), and left the conflicts in the files. Resolve them and commit the merge, "
+        + "then push it after the early review. Do not merge main again."
+    case .merged:
+      return " \(merged) and committed it. Push it after make verify. Do not merge main again."
+    case .upToDate:
+      return ""
+    }
   }
 
   /// Starts the shaper, the planner or the designer. They make their own branches, so the

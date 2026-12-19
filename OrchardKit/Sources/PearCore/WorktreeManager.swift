@@ -13,6 +13,10 @@ public struct WorktreeManager: Sendable {
     case notInThePullRequest(String)
     case ignoredFiles(String, first: String)
     case notACommit(String)
+    case notACommitOfMain(String)
+    case liveRun(String)
+    case mergeInProgress(String)
+    case replacesIgnoredFile(String, ignored: String)
     case noPullRequest
     case noMain
     case notMoved(path: String, pushedTo: String, reason: String)
@@ -31,6 +35,12 @@ public struct WorktreeManager: Sendable {
       case .ignoredFiles(let path, let first):
         "\(path) has ignored files that no build makes, such as \(first), so pear leaves it alone."
       case .notACommit(let text): "GitHub named \(text) as the merged commit, which is not a commit id."
+      case .notACommitOfMain(let text):
+        "GitHub named \(text) as the commit of main, which is not a commit id."
+      case .liveRun(let path): "A run works in \(path), so pear merges nothing into it."
+      case .mergeInProgress(let path): "\(path) has a merge in progress, so pear merges nothing into it."
+      case .replacesIgnoredFile(let path, let ignored):
+        "A merge of main would write over the ignored \(ignored) in \(path), so pear merges nothing into it."
       case .noPullRequest: "A review needs a PR."
       case .noMain: "The remote has no branch main."
       case .notMoved(let path, let branch, let message):
@@ -168,9 +178,7 @@ public struct WorktreeManager: Sendable {
   /// an ignored file that a build does not make again, such as `CLAUDE.local.md`.
   func retire(_ worktree: URL, mergedHead: String) async throws {
     // It goes to `git` as an argument.
-    let isCommitID =
-      [40, 64].contains(mergedHead.count) && mergedHead.allSatisfy { "0123456789abcdef".contains($0) }
-    guard isCommitID else { throw Problem.notACommit(mergedHead) }
+    guard Self.isCommitID(mergedHead) else { throw Problem.notACommit(mergedHead) }
     guard try await exists(worktree) else { return }
     guard try await !hidesChanges(worktree) else { throw Problem.hasChanges(worktree.path) }
     let changes = try await git(["status", "--porcelain", "--untracked-files=all"], in: worktree)
@@ -201,7 +209,7 @@ public struct WorktreeManager: Sendable {
   /// Whether a file in the index has the skip-worktree or the assume-unchanged bit. A worker
   /// can set them in the index of its worktree, and then neither `git status` nor
   /// `git worktree remove` sees a change to that file.
-  private func hidesChanges(_ worktree: URL) async throws -> Bool {
+  func hidesChanges(_ worktree: URL) async throws -> Bool {
     let listing = try await run(["ls-files", "-v", "-z"], in: worktree)
     guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
     // Each entry is a tag, a space and the path. `S` is skip-worktree, a lowercase tag is
@@ -210,6 +218,11 @@ public struct WorktreeManager: Sendable {
       entry.first.map { $0 == UInt8(ascii: "S") || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains($0) }
         ?? false
     }
+  }
+
+  /// A full commit id in lowercase, so that git cannot read it as an option or a ref.
+  static func isCommitID(_ text: String) -> Bool {
+    [40, 64].contains(text.count) && text.allSatisfy { "0123456789abcdef".contains($0) }
   }
 
   /// The ignored folders that a build, Xcode or Claude Code makes again. `.cc-writes` holds
@@ -276,6 +289,21 @@ public struct WorktreeManager: Sendable {
     let result = try await run(arguments, in: directory, environment: environment)
     guard result.exitCode == 0 else { throw Problem.git(result.message) }
     return result.text
+  }
+
+  /// For a commit that pear makes: pear-robot's name on it, and no hook or signature.
+  var commitEnvironment: [String: String] {
+    [
+      "GIT_CONFIG_GLOBAL": folder.gitConfig.path,
+      // The system config has the keychain helper, which knows Brian's login.
+      "GIT_CONFIG_NOSYSTEM": "1",
+      // pear runs outside the sandbox. A hook of the worktree must not run there.
+      "GIT_CONFIG_COUNT": "2",
+      "GIT_CONFIG_KEY_0": "core.hooksPath",
+      "GIT_CONFIG_VALUE_0": "/dev/null",
+      "GIT_CONFIG_KEY_1": "commit.gpgSign",
+      "GIT_CONFIG_VALUE_1": "false",
+    ]
   }
 
   /// Every `git` command of the worktree manager goes through this. A worker can write
