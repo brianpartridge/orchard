@@ -9,7 +9,11 @@ import Testing
   ///
   /// It waits only with `await`. A blocking wait, such as `waitUntilExit`, holds a thread of
   /// the shared pool. Once it hung there, and the whole test run stopped on CI.
-  @Test func theSignalReachesTheProcessGroupOfARun() async throws {
+  @Test(
+    .disabled("Fails in the sandbox of a pear worker: issue 115"),
+    .bug("https://github.com/brianpartridge/orchard/issues/115")
+  )
+  func theSignalReachesTheProcessGroupOfARun() async throws {
     let child = Process()
     child.executableURL = URL(filePath: "/usr/bin/perl")
     // Leads a process group of its own, as a supervisor does, then waits for a signal.
