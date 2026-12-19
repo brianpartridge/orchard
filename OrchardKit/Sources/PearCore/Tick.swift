@@ -158,7 +158,8 @@ public struct Tick: Sendable {
     var actions: [Action]
   }
 
-  private func plan(token: String?, settings: Result<PearSettings, PearSettings.Problem>) async throws -> Plan {
+  private func plan(token: String?, settings: Result<PearSettings, PearSettings.Problem>) async throws -> Plan
+  {
     let settings = try? settings.get()
     let mode = settings?.mode ?? .stop
     // Only `run` starts workers, so only then do their limits count.

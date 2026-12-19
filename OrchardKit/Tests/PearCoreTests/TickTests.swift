@@ -179,7 +179,9 @@ import Testing
     #expect(record.isHighRisk)
     #expect(record.worktree == folder.worktrees.appending(path: "1").path)
     #expect(FileManager.default.fileExists(atPath: record.worktree))
-    #expect(calls.printed.first == "1970-01-01T00:09:00Z Mode run: 1 ready, 0 running, 0 PRs, 0 workers, 3 actions")
+    #expect(
+      calls.printed.first == "1970-01-01T00:09:00Z Mode run: 1 ready, 0 running, 0 PRs, 0 workers, 3 actions"
+    )
     #expect(calls.printed.last == "Done: Start implementer 1 for #1")
   }
 
@@ -571,7 +573,9 @@ import Testing
     await #expect(throws: PearSettings.Problem.self) { try await tick([]).run() }
 
     let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
-    #expect(status.settings == StatusFile.Settings(problem: "~/Development/pear/settings.json is not a JSON object"))
+    #expect(
+      status.settings == StatusFile.Settings(problem: "~/Development/pear/settings.json is not a JSON object")
+    )
   }
 
   @Test func theStatusShowsEveryValue() async throws {
@@ -599,7 +603,9 @@ import Testing
     try await tick([readyTicket(1)], freeSpace: 50_000_000_000).run()
 
     #expect(calls.lines == [])
-    #expect(calls.printed.dropFirst().first == "pear starts nothing: the disk has 50 GB free, and pear needs 60 GB.")
+    #expect(
+      calls.printed.dropFirst().first == "pear starts nothing: the disk has 50 GB free, and pear needs 60 GB."
+    )
   }
 
   @Test func theLimitsOfAWorkerComeFromTheSettings() async throws {
@@ -864,7 +870,9 @@ import Testing
     try await tick([claimedTicket(1)]).run()
 
     #expect(calls.lines == [])
-    #expect(calls.printed == ["1970-01-01T00:09:00Z Mode run: 0 ready, 1 running, 0 PRs, 1 workers, 0 actions"])
+    #expect(
+      calls.printed == ["1970-01-01T00:09:00Z Mode run: 0 ready, 1 running, 0 PRs, 1 workers, 0 actions"]
+    )
   }
 
   @Test func stopsTheSessionOfASilentWorker() async throws {

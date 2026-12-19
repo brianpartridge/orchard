@@ -59,7 +59,9 @@ import Testing
   }
 
   @Test func aMissingFileIsBad() {
-    #expect(PearSettings.read(file: file) == problem("\(file.path) does not exist. Run pear settings --create."))
+    #expect(
+      PearSettings.read(file: file) == problem("\(file.path) does not exist. Run pear settings --create.")
+    )
   }
 
   @Test func aFolderInPlaceOfTheFileIsBad() throws {
@@ -118,15 +120,19 @@ import Testing
     ]
   )
   func aNumberThatIsNotAWholeNumberIsBad(json: String, shown: String) throws {
-    let text = try #require(String(data: try JSONSerialization.data(withJSONObject: running), encoding: .utf8))
-      .replacingOccurrences(of: #""workerCount":1"#, with: #""workerCount":\#(json)"#)
+    let text = try #require(
+      String(data: try JSONSerialization.data(withJSONObject: running), encoding: .utf8)
+    )
+    .replacingOccurrences(of: #""workerCount":1"#, with: #""workerCount":\#(json)"#)
 
     #expect(try read(text) == problem("workerCount is \(shown), and it must be a whole number from 1 to 5"))
   }
 
   @Test func aWholeNumberWithADecimalPointIsAllowed() throws {
-    let text = try #require(String(data: try JSONSerialization.data(withJSONObject: running), encoding: .utf8))
-      .replacingOccurrences(of: #""workerCount":1"#, with: #""workerCount":1.0"#)
+    let text = try #require(
+      String(data: try JSONSerialization.data(withJSONObject: running), encoding: .utf8)
+    )
+    .replacingOccurrences(of: #""workerCount":1"#, with: #""workerCount":1.0"#)
 
     #expect(try read(text).map(\.workerCount) == .success(1))
   }
