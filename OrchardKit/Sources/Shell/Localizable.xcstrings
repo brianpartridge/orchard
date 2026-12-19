@@ -1,11 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Actions" : {
+      "comment" : "Data screen: the menu of what can be done with the data."
+    },
+    "All of its data and settings move to the quarantine below, where you can still export them. %@ then starts empty." : {
+      "comment" : "Data screen: the message of the alert that asks before an applet's data moves aside. The argument is the applet's name."
+    },
+    "Cancel" : {
+      "comment" : "Data screen: the button that keeps the data where it is."
+    },
     "Close" : {
       "comment" : "The button that closes an applet and shows the launcher."
     },
     "Could not export" : {
       "comment" : "Data screen: the title of the alert when an export gives no zip."
+    },
+    "Could not move the data aside" : {
+      "comment" : "Data screen: the title of the alert when the data did not move aside."
     },
     "Data" : {
       "comment" : "The Settings page that lists each applet's data."
@@ -16,8 +28,8 @@
     "Export" : {
       "comment" : "Data screen: makes a zip of the applet's data."
     },
-    "Export makes one zip of every file that an applet keeps. It changes nothing." : {
-      "comment" : "Footer of the Data screen in Settings."
+    "Export makes one zip of every file that an applet keeps. It changes nothing. Move Data Aside puts all of an applet's data in the quarantine, and the applet starts empty." : {
+      "comment" : "Footer of the list of applets on the Data screen in Settings."
     },
     "Exporting" : {
       "comment" : "Data screen: the zip is being made."
@@ -28,21 +40,48 @@
     "Link not recognised" : {
       "comment" : "Banner when Orchard cannot follow an orchard:// link, or cannot find what it names."
     },
+    "Move Data Aside" : {
+      "comment" : "Data screen: the button of the alert that moves all of the applet's data to the quarantine."
+    },
+    "Move Data Aside…" : {
+      "comment" : "Data screen: asks, then moves all of the applet's data to the quarantine."
+    },
+    "Move the data of %@ aside?" : {
+      "comment" : "Data screen: the title of the alert that asks before an applet's data moves aside. The argument is the applet's name."
+    },
+    "Moving aside" : {
+      "comment" : "Data screen: the data is moving to the quarantine."
+    },
     "No applets yet" : {
       "comment" : "Launcher message when no applet is installed."
     },
     "No data" : {
       "comment" : "Data screen: the applet has never kept anything."
     },
+    "Nothing has been moved aside." : {
+      "comment" : "Data screen: the quarantine has no entries."
+    },
     "Nothing was changed. The data is still in Orchard." : {
       "comment" : "Data screen: the message of the alert when the copy or the zip failed."
+    },
+    "Nothing was moved. The data is still where it was." : {
+      "comment" : "Data screen: the message of the alert when the move aside failed."
     },
     "Orchard" : {
       "comment" : "The name of the app.",
       "shouldTranslate" : false
     },
+    "Orchard keeps all data that was moved aside. Export makes a zip of it." : {
+      "comment" : "Footer of the quarantine on the Data screen in Settings."
+    },
     "Pin" : {
       "comment" : "Menu item that pins an applet's tile first."
+    },
+    "Quarantine" : {
+      "comment" : "Data screen: the heading of the data that was moved aside."
+    },
+    "Reason unknown" : {
+      "comment" : "Data screen: the record of why this data was moved aside cannot be read."
     },
     "Retired" : {
       "comment" : "Data screen: this build has no applet for this data."
@@ -57,10 +96,13 @@
       "comment" : "Data screen: the applet's data could not be read."
     },
     "The applet is working in the background. Try again in a moment." : {
-      "comment" : "Data screen: the message of the alert when the applet's background work stops an export."
+      "comment" : "Data screen: the message of the alert when the applet's background work stops an export or a move aside."
     },
     "This applet has no data to export." : {
       "comment" : "Data screen: the message of the alert when the applet turned out to have no data."
+    },
+    "This applet has no data to move aside." : {
+      "comment" : "Data screen: the message of the alert when the applet turned out to have no data to move aside."
     },
     "Unpin" : {
       "comment" : "Menu item that unpins an applet's tile."

@@ -1,33 +1,50 @@
 import AppletKit
 import ComposableArchitecture
 import Foundation
-import Platform
+@_spi(AppletHost) import Platform
 import os
 
-/// Settings, Data: every applet's sandbox with its size, and the export of one.
+/// Settings, Data: every applet's sandbox with its size, its export, and the
+/// move aside of its data, then every quarantine entry, with its export.
 ///
 /// The list has each applet of this build, also a hidden one, and each
 /// sandbox whose applet is not in this build, as retired. It reads only names
-/// and sizes, so it opens no file in a sandbox and prepares no applet.
+/// and sizes, so it opens no file in a sandbox and prepares no applet. A
+/// quarantine entry can be exported, never removed.
 @Reducer struct DataFeature {
   @ObservableState struct State: Equatable {
     var rows: IdentifiedArrayOf<DataRow> = []
-    @Presents var alert: AlertState<Never>?
+    var entries: IdentifiedArrayOf<QuarantineRow> = []
+    @Presents var alert: AlertState<Action.Alert>?
   }
 
   enum Action: ViewAction {
-    case alert(PresentationAction<Never>)
+    case alert(PresentationAction<Alert>)
+    case entryExportFailed(QuarantineRow.ID, ExportFailure)
+    case entryExportFinished(QuarantineRow.ID, URL)
     case exportFailed(AppletID, ExportFailure)
     case exportFinished(AppletID, URL)
-    case rowsLoaded([DataRow])
+    case movedAside(AppletID)
+    case moveAsideFailed(AppletID, MoveAsideFailure)
+    case rowsLoaded([DataRow], entries: [QuarantineRow])
     case view(View)
 
     @CasePathable
+    enum Alert: Equatable {
+      case moveAsideConfirmed(AppletID)
+    }
+
+    @CasePathable
     enum View: Equatable {
+      case exportEntryTapped(QuarantineRow.ID)
       case exportTapped(AppletID)
+      case moveAsideTapped(AppletID)
       case task
     }
   }
+
+  /// What `reason.json` says about a move aside that Brian asked for.
+  static let moveAsideReason = "Moved aside in Settings."
 
   @Dependency(\.appletHost) var host
   @Dependency(\.appletLogger) var logger
@@ -36,7 +53,21 @@ import os
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .alert(.presented(.moveAsideConfirmed(let id))):
+        guard let row = state.rows[id: id], row.canMoveAside else { return .none }
+        state.rows[id: id]?.isMovingAside = true
+        return moveAside(id)
+
       case .alert:
+        return .none
+
+      case .entryExportFailed(let id, let failure):
+        state.entries[id: id]?.export = .none
+        state.alert = failure.alert
+        return .none
+
+      case .entryExportFinished(let id, let archive):
+        state.entries[id: id]?.export = .ready(archive)
         return .none
 
       case .exportFailed(let id, let failure):
@@ -48,32 +79,115 @@ import os
         state.rows[id: id]?.export = .ready(archive)
         return .none
 
-      case .rowsLoaded(let rows):
-        state.rows = IdentifiedArray(uniqueElements: rows)
+      case .movedAside(let id):
+        state.rows[id: id]?.isMovingAside = false
+        return load()
+
+      case .moveAsideFailed(let id, let failure):
+        state.rows[id: id]?.isMovingAside = false
+        state.alert = failure.alert
         return .none
 
+      case .rowsLoaded(let rows, let entries):
+        state.rows = IdentifiedArray(uniqueElements: rows)
+        state.entries = IdentifiedArray(uniqueElements: entries)
+        return .none
+
+      case .view(.exportEntryTapped(let id)):
+        guard let row = state.entries[id: id], row.export != .exporting else { return .none }
+        state.entries[id: id]?.export = .exporting
+        return exportEntry(row.entry)
+
       case .view(.exportTapped(let id)):
-        guard let row = state.rows[id: id], row.size != .noData, row.export != .exporting else {
-          return .none
-        }
+        guard let row = state.rows[id: id], row.canExport else { return .none }
         state.rows[id: id]?.export = .exporting
         return export(id)
 
+      case .view(.moveAsideTapped(let id)):
+        guard let row = state.rows[id: id], row.canMoveAside else { return .none }
+        state.alert = Self.moveAsideAlert(for: row)
+        return .none
+
       case .view(.task):
-        return .run { [host, logger, roots] send in
-          let manifests = await host.manifests
-          let sandboxes: [SandboxSize]?
-          do {
-            sandboxes = try DataInventory(roots: roots).sandboxes()
-          } catch {
-            logger.error("Could not list the sandboxes: \(String(describing: error), privacy: .public)")
-            sandboxes = nil
-          }
-          await send(.rowsLoaded(DataRow.rows(manifests: manifests, sandboxes: sandboxes)))
-        }
+        return load()
       }
     }
     .ifLet(\.$alert, action: \.alert)
+  }
+
+  /// Asks before the data of `row` moves aside.
+  static func moveAsideAlert(for row: DataRow) -> AlertState<Action.Alert> {
+    let name = row.displayName.map { String(localized: $0) } ?? row.id.rawValue
+    return AlertState {
+      TextState("Move the data of \(name) aside?", bundle: .module)
+    } actions: {
+      ButtonState(role: .destructive, action: .moveAsideConfirmed(row.id)) {
+        TextState("Move Data Aside", bundle: .module)
+      }
+      ButtonState(role: .cancel) {
+        TextState("Cancel", bundle: .module)
+      }
+    } message: {
+      TextState(
+        "All of its data and settings move to the quarantine below, where you can still export them. \(name) then starts empty.",
+        bundle: .module
+      )
+    }
+  }
+
+  /// Reads the sandboxes and the quarantine entries.
+  private func load() -> Effect<Action> {
+    .run { [host, logger, roots] send in
+      let manifests = await host.manifests
+      let sandboxes: [SandboxSize]?
+      do {
+        sandboxes = try DataInventory(roots: roots).sandboxes()
+      } catch {
+        logger.error("Could not list the sandboxes: \(String(describing: error), privacy: .public)")
+        sandboxes = nil
+      }
+      let entries: [QuarantineEntry]
+      do {
+        entries = try QuarantineInventory(roots: roots).entries()
+      } catch {
+        logger.error("Could not list the quarantine: \(String(describing: error), privacy: .public)")
+        entries = []
+      }
+      await send(
+        .rowsLoaded(
+          DataRow.rows(manifests: manifests, sandboxes: sandboxes),
+          entries: QuarantineRow.rows(manifests: manifests, entries: entries)
+        )
+      )
+    }
+  }
+
+  /// Resets the applet `id`, so that nothing of it writes, and moves its data
+  /// aside in the same main-actor turn. Then cancels its notifications.
+  private func moveAside(_ id: AppletID) -> Effect<Action> {
+    .run { [host, logger] send in
+      let mover = AppletDataMover()
+      do {
+        _ = try await MainActor.run {
+          try host.reset(id)
+          return try mover.moveAside(id, reason: Self.moveAsideReason)
+        }
+      } catch AppletHostError.busy {
+        await send(.moveAsideFailed(id, .busy))
+        return
+      } catch QuarantineError.nothingToMove {
+        await send(.moveAsideFailed(id, .noData))
+        return
+      } catch {
+        logger.error(
+          "Could not move the data of \(id.rawValue, privacy: .public) aside: \(String(describing: error), privacy: .public)"
+        )
+        await send(.moveAsideFailed(id, .failed))
+        return
+      }
+      await mover.cancelNotifications(of: id)
+      await send(.movedAside(id))
+    }
   }
 
   /// Resets the applet `id`, so that nothing of it writes, and copies its
@@ -110,6 +224,25 @@ import os
       }
     }
   }
+
+  /// Copies the quarantine entry `entry` and zips the copy. Nothing writes to
+  /// an entry, so no applet needs a reset.
+  private func exportEntry(_ entry: QuarantineEntry) -> Effect<Action> {
+    .run { [logger, roots] send in
+      let exporter = SandboxExporter(roots: roots)
+      do {
+        let copy = try exporter.copyEntry(entry)
+        await send(.entryExportFinished(entry.id, try exporter.archive(copy)))
+      } catch SandboxExportError.nothingToExport {
+        await send(.entryExportFailed(entry.id, .noData))
+      } catch {
+        logger.error(
+          "Could not export the quarantine entry \(entry.id, privacy: .public): \(String(describing: error), privacy: .public)"
+        )
+        await send(.entryExportFailed(entry.id, .failed))
+      }
+    }
+  }
 }
 
 /// One line of the Data screen: an applet or a retired sandbox.
@@ -121,9 +254,18 @@ struct DataRow: Equatable, Identifiable, Sendable {
   var isHidden = false
   var size: Size = .noData
   var export: Export = .none
+  var isMovingAside = false
 
   /// Whether this build has no applet with this id.
   var isRetired: Bool { displayName == nil }
+
+  /// Whether Export can start: the applet may have data, and nothing runs on it.
+  var canExport: Bool {
+    size != .noData && export != .exporting && !isMovingAside
+  }
+
+  /// Whether Move Data Aside can start: the applet may have data, and nothing runs on it.
+  var canMoveAside: Bool { canExport }
 
   enum Size: Equatable, Sendable {
     /// The applet has no sandbox.
@@ -170,6 +312,37 @@ extension DataRow.Size {
   }
 }
 
+/// One line of the quarantine on the Data screen: one move aside.
+struct QuarantineRow: Equatable, Identifiable, Sendable {
+  var entry: QuarantineEntry
+  /// The applet's name, or `nil` when this build has no applet with this id.
+  var displayName: LocalizedStringResource?
+  var symbol: String?
+  var export: DataRow.Export = .none
+
+  var id: QuarantineEntry.ID { entry.id }
+  var movedAt: Date? { entry.movedAt }
+  /// Why the data moved, or `nil` when `reason.json` cannot be read.
+  var reason: String? { entry.record?.reason }
+  /// The path inside the sandbox of the one item that moved, or `nil` when
+  /// the whole sandbox moved.
+  var item: String? { entry.record?.item }
+  var size: DataRow.Size { DataRow.Size(entry.byteCount) }
+
+  /// Each entry in the order of `entries`, with its applet's name when this
+  /// build has the applet.
+  static func rows(manifests: [AppletManifest], entries: [QuarantineEntry]) -> [QuarantineRow] {
+    let manifests = Dictionary(manifests.map { ($0.id, $0) }) { first, _ in first }
+    return entries.map { entry in
+      QuarantineRow(
+        entry: entry,
+        displayName: manifests[entry.applet]?.displayName,
+        symbol: manifests[entry.applet]?.symbol
+      )
+    }
+  }
+}
+
 /// Why an export gave no zip.
 enum ExportFailure: Equatable, Sendable {
   /// Background work of the applet still runs. Nothing changed.
@@ -177,10 +350,10 @@ enum ExportFailure: Equatable, Sendable {
   /// The copy or the zip failed. The sandbox did not change.
   case failed
   /// The applet has no sandbox, which the screen did not know when the list
-  /// could not be read.
+  /// could not be read, or the quarantine entry is gone.
   case noData
 
-  var alert: AlertState<Never> {
+  var alert: AlertState<DataFeature.Action.Alert> {
     switch self {
     case .busy:
       AlertState {
@@ -202,6 +375,44 @@ enum ExportFailure: Equatable, Sendable {
         TextState("Could not export", bundle: .module)
       } message: {
         TextState("This applet has no data to export.", bundle: .module)
+      }
+    }
+  }
+}
+
+/// Why the data did not move aside. In each case the data and the settings
+/// are where they were.
+enum MoveAsideFailure: Equatable, Sendable {
+  /// Background work of the applet still runs.
+  case busy
+  /// The move failed.
+  case failed
+  /// The applet has no sandbox, which the screen did not know when the list
+  /// could not be read.
+  case noData
+
+  var alert: AlertState<DataFeature.Action.Alert> {
+    switch self {
+    case .busy:
+      AlertState {
+        TextState("Could not move the data aside", bundle: .module)
+      } message: {
+        TextState(
+          "The applet is working in the background. Try again in a moment.",
+          bundle: .module
+        )
+      }
+    case .failed:
+      AlertState {
+        TextState("Could not move the data aside", bundle: .module)
+      } message: {
+        TextState("Nothing was moved. The data is still where it was.", bundle: .module)
+      }
+    case .noData:
+      AlertState {
+        TextState("Could not move the data aside", bundle: .module)
+      } message: {
+        TextState("This applet has no data to move aside.", bundle: .module)
       }
     }
   }
