@@ -6,7 +6,7 @@ import ComposableArchitecture
   @ObservableState struct State: Equatable {
     /// The values of this build, once the page has read them.
     var info: AppInfo?
-    /// Whether the values are on the pasteboard.
+    /// Whether Copy was tapped on this visit to the page.
     var didCopy = false
   }
 

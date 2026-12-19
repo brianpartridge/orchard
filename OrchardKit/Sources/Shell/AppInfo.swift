@@ -27,7 +27,8 @@ struct AppInfo: Equatable, Sendable {
 
 extension AppInfo: DependencyKey {
   /// The values in the app's Info.plist. Xcode writes the version and the
-  /// build there; `App/Config/Shared.xcconfig` writes the commit.
+  /// build there; `App/Config/Shared.xcconfig` writes the commit. A key
+  /// missing from Info.plist shows as `unknown`.
   static var liveValue: AppInfo {
     let plist = Bundle.main.infoDictionary ?? [:]
     func value(_ key: String) -> String {
