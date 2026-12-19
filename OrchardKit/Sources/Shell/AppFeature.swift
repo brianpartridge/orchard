@@ -10,14 +10,17 @@ import os
     /// The applet shown full screen. One applet is open at a time.
     var openApplet: OpenApplet?
     /// How many times the reducer has asked the host to change which applet
-    /// is open. Each request carries its number, and the host runs only one
-    /// that is newer than every request it ran before.
+    /// is open. Each request carries its number. The host runs only one that
+    /// is newer than every request it ran before, and the reducer takes a
+    /// result only from the newest request.
     var presentationChanges = 0
   }
 
   enum Action: ViewAction {
-    case appletOpened(AppletID)
-    case appletOpenFailed(AppletID)
+    /// The host opened the applet, in change number `change`.
+    case appletOpened(AppletID, change: Int)
+    /// The host could not open the applet of change number `change`.
+    case appletOpenFailed(change: Int)
     case launcher(LauncherFeature.Action)
     case view(View)
 
@@ -39,13 +42,17 @@ import os
     }
     Reduce { state, action in
       switch action {
-      case .appletOpened(let id):
+      case .appletOpened(let id, let change):
+        // A newer change has not run yet, or the host would have skipped this
+        // one. When it runs, it makes the host match the state.
+        guard change == state.presentationChanges else { return .none }
         state.openApplet = OpenApplet(id: id)
         return .none
 
-      case .appletOpenFailed:
-        // The state is exact here, so the host keeps only the applet on
-        // screen, if any.
+      case .appletOpenFailed(let change):
+        guard change == state.presentationChanges else { return .none }
+        // No newer change exists, so the state is exact: the host keeps only
+        // the applet on screen, if any.
         return closeAll(except: state.openApplet?.id, &state)
 
       case .launcher(.delegate(.open(let id))):
@@ -59,12 +66,12 @@ import os
                 host.closeAll(except: id)
                 // In the same main-actor turn, so the state never names an
                 // applet whose session the host has closed.
-                send(.appletOpened(id))
+                send(.appletOpened(id, change: change))
               } catch {
                 logger.error(
                   "Could not open \(id.rawValue, privacy: .public): \(String(describing: error), privacy: .public)"
                 )
-                send(.appletOpenFailed(id))
+                send(.appletOpenFailed(change: change))
               }
             }
           }
