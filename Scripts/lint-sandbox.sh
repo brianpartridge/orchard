@@ -12,8 +12,8 @@ sources="$root/OrchardKit/Sources"
 tests="$root/OrchardKit/Tests"
 app="$root/App"
 
-if [ ! -d "$sources" ]; then
-  echo "lint-sandbox: no OrchardKit/Sources yet; skipping"
+if [ ! -d "$sources" ] && [ ! -d "$app" ]; then
+  echo "lint-sandbox: no OrchardKit/Sources or App yet; skipping"
   exit 0
 fi
 

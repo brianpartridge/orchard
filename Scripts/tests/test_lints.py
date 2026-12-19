@@ -119,6 +119,22 @@ class LintSandbox(Tree):
         self.assertEqual(result.returncode, 0)
         self.assertIn("skipping", result.stdout)
 
+    def test_raw_defaults_in_an_app_with_no_sources_fail(self) -> None:
+        app_only = self.root.parent / "app-only"
+        (app_only / "App").mkdir(parents=True)
+        (app_only / "App/OrchardApp.swift").write_text("let defaults = UserDefaults.standard\n")
+        result = self.run_script(LINT_SANDBOX, str(app_only))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("App/OrchardApp.swift:1:", result.stdout)
+
+    def test_a_clean_app_with_no_sources_passes(self) -> None:
+        app_only = self.root.parent / "app-only"
+        (app_only / "App").mkdir(parents=True)
+        (app_only / "App/OrchardApp.swift").write_text("import SwiftUI\n")
+        result = self.run_script(LINT_SANDBOX, str(app_only))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("lint-sandbox: clean", result.stdout)
+
 
 class CheckDeps(Tree):
     def setUp(self) -> None:
