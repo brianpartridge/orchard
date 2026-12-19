@@ -205,9 +205,12 @@ final class AppletHost {
             logger.notice("The applet did not recognise a link")
             linkReports.report()
           },
-          requestNotificationPermission: {
+          requestNotificationPermission: { [badges] in
             do {
-              return try await notifications.requestAuthorization()
+              let granted = try await notifications.requestAuthorization()
+              // Counts set before the user said yes are not on the app icon yet.
+              if granted { badges.republish() }
+              return granted
             } catch {
               logger.error(
                 "Could not ask for notification permission: \(String(describing: error), privacy: .public)"

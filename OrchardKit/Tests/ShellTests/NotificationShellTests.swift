@@ -130,21 +130,37 @@ import Testing
     #expect(log.events.isEmpty)
   }
 
-  @Test func launchDoesNotAskForPermission() {
+  @Test func launchDoesNotAskForPermission() async {
+    // The shell's own store does not wait for its effects, so run them in a
+    // test store first. The recorders fail the test when anything asks.
+    let (store, listening) = await launchedStore()
+    await listening.cancel()
+    #expect(store.state.openApplet == nil)
+
+    // Its own recorder: the taps are one stream with one reader.
+    let launch = NotificationRecorder()
     let shell = withDependencies {
       $0.appletHost = host
-      $0.shellNotifications = notifications.client
+      $0.shellNotifications = launch.client
     } operation: {
       OrchardShell()
     }
     _ = shell.rootView
 
-    #expect(notifications.delegates == 1)
+    #expect(launch.delegates == 1)
+    #expect(launch.authorizationRequests == 0)
     #expect(notifications.authorizationRequests == 0)
     #expect(log.events.isEmpty)
   }
 
   @Test func anAppletAsksThroughTheShell() async throws {
+    let notifications = NotificationRecorder(grantsPermission: true)
+    let host = withDependencies {
+      $0.shellNotifications = notifications.client
+    } operation: {
+      Self.makeHost()
+    }
+
     let granted = try await host.withScope(of: "almanac") {
       @Dependency(\.appletContext) var context
       return await context.requestNotificationPermission()
@@ -152,6 +168,42 @@ import Testing
 
     #expect(granted)
     #expect(notifications.authorizationRequests == 1)
+  }
+
+  @Test func aGrantSetsTheBadgeAgain() async throws {
+    let notifications = NotificationRecorder(grantsPermission: true)
+    let host = withDependencies {
+      $0.shellNotifications = notifications.client
+    } operation: {
+      Self.makeHost()
+    }
+    let store = TestStore(initialState: AppFeature.State()) {
+      AppFeature()
+    } withDependencies: {
+      $0.appletHost = host
+      $0.currentPlatform = .iPhone
+      $0.shellNotifications = notifications.client
+      $0.scopeToShell()
+    }
+    let listening = await store.send(.launched)
+    await store.receive(\.badgeCountsChanged, [:])
+    try await host.withScope(of: "almanac") {
+      @Dependency(\.appletContext) var context
+      context.setBadgeCount(3)
+    }
+    await store.receive(\.badgeCountsChanged, ["almanac": 3]) {
+      $0.launcher.badgeCounts = ["almanac": 3]
+    }
+
+    // Before the grant, the system ignored the badge of 3.
+    _ = try await host.withScope(of: "almanac") {
+      @Dependency(\.appletContext) var context
+      return await context.requestNotificationPermission()
+    }
+
+    await store.receive(\.badgeCountsChanged, ["almanac": 3])
+    await listening.cancel()
+    #expect(notifications.badges == [0, 3, 3])
   }
 
   @Test func anAppletOpensTheSystemSettings() async throws {

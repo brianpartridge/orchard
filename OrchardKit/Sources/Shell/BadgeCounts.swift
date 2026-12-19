@@ -53,6 +53,18 @@ final class BadgeCounts: Sendable {
     }
   }
 
+  /// Gives the saved counts to every listener again, so the app sets its
+  /// badge again. The system ignores the badge until the user allows it, so
+  /// the shell calls this when the user does.
+  func republish() {
+    listeners.withValue { listeners in
+      let counts = store.value(forKey: Self.key, default: [String: Int]())
+      for continuation in listeners.continuations.values {
+        continuation.yield(counts)
+      }
+    }
+  }
+
   /// The app badge for `counts`: the sum of the counts of the applets in
   /// `known`. A count of an applet that this build does not have adds nothing.
   static func sum(of counts: [String: Int], among known: Set<String>) -> Int {

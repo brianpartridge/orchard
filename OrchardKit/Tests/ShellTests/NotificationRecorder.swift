@@ -14,10 +14,10 @@ final class NotificationRecorder: Sendable {
   private let calls = LockIsolated(Calls())
   private let taps: AsyncStream<NotificationTap>
   private let tapContinuation: AsyncStream<NotificationTap>.Continuation
-  /// What the permission prompt answers.
-  private let grantsPermission: Bool
+  /// What the permission prompt answers. With `nil`, a request fails the test.
+  private let grantsPermission: Bool?
 
-  init(grantsPermission: Bool = true) {
+  init(grantsPermission: Bool? = nil) {
     self.grantsPermission = grantsPermission
     (taps, tapContinuation) = AsyncStream.makeStream()
   }
@@ -43,7 +43,11 @@ final class NotificationRecorder: Sendable {
       taps: { self.taps },
       requestAuthorization: {
         self.calls.withValue { $0.authorizationRequests += 1 }
-        return self.grantsPermission
+        guard let granted = self.grantsPermission else {
+          reportIssue("Unexpected permission request")
+          return false
+        }
+        return granted
       },
       setBadgeCount: { count in self.calls.withValue { $0.badges.append(count) } },
       openSettings: { self.calls.withValue { $0.settingsOpened += 1 } }
