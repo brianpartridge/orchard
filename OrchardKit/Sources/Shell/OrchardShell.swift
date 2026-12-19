@@ -17,10 +17,20 @@ public struct OrchardShell {
     // never start from the shell's suite.
     @Dependency(\.appletHost) var host
     @Dependency(\.shellNotifications) var notifications
+    @Dependency(\.backgroundTasks) var backgroundTasks
     self.host = host
     // Before launch ends, or the system gives a cold-start tap to nobody.
     // Nothing here asks for permission: only an applet does.
     notifications.becomeDelegate()
+    // Before launch ends too, as the system requires. It reads only the
+    // manifests, so no applet opens.
+    let refresh = withDependencies {
+      $0.scopeToShell()
+    } operation: {
+      @Dependency(\.appletLogger) var logger
+      return BackgroundRefresh(host: host, tasks: backgroundTasks, logger: logger)
+    }
+    refresh.registerAll()
     let platform = AppletPlatform.current
     store = Store(initialState: AppFeature.State()) {
       AppFeature()
