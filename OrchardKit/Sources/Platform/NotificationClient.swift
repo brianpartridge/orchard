@@ -48,14 +48,18 @@ public struct NotificationClient: Sendable {
     center: SystemNotificationCenter,
     turn: NotificationTurn
   ) -> NotificationClient {
-    NotificationClient(
-      scope: Scope(
-        id: manifest.id,
-        budget: max(0, manifest.notificationBudget),
-        center: center,
-        turn: turn
-      )
-    )
+    live(id: manifest.id, budget: manifest.notificationBudget, center: center, turn: turn)
+  }
+
+  /// The notifications of the applet `id`, with `budget`, on `center`. This
+  /// also works for an applet that is not in this build.
+  static func live(
+    id: AppletID,
+    budget: Int,
+    center: SystemNotificationCenter,
+    turn: NotificationTurn
+  ) -> NotificationClient {
+    NotificationClient(scope: Scope(id: id, budget: max(0, budget), center: center, turn: turn))
   }
 
   /// A client that belongs to no applet. Every call reports an issue and throws.

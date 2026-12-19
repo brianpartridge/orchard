@@ -31,6 +31,51 @@ import Testing
     #expect(try zipEntries(at: archive) == ["garden/garden.sqlite": Data("seeds".utf8)])
   }
 
+  @Test func copiesAQuarantineEntryAndZipsTheCopy() throws {
+    let paths = AppletPaths(id: appletID("garden"), roots: roots)
+    try makeFile("garden.sqlite", in: paths.sandbox, text: "seeds")
+    let moved = try withDependencies {
+      $0.date.now = movedAt
+    } operation: {
+      try Quarantine(paths: paths).moveSandbox(reason: "Moved aside in Settings.")
+    }
+    let entry = try #require(QuarantineInventory(roots: roots).entries().first)
+    let record = try Data(contentsOf: moved.appending(component: QuarantineRecord.fileName))
+    let exporter = makeExporter()
+
+    let copy = try exporter.copyEntry(entry)
+    let archive = try exporter.archive(copy)
+
+    #expect(archive.lastPathComponent == "garden-quarantine-20261212T081000Z.zip")
+    #expect(
+      try zipEntries(at: archive) == [
+        "garden/data/garden.sqlite": Data("seeds".utf8),
+        "garden/reason.json": record,
+      ]
+    )
+    // The entry is as it was.
+    #expect(
+      try fileTree(at: moved) == [
+        "data/garden.sqlite": "seeds",
+        "reason.json": String(decoding: record, as: UTF8.self),
+      ]
+    )
+  }
+
+  @Test func aMissingEntryHasNothingToExport() throws {
+    let entry = QuarantineEntry(
+      applet: appletID("garden"),
+      name: "20261212T081000Z",
+      url: AppletPaths(id: appletID("garden"), roots: roots).quarantine.appending(
+        component: "20261212T081000Z"
+      ),
+      record: nil,
+      byteCount: nil
+    )
+
+    #expect(throws: SandboxExportError.nothingToExport) { try makeExporter().copyEntry(entry) }
+  }
+
   @Test(arguments: ["sandbox", "Applets folder"])
   func refusesALinkedSandbox(link: String) throws {
     let outside = roots.applicationSupport.appending(component: "Outside", directoryHint: .isDirectory)

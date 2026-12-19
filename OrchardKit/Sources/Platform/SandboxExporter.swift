@@ -40,39 +40,80 @@ public struct SandboxExporter: Sendable {
       throw SandboxExportError.nothingToExport
     }
     let madeAt = now
+    let folder = try makeExportFolder()
+    let copy = folder.appending(component: id.rawValue, directoryHint: .isDirectory)
+    try FileManager.default.copyItem(at: paths.sandbox, to: copy)
+    return SandboxCopy(
+      id: id,
+      directory: copy,
+      madeAt: madeAt,
+      archiveName: "\(id.rawValue)-\(madeAt.formatted(Quarantine.timestampStyle)).zip"
+    )
+  }
+
+  /// Copies the quarantine entry `entry`, with its `data/`, its
+  /// `reason.json` and every other file as it is, to a new folder in the
+  /// temporary root.
+  ///
+  /// Only a move aside writes to an entry, and it makes a new one, so the
+  /// caller needs to stop nothing first.
+  ///
+  /// - Throws: ``SandboxExportError/nothingToExport`` when the entry is not
+  ///   there, ``SandboxExportError/linked`` when it is a symbolic link, or the
+  ///   error of the copy.
+  public func copyEntry(_ entry: QuarantineEntry) throws -> SandboxCopy {
+    guard !isSymbolicLink(entry.url) else { throw SandboxExportError.linked }
+    guard FileManager.default.fileExists(atPath: entry.url.path(percentEncoded: false)) else {
+      throw SandboxExportError.nothingToExport
+    }
+    let madeAt = now
+    let folder = try makeExportFolder()
+    let copy = folder.appending(component: entry.applet.rawValue, directoryHint: .isDirectory)
+    try FileManager.default.copyItem(at: entry.url, to: copy)
+    return SandboxCopy(
+      id: entry.applet,
+      directory: copy,
+      madeAt: madeAt,
+      archiveName: "\(entry.applet.rawValue)-quarantine-\(entry.name).zip"
+    )
+  }
+
+  /// Zips `copy` into one file beside it: `<id>-<timestamp>.zip` for a
+  /// sandbox, `<id>-quarantine-<entry name>.zip` for a quarantine entry.
+  /// Inside the zip, every file is below a folder named for the applet.
+  ///
+  /// - Returns: The zip.
+  public func archive(_ copy: SandboxCopy) throws -> URL {
+    let destination = copy.directory.deletingLastPathComponent().appending(component: copy.archiveName)
+    try ZipWriter(timeZone: timeZone).zip(copy.directory, to: destination)
+    return destination
+  }
+
+  /// Creates `tmp/Exports/<uuid>/`, the new folder of one export.
+  private func makeExportFolder() throws -> URL {
     let folder = roots.temporary.appending(
       components: Self.exportsFolder,
       uuid().uuidString,
       directoryHint: .isDirectory
     )
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let copy = folder.appending(component: id.rawValue, directoryHint: .isDirectory)
-    try FileManager.default.copyItem(at: paths.sandbox, to: copy)
-    return SandboxCopy(id: id, directory: copy, madeAt: madeAt)
-  }
-
-  /// Zips `copy` into one file beside it, `<id>-<timestamp>.zip`. Inside the
-  /// zip, every file is below a folder named for the applet.
-  ///
-  /// - Returns: The zip.
-  public func archive(_ copy: SandboxCopy) throws -> URL {
-    let name = "\(copy.id.rawValue)-\(copy.madeAt.formatted(Quarantine.timestampStyle)).zip"
-    let destination = copy.directory.deletingLastPathComponent().appending(component: name)
-    try ZipWriter(timeZone: timeZone).zip(copy.directory, to: destination)
-    return destination
+    return folder
   }
 
   /// The folder in the temporary root that holds every export.
   static let exportsFolder = "Exports"
 }
 
-/// A copy of an applet's sandbox, made by ``SandboxExporter/copySandbox(of:)``.
+/// A copy of an applet's sandbox, made by ``SandboxExporter/copySandbox(of:)``,
+/// or of a quarantine entry, made by ``SandboxExporter/copyEntry(_:)``.
 public struct SandboxCopy: Equatable, Sendable {
   public let id: AppletID
-  /// The copy of the sandbox directory, named for the applet.
+  /// The copy, named for the applet.
   public let directory: URL
-  /// When the copy was made. The zip's name has it.
+  /// When the copy was made.
   public let madeAt: Date
+  /// The file name of the zip.
+  let archiveName: String
 }
 
 public enum SandboxExportError: Error, Equatable, Sendable {

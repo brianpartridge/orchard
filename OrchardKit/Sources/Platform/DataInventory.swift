@@ -48,34 +48,34 @@ public struct DataInventory: Sendable {
     }
     return sandboxes.sorted { $0.id.rawValue < $1.id.rawValue }
   }
+}
 
-  /// The sum of the sizes of the files and symbolic links below `directory`,
-  /// as the file system records them. The enumerator does not follow
-  /// symbolic links, and a link's size is the length of its own target path.
-  private func byteCount(below directory: URL) throws -> Int64 {
-    let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
-    var failure: (any Error)?
-    guard
-      let enumerator = FileManager.default.enumerator(
-        at: directory,
-        includingPropertiesForKeys: keys,
-        options: [],
-        errorHandler: { _, error in
-          failure = error
-          return false
-        }
-      )
-    else { throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: directory]) }
-    var total: Int64 = 0
-    for case let url as URL in enumerator {
-      let values = try url.resourceValues(forKeys: Set(keys))
-      if values.isRegularFile == true || values.isSymbolicLink == true {
-        total += Int64(values.fileSize ?? 0)
+/// The sum of the sizes of the files and symbolic links below `directory`,
+/// as the file system records them. It opens no file. The enumerator does not
+/// follow symbolic links, and a link's size is the length of its own target path.
+func byteCount(below directory: URL) throws -> Int64 {
+  let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
+  var failure: (any Error)?
+  guard
+    let enumerator = FileManager.default.enumerator(
+      at: directory,
+      includingPropertiesForKeys: keys,
+      options: [],
+      errorHandler: { _, error in
+        failure = error
+        return false
       }
+    )
+  else { throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: directory]) }
+  var total: Int64 = 0
+  for case let url as URL in enumerator {
+    let values = try url.resourceValues(forKeys: Set(keys))
+    if values.isRegularFile == true || values.isSymbolicLink == true {
+      total += Int64(values.fileSize ?? 0)
     }
-    if let failure { throw failure }
-    return total
   }
+  if let failure { throw failure }
+  return total
 }
 
 /// Why the sandboxes could not be listed.

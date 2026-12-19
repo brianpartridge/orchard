@@ -5,7 +5,9 @@ import Foundation
 ///
 /// Each move makes one entry, `Quarantine/<id>/<timestamp>/`, that holds the
 /// moved data in `data/` and a `reason.json` beside it. `data/` has the same
-/// layout as the sandbox. Nothing here deletes or overwrites a file.
+/// layout as the sandbox. When Settings moves all the applet's data aside,
+/// the entry also holds `settings.plist`, the values of its key-value suite.
+/// Nothing here deletes or overwrites a file.
 ///
 /// `reason.json` is written before the move, so every entry has a readable
 /// record, and a move that throws has left the data where it was. An entry
@@ -26,6 +28,16 @@ public struct Quarantine: Sendable {
   /// - Returns: The new entry.
   @discardableResult
   public func moveSandbox(reason: String) throws -> URL {
+    try moveSandbox(reason: reason, settings: [:])
+  }
+
+  /// Moves the whole sandbox directory aside, with a copy of `settings`, the
+  /// values of the applet's key-value suite, in `settings.plist` beside
+  /// `data/`. With no settings, the entry has no `settings.plist`.
+  ///
+  /// The copy is written before the move, so a move that throws has left the
+  /// sandbox where it was. The caller clears the suite only after this returns.
+  func moveSandbox(reason: String, settings: [String: Any]) throws -> URL {
     guard FileManager.default.fileExists(atPath: paths.sandbox.path(percentEncoded: false)) else {
       throw QuarantineError.nothingToMove
     }
@@ -35,6 +47,10 @@ public struct Quarantine: Sendable {
       QuarantineRecord(applet: paths.id.rawValue, reason: reason, movedAt: movedAt, item: nil),
       in: entry
     )
+    if !settings.isEmpty {
+      let data = try PropertyListSerialization.data(fromPropertyList: settings, format: .xml, options: 0)
+      try data.write(to: entry.appending(component: Self.settingsFile), options: .withoutOverwriting)
+    }
     try FileManager.default.moveItem(at: paths.sandbox, to: entry.appending(component: Self.dataFolder))
     return entry
   }
@@ -69,6 +85,9 @@ public struct Quarantine: Sendable {
   }
 
   static let dataFolder = "data"
+
+  /// The copy of the applet's key-value suite in an entry, as a property list.
+  static let settingsFile = "settings.plist"
 
   /// `20261212T081000Z`, in UTC.
   static let timestampStyle = Date.ISO8601FormatStyle(
