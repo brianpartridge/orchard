@@ -198,6 +198,30 @@ import os
     #expect(!exists(sandbox("seeds")))
   }
 
+  @Test func anExpiredRunNeverReportsSuccess() async {
+    let run = RunRecorder()
+    let outcome = RunOutcome(run.run)
+
+    // The system ends the run after the work succeeded, before the report.
+    outcome.expire()
+    outcome.finish(true)
+    await run.waitUntilComplete()
+
+    #expect(run.results == [false])
+  }
+
+  @Test func aRunReportsOnce() async {
+    let run = RunRecorder()
+    let outcome = RunOutcome(run.run)
+
+    outcome.finish(true)
+    outcome.expire()
+    outcome.finish(false)
+    await run.waitUntilComplete()
+
+    #expect(run.results == [true])
+  }
+
   @Test func aRunForAnUnknownAppletFails() async {
     let host = makeHost()
     let refresh = makeRefresh(host: host, tasks: BackgroundTaskRecorder(log: log))

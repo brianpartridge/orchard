@@ -1,4 +1,5 @@
 import AppletKit
+import ComposableArchitecture
 @_spi(AppletHost) import Platform
 import os
 
@@ -50,43 +51,44 @@ final class BackgroundRefresh {
   ///
   /// It is `nonisolated` because the system calls it on a queue of its own.
   /// The work runs in an unstructured task, because the system's call cannot
-  /// wait, and the run's expiration handler cancels it.
+  /// wait, and the run's expiration handler cancels it. The expiration handler
+  /// runs on the system's queue, so `RunOutcome` decides what the run reports.
   nonisolated func launcher(
     applet id: AppletID,
     task: String,
     identifier: String
   ) -> @Sendable (BackgroundRun) -> Void {
     { [self] run in
+      let outcome = RunOutcome(run)
       let work = Task { @MainActor in
-        await self.perform(run, applet: id, task: task, identifier: identifier)
+        outcome.finish(await self.perform(applet: id, task: task, identifier: identifier))
       }
-      run.setExpirationHandler { work.cancel() }
+      run.setExpirationHandler {
+        outcome.expire()
+        work.cancel()
+      }
     }
   }
 
   /// One run: plans the next run first, so that a run that fails or expires
   /// still has a next one, then does the applet's work in its scope.
-  private func perform(
-    _ run: BackgroundRun,
-    applet id: AppletID,
-    task: String,
-    identifier: String
-  ) async {
+  ///
+  /// - Returns: Whether the work succeeded.
+  private func perform(applet id: AppletID, task: String, identifier: String) async -> Bool {
     await Self.plan(identifier, tasks: tasks, logger: logger)
     do {
       // A run that ended while it planned does not open the applet.
       try Task.checkCancellation()
       try await host.refresh(id, task: task)
-      try Task.checkCancellation()
-      run.complete(true)
+      return true
     } catch is CancellationError {
       logger.notice("The system ended the background task \(identifier, privacy: .public)")
-      run.complete(false)
+      return false
     } catch {
       logger.error(
         "The background task \(identifier, privacy: .public) failed: \(String(describing: error), privacy: .public)"
       )
-      run.complete(false)
+      return false
     }
   }
 
@@ -99,6 +101,45 @@ final class BackgroundRefresh {
       logger.error(
         "Could not plan the background task \(identifier, privacy: .public): \(String(describing: error), privacy: .public)"
       )
+    }
+  }
+}
+
+/// What one run reports to the system, decided once.
+///
+/// The system calls the expiration handler on a queue of its own, while the
+/// work ends on the main actor. One lock orders the two: a run that expired
+/// before it ended reports failure, and a run reports only once. The run is
+/// told inside the lock, so an expiry cannot fall between the decision and the
+/// report.
+final class RunOutcome: Sendable {
+  private enum State {
+    case running
+    case expired
+    case reported
+  }
+
+  private let run: BackgroundRun
+  private let state = LockIsolated(State.running)
+
+  init(_ run: BackgroundRun) {
+    self.run = run
+  }
+
+  /// Records that the system ended the run. After the report it does nothing.
+  func expire() {
+    state.withValue { state in
+      if state == .running { state = .expired }
+    }
+  }
+
+  /// Reports the end of the run: `success`, unless the run expired first.
+  /// Only the first call reports.
+  func finish(_ success: Bool) {
+    state.withValue { state in
+      guard state != .reported else { return }
+      run.complete(success && state == .running)
+      state = .reported
     }
   }
 }
