@@ -20,12 +20,13 @@ import os
   }
 
   /// A host that knows the test applets, with storage in `roots`.
-  func makeHost() -> AppletHost {
+  func makeHost(afterSeeds: @escaping @Sendable () -> Void = {}) -> AppletHost {
     withDependencies {
       $0.storageRoots = roots
       $0.uuid = .incrementing
       $0.hostLog = log
       $0.refreshStarted = RefreshStarted(continuation: startedContinuation)
+      $0.afterSeeds = AfterSeeds(action: afterSeeds)
     } operation: {
       AppletHost {
         [
@@ -198,25 +199,25 @@ import os
     #expect(!exists(sandbox("seeds")))
   }
 
-  @Test func anExpiredRunNeverReportsSuccess() async {
+  @Test func aRunThatEndsAfterItsWorkSucceededReportsFailure() async {
     let run = RunRecorder()
-    let outcome = RunOutcome(run.run)
+    // The system ends the run once the work has succeeded, before the report.
+    let host = makeHost { run.expire() }
+    let refresh = makeRefresh(host: host, tasks: BackgroundTaskRecorder(log: log))
 
-    // The system ends the run after the work succeeded, before the report.
-    outcome.expire()
-    outcome.finish(true)
+    launch("seeds", in: refresh, run: run)
     await run.waitUntilComplete()
 
+    #expect(log.events.last == "refresh seeds: refresh")
     #expect(run.results == [false])
   }
 
-  @Test func aRunReportsOnce() async {
+  @Test func anExpiryAfterTheReportChangesNothing() async {
     let run = RunRecorder()
     let outcome = RunOutcome(run.run)
 
     outcome.finish(true)
     outcome.expire()
-    outcome.finish(false)
     await run.waitUntilComplete()
 
     #expect(run.results == [true])
@@ -260,8 +261,10 @@ private enum SeedsApplet: Applet {
     @Dependency(\.hostLog) var log
     @Dependency(\.appletContext) var context
     @Dependency(\.appletFiles) var files
+    @Dependency(\.afterSeeds) var after
     log.record("refresh seeds: \(task)")
     try files.write(Data(context.id().rawValue.utf8), to: "refreshed.txt")
+    after.action()
   }
 }
 
@@ -341,9 +344,23 @@ extension RefreshStarted: TestDependencyKey {
   }
 }
 
+/// What happens after Seeds' refresh did its work, before it returns.
+private struct AfterSeeds: Sendable {
+  let action: @Sendable () -> Void
+}
+
+extension AfterSeeds: TestDependencyKey {
+  static var testValue: AfterSeeds { AfterSeeds {} }
+}
+
 extension DependencyValues {
   fileprivate var refreshStarted: RefreshStarted {
     get { self[RefreshStarted.self] }
     set { self[RefreshStarted.self] = newValue }
+  }
+
+  fileprivate var afterSeeds: AfterSeeds {
+    get { self[AfterSeeds.self] }
+    set { self[AfterSeeds.self] = newValue }
   }
 }

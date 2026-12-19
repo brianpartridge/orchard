@@ -109,9 +109,9 @@ final class BackgroundRefresh {
 ///
 /// The system calls the expiration handler on a queue of its own, while the
 /// work ends on the main actor. One lock orders the two: a run that expired
-/// before it ended reports failure, and a run reports only once. The run is
-/// told inside the lock, so an expiry cannot fall between the decision and the
-/// report.
+/// before it ended reports failure, and a run reports only once. The system is
+/// told outside the lock, so its expiration queue never waits on a call into
+/// the system.
 final class RunOutcome: Sendable {
   private enum State {
     case running
@@ -136,10 +136,11 @@ final class RunOutcome: Sendable {
   /// Reports the end of the run: `success`, unless the run expired first.
   /// Only the first call reports.
   func finish(_ success: Bool) {
-    state.withValue { state in
-      guard state != .reported else { return }
-      run.complete(success && state == .running)
-      state = .reported
+    let report: Bool? = state.withValue { state in
+      guard state != .reported else { return nil }
+      defer { state = .reported }
+      return success && state == .running
     }
+    if let report { run.complete(report) }
   }
 }
