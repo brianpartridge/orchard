@@ -31,7 +31,8 @@ import Testing
     try await GitRepos.git(["-C", directory.path] + arguments)
   }
 
-  /// Pushes a commit that writes `text` into `file` onto a branch of the remote.
+  /// Makes a commit in the remote that writes `text` into `file`, on top of a branch, as if
+  /// another clone pushed it.
   /// - Returns: The commit.
   @discardableResult
   private func push(_ file: String, _ text: String, onto branch: String) async throws -> String {

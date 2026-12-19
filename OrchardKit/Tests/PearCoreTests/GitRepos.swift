@@ -60,7 +60,7 @@ struct GitRepos {
 
   /// Makes a commit after the tip of `branch` in the remote that writes each file, and moves the
   /// branch to it, as a push from another clone does. It is one process of `git fast-import`,
-  /// where a commit in a clone and `git push` start ten.
+  /// not a commit in a clone and `git push`.
   /// - Returns: The commit.
   @discardableResult
   func commit(writing files: [String: String], onto branch: String) async throws -> String {
