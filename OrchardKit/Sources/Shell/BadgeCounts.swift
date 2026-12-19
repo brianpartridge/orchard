@@ -13,8 +13,8 @@ import os
 /// An applet sets its count through its `AppletContext`, from any isolation.
 /// The counts are saved at once, so the app badge is the right sum after a
 /// launch, before any applet opens. Each listener of ``changes()`` gets the
-/// counts when it starts, after each change, and again when the user allows
-/// notifications.
+/// counts when it starts, after each change that is saved, and again when the
+/// user allows notifications.
 final class BadgeCounts: Sendable {
   /// The key of the counts in the shell's suite.
   static let key = "badges.v1"
