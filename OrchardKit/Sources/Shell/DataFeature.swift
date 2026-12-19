@@ -18,8 +18,10 @@ import os
     /// Whether the last load could not list the quarantine. Its entries are
     /// then unknown, not missing, and the lines of an earlier load stay.
     var quarantineIsUnreadable = false
-    /// The number of loads started. Only the lists of the last one show, so
-    /// an older load that ends late cannot bring back data that moved aside.
+    /// The number of loads started. Each new load cancels the one before it;
+    /// this number is the backstop behind that cancellation. `rowsLoaded`
+    /// drops the lists of an older load, so one that ends late cannot bring
+    /// back data that moved aside, and a test can show it without timing.
     var loads = 0
     @Presents var alert: AlertState<Action.Alert>?
   }
@@ -169,9 +171,8 @@ import os
     }
   }
 
-  /// Starts a new load, which reads the sandboxes and the quarantine entries,
-  /// Only the lists of the newest load show: an older load is cancelled, and
-  /// its lists are dropped by their number if they still arrive.
+  /// Starts a new load, which reads the sandboxes and the quarantine entries.
+  /// It cancels the load before it, so only the lists of the newest load show.
   private func load(_ state: inout State) -> Effect<Action> {
     state.loads += 1
     return .run { [host, logger, roots, load = state.loads] send in
