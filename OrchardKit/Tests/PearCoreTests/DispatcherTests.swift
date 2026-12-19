@@ -130,11 +130,22 @@ import Testing
     }
 
     #expect(plan([ticket], [noRunner()], ciRestarts: [restarted(["test"])]) == [])
-    #expect(plan([ticket], [both], ciRestarts: [restarted(["lint"])]) == [restart(["test"])])
+    // `--failed` would start `lint` a second time.
+    #expect(plan([ticket], [both], ciRestarts: [restarted(["lint"])]) == [])
   }
 
   @Test func aJobCancelledAfterItStartedWaitsForTheOwner() {
+    // `--failed` would also start `lint`, which GitHub cancelled at the time limit.
+    let mixed = noRunner { $0.checks["lint"] = .cancelled }
+
     #expect(plan([ticket], [noRunner { $0.jobsWithoutRunner = [:] }]) == [])
+    #expect(plan([ticket], [mixed]) == [])
+  }
+
+  /// GitHub refuses `--failed` while the run goes on.
+  @Test func waitsUntilTheOtherJobEnded() {
+    #expect(plan([ticket], [noRunner { $0.checks["lint"] = .pending }]) == [])
+    #expect(plan([ticket], [noRunner { $0.checks["lint"] = nil }]) == [])
   }
 
   @Test func aNewCommitCanRestartAgain() {

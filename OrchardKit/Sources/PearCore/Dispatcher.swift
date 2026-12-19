@@ -381,11 +381,17 @@ private struct Planner {
     return true
   }
 
-  /// Starts each CI job again that GitHub cancelled before its first step, because it had no
-  /// runner. Only when no job failed, because then the shepherd pushes, and the push starts CI.
-  /// pear does it once for each job and head commit. After that, the PR waits for the owner.
+  /// Starts the CI jobs again that GitHub cancelled before their first step, because it had no
+  /// runner. pear does it once for each job and head commit. After that, the PR waits for the owner.
+  ///
+  /// `--failed` starts every failed and cancelled job of the run, and GitHub refuses it while the
+  /// run goes on. So pear waits until `lint` and `test` both ended, and restarts only when none
+  /// failed and each cancelled one is a job without a runner that pear did not restart for this
+  /// commit. After a failure, the shepherd pushes a repair, and the push starts CI again.
   mutating func restartJobsWithoutRunner(_ ticket: Ticket, _ pullRequest: PullRequest) {
-    guard restarting[pullRequest.number] == nil, CheckState.ci(pullRequest.checks) == .cancelled,
+    let ci = ["lint", "test"].map { pullRequest.checks[$0] }
+    guard restarting[pullRequest.number] == nil,
+      ci.allSatisfy({ $0 == .success || $0 == .cancelled }), ci.contains(.cancelled),
       !blocked.contains(ticket.number), !has(Label.needsBrian, ticket, pullRequest),
       !has(Label.stuck, ticket, pullRequest)
     else { return }
@@ -393,11 +399,11 @@ private struct Planner {
       ciRestarts.filter { $0.pullRequest == pullRequest.number && $0.sha == pullRequest.headSHA }
         .flatMap(\.jobs)
     )
-    let jobs = pullRequest.jobsWithoutRunner.filter { name, _ in
-      pullRequest.checks[name] == .cancelled && !earlier.contains(name)
-    }
+    let cancelled = ["lint", "test"].filter { pullRequest.checks[$0] == .cancelled }
+    guard cancelled.allSatisfy({ pullRequest.jobsWithoutRunner[$0] != nil && !earlier.contains($0) })
+    else { return }
+    let jobs = pullRequest.jobsWithoutRunner.filter { name, _ in cancelled.contains(name) }
     restarting[pullRequest.number] = Set(jobs.keys)
-    // `--failed` starts every failed and cancelled job of the run, so a run gets one restart.
     for (run, jobs) in Dictionary(grouping: jobs, by: \.value).sorted(by: { $0.key < $1.key }) {
       actions.append(
         .restartCIJobs(
