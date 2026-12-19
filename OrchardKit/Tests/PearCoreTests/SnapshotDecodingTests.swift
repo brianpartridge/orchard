@@ -5,7 +5,8 @@ import Testing
 
 /// `Fixtures/snapshot.json` is recorded from the live repo. #7, #11 and #62 are real.
 /// #12 and #64 are copies of #11 and #62, with values that the real ones do not have.
-/// The commits of `defaultBranchRef`, `newestTickets` and the authors are written by hand.
+/// The commits of `defaultBranchRef`, `newestTickets` and the authors are written by hand, and so
+/// are `inbox`, `merged` and the `labelEvents` of the issues.
 @Suite struct SnapshotDecodingTests {
   @Test func decodesTicketFieldsFromTheProject() throws {
     let ticket = try #require(recordedSnapshot().tickets.first)
@@ -25,6 +26,10 @@ import Testing
 
   @Test func findsTheNewestCommitOfPear() throws {
     #expect(try recordedSnapshot().newestPearCommit == "0ad97c42a663f70f911f71601fa023e39b5553b0")
+  }
+
+  @Test func readsTheCommitOfMain() throws {
+    #expect(try recordedSnapshot().mainCommit == "24eacba09ad7d208563a9b628f0c8118dca67e76")
   }
 
   @Test func decodesChecksAndStatusesOnTheHeadCommit() throws {
@@ -239,11 +244,97 @@ import Testing
       replacing: #""robotIssues":{"pageInfo":{"hasNextPage":false},"nodes":[]}"#,
       with: #"""
         "robotIssues":{"nodes":[{"number":8,"title":"","body":"","labels":{"nodes":[{"name":"ticket"}]},
-        "assignees":{"nodes":[]},"blockedBy":{"nodes":[]},"projectItems":{"nodes":[]},"comments":{"nodes":[]}}]}
+        "assignees":{"nodes":[]},"blockedBy":{"nodes":[]},"projectItems":{"nodes":[]},"comments":{"nodes":[]},
+        "labelEvents":{"nodes":[]}}]}
         """#
     )
 
     #expect(snapshot.tickets.map(\.number) == [8, 11, 12])
+  }
+
+  @Test func decodesTheIdeasOfTheInbox() throws {
+    let snapshot = try recordedSnapshot()
+
+    #expect(
+      snapshot.ideas == [
+        Idea(
+          number: 3,
+          title: "A counter for coffee",
+          labels: ["needs:brian"],
+          comments: [
+            Ticket.Comment(
+              author: "pear-robot",
+              createdAt: Date(timeIntervalSince1970: 1_797_109_200),
+              body: "1. One counter?"
+            )
+          ],
+          status: .shaping
+        )
+      ]
+    )
+    #expect(!snapshot.hasMoreIdeas)
+  }
+
+  @Test func saysWhenTheInboxHasMore() throws {
+    let snapshot = try recordedSnapshot(replacing: #""hasNextPage":false"#, with: #""hasNextPage":true"#)
+
+    #expect(snapshot.hasMoreIdeas)
+    #expect(snapshot.ideas.map(\.isCutOff) == [true])
+  }
+
+  /// #72 only changes a plan, and #73 is the PR of a ticket.
+  /// From both searches, the oldest change first.
+  @Test func findsTheMergedSpecsAndPlans() throws {
+    let snapshot = try recordedSnapshot()
+
+    #expect(
+      snapshot.mergedDocuments == [
+        MergedDocument(number: 70, kind: .spec, labels: [], comments: []),
+        MergedDocument(number: 71, kind: .plan, labels: [], comments: []),
+        MergedDocument(number: 74, kind: .plan, labels: ["docs"], comments: [], isCutOff: true),
+      ]
+    )
+  }
+
+  /// The cut-off files of #72 can hide a new plan, so it stays, and pear leaves it alone. #70 and
+  /// #71 show their document, and #73 is the PR of a ticket.
+  @Test func keepsAMergeWhoseFilesAreCutOff() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""files":{"nodes":["#,
+      with: #""files":{"pageInfo":{"hasNextPage":true},"nodes":["#
+    )
+
+    #expect(
+      snapshot.mergedDocuments == [
+        MergedDocument(number: 70, kind: .spec, labels: [], comments: []),
+        MergedDocument(number: 71, kind: .plan, labels: [], comments: []),
+        MergedDocument(number: 72, kind: .plan, labels: [], comments: [], isCutOff: true),
+        MergedDocument(number: 74, kind: .plan, labels: ["docs"], comments: [], isCutOff: true),
+      ]
+    )
+    let waiting = snapshot.summary.split(separator: "\n").suffix(2).map(String.init)
+    let line = { (number: Int) in
+      "Merged PR #\(number) waits for you: GitHub cut off its labels or files, so pear leaves it alone."
+        + " Remove labels until it has 20 or fewer, or start the planner by hand."
+    }
+    #expect(waiting == [line(72), line(74)])
+  }
+
+  @Test func decodesTheEpicsWithWhoAddedALabel() throws {
+    let epic = try #require(recordedSnapshot().epics.first)
+
+    #expect(epic.number == 7)
+    #expect(epic.status == .design)
+    #expect(
+      epic.labelEvents == [
+        PullRequest.LabelEvent(
+          kind: .added,
+          label: "approved:design",
+          actor: "brianpartridge",
+          createdAt: Date(timeIntervalSince1970: 1_797_105_600)
+        )
+      ]
+    )
   }
 
   @Test func ignoresThePullRequestsInOtherRepos() throws {

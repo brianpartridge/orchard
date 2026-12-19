@@ -7,7 +7,7 @@ struct Pear: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "pear",
     abstract: "Runs the Pear Programming workers on this Mac.",
-    subcommands: [TickCommand.self, Status.self, RunWorker.self]
+    subcommands: [TickCommand.self, Status.self, SettingsCommand.self, RunWorker.self]
   )
 }
 
@@ -17,26 +17,17 @@ struct TickCommand: AsyncParsableCommand {
     abstract: "Takes the next steps once. launchd runs it every 5 minutes."
   )
 
-  @Flag(help: "Show the steps and change nothing.") var dryRun = false
+  @Flag(help: "Show the settings and the steps, and change nothing.") var dryRun = false
   @Flag(help: "Start workers also at the usage limit of Claude, or when the reserve for the owner is used.")
   var ignoreUsageLimit = false
-  @Option(
-    help: "How many tickets pear works on at the same time. A ticket that waits for the owner does not count."
-  )
-  var workerCount = PearConfig().workingTickets
-
-  func validate() throws {
-    let open = PearConfig().openTickets
-    guard (1...open).contains(workerCount) else {
-      throw ValidationError("--worker-count must be from 1 to \(open), the limit of open tickets.")
-    }
-  }
 
   func run() async throws {
     guard let pear = Bundle.main.executableURL else { throw CocoaError(.fileNoSuchFile) }
     do {
-      try await Tick.live(pear: pear, ignoresUsageLimit: ignoreUsageLimit, workerCount: workerCount)
-        .run(isDryRun: dryRun)
+      try await Tick.live(pear: pear, ignoresUsageLimit: ignoreUsageLimit).run(isDryRun: dryRun)
+    } catch is PearSettings.Problem {
+      // The tick printed the problem first, before it acted as in mode stop.
+      throw ExitCode.failure
     } catch {
       print("\(Date().formatted(.iso8601)) The tick failed: \(error)")
       throw ExitCode.failure
@@ -70,14 +61,40 @@ struct Status: AsyncParsableCommand {
   @Flag(help: "Print the data of www/status.json, with the tickets and PRs of now.") var json = false
 
   func run() async throws {
-    var snapshot = try await GitHubClient.live().snapshot()
-    snapshot.prReviewer = PRReviewerSetting(file: PearFolder().settings)
+    let settings = PearSettings.read(file: PearFolder().settings)
+    let snapshot = try await GitHubClient.live().snapshot()
     guard !json else {
-      let status = StatusReport().current(snapshot: snapshot, now: Date())
+      let status = StatusReport().current(snapshot: snapshot, settings: settings, now: Date())
       print(String(decoding: try StatusFile.encoder.encode(status), as: UTF8.self))
       return
     }
+    print(PearSettings.line(settings))
     print(snapshot.summary)
     for line in Retirement.statusLines(folder: PearFolder()) { print(line) }
+  }
+}
+
+struct SettingsCommand: AsyncParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "settings",
+    abstract: "Shows the owner's settings in ~/Development/pear/settings.json, or why pear cannot use them."
+  )
+
+  @Flag(help: "Write the file with mode pause, only when no file exists. It never writes over a file.")
+  var create = false
+
+  func run() async throws {
+    let file = PearFolder().settings
+    guard create else {
+      let settings = PearSettings.read(file: file)
+      print(PearSettings.line(settings))
+      if case .failure = settings { throw ExitCode.failure }
+      return
+    }
+    guard try PearSettings.create(file: file) else {
+      print("\(file.path) exists, so pear did not change it.")
+      throw ExitCode.failure
+    }
+    print("pear wrote \(file.path) with mode pause. Set mode to run to start pear.")
   }
 }

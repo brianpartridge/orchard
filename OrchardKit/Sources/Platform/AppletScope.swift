@@ -2,9 +2,11 @@ import AppletKit
 import Dependencies
 import Foundation
 import Sharing
+import os
 
 extension DependencyValues {
-  /// Gives every storage client and the logger to the applet `id`.
+  /// Gives every storage client and the logger to the applet `id`. The shell
+  /// passes the applet's manifest instead, which adds its notifications.
   ///
   /// Its files are rooted at its sandbox directory in `storageRoots`, its
   /// key-value store and `@Shared(.appStorage)` use its suite, its keychain
@@ -28,6 +30,41 @@ extension DependencyValues {
       scoped.defaultAppStorage = defaults
       scoped.keychain = .live(id: id, backend: values.keychainBackend)
       return scoped
+    }
+  }
+
+  /// Gives every client of ``scope(to:)`` and the notification client to the
+  /// applet that `manifest` describes. Its notifications keep to its id and
+  /// its manifest's budget.
+  ///
+  /// Each call makes a new client with its own turn. So the shell calls it
+  /// once for each scope that it keeps, and every client of the applet comes
+  /// from that scope.
+  @_spi(AppletHost) public mutating func scope(to manifest: AppletManifest) {
+    scope(to: manifest.id)
+    notifications = .live(
+      for: manifest,
+      center: systemNotificationCenter,
+      turn: NotificationTurn()
+    )
+  }
+}
+
+extension DependencyValues {
+  /// Gives the key-value store to the shell's own suite,
+  /// `net.brianpartridge.orchard.shell`, for what the shell keeps about
+  /// itself, such as the launcher's order. Messages go to the `_shell`
+  /// category, a name that no applet id can have.
+  ///
+  /// It is SPI for the same reason as ``scope(to:)``: an applet must never
+  /// reach the shell's suite. An applet's scope replaces both values.
+  @_spi(AppletHost) public mutating func scopeToShell() {
+    appletLogger = Logger(subsystem: StorageNames.bundleID, category: "_shell")
+    let values = self
+    keyValueStore = Dependencies.withDependencies {
+      $0 = values
+    } operation: {
+      KeyValueStore(defaults: values.userDefaultsSuites.defaults(named: StorageNames.shell))
     }
   }
 }

@@ -52,6 +52,35 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: folder.builds.path))
   }
 
+  /// They make their own branch, and a branch of an earlier run keeps its commits.
+  @Test func theShaperAndThePlannerStartAtMain() async throws {
+    let main = try await git("rev-parse", "origin/main")
+    try await commit("Local", in: folder.clone)
+    let shaper = WorkerRequest(role: .shaper, worker: "plan", ticket: 5)
+    let planner = WorkerRequest(role: .planner, worker: "plan", ticket: 70, document: .spec)
+
+    let worktree = try await manager.prepare(shaper, branch: "main")
+    #expect(worktree == folder.worktrees.appending(path: "idea-5"))
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == main)
+    try await git("switch", "--quiet", "-c", "pear/spec-coffee", in: worktree)
+    let spec = try await commit("Spec", in: worktree)
+
+    #expect(try await manager.prepare(shaper, branch: "main") == worktree)
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == main)
+    #expect(try await git("rev-parse", "refs/heads/pear/spec-coffee") == spec)
+    #expect(try await manager.prepare(planner, branch: "main") == folder.worktrees.appending(path: "plan-70"))
+  }
+
+  @Test func theDesignerGetsAFolderWithoutACheckout() async throws {
+    let designer = WorkerRequest(role: .designer, worker: "design", ticket: 7)
+
+    let place = try await manager.prepare(designer, branch: "main")
+
+    #expect(place == folder.worktrees.appending(path: "design-7"))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: place.path) == [])
+    #expect(try await manager.prepare(designer, branch: "main") == place)
+  }
+
   @Test func aWorkerCannotChangeWhereABranchStarts() async throws {
     let main = try await git("rev-parse", "refs/remotes/origin/main")
     let forged = try await commit("Forged", in: folder.clone)

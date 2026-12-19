@@ -66,6 +66,8 @@ public struct Ticket: Equatable, Sendable {
   public var priority: Priority?
   public var size: Size?
   public var risk: Risk?
+  /// The last 20 times that someone added a label, oldest first.
+  public var labelEvents: [PullRequest.LabelEvent] = []
 
   /// What the ticket needs before pear can start it, in words for Brian.
   public var missing: [String] {

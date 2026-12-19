@@ -16,9 +16,22 @@ import Testing
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
     head = try await GitRepos(home: home.url, clone: folder.clone, branches: ["pear/1-a-ticket"]).first
-    // Without the file, each tick prints why the PR reviewer is the critic.
-    try FileManager.default.createDirectory(at: folder.root, withIntermediateDirectories: true)
-    try Data(#"{"prReviewer": "claude"}"#.utf8).write(to: folder.settings)
+    // Without the file, each tick acts as in mode stop.
+    try folder.save(Self.settings)
+  }
+
+  /// Mode `run`, with room for the tests with more than one ticket.
+  private static var settings: PearSettings {
+    var settings = PearSettings.running
+    settings.workerCount = 5
+    settings.openTickets = 5
+    return settings
+  }
+
+  private func saveSettings(_ change: (inout PearSettings) -> Void) throws {
+    var settings = Self.settings
+    change(&settings)
+    try folder.save(settings)
   }
 
   private var store: RunStore { RunStore(folder: folder.runs) }
@@ -39,16 +52,15 @@ import Testing
   private func tick(
     _ tickets: [Ticket],
     _ pullRequests: [PullRequest] = [],
+    ideas: [Idea] = [],
     newestPearCommit: String? = nil,
     freeSpace: Int = 50_000_000_000,
     fails: String? = nil,
     replies: [String: String] = [:],
-    config: PearConfig = .withoutWorkLimits,
     ignoresUsageLimit: Bool = false
   ) -> Tick {
     Tick(
       folder: folder,
-      config: config,
       runner: CommandRunner { [calls] command in
         let line = command.arguments.joined(separator: " ")
         switch command.executable {
@@ -77,7 +89,8 @@ import Testing
           tickets: tickets,
           pullRequests: pullRequests,
           truncated: [],
-          newestPearCommit: newestPearCommit
+          newestPearCommit: newestPearCommit,
+          ideas: ideas
         )
       },
       startSupervisor: { [calls, store] record in
@@ -150,8 +163,49 @@ import Testing
     #expect(record.isHighRisk)
     #expect(record.worktree == folder.worktrees.appending(path: "1").path)
     #expect(FileManager.default.fileExists(atPath: record.worktree))
-    #expect(calls.printed.first == "1970-01-01T00:09:00Z 1 ready, 0 running, 0 PRs, 0 workers, 3 actions")
+    #expect(
+      calls.printed.first == "1970-01-01T00:09:00Z Mode run: 1 ready, 0 running, 0 PRs, 0 workers, 3 actions"
+    )
     #expect(calls.printed.last == "Done: Start implementer 1 for #1")
+  }
+
+  /// Nothing claims an idea. The worktree starts at `main`, and the shaper makes its branch.
+  @Test func startsTheShaperInAWorktreeOfMain() async throws {
+    let idea = Idea(number: 5, title: "An idea", labels: [], comments: [], status: .shaping)
+
+    try await tick([], ideas: [idea]).run()
+
+    #expect(calls.lines == ["start idea-5-shaper-19700101T000900Z"])
+    let record = try store.load(id: "idea-5-shaper-19700101T000900Z")
+    #expect(record.branch == "main")
+    #expect(record.worktree == folder.worktrees.appending(path: "idea-5").path)
+    #expect(record.prompt == "Shape idea #5 of the orchard-inbox repo. Follow AGENTS.md.")
+    #expect(folder.log(of: record).path.hasSuffix("logs/idea-5/idea-5-shaper-19700101T000900Z.log"))
+    #expect(calls.printed.last == "Done: Start shaper plan for idea #5")
+  }
+
+  /// Idea 1 is in the inbox repo, so a failure on ticket 1 does not stop it.
+  @Test func actsOnTheIdeaInTheInboxRepo() async throws {
+    let answered = Idea(
+      number: 1,
+      title: "An idea",
+      labels: ["needs:brian"],
+      comments: [
+        Ticket.Comment(author: "pear-robot", createdAt: minute(2), body: "Which one?"),
+        Ticket.Comment(author: "brianpartridge", createdAt: minute(3), body: "This one."),
+      ],
+      status: .shaping
+    )
+
+    try await tick([readyTicket(1)], ideas: [answered], fails: "orchard/issues/1/labels").run()
+
+    #expect(
+      calls.lines == [
+        "gh api --silent -X POST repos/brianpartridge/orchard/issues/1/labels -f labels[]=pear:claimed",
+        "gh api --silent -X DELETE repos/brianpartridge/orchard-inbox/issues/1/labels/needs:brian",
+      ]
+    )
+    #expect(calls.printed.last == "Done: Remove needs:brian from idea #1")
   }
 
   @Test func aClaimWithNoRunStartsAgain() async throws {
@@ -203,13 +257,31 @@ import Testing
 
     #expect(calls.lines == [])
     #expect(
-      calls.printed.dropFirst() == [
+      calls.printed == [
+        PearSettings.line(.success(Self.settings)),
+        "1970-01-01T00:09:00Z Mode run: 1 ready, 0 running, 0 PRs, 0 workers, 3 actions",
         "Plan: Add pear:claimed to #1",
         "Plan: Set the Status of #1 to In progress",
         "Plan: Start implementer 1 for #1",
       ]
     )
     #expect(try FileManager.default.contentsOfDirectory(atPath: folder.root.path) == ["settings.json"])
+  }
+
+  @Test func dryRunNamesTheProblemOfTheSettings() async throws {
+    try Data("{}".utf8).write(to: folder.settings)
+
+    await #expect(throws: PearSettings.Problem("\(folder.settings.path) has no mode")) {
+      try await tick([readyTicket(1)]).run(isDryRun: true)
+    }
+
+    #expect(calls.lines == [])
+    #expect(
+      calls.printed == [
+        "1970-01-01T00:09:00Z Error: \(folder.settings.path) has no mode. pear acts as in mode stop.",
+        "1970-01-01T00:09:00Z Mode stop: 1 ready, 0 running, 0 PRs, 0 workers, 0 actions",
+      ]
+    )
   }
 
   @Test func dryRunDeletesNoBuilds() async throws {
@@ -352,18 +424,214 @@ import Testing
     )
   }
 
-  // MARK: The PR reviewer
+  // MARK: The settings
 
-  @Test func saysWhyThePRReviewerIsClaude() async throws {
-    try Data(#"{"prReviewer": "gemini"}"#.utf8).write(to: folder.settings)
+  /// A live run of ticket 1 whose supervisor holds its lock, so pear can stop it.
+  private func liveWorker() throws -> RunLock {
+    try save(request(.implementer, "1")) { $0.session = 4242 }
+    return try #require(try store.lock(id: "old"))
+  }
 
-    try await tick([]).run()
+  @Test func pauseStartsNothingAndTakesNoTicket() async throws {
+    try saveSettings { $0.mode = .pause }
+    try save(request(.implementer, "1", ticket: 2), id: "ended")
 
+    try await tick([readyTicket(1), claimedTicket(2)]).run()
+
+    #expect(calls.lines == [])
     #expect(
-      calls.printed.dropFirst().first
-        == #"PR reviewer: claude, because prReviewer is "gemini", and pear knows only claude and copilot"#
+      calls.printed == [
+        "1970-01-01T00:09:00Z Mode pause: 1 ready, 1 running, 0 PRs, 0 workers, 1 actions",
+        "Done: Run ended ended before it did its job",
+      ]
+    )
+    #expect(try store.load(id: "ended").outcome == .unfinished)
+  }
+
+  @Test func pauseLetsARunningWorkerFinish() async throws {
+    try saveSettings { $0.mode = .pause }
+    let lock = try liveWorker()
+    defer { lock.unlock() }
+
+    try await tick([claimedTicket(1)]).run()
+
+    #expect(calls.lines == [])
+    #expect(try store.loadStop(id: "old") == nil)
+  }
+
+  @Test func stopStopsEachRunningWorker() async throws {
+    try saveSettings { $0.mode = .stop }
+    let lock = try liveWorker()
+    defer { lock.unlock() }
+
+    try await tick([claimedTicket(1)]).run()
+
+    #expect(calls.lines == ["pkill -TERM -g 4242"])
+    #expect(try store.loadStop(id: "old") == RunStore.Stop(at: minute(9), reason: .stopMode))
+    #expect(calls.printed.last == "Done: Stop run old, because pear is in mode stop")
+  }
+
+  @Test func stopSavesTheWorkAndStartsNoRetry() async throws {
+    try saveSettings { $0.mode = .stop }
+    _ = try await stoppedWorker()
+
+    try await tick([claimedTicket(1)]).run()
+
+    let salvage = try #require(try store.load(id: "old").salvage)
+    #expect(salvage.branch == "pear/salvage/1-19700101T000900Z")
+    #expect(!salvage.failed)
+    #expect(calls.lines == [])
+  }
+
+  /// A tick with a live worker and a ready ticket acts as in mode `stop`: it stops the worker,
+  /// takes no ticket, prints one line with the problem first, and fails.
+  private func expectStop(because problem: String) async throws {
+    let lock = try liveWorker()
+    defer { lock.unlock() }
+
+    await #expect(throws: PearSettings.Problem(problem)) {
+      try await tick([claimedTicket(1), readyTicket(2)]).run()
+    }
+
+    #expect(calls.lines == ["pkill -TERM -g 4242"])
+    #expect(try store.loadStop(id: "old") == RunStore.Stop(at: minute(9), reason: .stopMode))
+    #expect(
+      calls.printed == [
+        "1970-01-01T00:09:00Z Error: \(problem). pear acts as in mode stop.",
+        "1970-01-01T00:09:00Z Mode stop: 1 ready, 1 running, 0 PRs, 1 workers, 1 actions",
+        "Done: Stop run old, because pear is in mode stop",
+      ]
     )
   }
+
+  @Test func aMissingFileStops() async throws {
+    try FileManager.default.moveItem(at: folder.settings, to: home.url.appending(path: "away.json"))
+
+    try await expectStop(because: "\(folder.settings.path) does not exist. Run pear settings --create.")
+  }
+
+  @Test func aFileThatIsNotJSONStops() async throws {
+    try Data("{".utf8).write(to: folder.settings)
+
+    try await expectStop(because: "\(folder.settings.path) is not a JSON object")
+  }
+
+  @Test func aMissingKeyStops() async throws {
+    try Data(#"{"mode": "run"}"#.utf8).write(to: folder.settings)
+
+    try await expectStop(because: "\(folder.settings.path) has no workerCount")
+  }
+
+  @Test func aValueOutOfItsRangeStops() async throws {
+    try saveSettings { $0.neededSpaceGB = 5 }
+
+    try await expectStop(because: "neededSpaceGB is 5, and it must be a whole number from 10 to 200")
+  }
+
+  @Test func aWorkerCountAboveTheOpenTicketsStops() async throws {
+    try saveSettings {
+      $0.workerCount = 2
+      $0.openTickets = 1
+    }
+
+    try await expectStop(because: "workerCount is 2, and it must be at most openTickets, which is 1")
+  }
+
+  /// The stop for a bad file saves the work as the stop of mode `stop` does.
+  @Test func aBadFileSavesTheWorkOfAStoppedWorker() async throws {
+    try Data("{".utf8).write(to: folder.settings)
+    _ = try await stoppedWorker()
+
+    await #expect(throws: PearSettings.Problem.self) { try await tick([claimedTicket(1)]).run() }
+
+    let salvage = try #require(try store.load(id: "old").salvage)
+    #expect(salvage.branch == "pear/salvage/1-19700101T000900Z")
+    #expect(!salvage.failed)
+    #expect(calls.lines == [])
+  }
+
+  /// The stop needs neither the free space nor the requests to Copilot, so a failure to read them
+  /// keeps no worker running and the status still says why.
+  @Test(arguments: [false, true])
+  func theStopNeedsNeitherTheDiskNorTheCopilotRequests(isBadFile: Bool) async throws {
+    if isBadFile {
+      try Data("{".utf8).write(to: folder.settings)
+    } else {
+      try saveSettings { $0.mode = .stop }
+    }
+    // Reading a folder as a file fails.
+    try FileManager.default.createDirectory(at: folder.copilotRequests, withIntermediateDirectories: true)
+    let lock = try liveWorker()
+    defer { lock.unlock() }
+    var tick = tick([claimedTicket(1)])
+    tick.freeSpace = { throw CocoaError(.fileReadUnknown) }
+
+    if isBadFile {
+      await #expect(throws: PearSettings.Problem.self) { try await tick.run() }
+    } else {
+      try await tick.run()
+    }
+
+    #expect(calls.lines == ["pkill -TERM -g 4242"])
+    #expect(try store.loadStop(id: "old") == RunStore.Stop(at: minute(9), reason: .stopMode))
+    #expect(FileManager.default.fileExists(atPath: folder.statusFile.path))
+  }
+
+  /// The page shows that pear is stopped, and why.
+  @Test func aBadFileStillWritesTheStatus() async throws {
+    try Data("{".utf8).write(to: folder.settings)
+
+    await #expect(throws: PearSettings.Problem.self) { try await tick([]).run() }
+
+    let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
+    #expect(
+      status.settings == StatusFile.Settings(problem: "~/Development/pear/settings.json is not a JSON object")
+    )
+  }
+
+  @Test func theStatusShowsEveryValue() async throws {
+    try await tick([]).run()
+
+    let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
+    #expect(status.settings == StatusFile.Settings(values: Self.settings))
+  }
+
+  @Test func aChangeOfTheFileAppliesToTheNextTick() async throws {
+    try saveSettings { $0.mode = .pause }
+    try await tick([readyTicket(1)]).run()
+    try saveSettings { $0.mode = .run }
+    var next = tick([readyTicket(1)])
+    next.now = { minute(10) }
+
+    try await next.run()
+
+    #expect(calls.lines.last == "start 1-implementer-19700101T001000Z")
+  }
+
+  @Test func theDiskLimitComesFromTheSettings() async throws {
+    try saveSettings { $0.neededSpaceGB = 60 }
+
+    try await tick([readyTicket(1)], freeSpace: 50_000_000_000).run()
+
+    #expect(calls.lines == [])
+    #expect(
+      calls.printed.dropFirst().first == "pear starts nothing: the disk has 50 GB free, and pear needs 60 GB."
+    )
+  }
+
+  @Test func theLimitsOfAWorkerComeFromTheSettings() async throws {
+    try saveSettings { $0.silenceMinutes = 10 }
+    let lock = try liveWorker()
+    defer { lock.unlock() }
+    var tick = tick([claimedTicket(1)])
+    tick.now = { minute(11) }
+
+    try await tick.run()
+
+    #expect(calls.lines == ["pkill -TERM -g 4242"])
+  }
+
+  // MARK: The PR reviewer
 
   private static let reviews =
     "api --paginate --slurp repos/brianpartridge/orchard/pulls/100/reviews?per_page=100"
@@ -378,7 +646,7 @@ import Testing
     reviews: String = "[[]]",
     request: String = "HTTP/2.0 201 Created\n\n{}"
   ) throws -> Tick {
-    try Data(#"{"prReviewer": "copilot"}"#.utf8).write(to: folder.settings)
+    try saveSettings { $0.prReviewer = .copilot }
     var tick = tick(
       [claimedTicket(1) { $0.status = .inReview }],
       [pullRequest],
@@ -462,7 +730,7 @@ import Testing
 
   /// Only that PR waits for the next tick. The tick still reads the next PR and stops a silent worker.
   @Test func aFailedReadOfTheReviewsStopsOnlyItsPR() async throws {
-    try Data(#"{"prReviewer": "copilot"}"#.utf8).write(to: folder.settings)
+    try saveSettings { $0.prReviewer = .copilot }
     // PR 101 is still inside the wait, so it has nothing to do.
     for (pullRequest, at) in [(100, 1), (101, 20)] {
       try copilotRequests.add(
@@ -613,7 +881,9 @@ import Testing
     try await tick([claimedTicket(1)]).run()
 
     #expect(calls.lines == [])
-    #expect(calls.printed == ["1970-01-01T00:09:00Z 0 ready, 1 running, 0 PRs, 1 workers, 0 actions"])
+    #expect(
+      calls.printed == ["1970-01-01T00:09:00Z Mode run: 0 ready, 1 running, 0 PRs, 1 workers, 0 actions"]
+    )
   }
 
   @Test func stopsTheSessionOfASilentWorker() async throws {
@@ -857,7 +1127,11 @@ import Testing
     lock.unlock()
     let saved = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
     let current = StatusReport(folder: folder, timeZone: .gmt)
-      .current(snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []), now: minute(20))
+      .current(
+        snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []),
+        settings: .success(.running),
+        now: minute(20)
+      )
     #expect(current.now == saved.now)
     #expect(current.now.workers.map(\.run) == ["live"])
     #expect(current.history == saved.history)
@@ -924,6 +1198,7 @@ import Testing
     }
     let status = StatusFile(
       snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []),
+      settings: .success(.running),
       workers: workers,
       history: [],
       lastTick: minute(4),

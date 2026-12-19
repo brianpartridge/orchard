@@ -7,7 +7,9 @@ enum ModelPolicy {
   static func attempts(for role: Role, isHighRisk: Bool) -> [[String]] {
     switch role {
     case .critic: isHighRisk ? [["--model", "fable"], []] : [[]]
-    case .implementer, .reviewer, .shepherd: [[]]
+    // The agent files ask for Fable.
+    case .shaper, .planner: [[], ["--model", "opus", "--effort", "xhigh"]]
+    case .implementer, .reviewer, .shepherd, .designer: [[]]
     }
   }
 

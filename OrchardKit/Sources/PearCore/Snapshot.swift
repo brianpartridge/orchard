@@ -11,17 +11,27 @@ public struct Snapshot: Equatable, Sendable {
   public var truncated: [Truncation]
   /// The newest commit on `main` that changed the code of pear.
   public var newestPearCommit: String?
+  /// The commit of `main`. pear merges this one into a PR with a conflict, never the local
+  /// `origin/main`, because a worker can change that ref.
+  public var mainCommit: String? = nil
   /// Open issues with the label `ticket` from anyone else. pear never works on them.
   public var untrustedTickets: [Int] = []
   /// GitHub has older tickets than the ones in `untrustedTickets`. This is not in `truncated`,
   /// because anyone can cause it, and it must not stop the work.
   public var hasMoreUntrustedTickets = false
-  /// Who reviews a PR after it leaves draft, from the settings file of this tick.
-  public var prReviewer = PRReviewerSetting()
   /// The threads in this snapshot have every review from before this time. A tick reads the
   /// reviews of Copilot after the snapshot, so a newer review can come without its threads.
   /// Nothing when every review is older than the threads.
   public var threadsReadAt: Date?
+  /// The open ideas of the inbox repo, oldest first.
+  public var ideas: [Idea] = []
+  /// The inbox repo has more open ideas than `ideas`. This is not in `truncated`, because the
+  /// ideas do not stop the work on tickets.
+  public var hasMoreIdeas = false
+  /// The open epics of this repo, oldest first.
+  public var epics: [EpicIssue] = []
+  /// The newest merged PRs of pear-robot that added a spec or a plan.
+  public var mergedDocuments: [MergedDocument] = []
 
   /// A list that GitHub cut off.
   public struct Truncation: Equatable, Sendable, CustomStringConvertible {
@@ -63,7 +73,6 @@ extension Snapshot {
       "Ready tickets: \(tickets.count(where: \.isReady))",
       "Running tickets: \(tickets.count(where: \.isRunning))",
       "Open PRs: \(pullRequests.count)",
-      prReviewer.description,
     ]
     lines += tickets.filter { !$0.missing.isEmpty }.map { ticket in
       "#\(ticket.number) has no \(ticket.missing.joined(separator: ", "))"
@@ -77,6 +86,11 @@ extension Snapshot {
     }
     lines += cancelledJobs
     lines += truncated.map { "Not complete: GitHub has more \($0) than pear reads" }
+    if hasMoreIdeas { lines.append("Not complete: GitHub has more open ideas than pear reads") }
+    lines += mergedDocuments.filter(\.isCutOff).map {
+      "Merged PR #\($0.number) waits for you: GitHub cut off its labels or files, so pear leaves it alone."
+        + " Remove labels until it has 20 or fewer, or start the planner by hand."
+    }
     return lines.joined(separator: "\n")
   }
 }

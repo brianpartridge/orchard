@@ -35,12 +35,12 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | --- | --- |
 | `~/Development/orchard` | The main clone; `pear` and Claude Desktop run here |
 | `~/Development/orchard-inbox` | The private idea inbox |
-| `~/Development/pear/worktrees/<issue>` | One git worktree per running ticket |
+| `~/Development/pear/worktrees/<issue>` | One git worktree per running ticket. The shaper, the planner and the designer use `idea-<idea>`, `plan-<PR>` and `design-<epic>`. |
 | `~/Development/pear/builds/<worktree>` | The build products of one worktree. `pear` runs `tmutil addexclusion` on `builds`, so Time Machine skips them. |
-| `~/Development/pear/logs/<issue>/` | Run logs |
+| `~/Development/pear/logs/<issue>/` | Run logs. The logs of the shaper are in `logs/idea-<idea>/`, because an idea is in another repo. |
 | `~/Development/pear/quarantine/` | Everything `Scripts/pear-trash` and salvage moved aside |
 | `~/Development/pear/www/` | The status page, `status.json` and run log tails |
-| `~/Development/pear/settings.json` | The owner's settings of pear. See *The PR reviewer*. |
+| `~/Development/pear/settings.json` | The owner's settings of pear. See *Settings*. |
 | `~/Development/pear/state/` | Run records, run history, the requests to Copilot, and pear-robot's `gh` and git config |
 
 ## Commands
@@ -49,10 +49,13 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 
 | Command | Use |
 | --- | --- |
-| `pear status` | Shows the number of ready tickets, running tickets and open PRs, and the PR reviewer in use. It also names each ticket that has a part missing, and each worktree of merged work that the last tick kept. It changes nothing. |
+| `pear status` | Shows every value of the settings, or why pear cannot use them, and the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing, and each worktree of merged work that the last tick kept. It changes nothing. |
 | `pear status --json` | Prints the data of `www/status.json`, with the tickets and PRs of now. It changes nothing and takes no lock, so the workers are the ones of the last tick, and the history is the one on the disk. |
 | `pear tick` | Takes the next steps once, and exits. launchd runs it every 5 minutes. |
-| `pear tick --dry-run` | Shows the steps and changes nothing. |
+| `pear tick --dry-run` | Shows every value of the settings, or why pear cannot use them, then the steps, and changes nothing. |
+| `pear tick --ignore-usage-limit` | Starts workers in this one tick also at the usage limit of Claude, or when the reserve for the owner is used. |
+| `pear settings` | Shows every value of the settings, or why pear cannot use them. It exits with an error for a bad file. |
+| `pear settings --create` | Writes `settings.json` with the values of *Settings* and mode `pause`, only when no file exists. It never writes over a file. |
 | `pear run-worker <run>` | Runs the worker of one saved run. `pear tick` starts it. Do not run it by hand. |
 
 To run one from the repo, without an install: `swift run --package-path OrchardKit pear status`.
@@ -65,6 +68,48 @@ To run one from the repo, without an install: `swift run --package-path OrchardK
 - `CommandRunner.local` runs git's own program, not the `xcrun` shim in `/usr/bin`.
 - The first start of `/usr/bin/python3` on GitHub's runner takes seconds, so a test gives pear the exit code of a guard hook, as `SupervisorTests` does.
 - `make test-host` prints the ten slowest tests, and on CI the run's page shows them as a notice.
+
+## Settings
+
+The owner sets the limits of `pear`, and turns it on or off, in `~/Development/pear/settings.json`. Nothing else sets these values: the code has no default for any of them, and no option of `pear tick` changes them. `--dry-run` and `--ignore-usage-limit` change only one tick. Each tick reads the file first, before GitHub, so a change applies from the next tick. `pear settings --create` writes this file, with mode `pause`:
+
+```json
+{
+  "mode": "pause",
+  "workerCount": 1,
+  "openTickets": 3,
+  "usageReservePercent": 10,
+  "neededSpaceGB": 20,
+  "silenceMinutes": 30,
+  "runMinutes": 120,
+  "prReviewer": "claude"
+}
+```
+
+| Key | Meaning | Allowed |
+| --- | --- | --- |
+| `mode` | `run`, `pause` or `stop` | one of the three |
+| `workerCount` | Tickets that pear works on at the same time | 1 to `openTickets` |
+| `openTickets` | Open tickets before pear takes no new one | 1 to 5 |
+| `usageReservePercent` | Part of each usage window that pear keeps for the owner | 0 to 50 |
+| `neededSpaceGB` | Free disk space that pear needs to start a worker | 10 to 200 |
+| `silenceMinutes` | Silence before pear stops a worker | 10 to 120 |
+| `runMinutes` | Longest run of a worker | 30 to 480 |
+| `prReviewer` | Who reviews a PR after it leaves draft: the Claude critic or GitHub Copilot. See *The PR reviewer*. | `claude` or `copilot` |
+
+Every key is required. A number must be a whole number.
+
+**The modes.**
+
+- **`run`:** pear works.
+- **`pause`:** the tick starts no worker and takes no ticket. Running workers finish, and the limits of `silenceMinutes` and `runMinutes` still stop a stuck one. The tick still judges ended runs, saves the work of stopped ones and retires merged worktrees.
+- **`stop`:** as `pause`, and the tick also stops each running worker, with the stop and the salvage of *Stuck work*, so no work is lost. A stopped worker does not start again while pear is in `stop`.
+
+**A bad file stops pear.** The file is also the kill switch. When it is missing, cannot be read, is not a JSON object, lacks a key, has a value outside its range, or has a `workerCount` above `openTickets`, the tick acts as in `stop`. It prints one line that names the problem, and exits with an error after the stop and the salvage.
+
+Each tick prints the mode. `pear tick --dry-run`, `pear status`, `pear status --json` and the part `settings` of `www/status.json` show every value from the file, or the problem.
+
+**No worker can write the file:** the sandbox lets a worker write only in `worktrees`, `quarantine` and `builds` of `~/Development/pear`, and the Edit and Write tools only in its worktree. `PearSettingsTests.noWorkerCanWriteTheFile()` checks this against `.claude/worker-settings.json`.
 
 ## How pear decides what runs next
 
@@ -80,11 +125,11 @@ To run one from the repo, without an install: `swift run --package-path OrchardK
 
 ### Stuck work
 
-`pear` acts on the limits of "Stuck detection" in section 6 of the spec. The numbers are in `PearConfig`.
+`pear` acts on the limits of "Stuck detection" in section 6 of the spec. The limits of a live worker are `silenceMinutes` and `runMinutes` in *Settings*. The other numbers are in `PearConfig`.
 
 | Limit | What `pear` does |
 | --- | --- |
-| A worker with no log output and no commit for 30 minutes, or one that runs for 2 hours | Sends SIGTERM to its whole session, and SIGKILL in the next tick if it still runs. Then it saves the work, and the worker starts once more. |
+| A worker with no log output and no commit for `silenceMinutes`, or one that runs for `runMinutes` | Sends SIGTERM to its whole session, and SIGKILL in the next tick if it still runs. Then it saves the work, and the worker starts once more. |
 | CI failed on 3 pushes in a row | A comment, `needs:brian` and `pear:stuck` on the ticket |
 | More than 3 review rounds, and a bug thread is still open | A comment and `needs:brian` on the ticket |
 | A ticket came back to Ready 2 times | A comment and `pear:stuck`. Each claim has one lease comment, so `pear` counts those. A claim lease of a PR that no run followed does not count, because its claim did not finish; the next claim uses it again. |
@@ -125,7 +170,7 @@ A setting of the repo also lets only collaborators open PRs. A second one does t
 - **Labels, comments and the Status** come from `pear-robot`. A comment from Brian's account counts as an answer from Brian.
 - **The end of a log in a comment** has only what the worker said, the names of its tools and the result. Errors of `pear` and `claude` stay in the log on the Mac, because they can have the output of a command. The comment has no output of commands, no home folder path and no email address.
 - **When CI failed,** `pear` saves the failed steps in `logs/<issue>/ci-<sha>.log` before it starts the shepherd, because the sandbox stops that download.
-- **With less than 20 GB free,** `pear` starts no worker and says so. The space that macOS can free when a program needs it counts as free.
+- **With less than `neededSpaceGB` free,** `pear` starts no worker and says so. The space that macOS can free when a program needs it counts as free.
 - **When GitHub cancels a CI job,** for example because no Mac is free, `pear` starts no shepherd for it. Each tick and `pear status` name the job. Start it again with `gh run rerun <run> --failed`.
 - **When `main` has newer code of `pear`** than the installed build, each tick says so. Run `make install-pear`.
 - **After the actions, `pear` retires merged worktrees** (decision 5 of the plan). It removes `worktrees/<issue>` when the issue is closed and a PR from its branch merged, and `worktrees/review-<pr>` when that PR merged. Each one must have no live run, no changed or untracked file, no file in the index with the skip-worktree or assume-unchanged bit (git does not look at such a file, so it would delete a change to it), no ignored file except build products (anything in `.build`, `.swiftpm`, `DerivedData`, `xcuserdata`, `*.xcresult` or Claude Code's `.cc-writes`, and the files `.DS_Store` and `*.profraw`), and a `HEAD` that is in the head commit of the merged PR. git deletes ignored files, so this keeps files such as `CLAUDE.local.md`. `pear` fetches that commit from GitHub, because a worker can change the refs of the clone, and it runs git without `refs/replace`, `info/grafts` or the commit-graph, because a worker can write those too. Then `pear` runs `git worktree remove` with no force flag. The branch, the logs and the run records stay. A worktree that fails a check stays, the tick says why, and `pear status` names it until a later tick removes it. The list is in `state/kept-worktrees.json`. When GitHub fails, the tick skips the worktree, and the list keeps what the last tick said about it. A dry run retires nothing.
@@ -137,7 +182,7 @@ Last in each tick, `StatusReport` writes the files that the status page reads. A
 
 - **`state/history/<date>.jsonl`** gets one line for each run that `pear` judged, in the file of the day when it ended, in the time zone of the Mac. A run whose supervisor died has no end time, so it goes into the file of the day of the tick. `pear` only adds lines. It never changes or removes one, and it adds no run that a file already has. If a crash left half a line, the half line stays, and the next line starts on a line of its own. The first tick with this code adds every judged run that is already in `state/runs`.
 - **`www/runs/<run>.txt`** has the last 200 lines of each running log, and of a run that ended in this tick. They are the same parts as in a comment: what the worker said, the names of its tools and the result, read from the last 1 MB of the log. A note at the end says when the log on the Mac has more lines. `pear` never removes these files.
-- **`www/status.json`** is the type `StatusFile` in `PearCore`, with `schemaVersion` 1. The page and the later Pear applet decode it. Its parts are `now` (the time of the tick and each running worker, with its model and last line), `waitingOnBrian` (each ticket and PR with `needs:brian`), `pullRequests` (the stage of each open PR of `pear-robot`, its review rounds, CI and auto-merge), `queue` (ready tickets in the order in which `pear` takes them, tickets in Ready with open blockers, and stuck tickets with the first paragraph of pear-robot's newest comment), `shipping` (empty until issue #24) and `history` (the runs of the last seven days, newest first). A field with no value is left out. `OrchardKit/Tests/PearCoreTests/Fixtures/status.json` has an example of each part.
+- **`www/status.json`** is the type `StatusFile` in `PearCore`, with `schemaVersion` 1. The page and the later Pear applet decode it. Its parts are `settings` (every value of *Settings* in `values`, or the reason that pear cannot use the file in `problem`), `now` (the time of the tick and each running worker, with its model and last line), `waitingOnBrian` (each ticket and PR with `needs:brian`), `pullRequests` (the stage of each open PR of `pear-robot`, its review rounds, CI and auto-merge), `queue` (ready tickets in the order in which `pear` takes them, tickets in Ready with open blockers, and stuck tickets with the first paragraph of pear-robot's newest comment), `shipping` (empty until issue #24) and `history` (the runs of the last seven days, newest first). A field with no value is left out. `OrchardKit/Tests/PearCoreTests/Fixtures/status.json` has an example of each part.
 
 The tail and the status file go to a temporary name first, then replace the old file, so the page never reads half a file. Each text in them, also the titles from GitHub, has `~` for the home folder, `[email]` for an email address and `[token]` for a GitHub token. The model is the one that `claude` names when it starts, so a run that fell back from Fable shows Opus.
 
@@ -155,11 +200,11 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 
 `Dispatcher` in `PearCore` has these rules.
 
-**Limits.** `pear` works on one ticket at a time and brings it to its merge before it goes on. `pear tick --worker-count 2` works on two, in modules that do not overlap. It can be at most the limit of open tickets. Open tickets come before ready ones. In each group, the highest priority comes first, then the lowest number. So set P0 to move a ticket to the front.
+**Limits.** `pear` works on `workerCount` tickets at the same time, in modules that do not overlap, and brings each to its merge before it takes another. Open tickets come before ready ones. In each group, the highest priority comes first, then the lowest number. So set P0 to move a ticket to the front.
 
 - A ticket keeps its place while a worker runs, while a role has work for it, and while CI runs.
 - A ticket that waits for Brian gives its place away: a question, `pear:stuck`, a draft, a thread of a stranger, a cancelled CI job, or a green PR that needs his approval.
-- While three tickets are open (`PearConfig.openTickets`), `pear` takes no new one.
+- While `openTickets` tickets are open, `pear` takes no new one.
 - A ticket with an assignee belongs to that person. `pear` leaves it alone and does not count it. Its modules stay in use. To pause a ticket, assign it to yourself.
 
 **The role.** For a ticket with an open PR, the first row that matches decides:
@@ -177,9 +222,35 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 | All green and auto-merge is off | Start the shepherd |
 | Anything else, such as a wait for CI or an approval | Wait |
 
+**A merge conflict.** Before `pear` starts the shepherd for a PR with a conflict, it merges `main` into the worktree of the ticket itself (#87). In the sandbox, a merge stops halfway when `main` changed a protected file, such as one in `.claude/` (see *The sandbox*). `pear` merges the commit of `main` that the snapshot read from GitHub, never the local `origin/main`, because a worker can change that ref. It fetches that commit from GitHub, and commits as `pear-robot`, with no hook and no signature.
+
+- **With conflicts,** the conflict markers stay in the files and the merge stays in progress. The prompt tells the shepherd to resolve them, commit the merge, and push it after the early review.
+- **Without conflicts,** `pear` commits the merge. The prompt tells the shepherd to push it after `make verify`.
+- **When the branch has `main` already,** nothing changes, and the prompt says nothing.
+- **`pear` merges only into a worktree with no live run, no changed or untracked file, no file with the skip-worktree or assume-unchanged bit, and no merge in progress.** It also refuses when `main` has a file where the worktree has an ignored file or folder, such as `CLAUDE.local.md`, because git writes over ignored files in a merge. Otherwise the start of the shepherd fails, the tick says why, and nothing changes. Look at the worktree, and commit, push or move aside what is in it.
+- **A dry run** merges nothing.
+
+### Ideas, specs, plans and designs
+
+`pear` moves an idea to filed tickets, with Brian's gates between the steps. These workers do not take the place of a ticket. The shaper and the planner share one place (the worker `plan`), and the designer has one (`design`). The snapshot reads the open ideas of `orchard-inbox`, the open epics, and, with two searches, the 20 merged PRs of `pear-robot` from a `pear/spec-` branch and the 20 from a `pear/plan-` branch that changed last, in the same query. Other merged PRs cannot push a spec or a plan out of these lists, and a comment moves a PR to the front. `pear` leaves a merged PR alone when GitHub cut off its labels, because they can hide `needs:brian`, or its files (30 of them), because they can hide the spec or the plan. `pear status` names such a PR.
+
+| What `pear` sees | What it does |
+| --- | --- |
+| An idea in `orchard-inbox` with the Status Shaping | Starts the shaper. It did its job when the idea left Shaping, or asked with `needs:brian`. |
+| A merged PR of `pear-robot` from a branch `pear/spec-<slug>` that added a file in `docs/specs/` | Starts the planner, which writes the plan. |
+| A merged PR from a branch `pear/plan-<slug>` that added a file in `docs/plans/` | Starts the planner, which files the tickets. A PR that only changes a plan, such as the one with the issue numbers, starts nothing. |
+| An epic (label `epic`) with the Status Design | Starts the designer. It did its job when the epic left Design, or asked with `needs:brian`. |
+| A ticket in Design, with `approved:design` on it or on its epic | Sets the ticket to Ready, when Brian added the label the last time that someone added it. `pear` reads the last 20 labels that someone added to each issue. |
+
+- **The planner works on each merge once.** Its run records on this Mac say so. It did its job when `claude` ended without an error, because a plan PR or new tickets leave no sign that `pear` can tie to the merge.
+- **A question** works as for a ticket: when Brian comments after pear-robot's newest comment on the idea, the merged PR or the epic, `pear` removes `needs:brian`, and the worker starts again in the next tick. For an idea, the comment and the label are in `orchard-inbox`.
+- **A worker that ends two times before it did its job** gives the idea, the merged PR or the epic `pear:stuck` and a comment with the end of the log. A comment from Brian starts the count again.
+- **The worktree** of the shaper and the planner starts at `main` from GitHub, with no branch. The worker makes `pear/spec-<slug>` or `pear/plan-<slug>`. A branch of an earlier run stays, and a worktree with changes stays as it is, so the next start fails and says why. `pear` neither saves nor retires these worktrees. So when `pear` stopped a shaper or a planner because it was silent, ran too long or pear was in mode `stop`, the idea or the merged PR gets `pear:stuck` and a comment: look at the worktree, move it aside, then comment and remove the label. A stopped designer starts again, because its folder holds no work.
+- **The designer gets no write access to the repo.** Its folder `design-<epic>` is not a checkout. A worker runs only the commands that its settings allow, and the designer gets its own allow list in place of the one on `main`: Read, Glob, Grep, WebFetch of `github.com` (for the spec and the plan), `gh issue view`, `gh issue list`, `gh project view`, `gh project item-list`, `gh project field-list`, `ls`, `jq`, `head`, `tail`, `wc` and `date`, and of the writes to GitHub, the three that it needs for the epic: `gh issue comment`, `gh issue edit` and `gh project item-edit`. So it has no `make`, `git`, `swift`, `xcodebuild`, `mkdir`, `touch`, `cp`, `mv` or script of the repo. As a second layer, its settings deny Edit, Write, `git`, `gh api`, `gh pr`, `gh repo`, `gh release`, `gh workflow`, `curl`, `gh issue create`, `gh issue close` and every command of `gh project` that writes, apart from `gh project item-edit`. The token of `pear-robot` can still write the repo, and those three commands reach every issue, not only the epic. Only a token without write access closes that.
+
 **The usage limit.** When the usage limit of Claude stops a run, the record gets the time when the limit ends. `pear` does not count the run as a failure, and starts nothing until that time. If you know that the limit ended early, run `pear tick --ignore-usage-limit` once.
 
-**The reserve.** `pear` keeps 10% of each usage window for you, such as the window for five hours and the window for a week. Each run records the newest use of the windows that Claude reports. When the newest record shows 90% or more of a window, `pear` starts nothing until that window resets. A run that already works goes on. `pear` sees only what its own runs report, so your own use since the last run does not count until the next run ends. `pear tick --ignore-usage-limit` starts a run anyway.
+**The reserve.** `pear` keeps `usageReservePercent` of each usage window for you, such as the window for five hours and the window for a week. Each run records the newest use of the windows that Claude reports. When the newest record shows the rest of a window or more, for example 90% with a reserve of 10%, `pear` starts nothing until that window resets. A run that already works goes on. `pear` sees only what its own runs report, so your own use since the last run does not count until the next run ends. `pear tick --ignore-usage-limit` starts a run anyway.
 
 ## How pear starts a worker
 
@@ -251,7 +322,7 @@ The worker gets only these variables:
 
 | Role | Normal run | When Claude Code refuses a Fable run |
 | --- | --- | --- |
-| shaper, planner | Fable at default effort (the agent file) | `--model opus --effort xhigh`, and the PR gets `model:fallback` |
+| shaper, planner | Fable at default effort (the agent file) | `--model opus --effort xhigh`. They have no PR, so no label says so; the run record does. |
 | critic | the agent file: Opus, high effort | none needed |
 | critic on `risk:high` | `--model fable`, with the agent file's high effort | the agent file, and the PR gets `model:fallback` |
 | designer, implementer, shepherd | the agent file | none needed |
@@ -275,7 +346,7 @@ claude -p --agent critic --settings .claude/worker-settings.json --permission-mo
 
 #### The PR reviewer
 
-The key `prReviewer` in `~/Development/pear/settings.json` chooses who reviews a PR on GitHub after it leaves draft: `claude`, the critic, or `copilot`. To change it, edit the file, for example to `{"prReviewer": "copilot"}`. Each tick reads it again, so the change applies from the next review. A missing file, a missing key or another value means `claude`, and each tick and `pear status` say why. No worker can write the file: the sandbox lets a worker write only in `worktrees`, `quarantine` and `builds` of `~/Development/pear`, and the Edit and Write tools only in its worktree. `PRReviewerSettingTests.noWorkerCanWriteTheFile()` checks this against `.claude/worker-settings.json`.
+The key `prReviewer` in `~/Development/pear/settings.json` chooses who reviews a PR on GitHub after it leaves draft: `claude`, the critic, or `copilot`. To change it, edit the value in the file. Each tick reads it again, so the change applies from the next review. A missing key or another value is a bad file, so pear acts as in mode `stop` (see *Settings*).
 
 The reviewer of a commit does not change. A commit that pear asked Copilot about stays with Copilot, and a commit with a verdict of the critic stays with the critic. So a review that already ran stays valid, and the new setting applies from the next commit.
 
@@ -341,7 +412,8 @@ Each of these has a reason. Remove one only after a worker passes the checks bel
 
 - **A worker can change every ref and object** in the shared `.git`: `origin/main`, tags, other branches, and the main clone's `HEAD` and index. So `pear` asks GitHub for the worker settings and for the commit where a new worktree starts. It ignores `refs/replace`, and refuses a local branch with commits that are not on GitHub. An object file with false content still gets through.
 - **A worker can read the rules of a branch.** It loads the ones from `main`, but the text of a PR can still ask it to do something.
-- **A merge of `main` that changes a protected file** stops halfway in the sandbox. A worker checks first, and asks.
+- **A merge of `main` that changes a protected file** stops halfway in the sandbox. So `pear` merges `main` before it starts a shepherd for a PR with a conflict (see *A merge conflict*). A worker that merges by itself checks first, and asks.
+- **The merge of `main` outside the sandbox reads worker data.** It reads the objects and `info/attributes` in the shared `.git`, which a worker can write. A planted object with the id of a file of `main` is not fetched again, and a line such as `* merge=union` turns a conflict into a clean merge. So the result of the merge is worker data, like the rest of the worktree, and the PR review, CI and the code owner review read GitHub. The root fix is #118. The rule: outside the sandbox, `pear` runs no file and loads no rule from a worktree or from the part of `.git` that a worker can write.
 - **A worker can write in the worktree data of other workers** in `~/Development/orchard/.git`, and in the whole `builds` folder.
 - **Other programs of Brian's share the temporary folder.** A worker can change their files there, except `xcrun_db`.
 - **Hooks** run outside the sandbox. A worker has only the guard hook from `main`.

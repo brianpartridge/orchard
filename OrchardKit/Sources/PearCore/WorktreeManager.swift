@@ -13,6 +13,10 @@ public struct WorktreeManager: Sendable {
     case notInThePullRequest(String)
     case ignoredFiles(String, first: String)
     case notACommit(String)
+    case notACommitOfMain(String)
+    case liveRun(String)
+    case mergeInProgress(String)
+    case replacesIgnoredFile(String, ignored: String)
     case noPullRequest
     case noMain
     case notMoved(path: String, pushedTo: String, reason: String)
@@ -31,6 +35,12 @@ public struct WorktreeManager: Sendable {
       case .ignoredFiles(let path, let first):
         "\(path) has ignored files that no build makes, such as \(first), so pear leaves it alone."
       case .notACommit(let text): "GitHub named \(text) as the merged commit, which is not a commit id."
+      case .notACommitOfMain(let text):
+        "GitHub named \(text) as the commit of main, which is not a commit id."
+      case .liveRun(let path): "A run works in \(path), so pear merges nothing into it."
+      case .mergeInProgress(let path): "\(path) has a merge in progress, so pear merges nothing into it."
+      case .replacesIgnoredFile(let path, let ignored):
+        "A merge of main would write over the ignored \(ignored) in \(path), so pear merges nothing into it."
       case .noPullRequest: "A review needs a PR."
       case .noMain: "The remote has no branch main."
       case .notMoved(let path, let branch, let message):
@@ -69,6 +79,17 @@ public struct WorktreeManager: Sendable {
       guard let number = request.pullRequest, let sha = request.headSHA else { throw Problem.noPullRequest }
       worktree = folder.worktrees.appending(path: "review-\(number)")
       try await prepareReview(worktree, sha)
+    case .shaper, .planner:
+      // They make their own branch. A branch of an earlier run keeps its commits.
+      let name = request.role == .shaper ? "idea-\(request.ticket)" : "plan-\(request.ticket)"
+      worktree = folder.worktrees.appending(path: name)
+      try await prepareReview(worktree, try await fetchStart(of: "main"))
+    case .designer:
+      // Not a worktree: the designer works in Figma and on GitHub, and gets no checkout to commit.
+      worktree = folder.worktrees.appending(path: "design-\(request.ticket)")
+      if try !isFolder(worktree) {
+        try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
+      }
     }
     try await leaveBuildsOutOfBackups()
     return worktree
@@ -157,18 +178,10 @@ public struct WorktreeManager: Sendable {
   /// an ignored file that a build does not make again, such as `CLAUDE.local.md`.
   func retire(_ worktree: URL, mergedHead: String) async throws {
     // It goes to `git` as an argument.
-    let isCommitID =
-      [40, 64].contains(mergedHead.count) && mergedHead.allSatisfy { "0123456789abcdef".contains($0) }
-    guard isCommitID else { throw Problem.notACommit(mergedHead) }
+    guard Self.isCommitID(mergedHead) else { throw Problem.notACommit(mergedHead) }
     guard try await exists(worktree) else { return }
-    guard try await !hidesChanges(worktree) else { throw Problem.hasChanges(worktree.path) }
-    let changes = try await git(["status", "--porcelain", "--untracked-files=all"], in: worktree)
-    guard changes.isEmpty else { throw Problem.hasChanges(worktree.path) }
-    let ignoredArguments = ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]
-    let listing = try await run(ignoredArguments, in: worktree)
-    guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
-    // Not `text`, which trims the spaces at the ends of a name.
-    let ignored = String(decoding: listing.output, as: UTF8.self).split(separator: "\0").map(String.init)
+    try await requireNoChanges(worktree)
+    let ignored = try await ignoredPaths(worktree)
     // git also lists each untracked folder above an ignored path, such as `Sources/X/.claude/`
     // above `Sources/X/.claude/.cc-writes/`. The paths below such a folder decide. A folder
     // with nothing below it in the list is ignored as a whole, and decides itself.
@@ -187,6 +200,30 @@ public struct WorktreeManager: Sendable {
     try await git(["worktree", "remove", worktree.path])
   }
 
+  /// Throws `hasChanges` when the worktree has a changed or untracked file, or one that the index
+  /// hides from `git status`.
+  func requireNoChanges(_ worktree: URL) async throws {
+    guard try await !hidesChanges(worktree) else { throw Problem.hasChanges(worktree.path) }
+    let changes = try await git(["status", "--porcelain", "--untracked-files=all"], in: worktree)
+    guard changes.isEmpty else { throw Problem.hasChanges(worktree.path) }
+  }
+
+  /// The ignored files of a worktree. An ignored folder is one entry, which ends with `/`.
+  func ignoredPaths(_ worktree: URL) async throws -> [String] {
+    try await paths(
+      ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
+      in: worktree
+    )
+  }
+
+  /// The paths that a git command lists with `-z`.
+  func paths(_ arguments: [String], in worktree: URL) async throws -> [String] {
+    let listing = try await run(arguments, in: worktree)
+    guard listing.exitCode == 0 else { throw Problem.git(listing.message) }
+    // Not `text`, which trims the spaces at the ends of a name.
+    return String(decoding: listing.output, as: UTF8.self).split(separator: "\0").map(String.init)
+  }
+
   /// Whether a file in the index has the skip-worktree or the assume-unchanged bit. A worker
   /// can set them in the index of its worktree, and then neither `git status` nor
   /// `git worktree remove` sees a change to that file.
@@ -199,6 +236,11 @@ public struct WorktreeManager: Sendable {
       entry.first.map { $0 == UInt8(ascii: "S") || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains($0) }
         ?? false
     }
+  }
+
+  /// A full commit id in lowercase, so that git cannot read it as an option or a ref.
+  static func isCommitID(_ text: String) -> Bool {
+    [40, 64].contains(text.count) && text.allSatisfy { "0123456789abcdef".contains($0) }
   }
 
   /// The ignored folders that a build, Xcode or Claude Code makes again. `.cc-writes` holds
@@ -265,6 +307,21 @@ public struct WorktreeManager: Sendable {
     let result = try await run(arguments, in: directory, environment: environment)
     guard result.exitCode == 0 else { throw Problem.git(result.message) }
     return result.text
+  }
+
+  /// For a commit that pear makes: pear-robot's name on it, and no hook or signature.
+  var commitEnvironment: [String: String] {
+    [
+      "GIT_CONFIG_GLOBAL": folder.gitConfig.path,
+      // The system config has the keychain helper, which knows Brian's login.
+      "GIT_CONFIG_NOSYSTEM": "1",
+      // pear runs outside the sandbox. A hook of the worktree must not run there.
+      "GIT_CONFIG_COUNT": "2",
+      "GIT_CONFIG_KEY_0": "core.hooksPath",
+      "GIT_CONFIG_VALUE_0": "/dev/null",
+      "GIT_CONFIG_KEY_1": "commit.gpgSign",
+      "GIT_CONFIG_VALUE_1": "false",
+    ]
   }
 
   /// Every `git` command of the worktree manager goes through this. A worker can write

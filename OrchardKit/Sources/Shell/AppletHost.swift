@@ -30,12 +30,34 @@ final class AppletHost {
   private var sessions: [AppletID: AppletSession<AnyView>] = [:]
   /// How many ``withScope(of:_:)`` calls of each applet have not returned yet.
   private var running: [AppletID: Int] = [:]
+  /// The number of the newest change that ``present(_:change:keepingShownOnFailure:)``
+  /// ran, and the applet that it left on screen.
+  private var presentedChange = 0
+  private var presented: AppletID?
+
+  /// What applets report through `AppletContext.reportUnrecognizedLink()`.
+  nonisolated let linkReports = LinkReports()
+  /// What applets set through `AppletContext.setBadgeCount(_:)`, in the shell's suite.
+  nonisolated let badges: BadgeCounts
 
   /// - Parameter registry: Every applet that the host can open. It is read
   ///   when an applet first opens, never at launch.
   nonisolated init(registry: @escaping @MainActor @Sendable () -> [AnyApplet]) {
     self.registry = registry
     self.base = withEscapedDependencies { $0 }
+    self.badges = withDependencies {
+      $0.scopeToShell()
+    } operation: {
+      @Dependency(\.keyValueStore) var store
+      @Dependency(\.appletLogger) var logger
+      return BadgeCounts(store: store, logger: logger)
+    }
+  }
+
+  /// The manifest of every applet that the host can open. Reading it prepares
+  /// no applet.
+  var manifests: [AppletManifest] {
+    registry().map(\.manifest)
   }
 
   /// Opens the applet `id`: prepares its scope if this process has not, then
@@ -64,6 +86,47 @@ final class AppletHost {
   /// makes a new session with the same dependencies.
   func close(_ id: AppletID) {
     sessions[id] = nil
+  }
+
+  /// Ends every session except that of the applet `id`. With `nil`, ends them
+  /// all. Their scopes stay, as with ``close(_:)``.
+  func closeAll(except id: AppletID?) {
+    sessions = sessions.filter { $0.key == id }
+  }
+
+  /// Makes `target` the applet on screen, with the only session, as change
+  /// number `change` of the app. With `nil`, ends every session.
+  ///
+  /// The app numbers its changes in the order it makes them, and they can run
+  /// late. A change that is older than one that already ran does nothing, so
+  /// it never undoes a newer one.
+  ///
+  /// - Parameter keepingShownOnFailure: When `target` cannot open, whether
+  ///   the applet on screen stays. Otherwise every session ends.
+  /// - Returns: What is on screen after the change, or `nil` when the change
+  ///   is too old to run.
+  func present(
+    _ target: AppletID?,
+    change: Int,
+    keepingShownOnFailure: Bool
+  ) -> Presentation? {
+    guard change > presentedChange else { return nil }
+    presentedChange = change
+    var result = Presentation()
+    if let target {
+      do {
+        try open(target)
+        result.shown = target
+      } catch {
+        result.error = error
+        if keepingShownOnFailure, let presented, sessions[presented] != nil {
+          result.shown = presented
+        }
+      }
+    }
+    presented = result.shown
+    closeAll(except: result.shown)
+    return result
   }
 
   /// Ends the session of the applet `id` and drops its scope, with what the
@@ -106,6 +169,18 @@ final class AppletHost {
     return try await scope.yield(operation)
   }
 
+  /// Runs the background task `task` of the applet `id` inside its scope,
+  /// prepared first if necessary. It makes no session.
+  ///
+  /// - Throws: ``AppletHostError/unknownApplet(_:)`` when no applet has this
+  ///   id, or what the applet's work throws.
+  func refresh(_ id: AppletID, task: String) async throws {
+    let applet = try applet(id)
+    try await withScope(of: id) {
+      try await applet.refresh(task: task)
+    }
+  }
+
   private func applet(_ id: AppletID) throws -> AnyApplet {
     guard let applet = registry().first(where: { $0.manifest.id == id }) else {
       throw AppletHostError.unknownApplet(id)
@@ -132,13 +207,35 @@ final class AppletHost {
     if let scope = scopes[id] { return scope }
     let scope = base.yield {
       withDependencies {
-        $0.scope(to: id)
+        $0.scope(to: applet.manifest)
         // A whole new value: the shell has no context outside an applet to change.
         let logger = $0.appletLogger
+        let notifications = $0.shellNotifications
         $0.appletContext = AppletContext(
           id: { id },
-          // Ticket #34 shows the "Link not recognised" banner here.
-          reportUnrecognizedLink: { logger.notice("The applet did not recognise a link") }
+          reportUnrecognizedLink: { [linkReports] in
+            logger.notice("The applet did not recognise a link")
+            linkReports.report()
+          },
+          requestNotificationPermission: { [badges] in
+            do {
+              let granted = try await notifications.requestAuthorization()
+              // Counts set before the user said yes are not on the app icon yet.
+              if granted { badges.republish() }
+              return granted
+            } catch {
+              logger.error(
+                "Could not ask for notification permission: \(String(describing: error), privacy: .public)"
+              )
+              return false
+            }
+          },
+          openSystemSettings: {
+            await notifications.openSettings()
+          },
+          setBadgeCount: { [badges] count in
+            badges.set(count, for: id)
+          }
         )
       } operation: {
         @Dependency(\.self) var scoped
@@ -165,6 +262,14 @@ final class AppletHost {
       )
     }
   }
+}
+
+/// What ``AppletHost/present(_:change:keepingShownOnFailure:)`` left on screen.
+struct Presentation {
+  /// The applet on screen, the only one with a session, or `nil`.
+  var shown: AppletID?
+  /// Why the applet that the change asked for did not open.
+  var error: (any Error)?
 }
 
 enum AppletHostError: Error, Equatable, Sendable {
