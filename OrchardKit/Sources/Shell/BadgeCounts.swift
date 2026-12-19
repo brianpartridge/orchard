@@ -39,16 +39,18 @@ final class BadgeCounts: Sendable {
   }
 
   /// Saves `count` as the count of the applet `id`. Zero or less removes it.
+  /// A count that cannot be saved is logged and not published, so the badges
+  /// always show what the next launch reads.
   func set(_ count: Int, for id: AppletID) {
     listeners.withValue { listeners in
       var counts = store.value(forKey: Self.key, default: [String: Int]())
       counts[id.rawValue] = count > 0 ? count : nil
       do {
         try store.set(counts, forKey: Self.key)
+        publish(counts, to: listeners)
       } catch {
         logger.error("Could not save the badge counts: \(String(describing: error), privacy: .public)")
       }
-      publish(counts, to: listeners)
     }
   }
 
