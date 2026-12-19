@@ -138,8 +138,9 @@ final class RunOutcome: Sendable {
   func finish(_ success: Bool) {
     let report: Bool? = state.withValue { state in
       guard state != .reported else { return nil }
-      defer { state = .reported }
-      return success && state == .running
+      let report = success && state == .running
+      state = .reported
+      return report
     }
     if let report { run.complete(report) }
   }

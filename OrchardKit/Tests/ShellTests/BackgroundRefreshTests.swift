@@ -218,6 +218,7 @@ import os
 
     outcome.finish(true)
     outcome.expire()
+    outcome.finish(false)
     await run.waitUntilComplete()
 
     #expect(run.results == [true])
