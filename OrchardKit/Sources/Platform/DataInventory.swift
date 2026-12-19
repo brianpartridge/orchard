@@ -22,7 +22,7 @@ public struct DataInventory: Sendable {
   /// theirs.
   ///
   /// - Throws: ``DataInventoryError/linked`` when the `Applets` folder is a
-  ///   symbolic link, which it lists nothing behind, or the error of listing
+  ///   symbolic link, and lists nothing behind it, or the error of listing
   ///   the `Applets` folder itself.
   public func sandboxes() throws -> [SandboxSize] {
     let applets = roots.applicationSupport.appending(component: "Applets", directoryHint: .isDirectory)
@@ -78,6 +78,7 @@ public struct DataInventory: Sendable {
   }
 }
 
+/// Why the sandboxes could not be listed.
 public enum DataInventoryError: Error, Equatable, Sendable {
   /// The `Applets` folder is a symbolic link.
   case linked
