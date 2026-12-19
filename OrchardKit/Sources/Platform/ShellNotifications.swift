@@ -38,14 +38,14 @@ import UserNotifications
   /// Sets the number on the app icon. Zero removes it.
   public var setBadgeCount: @Sendable (_ count: Int) async throws -> Void
   /// Opens Orchard's notification settings in the Settings app.
-  public var openSettings: @Sendable () async -> Void
+  public var openSettings: @MainActor @Sendable () async -> Void
 
   public init(
     becomeDelegate: @escaping @MainActor @Sendable () -> Void,
     taps: @escaping @Sendable () -> AsyncStream<NotificationTap>,
     requestAuthorization: @escaping @Sendable () async throws -> Bool,
     setBadgeCount: @escaping @Sendable (_ count: Int) async throws -> Void,
-    openSettings: @escaping @Sendable () async -> Void
+    openSettings: @escaping @MainActor @Sendable () async -> Void
   ) {
     self.becomeDelegate = becomeDelegate
     self.taps = taps
