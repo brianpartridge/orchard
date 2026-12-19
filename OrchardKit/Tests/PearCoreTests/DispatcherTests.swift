@@ -144,8 +144,14 @@ import Testing
 
   /// GitHub refuses `--failed` while the run goes on.
   @Test func waitsUntilTheOtherJobEnded() {
-    #expect(plan([ticket], [noRunner { $0.checks["lint"] = .pending }]) == [])
-    #expect(plan([ticket], [noRunner { $0.checks["lint"] = nil }]) == [])
+    let running = noRunner { $0.checks["lint"] = .pending }
+    let unreported = noRunner { $0.checks["lint"] = nil }
+
+    #expect(plan([ticket], [running]) == [])
+    #expect(plan([ticket], [unreported]) == [])
+    // pear starts it again when the run ends, so nobody has to.
+    let snapshot = Snapshot(tickets: [ticket], pullRequests: [running, unreported], truncated: [])
+    #expect(snapshot.cancelledJobs(apartFrom: []) == [])
   }
 
   @Test func aNewCommitCanRestartAgain() {

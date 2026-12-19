@@ -62,14 +62,21 @@ extension Snapshot {
   var cancelledJobs: [String] { cancelledJobs(apartFrom: []) }
 
   /// One line for each CI job that a person must start again, without the ones that these
-  /// actions start again.
+  /// actions start again. A job without a runner is not one yet while the other job runs,
+  /// because pear can start it again when the run ends.
   func cancelledJobs(apartFrom actions: [Action]) -> [String] {
     pullRequests.flatMap { pullRequest in
       let restarted = actions.flatMap { action -> [String] in
         guard case .restartCIJobs(pullRequest.number, _, _, let jobs) = action else { return [] }
         return jobs
       }
-      return ["lint", "test"].filter { pullRequest.checks[$0] == .cancelled && !restarted.contains($0) }.map {
+      let runs = ["lint", "test"].contains {
+        ![.success, .failure, .cancelled].contains(pullRequest.checks[$0])
+      }
+      return ["lint", "test"].filter { job in
+        pullRequest.checks[job] == .cancelled && !restarted.contains(job)
+          && !(runs && pullRequest.jobsWithoutRunner[job] != nil)
+      }.map {
         "PR #\(pullRequest.number) waits for you: GitHub cancelled the CI job \($0). Start it again."
       }
     }
