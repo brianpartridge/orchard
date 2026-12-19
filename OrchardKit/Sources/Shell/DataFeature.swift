@@ -90,6 +90,9 @@ import os
       } catch AppletHostError.busy {
         await send(.exportFailed(id, .busy))
         return
+      } catch SandboxExportError.nothingToExport {
+        await send(.exportFailed(id, .noData))
+        return
       } catch {
         logger.error(
           "Could not copy the sandbox of \(id.rawValue, privacy: .public): \(String(describing: error), privacy: .public)"
@@ -173,6 +176,9 @@ enum ExportFailure: Equatable, Sendable {
   case busy
   /// The copy or the zip failed. The sandbox did not change.
   case failed
+  /// The applet has no sandbox, which the screen did not know when the list
+  /// could not be read.
+  case noData
 
   var alert: AlertState<Never> {
     switch self {
@@ -190,6 +196,12 @@ enum ExportFailure: Equatable, Sendable {
         TextState("Could not export", bundle: .module)
       } message: {
         TextState("Nothing was changed. The data is still in Orchard.", bundle: .module)
+      }
+    case .noData:
+      AlertState {
+        TextState("Could not export", bundle: .module)
+      } message: {
+        TextState("This applet has no data to export.", bundle: .module)
       }
     }
   }

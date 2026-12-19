@@ -118,6 +118,39 @@ import Testing
     #expect(log.events.isEmpty)
   }
 
+  @Test func exportWorksWhenTheSizeIsUnknown() async throws {
+    try makeSandboxFile("garden.sqlite", of: "garden", in: roots, text: "seeds")
+    let store = makeStore(
+      rows: [DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .unknown)],
+      host: makeHost()
+    )
+    let archive = expectedArchive(of: "garden", in: roots)
+
+    await store.send(.view(.exportTapped("garden"))) {
+      $0.rows[id: "garden"]?.export = .exporting
+    }
+    await store.receive(\.exportFinished) {
+      $0.rows[id: "garden"]?.export = .ready(archive)
+    }
+
+    #expect(try zipEntries(at: archive) == ["garden/garden.sqlite": Data("seeds".utf8)])
+  }
+
+  @Test func anUnknownSizeWithNoSandboxSaysThereIsNoData() async {
+    let store = makeStore(
+      rows: [DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .unknown)],
+      host: makeHost()
+    )
+
+    await store.send(.view(.exportTapped("garden"))) {
+      $0.rows[id: "garden"]?.export = .exporting
+    }
+    await store.receive(\.exportFailed) {
+      $0.rows[id: "garden"]?.export = .none
+      $0.alert = ExportFailure.noData.alert
+    }
+  }
+
   @Test func busyBackgroundWorkStopsTheExport() async throws {
     let host = makeHost()
     try makeSandboxFile("garden.sqlite", of: "garden", in: roots, text: "seeds")

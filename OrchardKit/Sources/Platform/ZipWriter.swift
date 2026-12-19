@@ -30,9 +30,9 @@ struct ZipWriter {
 
     try Data().write(to: destination, options: .withoutOverwriting)
     let output = try FileHandle(forWritingTo: destination)
-    var isClosed = false
+    var closesAtTheEnd = false
     // Only on the way out with an error, which matters more than this one.
-    defer { if !isClosed { try? output.close() } }
+    defer { if !closesAtTheEnd { try? output.close() } }
 
     var centralDirectory = Data()
     var entryCount = 0
@@ -66,7 +66,7 @@ struct ZipWriter {
     end.appendLittleEndian(UInt16(0))  // No comment.
     try output.write(contentsOf: centralDirectory)
     try output.write(contentsOf: end)
-    isClosed = true
+    closesAtTheEnd = true
     try output.close()
   }
 

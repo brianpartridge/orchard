@@ -59,6 +59,9 @@
     "The applet is working in the background. Try again in a moment." : {
       "comment" : "Data screen: the message of the alert when the applet's background work stops an export."
     },
+    "This applet has no data to export." : {
+      "comment" : "Data screen: the message of the alert when the applet turned out to have no data."
+    },
     "Unpin" : {
       "comment" : "Menu item that unpins an applet's tile."
     }
