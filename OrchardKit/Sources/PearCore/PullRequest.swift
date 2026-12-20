@@ -26,12 +26,6 @@ public struct PullRequest: Equatable, Sendable {
     case unknown
   }
 
-  public enum ReviewDecision: String, Sendable {
-    case approved = "APPROVED"
-    case changesRequested = "CHANGES_REQUESTED"
-    case reviewRequired = "REVIEW_REQUIRED"
-  }
-
   /// What an agent or pear said about `headSHA`.
   public struct CommitStatus: Equatable, Sendable {
     public var state: CheckState
@@ -58,6 +52,26 @@ public struct PullRequest: Equatable, Sendable {
     public var submittedAt: Date
   }
 
+  /// The newest review of one person that is not a plain comment, from GitHub's
+  /// `latestOpinionatedReviews`.
+  public struct LatestReview: Equatable, Sendable {
+    public enum State: String, Equatable, Sendable {
+      case approved = "APPROVED"
+      case changesRequested = "CHANGES_REQUESTED"
+      case commented = "COMMENTED"
+      /// A push dismisses each approval, because the ruleset of `main` says so.
+      case dismissed = "DISMISSED"
+      case pending = "PENDING"
+    }
+
+    /// Nothing when the account no longer exists.
+    public var author: String?
+    /// Nothing for a state that pear does not know.
+    public var state: State?
+    /// The commit that it reviewed. Nothing when GitHub no longer has the commit.
+    public var sha: String?
+  }
+
   public var number: Int
   public var title: String
   /// Nothing when the account no longer exists.
@@ -68,7 +82,6 @@ public struct PullRequest: Equatable, Sendable {
   public var headBranch: String
   public var headSHA: String
   public var mergeability: Mergeability
-  public var reviewDecision: ReviewDecision?
   public var autoMergeIsOn: Bool
   public var labels: Set<String>
   /// The issues of this repo that close when this PR merges.
@@ -103,10 +116,30 @@ public struct PullRequest: Equatable, Sendable {
   public var comments: [Ticket.Comment] = []
   /// The newest reviews of the owner, oldest first. The snapshot reads no other reviews.
   public var reviews: [Review] = []
+  /// The newest review of each person that is not a plain comment, from everyone. In no order.
+  public var latestReviews: [LatestReview] = []
 
   /// `lint` or `test` did not end yet, or did not report. GitHub refuses a restart until then.
   var ciRuns: Bool {
     ["lint", "test"].contains { ![.success, .failure, .cancelled].contains(checks[$0]) }
+  }
+
+  /// The newest review of this login is an approval of the head commit. An approval of an older
+  /// commit does not count, so a push needs a new one.
+  func isApproved(by login: String) -> Bool {
+    latestReviews.contains { $0.author == login && $0.state == .approved && $0.sha == headSHA }
+  }
+
+  /// Everything passed and auto-merge is on, so GitHub would merge the PR, unless it needs the
+  /// approval of `owner`, who did not approve the head commit.
+  ///
+  /// Only a PR that changes a code-owned path needs it, and pear cannot tell which ones do. With
+  /// the ruleset of `main`, GitHub gives no `reviewDecision`. GitHub merges the others at once,
+  /// so they wait here only until then.
+  func waitsForApproval(of owner: String) -> Bool {
+    !isDraft && autoMergeIsOn && CheckState.ci(checks) == .success
+      && statuses[Status.prReview]?.state == .success
+      && openThreadCount == 0 && untrustedThreadCount == 0 && !isApproved(by: owner)
   }
 
   /// What CI and the PR reviewer said about one commit.

@@ -92,6 +92,7 @@ extension Response.PullRequest {
       (.reviewThreads, reviewThreads.hasMore),
       (.labelEvents, timelineItems.hasMore),
       (.comments, comments.hasMore),
+      (.latestReviews, latestReviews.hasMore),
       (.checks, commits.nodes.last?.commit.statusCheckRollup?.contexts.hasMore ?? false),
     ]
     return lists.filter(\.1).map(\.0)
@@ -188,7 +189,6 @@ extension PullRequest {
       headBranch: node.headRefName,
       headSHA: node.headRefOid,
       mergeability: Mergeability(node.mergeable),
-      reviewDecision: node.reviewDecision.flatMap { ReviewDecision(rawValue: $0) },
       autoMergeIsOn: node.autoMergeRequest != nil,
       labels: node.labels.names,
       closingIssues: node.closingIssuesReferences.nodes.filter { $0.repository.nameWithOwner == repo }.map(
@@ -218,6 +218,13 @@ extension PullRequest {
     comments = node.comments.nodes.map(Ticket.Comment.init)
     reviews = node.reviews.nodes.compactMap { review in
       review.submittedAt.map { Review(author: review.author?.name, submittedAt: $0) }
+    }
+    latestReviews = node.latestReviews.nodes.map {
+      LatestReview(
+        author: $0.author?.name,
+        state: LatestReview.State(rawValue: $0.state),
+        sha: $0.commit?.oid
+      )
     }
   }
 }
@@ -440,6 +447,14 @@ private struct Response: Decodable {
       var submittedAt: Date?
     }
 
+    struct LatestReview: Decodable {
+      struct Commit: Decodable { var oid: String }
+
+      var author: Author?
+      var state: String
+      var commit: Commit?
+    }
+
     struct CommitNode: Decodable { var commit: Commit }
 
     struct Commit: Decodable {
@@ -458,13 +473,13 @@ private struct Response: Decodable {
     var headRefName: String
     var headRefOid: String
     var mergeable: String
-    var reviewDecision: String?
     var autoMergeRequest: AutoMerge?
     var labels: Connection<Named>
     var closingIssuesReferences: Connection<ClosingIssue>
     var reviewThreads: Connection<ReviewThread>
     var comments: Connection<Issue.Comment>
     var reviews: Connection<Review>
+    var latestReviews: Connection<LatestReview>
     var timelineItems: Connection<LabelEvent>
     var commits: Connection<CommitNode>
     var history: Connection<CommitNode>
