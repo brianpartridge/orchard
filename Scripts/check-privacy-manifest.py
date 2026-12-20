@@ -88,8 +88,10 @@ def code(line: str, in_block: bool) -> tuple[str, bool]:
     It drops a line comment that fills the whole line, and the text of a block
     comment that opens at the start of a line, up to its `*/`. A line that starts
     with `*` is code unless a block comment is open: `swift format` starts a
-    continuation line with its operator. A comment after code stays in, so the
-    check can only find too much, never too little.
+    continuation line with its operator. A comment after code stays in, and so
+    does a block comment that opens after code. The scan does not know string
+    literals, so a line in a multi-line string that starts with `/*` hides the
+    lines after it, up to the next `*/`.
     """
     if not in_block:
         stripped = line.lstrip()
