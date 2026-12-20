@@ -258,13 +258,15 @@ import Testing
     #expect(try XcodeCloud.pullRequestID(number: 145, in: output) == nil)
   }
 
-  /// The shape of `XcodeCloudRunResult` in asc 7.12.
+  /// Written by hand, with the shape of `XcodeCloudRunResult` in the source of asc 7.12, because
+  /// workers cannot start a build. Replace it with real output after the first PR Build.
   @Test func readsTheIDOfTheBuildRun() throws {
     #expect(try XcodeCloud.buildRunID(in: fixture("run")) == "9e1a7c55-2222-4b6c-8d9e-000000000042")
     #expect(throws: XcodeCloudError.self) { try XcodeCloud.buildRunID(in: Data(#"{"buildRunId": ""}"#.utf8)) }
   }
 
-  /// The API's JSON of `GET /v1/ciBuildRuns/{id}/builds`, which asc prints as it is.
+  /// Written by hand, with the shape of the API's JSON of `GET /v1/ciBuildRuns/{id}/builds`, which
+  /// asc prints as it is. Replace it with real output after the first PR Build.
   @Test func readsTheBuildsOfARun() throws {
     #expect(
       try XcodeCloud.builds(in: fixture("build-run-builds")) == [

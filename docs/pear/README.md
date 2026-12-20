@@ -397,11 +397,11 @@ asc xcode-cloud scm repositories pull-requests --repo-id "<xcodeCloudRepositoryI
 asc xcode-cloud run --workflow-id "<prBuildWorkflowID>" --pull-request-id "<Xcode Cloud's id for the PR>" --output json
 ```
 
-The first call finds Xcode Cloud's own id for the PR by its number. If Xcode Cloud does not know the PR yet, the tick prints `Failed:` and the next tick tries again. Both ids are in `PearConfig`. The workflow id is the one that Brian named on issue 23.
+The first call finds Xcode Cloud's own id for the PR by its number. If Xcode Cloud does not know the PR yet, the tick prints `Failed:` and the next tick tries again. Both ids are in `PearConfig`. The workflow id must be PR Build's, whose only start condition is a manual one for pull requests.
 
 PR Build archives the normal Orchard scheme, so the build is the same app and goes to "Orchard Internal" like any other. Each new push to a labelled PR starts one more build; removing the label stops them. `pear` writes each request into `state/pr-builds.jsonl` before it calls `asc xcode-cloud run`, so one commit never gets two builds. If the start fails, or `pear` stops before `asc` answers, `pear` does not try that commit again: the reason goes into `tick.log`, and the PR gets one comment that says so, without the reason, because the PR is public.
 
-For each started build of an open PR that has no comment yet, the tick reads its builds with `asc xcode-cloud build-runs builds --run-id <run> --paginate --output json`. When TestFlight is done with every build of the run, `pear` comments once on the PR: "TestFlight processed build 42 of commit …", or that TestFlight could not process it. This also happens after a new push or after the label is gone. A dry run prints the start and the comment as `Plan:` and sends nothing.
+For each started build of an open PR that has no comment yet, the tick reads its builds with `asc xcode-cloud build-runs builds --run-id <run> --paginate --output json`. When TestFlight is done with every build of the run, `pear` comments once on the PR: "TestFlight processed build 42 of commit …", or that TestFlight could not process it. This also happens after a new push or after the label is gone. A build run that fails before TestFlight gets a build has no comment, and the tick asks for its builds until the PR closes. A dry run prints the start and the comment as `Plan:` and sends nothing.
 
 ## The sandbox
 

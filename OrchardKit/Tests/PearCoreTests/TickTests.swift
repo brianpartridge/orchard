@@ -594,6 +594,18 @@ import Testing
     #expect(try prBuilds.builds().map(\.isCommented) == [true])
   }
 
+  /// PR #99 is closed, so its build costs no call.
+  @Test func readsNoBuildsOfAClosedPullRequest() async throws {
+    try prBuilds.add(PRBuildEvent(pullRequest: 99, sha: "zzz", at: minute(1), event: .requested))
+    try prBuilds.add(PRBuildEvent(pullRequest: 99, sha: "zzz", at: minute(1), event: .started, run: "run-1"))
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .requested))
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .commented))
+
+    try await buildTick().run()
+
+    #expect(calls.lines == [])
+  }
+
   @Test func aDryRunPlansTheBuildAndStartsNothing() async throws {
     try await buildTick().run(isDryRun: true)
 
