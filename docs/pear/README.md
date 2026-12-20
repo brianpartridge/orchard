@@ -24,7 +24,7 @@ Copy `inbox-repo/.github/` into the private `orchard-inbox` repo. Leave `inbox-r
 | `mise.toml`, `mise.lock`, `.xcode-version` | Tool and Xcode versions for the Mac mini and CI |
 | `Tools/pear/launchd/*.plist` | launchd agents: the Pear Remote Control server, the status page, and `pear tick` |
 | `Tools/pear/www/index.html` | The status page. Each tick copies it from `main` to `~/Development/pear/www/` |
-| `.github/workflows/ci.yml` | `lint` and `test` checks on the `xcode-27` runner, including the Mac Catalyst build |
+| `.github/workflows/ci.yml` | The `lint` check on Linux, in the Swift container with the Swift of the pinned Xcode; the `test` check on the `xcode-27` runner, including the Mac Catalyst build |
 | `ci_scripts/ci_post_xcodebuild.sh` | Xcode Cloud: tester notes for Release, Release Mac and PR Build |
 
 ## Folders on the Mac mini
