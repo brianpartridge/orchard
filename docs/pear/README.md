@@ -41,7 +41,7 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | `~/Development/pear/quarantine/` | Everything `Scripts/pear-trash` and salvage moved aside |
 | `~/Development/pear/www/` | The status page, `status.json` and run log tails |
 | `~/Development/pear/settings.json` | The owner's settings of pear. See *Settings*. |
-| `~/Development/pear/state/` | Run records, run history, the requests to Copilot, the restarts of CI jobs, and pear-robot's `gh` and git config |
+| `~/Development/pear/state/` | Run records, run history, the requests to Copilot, the restarts of CI jobs, the PR Builds, and pear-robot's `gh` and git config |
 
 ## Commands
 
@@ -390,13 +390,18 @@ If the session cannot open, `pear` @-mentions Brian on the GitHub comment instea
 
 ### TestFlight builds from a PR
 
-When Brian adds the `testflight` label to an open PR, `pear` checks the label event's actor is Brian (agents cannot add it: the guard hook blocks it), then starts the Xcode Cloud workflow PR Build with the App Store Connect key in the keychain:
+When Brian adds the `testflight` label to an open PR, `pear` checks that Brian added it the last time that someone did (agents cannot add it: the guard hook blocks it). In mode `run`, the tick then starts the Xcode Cloud workflow PR Build for the head commit, with `asc` and the App Store Connect key in the keychain:
 
 ```
-asc xcode-cloud run --workflow-id "<PR Build workflow id>" --pull-request-id "<Xcode Cloud pull request id>"
+asc xcode-cloud scm repositories pull-requests --repo-id "<xcodeCloudRepositoryID>" --paginate --output json
+asc xcode-cloud run --workflow-id "<prBuildWorkflowID>" --pull-request-id "<Xcode Cloud's id for the PR>" --output json
 ```
 
-PR Build archives the normal Orchard scheme, so the build is the same app and goes to "Orchard Internal" like any other. Each new push to a labelled PR starts one more build; removing the label stops them. When TestFlight has processed the build, `pear` comments its number on the PR. Check the exact flags with `asc xcode-cloud run --help`.
+The first call finds Xcode Cloud's own id for the PR by its number. If Xcode Cloud does not know the PR yet, the tick prints `Failed:` and the next tick tries again. Both ids are in `PearConfig`. The workflow id is the one that Brian named on issue 23.
+
+PR Build archives the normal Orchard scheme, so the build is the same app and goes to "Orchard Internal" like any other. Each new push to a labelled PR starts one more build; removing the label stops them. `pear` writes each request into `state/pr-builds.jsonl` before it calls `asc xcode-cloud run`, so one commit never gets two builds. If the start fails, or `pear` stops before `asc` answers, `pear` does not try that commit again: the reason goes into `tick.log`, and the PR gets one comment that says so, without the reason, because the PR is public.
+
+For each started build of an open PR that has no comment yet, the tick reads its builds with `asc xcode-cloud build-runs builds --run-id <run> --paginate --output json`. When TestFlight is done with every build of the run, `pear` comments once on the PR: "TestFlight processed build 42 of commit …", or that TestFlight could not process it. This also happens after a new push or after the label is gone. A dry run prints the start and the comment as `Plan:` and sends nothing.
 
 ## The sandbox
 
