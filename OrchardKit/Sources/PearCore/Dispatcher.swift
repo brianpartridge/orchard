@@ -249,8 +249,9 @@ private struct Planner {
       guard handled.insert(pullRequest.number).inserted else { continue }
       if askForHelp(ticket, pullRequest) { continue }
       let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest)
-      // It needs no worker. With auto-merge on, a PR with green CI waits only for the owner, so
-      // it gives its place away in this tick, as it would in the next one.
+      // It needs no worker. With auto-merge on, a green PR without the owner's approval of the
+      // head commit waits only for him, so it gives its place away in this tick, as it would in
+      // the next one.
       var expected = pullRequest
       let restarts = (restarting[pullRequest.number] ?? []).union(jobsToRestartLater(pullRequest))
       for job in restarts { expected.checks[job] = .pending }
