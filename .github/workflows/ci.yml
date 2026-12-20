@@ -25,7 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:6.4.4-noble
     # The work takes about 1 minute, and ubuntu-latest gives a runner in seconds.
-    timeout-minutes: 15
+    # 20 covers the step limits (15) and the image pull, with a few minutes to
+    # wait. It is not 15, so a cancellation at 15 minutes is GitHub's, not ours.
+    timeout-minutes: 20
     steps:
       - name: Install the tools for make lint
         # git comes first, so the checkout is a repository that the scripts can read.
@@ -65,7 +67,7 @@ jobs:
     # with empty caches takes almost 10: after a package or Xcode change, and on
     # the first run on main after that. The steps that download, build and test
     # have the limits. Find the cause before you raise one. The job's 30 minutes
-    # leave a cold run 20 minutes to wait for a runner. The longest wait seen
+    # leave a cold run within the 10-minute budget 20 minutes to wait for a runner. The longest wait seen
     # that still got one was 10 minutes.
     timeout-minutes: 30
     env:
