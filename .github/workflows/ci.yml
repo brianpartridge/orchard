@@ -14,8 +14,8 @@ concurrency:
 
 # timeout-minutes seems to count the wait for a runner too. With 15, each job
 # that got no runner was cancelled 15 minutes and 1 or 2 seconds after it was
-# queued, with no steps (#95). So each job gets an hour, most of it to wait for a runner,
-# and the steps that do the work have the limits.
+# queued, with no steps (#95). So each job's limit is its work plus a wait for
+# a runner, and the steps that do the work have their own limits.
 jobs:
   # Needs no Xcode, so it runs on Linux and leaves the macOS runners to test.
   # The image's swift format is the version in the Xcode of .xcode-version
@@ -24,7 +24,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     container: swift:6.4.4-noble
-    timeout-minutes: 60
+    # The work takes about 1 minute, and ubuntu-latest gives a runner in seconds.
+    timeout-minutes: 15
     steps:
       - name: Install the tools for make lint
         # git comes first, so the checkout is a repository that the scripts can read.
@@ -63,8 +64,10 @@ jobs:
     # The work has a budget of 10 minutes, and a normal run takes about 7. A run
     # with empty caches takes almost 10: after a package or Xcode change, and on
     # the first run on main after that. The steps that download, build and test
-    # have the limits. Find the cause before you raise one.
-    timeout-minutes: 60
+    # have the limits. Find the cause before you raise one. The job's 30 minutes
+    # leave a cold run 20 minutes to wait for a runner. The longest wait seen
+    # that still got one was 10 minutes.
+    timeout-minutes: 30
     env:
       # Nobody can answer a trust prompt here. Brian approves every change to
       # Package.resolved, so the macros and plugins are already reviewed.
