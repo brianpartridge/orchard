@@ -264,6 +264,38 @@ import Testing
     #expect(plan([ticket, other], [answered]) == [.removeLabel("needs:brian", from: 100)])
   }
 
+  /// One answer on the PR answers both of its tickets. The PR needs the shepherd, so it keeps
+  /// the only place, and the Ready ticket 3 waits.
+  @Test func oneAnswerFreesEachTicketOfThePR() {
+    let answered = asking {
+      $0.comments.append(comment(by: "brianpartridge", at: 3))
+      $0.closingIssues = [1, 2]
+      $0.checks["lint"] = .failure
+    }
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+    let other = claimedTicket(2) {
+      $0.status = .inReview
+      $0.labels.insert("needs:brian")
+    }
+    var settings = PearSettings.running
+    settings.workerCount = 1
+    let shepherd = WorkerRequest(
+      role: .shepherd,
+      worker: "shepherd",
+      ticket: 1,
+      pullRequest: 100,
+      headSHA: "aaa"
+    )
+
+    #expect(
+      plan([waiting, other, readyTicket(3)], [answered], settings: settings) == [
+        .removeLabel("needs:brian", from: 1), .removeLabel("needs:brian", from: 100),
+        .removeLabel("needs:brian", from: 2), .start(shepherd),
+      ]
+    )
+  }
+
   @Test func anAnswerOnThePROlderThanTheQuestionDoesNotCount() {
     let beforeTheLabel = asking {
       $0.comments = [comment(by: "brianpartridge", at: 1)]

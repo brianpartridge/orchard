@@ -230,9 +230,14 @@ private struct Planner {
       if has(Label.needsBrian, ticket, pullRequest) {
         guard hasAnswer(ticket, pullRequest) else { continue }
         removeLabel(Label.needsBrian, ticket, pullRequest)
-        // The answered ticket keeps its place, and its work goes on in this tick. When a removal
-        // fails, the tick skips the start too. Another ticket of the PR can still wait for Brian.
-        guard !waitsForBrian(apartFrom: ticket, pullRequest) else { continue }
+        // The answered ticket keeps its place, and its work goes on in this tick, unless another
+        // ticket of the PR still has an unanswered question. When a removal fails, the tick skips
+        // the start too.
+        let others = sharing(ticket, pullRequest).filter {
+          $0.number != ticket.number && $0.labels.contains(Label.needsBrian)
+        }
+        guard others.allSatisfy({ hasAnswer($0, pullRequest) }) else { continue }
+        for other in others { removeLabel(Label.needsBrian, from: other.number) }
       }
       if has(Label.stuck, ticket, pullRequest) { continue }
 
@@ -866,10 +871,14 @@ private struct Planner {
   }
 
   mutating func removeLabel(_ label: String, _ ticket: Ticket, _ pullRequest: PullRequest?) {
-    if ticket.labels.contains(label) { actions.append(.removeLabel(label, from: ticket.number)) }
-    if let pullRequest, pullRequest.labels.contains(label) {
-      actions.append(.removeLabel(label, from: pullRequest.number))
-    }
+    if ticket.labels.contains(label) { removeLabel(label, from: ticket.number) }
+    if let pullRequest, pullRequest.labels.contains(label) { removeLabel(label, from: pullRequest.number) }
+  }
+
+  /// Once in a plan: each ticket of a PR can find the same answer.
+  mutating func removeLabel(_ label: String, from number: Int) {
+    let action = Action.removeLabel(label, from: number)
+    if !actions.contains(action) { actions.append(action) }
   }
 
   /// The newest one, if a worker opened more than one.
@@ -901,13 +910,6 @@ private struct Planner {
   func has(_ label: String, _ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
     sharing(ticket, pullRequest).contains { $0.labels.contains(label) }
       || pullRequest?.labels.contains(label) ?? false
-  }
-
-  /// Another ticket of the PR has `needs:brian`.
-  func waitsForBrian(apartFrom ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
-    sharing(ticket, pullRequest).contains {
-      $0.number != ticket.number && $0.labels.contains(Label.needsBrian)
-    }
   }
 
   /// Brian wrote on the ticket or on the PR after the question. The question is pear-robot's
