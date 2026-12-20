@@ -304,7 +304,13 @@ import Testing
       $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(1))]
     }
     let cutOff = Snapshot.Truncation(list: .comments, number: 1)
+    // An older comment of pear-robot on the PR does not make the review newer than the question.
+    let remarked = reviewedPullRequest {
+      $0.comments = [comment(by: "pear-robot", at: 0)]
+      $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(1))]
+    }
 
     #expect(plan([waiting], [reviewed], truncated: [cutOff]) == [])
+    #expect(plan([waiting], [remarked], truncated: [cutOff]) == [])
   }
 }

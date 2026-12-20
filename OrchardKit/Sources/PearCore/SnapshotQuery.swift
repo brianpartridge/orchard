@@ -74,7 +74,8 @@ let snapshotQuery = """
           }
           # For an answer of the owner on the PR. A reply in a review thread is a review too.
           comments(last: 50) { pageInfo { hasPreviousPage } nodes { author { ...account } createdAt body } }
-          # No `hasPreviousPage`: the author is the owner, so the newest review is his newest.
+          # No `hasPreviousPage`: the author is the owner, so these are the newest reviews that he
+          # started. One that he started long ago and submitted later can be missing.
           reviews(last: 5, author: $gate, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
             nodes { author { ...account } submittedAt }
           }
