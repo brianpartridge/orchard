@@ -233,15 +233,86 @@ import Testing
     Ticket.Comment(author: author, createdAt: minute(minutes), body: "Yes, fix it.")
   }
 
+  /// The PR goes on in the tick that removes the label. It was reviewed, so it gets auto-merge.
+  private let autoMerge = Action.turnOnAutoMerge(pullRequest: 100, sha: "aaa")
+
   @Test func anAnswerOnThePRRemovesTheLabel() {
     let answered = asking { $0.comments.append(comment(by: "brianpartridge", at: 3)) }
     var waiting = ticket
     waiting.labels.insert("needs:brian")
 
-    #expect(plan([ticket], [answered]) == [.removeLabel("needs:brian", from: 100)])
+    #expect(plan([ticket], [answered]) == [.removeLabel("needs:brian", from: 100), autoMerge])
     #expect(
       plan([waiting], [answered]) == [
+        .removeLabel("needs:brian", from: 1), .removeLabel("needs:brian", from: 100), autoMerge,
+      ]
+    )
+  }
+
+  @Test func anAnswerWaitsForAnotherTicketOfThePR() {
+    let answered = asking {
+      $0.comments.append(comment(by: "brianpartridge", at: 3))
+      $0.closingIssues = [1, 2]
+    }
+    // pear-robot asked on ticket 2 after the answer.
+    let other = claimedTicket(2) {
+      $0.status = .inReview
+      $0.labels.insert("needs:brian")
+      $0.comments = [comment(by: "pear-robot", at: 4)]
+    }
+
+    #expect(plan([ticket, other], [answered]) == [.removeLabel("needs:brian", from: 100)])
+  }
+
+  /// One answer on the PR answers both of its tickets. The PR needs the shepherd, so it keeps
+  /// the only place, and the Ready ticket 3 waits.
+  @Test func oneAnswerFreesEachTicketOfThePR() {
+    let answered = asking {
+      $0.comments.append(comment(by: "brianpartridge", at: 3))
+      $0.closingIssues = [1, 2]
+      $0.checks["lint"] = .failure
+    }
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+    let other = claimedTicket(2) {
+      $0.status = .inReview
+      $0.labels.insert("needs:brian")
+    }
+    var settings = PearSettings.running
+    settings.workerCount = 1
+    let shepherd = WorkerRequest(
+      role: .shepherd,
+      worker: "shepherd",
+      ticket: 1,
+      pullRequest: 100,
+      headSHA: "aaa"
+    )
+
+    #expect(
+      plan([waiting, other, readyTicket(3)], [answered], settings: settings) == [
         .removeLabel("needs:brian", from: 1), .removeLabel("needs:brian", from: 100),
+        .removeLabel("needs:brian", from: 2), .start(shepherd),
+      ]
+    )
+  }
+
+  /// The PR gets auto-merge and starts no worker, so ticket 2 finds the same answer in its turn.
+  @Test func eachLabelComesOffOnceInAPlan() {
+    let answered = asking {
+      $0.comments.append(comment(by: "brianpartridge", at: 3))
+      $0.closingIssues = [1, 2]
+    }
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+    let other = claimedTicket(2) {
+      $0.status = .inReview
+      $0.labels.insert("needs:brian")
+    }
+
+    #expect(
+      plan([waiting, other], [answered]) == [
+        .removeLabel("needs:brian", from: 1), .removeLabel("needs:brian", from: 100),
+        .removeLabel("needs:brian", from: 2), autoMerge,
       ]
     )
   }
@@ -269,7 +340,7 @@ import Testing
     }
     let early = asking { $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(1))] }
 
-    #expect(plan([ticket], [reviewed]) == [.removeLabel("needs:brian", from: 100)])
+    #expect(plan([ticket], [reviewed]) == [.removeLabel("needs:brian", from: 100), autoMerge])
     #expect(plan([ticket], [early]) == [])
   }
 
@@ -290,7 +361,9 @@ import Testing
     }
     let cutOff = Snapshot.Truncation(list: .comments, number: 100)
 
-    #expect(plan([waiting], [answered], truncated: [cutOff]) == [.removeLabel("needs:brian", from: 1)])
+    #expect(
+      plan([waiting], [answered], truncated: [cutOff]) == [.removeLabel("needs:brian", from: 1), autoMerge]
+    )
     #expect(plan([waiting], [answered]) == [])
   }
 
@@ -327,6 +400,6 @@ import Testing
     let cutOff = Snapshot.Truncation(list: .comments, number: 100)
 
     #expect(plan([waiting], [reviewed], truncated: [cutOff]) == [])
-    #expect(plan([waiting], [reviewed]) == [.removeLabel("needs:brian", from: 1)])
+    #expect(plan([waiting], [reviewed]) == [.removeLabel("needs:brian", from: 1), autoMerge])
   }
 }
