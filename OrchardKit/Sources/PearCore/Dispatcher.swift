@@ -228,9 +228,11 @@ private struct Planner {
 
       if isBusy(ticket, pullRequest) || blocked.contains(ticket.number) { continue }
       if has(Label.needsBrian, ticket, pullRequest) {
-        if hasAnswer(ticket, pullRequest) { removeLabel(Label.needsBrian, ticket, pullRequest) }
-        // The work goes on in the next tick, when the label is really gone.
-        continue
+        guard hasAnswer(ticket, pullRequest) else { continue }
+        removeLabel(Label.needsBrian, ticket, pullRequest)
+        // The answered ticket keeps its place, and its work goes on in this tick. When a removal
+        // fails, the tick skips the start too. Another ticket of the PR can still wait for Brian.
+        guard !waitsForBrian(apartFrom: ticket, pullRequest) else { continue }
       }
       if has(Label.stuck, ticket, pullRequest) { continue }
 
@@ -899,6 +901,13 @@ private struct Planner {
   func has(_ label: String, _ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
     sharing(ticket, pullRequest).contains { $0.labels.contains(label) }
       || pullRequest?.labels.contains(label) ?? false
+  }
+
+  /// Another ticket of the PR has `needs:brian`.
+  func waitsForBrian(apartFrom ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
+    sharing(ticket, pullRequest).contains {
+      $0.number != ticket.number && $0.labels.contains(Label.needsBrian)
+    }
   }
 
   /// Brian wrote on the ticket or on the PR after the question. The question is pear-robot's

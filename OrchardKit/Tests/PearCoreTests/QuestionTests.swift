@@ -32,8 +32,36 @@ import Testing
   @Test func anAnswerFromBrianResumesTheWork() {
     let comments = [(author: "pear-robot", minute: 2), (author: "brianpartridge", minute: 3)]
 
-    #expect(plan([ticket(comments)], runs: [asked]) == [.removeLabel("needs:brian", from: 1)])
+    #expect(
+      plan([ticket(comments)], runs: [asked]) == [
+        .removeLabel("needs:brian", from: 1), .start(request(.implementer, "1")),
+      ]
+    )
     #expect(plan([ticket(comments, asks: false)], runs: [asked]) == [.start(request(.implementer, "1"))])
+  }
+
+  @Test func anAnsweredTicketKeepsTheOnlyPlace() {
+    let comments = [(author: "pear-robot", minute: 2), (author: "brianpartridge", minute: 3)]
+    var settings = PearSettings.running
+    settings.workerCount = 1
+
+    #expect(
+      plan([ticket(comments), readyTicket(2)], runs: [asked], settings: settings) == [
+        .removeLabel("needs:brian", from: 1), .start(request(.implementer, "1")),
+      ]
+    )
+  }
+
+  @Test func anAnsweredTicketKeepsOneOfTwoPlaces() {
+    let comments = [(author: "pear-robot", minute: 2), (author: "brianpartridge", minute: 3)]
+    var settings = PearSettings.running
+    settings.workerCount = 2
+
+    #expect(
+      plan([ticket(comments), readyTicket(2), readyTicket(3)], runs: [asked], settings: settings)
+        == [.removeLabel("needs:brian", from: 1), .start(request(.implementer, "1"))]
+        + claim(2, worker: "2")
+    )
   }
 
   @Test func anAnswerResumesAnImplementerThatHasAPR() {
@@ -69,7 +97,11 @@ import Testing
     let comments = [(author: "someone", minute: 2), (author: "brianpartridge", minute: 3)]
     let cutOff = Snapshot.Truncation(list: .comments, number: 1)
 
-    #expect(plan([ticket(comments)], truncated: [cutOff]) == [.removeLabel("needs:brian", from: 1)])
+    #expect(
+      plan([ticket(comments)], truncated: [cutOff]) == [
+        .removeLabel("needs:brian", from: 1), .start(request(.implementer, "1")),
+      ]
+    )
     #expect(plan([ticket(comments)]) == [])
   }
 
