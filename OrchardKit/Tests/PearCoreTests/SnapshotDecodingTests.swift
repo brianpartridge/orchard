@@ -461,6 +461,13 @@ import Testing
     )
   }
 
+  /// A plain comment of the owner after his approval, such as a reply in a thread, does not hide
+  /// the approval: GitHub leaves comments out of `latestOpinionatedReviews`.
+  @Test func readsTheLatestReviewsWithoutComments() {
+    #expect(snapshotQuery.contains("latestReviews: latestOpinionatedReviews(first: 20) {"))
+    #expect(!snapshotQuery.contains(" latestReviews(first:"))
+  }
+
   @Test func saysWhenGitHubHasMoreLatestReviews() throws {
     let snapshot = try recordedSnapshot(
       replacing: #""latestReviews":{"pageInfo":{"hasNextPage":false}"#,

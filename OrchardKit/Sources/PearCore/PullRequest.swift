@@ -52,7 +52,8 @@ public struct PullRequest: Equatable, Sendable {
     public var submittedAt: Date
   }
 
-  /// The newest review of one person, from GitHub's `latestReviews`.
+  /// The newest review of one person that is not a plain comment, from GitHub's
+  /// `latestOpinionatedReviews`.
   public struct LatestReview: Equatable, Sendable {
     public enum State: String, Equatable, Sendable {
       case approved = "APPROVED"
@@ -115,7 +116,7 @@ public struct PullRequest: Equatable, Sendable {
   public var comments: [Ticket.Comment] = []
   /// The newest reviews of the owner, oldest first. The snapshot reads no other reviews.
   public var reviews: [Review] = []
-  /// The newest review of each person, from everyone. In no order.
+  /// The newest review of each person that is not a plain comment, from everyone. In no order.
   public var latestReviews: [LatestReview] = []
 
   /// `lint` or `test` did not end yet, or did not report. GitHub refuses a restart until then.

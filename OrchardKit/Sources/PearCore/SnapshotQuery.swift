@@ -79,8 +79,9 @@ let snapshotQuery = """
             nodes { author { ...account } submittedAt }
           }
           # For the owner's approval of the head commit. `reviewDecision` stays null under the
-          # ruleset of `main`, also after his approval.
-          latestReviews(first: 20) {
+          # ruleset of `main`, also after his approval. `latestReviews` would also count a plain
+          # comment, such as a reply in a thread, so a comment after the approval would hide it.
+          latestReviews: latestOpinionatedReviews(first: 20) {
             pageInfo { hasNextPage }
             nodes { author { ...account } state commit { oid } }
           }
