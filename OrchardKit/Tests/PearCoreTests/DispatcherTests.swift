@@ -296,6 +296,27 @@ import Testing
     )
   }
 
+  /// The PR gets auto-merge and starts no worker, so ticket 2 finds the same answer in its turn.
+  @Test func eachLabelComesOffOnceInAPlan() {
+    let answered = asking {
+      $0.comments.append(comment(by: "brianpartridge", at: 3))
+      $0.closingIssues = [1, 2]
+    }
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+    let other = claimedTicket(2) {
+      $0.status = .inReview
+      $0.labels.insert("needs:brian")
+    }
+
+    #expect(
+      plan([waiting, other], [answered]) == [
+        .removeLabel("needs:brian", from: 1), .removeLabel("needs:brian", from: 100),
+        .removeLabel("needs:brian", from: 2), autoMerge,
+      ]
+    )
+  }
+
   @Test func anAnswerOnThePROlderThanTheQuestionDoesNotCount() {
     let beforeTheLabel = asking {
       $0.comments = [comment(by: "brianpartridge", at: 1)]
