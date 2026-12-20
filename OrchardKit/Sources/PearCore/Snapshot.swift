@@ -70,12 +70,9 @@ extension Snapshot {
         guard case .restartCIJobs(pullRequest.number, _, _, let jobs) = action else { return [] }
         return jobs
       }
-      let runs = ["lint", "test"].contains {
-        ![.success, .failure, .cancelled].contains(pullRequest.checks[$0])
-      }
       return ["lint", "test"].filter { job in
         pullRequest.checks[job] == .cancelled && !restarted.contains(job)
-          && !(runs && pullRequest.jobsWithoutRunner[job] != nil)
+          && !(pullRequest.ciRuns && pullRequest.jobsWithoutRunner[job] != nil)
       }.map {
         "PR #\(pullRequest.number) waits for you: GitHub cancelled the CI job \($0). Start it again."
       }

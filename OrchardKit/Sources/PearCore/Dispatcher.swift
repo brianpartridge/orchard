@@ -423,12 +423,9 @@ private struct Planner {
   }
 
   /// The jobs without a runner that pear starts again when the other job ended. Until then, the
-  /// PR waits for CI, not for the owner, as `Snapshot.cancelledJobs(apartFrom:)` says too.
+  /// PR waits for CI, not for the owner.
   func jobsToRestartLater(_ pullRequest: PullRequest) -> Set<String> {
-    let runs = ["lint", "test"].contains {
-      ![.success, .failure, .cancelled].contains(pullRequest.checks[$0])
-    }
-    guard runs else { return [] }
+    guard pullRequest.ciRuns else { return [] }
     let earlier = restartedJobs(pullRequest)
     return Set(
       ["lint", "test"].filter {

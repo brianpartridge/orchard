@@ -93,6 +93,11 @@ public struct PullRequest: Equatable, Sendable {
   /// cancelled after it started, such as at the time limit, is not here.
   public var jobsWithoutRunner: [String: Int] = [:]
 
+  /// `lint` or `test` did not end yet, or did not report. GitHub refuses a restart until then.
+  var ciRuns: Bool {
+    ["lint", "test"].contains { ![.success, .failure, .cancelled].contains(checks[$0]) }
+  }
+
   /// What CI and the PR reviewer said about one commit.
   public struct CommitResult: Equatable, Sendable {
     public var sha: String
