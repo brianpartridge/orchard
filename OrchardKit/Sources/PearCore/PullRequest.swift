@@ -51,6 +51,13 @@ public struct PullRequest: Equatable, Sendable {
     public var createdAt: Date
   }
 
+  /// A review that its author submitted. A comment in a review thread is in one too.
+  public struct Review: Equatable, Sendable {
+    /// Nothing when the account no longer exists.
+    public var author: String?
+    public var submittedAt: Date
+  }
+
   public var number: Int
   public var title: String
   /// Nothing when the account no longer exists.
@@ -92,6 +99,10 @@ public struct PullRequest: Equatable, Sendable {
   /// step, because it had no runner. By name, with the id of their CI run. A job that GitHub
   /// cancelled after it started, such as at the time limit, is not here.
   public var jobsWithoutRunner: [String: Int] = [:]
+  /// The comments on the PR that are not in a review thread. The last 50, oldest first.
+  public var comments: [Ticket.Comment] = []
+  /// The newest reviews of the owner, oldest first. The snapshot reads no other reviews.
+  public var reviews: [Review] = []
 
   /// `lint` or `test` did not end yet, or did not report. GitHub refuses a restart until then.
   var ciRuns: Bool {

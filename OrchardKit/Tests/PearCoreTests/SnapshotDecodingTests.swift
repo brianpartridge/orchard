@@ -409,13 +409,48 @@ import Testing
     )
   }
 
+  /// The query reads only the reviews of the owner. A review that he did not submit has no time.
+  @Test func decodesTheCommentsAndReviewsOfAPullRequest() throws {
+    let pullRequests = try recordedSnapshot().pullRequests
+    let last = try #require(pullRequests.last)
+
+    func date(_ text: String) throws -> Date { try Date(text, strategy: .iso8601) }
+    #expect(pullRequests.first?.comments == [])
+    #expect(pullRequests.first?.reviews == [])
+    #expect(
+      last.comments == [
+        Ticket.Comment(author: "pear-robot", createdAt: try date("2026-12-12T21:02:00Z"), body: "Fix it?"),
+        Ticket.Comment(
+          author: "brianpartridge",
+          createdAt: try date("2026-12-12T21:03:00Z"),
+          body: "Yes, fix it."
+        ),
+        Ticket.Comment(author: nil, createdAt: try date("2026-12-12T21:04:00Z"), body: "Gone."),
+      ]
+    )
+    #expect(
+      last.reviews == [
+        PullRequest.Review(author: "brianpartridge", submittedAt: try date("2026-12-12T21:05:00Z"))
+      ]
+    )
+  }
+
   @Test func saysWhenGitHubHasOlderLabelEvents() throws {
     let snapshot = try recordedSnapshot(
-      replacing: #""hasPreviousPage":false"#,
-      with: #""hasPreviousPage":true"#
+      replacing: #""timelineItems":{"pageInfo":{"hasPreviousPage":false}"#,
+      with: #""timelineItems":{"pageInfo":{"hasPreviousPage":true}"#
     )
 
     #expect(snapshot.truncated.map(\.description) == ["label events of #62", "label events of #64"])
+  }
+
+  @Test func saysWhenGitHubHasOlderCommentsOfAPullRequest() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""comments":{"pageInfo":{"hasPreviousPage":false}"#,
+      with: #""comments":{"pageInfo":{"hasPreviousPage":true}"#
+    )
+
+    #expect(snapshot.truncated.map(\.description) == ["comments of #62", "comments of #64"])
   }
 
   @Test func saysWhenGitHubHasOlderComments() throws {

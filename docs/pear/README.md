@@ -111,7 +111,7 @@ Each tick prints the mode. `pear tick --dry-run`, `pear status`, `pear status --
 - **A worker that ends before it did its job** starts again once. After two such runs for the same commit, the ticket gets `pear:stuck` and a comment with the end of the log.
 - **A worker that did its job three times** for the same commit, when the PR still needs it, also gives `pear:stuck` and a comment. A run that asked Brian does not count.
 - **To free a stuck ticket,** write a comment on it, then remove `pear:stuck`. The comment starts the count again.
-- **To answer a question,** comment on the ticket, not on the PR, also when the question is on the PR. `pear` then removes `needs:brian`, and the work goes on in the next tick.
+- **To answer a question,** comment on the ticket or on its PR, or review the PR. A reply in a review thread counts too. `pear` removes `needs:brian` when Brian's newest comment or review on either is newer than the question: pear-robot's newest comment on the ticket or the PR, and the time that `needs:brian` came on the PR. The work goes on in the next tick. The snapshot reads the 50 newest comments of each PR and the 5 newest reviews of Brian on it.
 - **When GitHub cuts off a list,** `pear` leaves that ticket or PR alone. When a whole ticket or PR can be hidden, `pear` starts no new ticket.
 
 ### Stuck work

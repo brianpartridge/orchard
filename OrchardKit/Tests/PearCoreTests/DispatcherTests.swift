@@ -4,6 +4,7 @@ import Testing
 
 /// pear turns on auto-merge as soon as the PR reviewer passed the head commit and no thread is
 /// open. GitHub then waits for the required checks, the resolved conversations and the owner.
+/// It also counts an answer of the owner on the PR.
 @Suite struct DispatcherTests {
   private let ticket = claimedTicket(1) { $0.status = .inReview }
 
@@ -212,5 +213,120 @@ import Testing
       plan([ticket, readyTicket(2)], [waiting], settings: settings)
         == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")] + claim(2, worker: "1")
     )
+  }
+
+  // MARK: An answer on the PR
+
+  /// A PR with a question since minute 2: pear-robot commented, and added `needs:brian`.
+  private func asking(_ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
+    reviewedPullRequest {
+      $0.labels = ["needs:brian"]
+      $0.labelEvents = [
+        PullRequest.LabelEvent(kind: .added, label: "needs:brian", actor: "pear-robot", createdAt: minute(2))
+      ]
+      $0.comments = [Ticket.Comment(author: "pear-robot", createdAt: minute(2), body: "Fix it?")]
+      change(&$0)
+    }
+  }
+
+  private func comment(by author: String, at minutes: Int) -> Ticket.Comment {
+    Ticket.Comment(author: author, createdAt: minute(minutes), body: "Yes, fix it.")
+  }
+
+  @Test func anAnswerOnThePRRemovesTheLabel() {
+    let answered = asking { $0.comments.append(comment(by: "brianpartridge", at: 3)) }
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+
+    #expect(plan([ticket], [answered]) == [.removeLabel("needs:brian", from: 100)])
+    #expect(
+      plan([waiting], [answered]) == [
+        .removeLabel("needs:brian", from: 1), .removeLabel("needs:brian", from: 100),
+      ]
+    )
+  }
+
+  @Test func anAnswerOnThePROlderThanTheQuestionDoesNotCount() {
+    let beforeTheLabel = asking {
+      $0.comments = [comment(by: "brianpartridge", at: 1)]
+    }
+    // pear-robot asked again on the PR at minute 4.
+    let beforeTheComment = asking {
+      $0.comments += [comment(by: "brianpartridge", at: 3), comment(by: "pear-robot", at: 4)]
+    }
+    var onTheTicket = ticket
+    onTheTicket.comments = [comment(by: "pear-robot", at: 4)]
+    let beforeTheTicket = asking { $0.comments.append(comment(by: "brianpartridge", at: 3)) }
+
+    #expect(plan([ticket], [beforeTheLabel]) == [])
+    #expect(plan([ticket], [beforeTheComment]) == [])
+    #expect(plan([onTheTicket], [beforeTheTicket]) == [])
+  }
+
+  @Test func aReviewByTheOwnerOnThePRIsAnAnswer() {
+    let reviewed = asking {
+      $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(3))]
+    }
+    let early = asking { $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(1))] }
+
+    #expect(plan([ticket], [reviewed]) == [.removeLabel("needs:brian", from: 100)])
+    #expect(plan([ticket], [early]) == [])
+  }
+
+  @Test func aCommentByAnotherLoginOnThePRIsNoAnswer() {
+    let commented = asking { $0.comments.append(comment(by: "someone", at: 3)) }
+    let reviewed = asking { $0.reviews = [PullRequest.Review(author: "someone", submittedAt: minute(3))] }
+
+    #expect(plan([ticket], [commented]) == [])
+    #expect(plan([ticket], [reviewed]) == [])
+  }
+
+  /// The question on the ticket is older than the 50 newest comments of the PR.
+  @Test func anAnswerOnThePRCountsWhenItsCommentsAreCutOff() {
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+    let answered = reviewedPullRequest {
+      $0.comments = [comment(by: "someone", at: 2), comment(by: "brianpartridge", at: 3)]
+    }
+    let cutOff = Snapshot.Truncation(list: .comments, number: 100)
+
+    #expect(plan([waiting], [answered], truncated: [cutOff]) == [.removeLabel("needs:brian", from: 1)])
+    #expect(plan([waiting], [answered]) == [])
+  }
+
+  /// The question on the ticket is older than its 50 newest comments, but it can be newer than
+  /// a review of the owner on the PR.
+  @Test func anOldReviewIsNoAnswerToACutOffQuestion() {
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+    waiting.comments = [comment(by: "someone", at: 2), comment(by: "someone", at: 3)]
+    let reviewed = reviewedPullRequest {
+      $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(1))]
+    }
+    let cutOff = Snapshot.Truncation(list: .comments, number: 1)
+    // An older comment of pear-robot on the PR does not make the review newer than the question.
+    let remarked = reviewedPullRequest {
+      $0.comments = [comment(by: "pear-robot", at: 0)]
+      $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(1))]
+    }
+
+    #expect(plan([waiting], [reviewed], truncated: [cutOff]) == [])
+    #expect(plan([waiting], [remarked], truncated: [cutOff]) == [])
+  }
+
+  /// A question on the PR can hide behind its 50 newest comments. A review of the owner older
+  /// than all of them is no answer, even when it is newer than the question on the ticket.
+  @Test func anOldReviewIsNoAnswerToAQuestionCutOffFromThePR() {
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+    waiting.comments = [comment(by: "pear-robot", at: 0)]
+    let reviewed = reviewedPullRequest {
+      $0.comments = [comment(by: "someone", at: 2), comment(by: "someone", at: 3)]
+      $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(1))]
+    }
+    let cutOff = Snapshot.Truncation(list: .comments, number: 100)
+
+    #expect(plan([waiting], [reviewed], truncated: [cutOff]) == [])
+    #expect(plan([waiting], [reviewed]) == [.removeLabel("needs:brian", from: 1)])
   }
 }
