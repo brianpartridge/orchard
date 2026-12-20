@@ -275,7 +275,9 @@ import Testing
     #expect(planWithOnePlace(green { $0.latestReviews = [review(by: login)] }) == claim(2, worker: "1"))
   }
 
-  @Test(arguments: [.changesRequested, .commented, .dismissed, .pending, nil] as [PullRequest.LatestReview.State?])
+  @Test(
+    arguments: [.changesRequested, .commented, .dismissed, .pending, nil] as [PullRequest.LatestReview.State?]
+  )
   func onlyAnApprovalCounts(state: PullRequest.LatestReview.State?) {
     #expect(planWithOnePlace(green { $0.latestReviews = [review(state)] }) == claim(2, worker: "1"))
   }

@@ -220,7 +220,11 @@ extension PullRequest {
       review.submittedAt.map { Review(author: review.author?.name, submittedAt: $0) }
     }
     latestReviews = node.latestReviews.nodes.map {
-      LatestReview(author: $0.author?.name, state: LatestReview.State(rawValue: $0.state), sha: $0.commit?.oid)
+      LatestReview(
+        author: $0.author?.name,
+        state: LatestReview.State(rawValue: $0.state),
+        sha: $0.commit?.oid
+      )
     }
   }
 }
