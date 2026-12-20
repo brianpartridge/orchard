@@ -82,10 +82,26 @@ def declared(manifest: dict) -> tuple[set[str], list[str]]:
     return categories, problems
 
 
-def code(line: str) -> str:
-    """The line without a comment that fills the whole line."""
-    stripped = line.lstrip()
-    return "" if stripped.startswith(("//", "/*", "*")) else line
+def code(line: str, in_block: bool) -> tuple[str, bool]:
+    """The code of a line, and whether a block comment is still open after it.
+
+    It drops a line comment that fills the whole line, and the text of a block
+    comment that opens at the start of a line, up to its `*/`. A line that starts
+    with `*` is code unless a block comment is open: `swift format` starts a
+    continuation line with its operator. A comment after code stays in, so the
+    check can only find too much, never too little.
+    """
+    if not in_block:
+        stripped = line.lstrip()
+        if stripped.startswith("//"):
+            return "", False
+        if not stripped.startswith("/*"):
+            return line, False
+        line = stripped[2:]
+    end = line.find("*/")
+    if end == -1:
+        return "", True
+    return code(line[end + 2 :], False)
 
 
 def main() -> int:
@@ -100,8 +116,9 @@ def main() -> int:
     missing: dict[str, list[str]] = {}
     for folder in app_sources(root):
         for path in sorted(folder.rglob("*.swift")):
+            in_block = False
             for number, line in enumerate(path.read_text(errors="replace").splitlines(), start=1):
-                text = code(line)
+                text, in_block = code(line, in_block)
                 for pattern, needs in RULES:
                     if pattern.search(text) and not categories.intersection(needs):
                         location = f"{path.relative_to(root)}:{number}: {line.strip()}"

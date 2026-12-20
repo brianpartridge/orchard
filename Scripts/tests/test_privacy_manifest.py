@@ -140,6 +140,27 @@ class PrivacyManifest(unittest.TestCase):
         )
         self.assertEqual(self.check().returncode, 0)
 
+    def test_a_block_comment_does_not_count(self) -> None:
+        self.write(
+            "OrchardKit/Sources/Shell/Host.swift",
+            "/*\n * mach_absolute_time()\n * .modificationDate\n */\n/* statfs(path, &info) */\n",
+        )
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_an_operator_continuation_line_counts(self) -> None:
+        self.write(
+            "OrchardKit/Sources/Shell/Uptime.swift",
+            "let seconds = scale\n    * ProcessInfo.processInfo.systemUptime\n",
+        )
+        self.assertFails(BOOT_TIME, "OrchardKit/Sources/Shell/Uptime.swift:2")
+
+    def test_code_after_a_block_comment_counts(self) -> None:
+        self.write(
+            "OrchardKit/Sources/Shell/Uptime.swift",
+            "/* note\n */ let seconds = ProcessInfo.processInfo.systemUptime\n",
+        )
+        self.assertFails(BOOT_TIME, "OrchardKit/Sources/Shell/Uptime.swift:2")
+
     def test_the_mac_tool_is_left_out(self) -> None:
         self.write("OrchardKit/Sources/PearCore/Tick.swift", "let d = log?[.modificationDate] as? Date\n")
         self.write("OrchardKit/Sources/pear/Main.swift", "statfs(path, &info)\n")
