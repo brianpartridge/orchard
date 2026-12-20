@@ -58,8 +58,11 @@ import os
 
   enum CancelID { case load }
 
-  /// What `reason.json` says about a move aside that Brian asked for.
-  static let moveAsideReason = "Moved aside in Settings."
+  /// What `reason.json` says about a move aside that Brian asked for: from
+  /// the Data screen when `applet` is `nil`, or else from the applet's info.
+  static func moveAsideReason(applet: AppletID?) -> String {
+    applet == nil ? "Moved aside in Settings." : "Moved aside in the applet info."
+  }
 
   @Dependency(\.appletHost) var host
   @Dependency(\.appletLogger) var logger
@@ -71,7 +74,7 @@ import os
       case .alert(.presented(.moveAsideConfirmed(let id))):
         guard let row = state.rows[id: id], row.canMoveAside else { return .none }
         state.rows[id: id]?.isMovingAside = true
-        return moveAside(id)
+        return moveAside(id, reason: Self.moveAsideReason(applet: state.applet))
 
       case .alert:
         return .none
@@ -209,14 +212,15 @@ import os
   }
 
   /// Resets the applet `id`, so that nothing of it writes, and moves its data
-  /// aside in the same main-actor turn. Then cancels its notifications.
-  private func moveAside(_ id: AppletID) -> Effect<Action> {
+  /// aside in the same main-actor turn, with `reason` in its `reason.json`.
+  /// Then cancels its notifications.
+  private func moveAside(_ id: AppletID, reason: String) -> Effect<Action> {
     .run { [host, logger] send in
       let mover = AppletDataMover()
       do {
         _ = try await MainActor.run {
           try host.reset(id)
-          return try mover.moveAside(id, reason: Self.moveAsideReason)
+          return try mover.moveAside(id, reason: reason)
         }
       } catch AppletHostError.busy {
         await send(.moveAsideFailed(id, .busy))

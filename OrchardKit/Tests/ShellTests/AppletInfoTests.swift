@@ -99,6 +99,7 @@ import Testing
     }
 
     #expect(entries.map(\.applet) == ["garden"])
+    #expect(entries.map(\.record?.reason) == ["Moved aside in the applet info."])
     #expect(!FileManager.default.fileExists(atPath: AppletPaths(id: "garden", roots: roots).sandbox.path()))
   }
 
