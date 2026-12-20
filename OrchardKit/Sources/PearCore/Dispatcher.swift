@@ -244,7 +244,8 @@ private struct Planner {
       // It needs no worker. With auto-merge on, a PR with green CI waits only for the owner, so
       // it gives its place away in this tick, as it would in the next one.
       var expected = pullRequest
-      for job in restarting[pullRequest.number] ?? [] { expected.checks[job] = .pending }
+      let restarts = (restarting[pullRequest.number] ?? []).union(jobsToRestartLater(pullRequest))
+      for job in restarts { expected.checks[job] = .pending }
       if role == nil, canTurnOnAutoMerge(pullRequest) {
         actions.append(turnOnAutoMerge(pullRequest))
         expected.autoMergeIsOn = true
@@ -395,10 +396,7 @@ private struct Planner {
       !blocked.contains(ticket.number), !has(Label.needsBrian, ticket, pullRequest),
       !has(Label.stuck, ticket, pullRequest)
     else { return }
-    let earlier = Set(
-      ciRestarts.filter { $0.pullRequest == pullRequest.number && $0.sha == pullRequest.headSHA }
-        .flatMap(\.jobs)
-    )
+    let earlier = restartedJobs(pullRequest)
     let cancelled = ["lint", "test"].filter { pullRequest.checks[$0] == .cancelled }
     guard cancelled.allSatisfy({ pullRequest.jobsWithoutRunner[$0] != nil && !earlier.contains($0) })
     else { return }
@@ -414,6 +412,30 @@ private struct Planner {
         )
       )
     }
+  }
+
+  /// The jobs that pear started again for the head commit of the PR.
+  func restartedJobs(_ pullRequest: PullRequest) -> Set<String> {
+    Set(
+      ciRestarts.filter { $0.pullRequest == pullRequest.number && $0.sha == pullRequest.headSHA }
+        .flatMap(\.jobs)
+    )
+  }
+
+  /// The jobs without a runner that pear starts again when the other job ended. Until then, the
+  /// PR waits for CI, not for the owner, as `Snapshot.cancelledJobs(apartFrom:)` says too.
+  func jobsToRestartLater(_ pullRequest: PullRequest) -> Set<String> {
+    let runs = ["lint", "test"].contains {
+      ![.success, .failure, .cancelled].contains(pullRequest.checks[$0])
+    }
+    guard runs else { return [] }
+    let earlier = restartedJobs(pullRequest)
+    return Set(
+      ["lint", "test"].filter {
+        pullRequest.checks[$0] == .cancelled && pullRequest.jobsWithoutRunner[$0] != nil
+          && !earlier.contains($0)
+      }
+    )
   }
 
   /// Only the owner can bring this PR forward. Ask this when no role has work.

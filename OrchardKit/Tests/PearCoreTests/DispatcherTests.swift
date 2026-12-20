@@ -152,6 +152,14 @@ import Testing
     // pear starts it again when the run ends, so nobody has to.
     let snapshot = Snapshot(tickets: [ticket], pullRequests: [running, unreported], truncated: [])
     #expect(snapshot.cancelledJobs(apartFrom: []) == [])
+    // So the PR waits for CI and keeps its place, unless pear started the job again already.
+    var settings = PearSettings.withoutWorkLimits
+    settings.workerCount = 1
+    #expect(plan([ticket, readyTicket(2)], [running], settings: settings) == [])
+    #expect(
+      plan([ticket, readyTicket(2)], [running], ciRestarts: [restarted(["test"])], settings: settings)
+        == claim(2, worker: "1")
+    )
   }
 
   @Test func aNewCommitCanRestartAgain() {
