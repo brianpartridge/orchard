@@ -168,6 +168,27 @@ class Flags(Sandbox):
         self.make("test-host")
         self.assertIn("swift test --package-path OrchardKit --no-parallel", self.recorded())
 
+    def test_host_tests_check_the_budget(self) -> None:
+        self.stub("python3")
+        self.assertEqual(self.make("test-host").returncode, 0)
+        calls = self.recorded()
+        self.assertIn("--xunit-output .build/test-results/host.xml", calls)
+        self.assertIn(
+            "python3 Scripts/check-test-budget.py .build/test-results/host.xml --since .build/test-results/started",
+            calls,
+        )
+        self.assertTrue((self.root / ".build/test-results/started").is_file())
+
+    def test_a_failed_test_skips_the_budget(self) -> None:
+        self.stub("swift", "exit 1")
+        self.stub("python3")
+        self.assertNotEqual(self.make("test-host").returncode, 0)
+        self.assertNotIn("check-test-budget", self.recorded())
+
+    def test_a_slow_test_fails_make(self) -> None:
+        self.stub("python3", "exit 1")
+        self.assertNotEqual(self.make("test-host").returncode, 0)
+
     def test_check_deps_follows_the_outer_sandbox(self) -> None:
         self.stub("swift", """echo '{"targets": []}'""")
         self.stub("jq", "cat >/dev/null")
@@ -222,6 +243,9 @@ class OnePackage(Sandbox):
 
     def test_lint_runs_this_check(self) -> None:
         self.assertIn("Scripts/check-package.sh", self.make("--dry-run", "lint").stdout)
+
+    def test_lint_runs_the_lint_tests(self) -> None:
+        self.assertIn("python3 Scripts/tests/test_lints.py", self.make("--dry-run", "lint").stdout)
 
     def link_from_workspace(self, destination: str) -> None:
         folder = self.root / "Orchard.xcworkspace/xcshareddata/swiftpm"

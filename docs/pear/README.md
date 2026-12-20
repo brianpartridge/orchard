@@ -60,6 +60,15 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 
 To run one from the repo, without an install: `swift run --package-path OrchardKit pear status`.
 
+### pear's tests
+
+`PearCoreTests` runs with every other test in `make test-host`, and has the same budget: 1 second for each test, 60 for the whole suite. Many of its tests start real `git` and `tar` processes, and each process costs about four times as much on GitHub's runner as on the Mac mini. So keep their number small:
+
+- A test that needs a remote and a clone gets them from `GitRepos`. It makes them once for the test run, and each test copies them. For work that another clone pushed, `GitRepos.commit` makes a commit in the remote and `GitRepos.push` sets a branch there, without `git push`, which starts six processes. For a commit with files, `GitRepos.commit(writing:onto:)` makes it and moves the branch with one `git fast-import`. A suite that uses `GitRepos` has the trait `.gitTemplate`, so that the suite makes them before its first test, and no one test pays for them.
+- `CommandRunner.local` runs git's own program, not the `xcrun` shim in `/usr/bin`.
+- The first start of `/usr/bin/python3` on GitHub's runner takes seconds, so a test gives pear the exit code of a guard hook, as `SupervisorTests` does.
+- `make test-host` prints the ten slowest tests, and on CI the run's page shows them as a notice.
+
 ## Settings
 
 The owner sets the limits of `pear`, and turns it on or off, in `~/Development/pear/settings.json`. Nothing else sets these values: the code has no default for any of them, and no option of `pear tick` changes them. `--dry-run` and `--ignore-usage-limit` change only one tick. Each tick reads the file first, before GitHub, so a change applies from the next tick. `pear settings --create` writes this file, with mode `pause`:

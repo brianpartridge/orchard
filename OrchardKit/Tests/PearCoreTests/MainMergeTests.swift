@@ -5,61 +5,38 @@ import Testing
 @testable import PearCore
 
 /// pear merges `main` into the worktree of a ticket before a shepherd starts for a PR with a
-/// conflict. These use real `git`, with a folder on this Mac as the remote, and a second clone
-/// that pushes to it like GitHub. Every other command gets an empty reply.
-@Suite struct MainMergeTests {
+/// conflict. These use real `git`, with a folder on this Mac as the remote, where the commits
+/// of GitHub appear as if another clone pushed them. Every other command gets an empty reply.
+@Suite(.gitTemplate) struct MainMergeTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
-  /// Another clone of the remote, where the commits of GitHub come from.
-  private let other: URL
+  private let repos: GitRepos
+  /// The commit with `a.txt`, on `main` and on the branch.
+  private let base: String
   private let branch = "pear/1-a-ticket"
   private let output = Output()
 
   init() async throws {
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
-    other = home.url.appending(path: "other")
-    let remote = home.url.appending(path: "remote.git").path
-    try await Self.git(["init", "--quiet", "--bare", "--initial-branch=main", remote])
-    try await Self.git(["clone", "--quiet", remote, other.path])
-    try Data("base\n".utf8).write(to: other.appending(path: "a.txt"))
-    try await git("add", "a.txt", in: other)
-    try await git("commit", "--quiet", "-m", "First", in: other)
-    try await git("push", "--quiet", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/\(branch)", in: other)
-    try await Self.git(["clone", "--quiet", remote, folder.clone.path])
+    repos = try await GitRepos(home: home.url, clone: folder.clone)
+    base = try await repos.commit(writing: ["a.txt": "base\n"], onto: "main")
+    try repos.push(base, to: branch)
     // Without the file, the tick acts as in mode stop.
     try folder.save(.running)
   }
 
   @discardableResult
-  private static func git(_ arguments: [String]) async throws -> String {
-    let identity = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-    let result = try await CommandRunner.live.run(Command("git", identity + arguments))
-    try #require(result.exitCode == 0, "\(result.message)")
-    return result.text
-  }
-
-  @discardableResult
   private func git(_ arguments: String..., in directory: URL) async throws -> String {
-    try await Self.git(["-C", directory.path] + arguments)
+    try await GitRepos.git(["-C", directory.path] + arguments)
   }
 
-  /// Pushes a commit that writes `text` into `file` onto a branch of the remote.
+  /// Makes a commit in the remote that writes `text` into `file`, on top of a branch, as if
+  /// another clone pushed it.
   /// - Returns: The commit.
   @discardableResult
   private func push(_ file: String, _ text: String, onto branch: String) async throws -> String {
-    try await git("fetch", "--quiet", "origin", in: other)
-    try await git("switch", "--quiet", "--detach", "origin/\(branch)", in: other)
-    let url = other.appending(path: file)
-    try FileManager.default.createDirectory(
-      at: url.deletingLastPathComponent(),
-      withIntermediateDirectories: true
-    )
-    try Data(text.utf8).write(to: url)
-    try await git("add", file, in: other)
-    try await git("commit", "--quiet", "-m", "Change \(file) on \(branch)", in: other)
-    try await git("push", "--quiet", "origin", "HEAD:refs/heads/\(branch)", in: other)
-    return try await git("rev-parse", "HEAD", in: other)
+    try await repos.commit(writing: [file: text], onto: branch)
   }
 
   private var worktree: URL { folder.worktrees.appending(path: "1") }
@@ -68,7 +45,7 @@ import Testing
     WorktreeManager(
       folder: folder,
       runner: CommandRunner { command in
-        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.live.run(command)
+        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.local.run(command)
       }
     )
   }
@@ -81,7 +58,7 @@ import Testing
       folder: folder,
       runner: CommandRunner { command in
         switch command.executable {
-        case "git": try await CommandRunner.live.run(command)
+        case "git": try await CommandRunner.local.run(command)
         case "security": CommandResult(output: Data("token\n".utf8))
         default: CommandResult()
         }
@@ -107,7 +84,7 @@ import Testing
   }
 
   private func isMerging() async throws -> Bool {
-    let result = try await CommandRunner.live.run(
+    let result = try await CommandRunner.local.run(
       Command("git", ["-C", worktree.path, "rev-parse", "--quiet", "--verify", "MERGE_HEAD"])
     )
     return result.exitCode == 0
@@ -254,20 +231,43 @@ import Testing
     #expect(try await git("rev-parse", "MERGE_HEAD", in: worktree) == main)
   }
 
-  /// git writes over an ignored file in a merge, also with `--no-overwrite-ignore`.
-  @Test(
-    arguments: [
-      // `main` adds a file where the worktree has an ignored file.
-      (added: "notes.txt", pattern: "notes.txt", mine: "notes.txt", ignored: "notes.txt"),
-      // `main` adds a file in an ignored folder.
-      (added: "cache/theirs.txt", pattern: "cache/", mine: "cache/mine.txt", ignored: "cache/"),
-      // `main` adds a file where the worktree has an ignored folder.
-      (added: "cache", pattern: "cache/", mine: "cache/mine.txt", ignored: "cache/"),
-    ]
-  )
-  func keepsAnIgnoredFileThatMainWouldReplace(added: String, pattern: String, mine: String, ignored: String)
-    async throws
-  {
+  // git writes over an ignored file in a merge, also with `--no-overwrite-ignore`. Three tests,
+  // not one with three arguments: the results give one time for all the cases of a test, and
+  // each case runs a merge.
+
+  @Test func keepsAnIgnoredFileWhereMainAddsAFile() async throws {
+    try await keepsAnIgnoredFileThatMainWouldReplace(
+      added: "notes.txt",
+      pattern: "notes.txt",
+      mine: "notes.txt",
+      ignored: "notes.txt"
+    )
+  }
+
+  @Test func keepsAnIgnoredFolderWhereMainAddsAFileInIt() async throws {
+    try await keepsAnIgnoredFileThatMainWouldReplace(
+      added: "cache/theirs.txt",
+      pattern: "cache/",
+      mine: "cache/mine.txt",
+      ignored: "cache/"
+    )
+  }
+
+  @Test func keepsAnIgnoredFolderWhereMainAddsAFile() async throws {
+    try await keepsAnIgnoredFileThatMainWouldReplace(
+      added: "cache",
+      pattern: "cache/",
+      mine: "cache/mine.txt",
+      ignored: "cache/"
+    )
+  }
+
+  private func keepsAnIgnoredFileThatMainWouldReplace(
+    added: String,
+    pattern: String,
+    mine: String,
+    ignored: String
+  ) async throws {
     let head = try await push("b.txt", "branch\n", onto: branch)
     let main = try await push(added, "theirs\n", onto: "main")
     try Data("\(pattern)\n".utf8).write(to: folder.clone.appending(path: ".git/info/exclude"))
@@ -306,11 +306,10 @@ import Testing
   }
 
   @Test func saysWhenTheBranchHasMainAlready() async throws {
-    let main = try await git("rev-parse", "origin/main", in: folder.clone)
     _ = try await manager.prepare(shepherd, branch: branch)
 
-    #expect(try await manager.mergeMain(main, into: worktree) == .upToDate)
-    #expect(try await git("rev-parse", "HEAD", in: worktree) == main)
+    #expect(try await manager.mergeMain(base, into: worktree) == .upToDate)
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == base)
   }
 
   @Test func refusesATextThatIsNotACommit() async throws {
