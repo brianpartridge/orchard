@@ -13,7 +13,7 @@ struct CounterRouteTests {
     #expect(try CounterRoute.router.parse(request) == .root)
   }
 
-  @Test(arguments: ["new", "nope", "root"])
+  @Test(arguments: ["nope", "nope/extra", "root"])
   func anUnknownPathIsNotRecognised(path: String) {
     #expect(throws: (any Error).self) {
       try CounterRoute.router.parse(URLRequestData(path: path))
