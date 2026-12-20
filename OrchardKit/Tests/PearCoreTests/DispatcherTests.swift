@@ -4,7 +4,7 @@ import Testing
 
 /// pear turns on auto-merge as soon as the PR reviewer passed the head commit and no thread is
 /// open. GitHub then waits for the required checks, the resolved conversations and the owner.
-/// It also restarts CI jobs without a runner, and counts an answer of the owner on the PR.
+/// It also counts an answer of the owner on the PR.
 @Suite struct DispatcherTests {
   private let ticket = claimedTicket(1) { $0.status = .inReview }
 

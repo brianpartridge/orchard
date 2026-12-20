@@ -924,8 +924,8 @@ private struct Planner {
     // A newer question can hide in each list of comments that GitHub cut off. It is older than
     // every comment that we see in its list, so the answer must be as new as the oldest of them.
     let lists = [(ticket.number, ticket.comments)] + (pullRequest.map { [($0.number, $0.comments)] } ?? [])
-    let cutOff = lists.filter {
-      snapshot.truncated.contains(Snapshot.Truncation(list: .comments, number: $0.0))
+    let cutOff = lists.filter { number, _ in
+      snapshot.truncated.contains(Snapshot.Truncation(list: .comments, number: number))
     }
     let isNewerThanHiddenQuestions = cutOff.allSatisfy { _, comments in
       comments.map(\.createdAt).min().map { answer >= $0 } ?? false
