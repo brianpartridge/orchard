@@ -20,6 +20,7 @@ let package = Package(
   products: [
     .library(name: "AppletKit", targets: ["AppletKit"]),
     .library(name: "AppletRegistry", targets: ["AppletRegistry"]),
+    .library(name: "CounterApplet", targets: ["CounterApplet"]),
     .library(name: "DesignSystem", targets: ["DesignSystem"]),
     .library(name: "Platform", targets: ["Platform"]),
     // The dispatcher, a Mac tool. PearCore has no product, so the app cannot link it.
@@ -55,12 +56,32 @@ let package = Package(
     ),
     .target(
       name: "AppletRegistry",
-      dependencies: ["AppletKit"],
+      dependencies: [
+        "AppletKit",
+        "CounterApplet",
+      ],
       swiftSettings: swiftSettings
     ),
     .testTarget(
       name: "AppletRegistryTests",
       dependencies: ["AppletRegistry"],
+      swiftSettings: swiftSettings
+    ),
+    .target(
+      name: "CounterApplet",
+      dependencies: [
+        "AppletKit",
+        "DesignSystem",
+        .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+        .product(name: "URLRouting", package: "swift-url-routing"),
+      ],
+      path: "Sources/Applets/Counter",
+      exclude: ["README.md"],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "CounterAppletTests",
+      dependencies: ["CounterApplet"],
       swiftSettings: swiftSettings
     ),
     // SwiftUI only. It hides the differences between iOS, Mac Catalyst and macOS.
