@@ -12,10 +12,10 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
-# GitHub starts a job's clock when it queues the job, so timeout-minutes also
-# counts the wait for a runner: with 15, each job that got no runner was cancelled
-# 15 minutes after it was queued, with no steps (#95). So each job gets an hour,
-# most of it to wait for a runner, and the steps that do the work have the limits.
+# timeout-minutes seems to count the wait for a runner too. With 15, each job
+# that got no runner was cancelled 15 minutes and 1 or 2 seconds after it was
+# queued, with no steps (#95). So each job gets an hour, most of it to wait for a runner,
+# and the steps that do the work have the limits.
 jobs:
   # Needs no Xcode, so it runs on Linux and leaves the macOS runners to test.
   # The image's swift format is the version in the Xcode of .xcode-version
@@ -33,6 +33,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # check-fixtures compares against the merge base
+      - name: Let git read the checkout
+        # The job runs as root, but the runner's own user owns the checkout, and
+        # git refuses such a repository. The checkout step allows it only for itself.
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Scope
         id: scope
         # A change to Markdown only needs no build, test or lint. The job still
