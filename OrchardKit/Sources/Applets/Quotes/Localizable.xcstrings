@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "History" : {
+      "comment" : "Quotes: the tab and the title of the list of past quotes."
+    },
+    "Quotes" : {
+      "comment" : "The name of the Quotes applet, on its tile."
+    },
+    "Settings" : {
+      "comment" : "Quotes: the tab and the title of the Quotes settings."
+    },
+    "Today" : {
+      "comment" : "Quotes: the tab and the title of the quote of the day."
+    }
+  },
+  "version" : "1.0"
+}

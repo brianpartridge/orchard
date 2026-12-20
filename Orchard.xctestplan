@@ -58,6 +58,14 @@
       "parallelizable" : false,
       "target" : {
         "containerPath" : "container:OrchardKit",
+        "identifier" : "QuotesAppletTests",
+        "name" : "QuotesAppletTests"
+      }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:OrchardKit",
         "identifier" : "ShellTests",
         "name" : "ShellTests"
       }
