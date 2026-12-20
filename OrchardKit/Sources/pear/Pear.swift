@@ -69,7 +69,7 @@ struct Status: AsyncParsableCommand {
       return
     }
     print(PearSettings.line(settings))
-    print(snapshot.summary)
+    print(snapshot.summary())
     for line in Retirement.statusLines(folder: PearFolder()) { print(line) }
   }
 }

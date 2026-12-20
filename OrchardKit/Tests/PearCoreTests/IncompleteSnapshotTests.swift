@@ -77,6 +77,7 @@ import Testing
           Snapshot.Truncation(list: .epicLabels, number: 1),
           Snapshot.Truncation(list: .comments, number: 1),
           Snapshot.Truncation(list: .labelEvents, number: 100),
+          Snapshot.Truncation(list: .latestReviews, number: 100),
         ]
       ) == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")]
     )

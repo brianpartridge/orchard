@@ -265,7 +265,8 @@ function renderWaiting(items) {
     list("waiting", items, "Nothing waits on you.", (item) => [
       el("div", {}, chip(item.kind === "pullRequest" ? "PR" : "Ticket", "warn"), " ",
         link(item.url, "#" + item.number + " " + item.title)),
-      el("div", { class: "muted" }, item.since ? "Since " + age(item.since) : "Since unknown"),
+      el("div", { class: "muted" }, item.reason === "approval" ? "Waits for your approval · " : null,
+        item.since ? "Since " + age(item.since) : "Since unknown"),
     ]),
   ];
 }

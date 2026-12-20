@@ -161,7 +161,6 @@ import Testing
     #expect(first.openThreadCount == 0)
     #expect(!first.isDraft && !first.isFromFork && !first.autoMergeIsOn)
     #expect(first.mergeability == .unknown)
-    #expect(first.reviewDecision == nil)
 
     #expect(last.author == nil)
     // #64 also closes #25 of another repo.
@@ -169,7 +168,6 @@ import Testing
     #expect(last.openThreadCount == 1)
     #expect(last.isDraft && last.isFromFork && last.autoMergeIsOn)
     #expect(last.mergeability == .conflicting)
-    #expect(last.reviewDecision == .reviewRequired)
     #expect(last.labels == ["testflight"])
     #expect(
       last.labelEvents == [
@@ -349,7 +347,7 @@ import Testing
         MergedDocument(number: 74, kind: .plan, labels: ["docs"], comments: [], isCutOff: true),
       ]
     )
-    let waiting = snapshot.summary.split(separator: "\n").suffix(2).map(String.init)
+    let waiting = snapshot.summary().split(separator: "\n").suffix(2).map(String.init)
     let line = { (number: Int) in
       "Merged PR #\(number) waits for you: GitHub cut off its labels or files, so pear leaves it alone."
         + " Remove labels until it has 20 or fewer, or start the planner by hand."
@@ -435,6 +433,43 @@ import Testing
     )
   }
 
+  /// The newest review of each person, from everyone. A bot gets `[bot]`, a review of a commit
+  /// that GitHub no longer has has no commit, and a state that pear does not know has no state.
+  @Test func decodesTheLatestReviewsWithTheAuthorStateAndCommit() throws {
+    let pullRequests = try recordedSnapshot().pullRequests
+
+    #expect(pullRequests.first?.latestReviews == [])
+    #expect(
+      pullRequests.last?.latestReviews == [
+        PullRequest.LatestReview(
+          author: "brianpartridge",
+          state: .approved,
+          sha: "4be426a9a91d6551ff39bc572126106e31e3deab"
+        ),
+        PullRequest.LatestReview(
+          author: "copilot-pull-request-reviewer[bot]",
+          state: .commented,
+          sha: "1111111111111111111111111111111111111111"
+        ),
+        PullRequest.LatestReview(author: nil, state: .dismissed, sha: nil),
+        PullRequest.LatestReview(
+          author: "someone",
+          state: nil,
+          sha: "4be426a9a91d6551ff39bc572126106e31e3deab"
+        ),
+      ]
+    )
+  }
+
+  @Test func saysWhenGitHubHasMoreLatestReviews() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""latestReviews":{"pageInfo":{"hasNextPage":false}"#,
+      with: #""latestReviews":{"pageInfo":{"hasNextPage":true}"#
+    )
+
+    #expect(snapshot.truncated.map(\.description) == ["latest reviews of #62", "latest reviews of #64"])
+  }
+
   @Test func saysWhenGitHubHasOlderLabelEvents() throws {
     let snapshot = try recordedSnapshot(
       replacing: #""timelineItems":{"pageInfo":{"hasPreviousPage":false}"#,
@@ -474,8 +509,10 @@ import Testing
         "labels of #7",
         "labels of #11", "epic labels of #11", "blockers of #11", "Projects of #11",
         "labels of #12", "epic labels of #12", "blockers of #12", "Projects of #12",
-        "labels of #62", "closing issues of #62", "review threads of #62", "checks of #62",
-        "labels of #64", "closing issues of #64", "review threads of #64", "checks of #64",
+        "labels of #62", "closing issues of #62", "review threads of #62", "latest reviews of #62",
+        "checks of #62",
+        "labels of #64", "closing issues of #64", "review threads of #64", "latest reviews of #64",
+        "checks of #64",
       ]
     )
   }

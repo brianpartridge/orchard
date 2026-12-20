@@ -53,11 +53,18 @@ public struct StatusFile: Codable, Equatable, Sendable {
     public var tail: String
   }
 
-  /// A ticket or a PR with `needs:brian`.
+  /// A ticket or a PR with `needs:brian`, or a PR that waits for the owner's approval.
   public struct WaitingItem: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
       case ticket
       case pullRequest
+    }
+
+    public enum Reason: String, Codable, Sendable {
+      /// It has `needs:brian`.
+      case question
+      /// Everything passed and auto-merge is on, but the owner did not approve the head commit.
+      case approval
     }
 
     public var kind: Kind
@@ -65,8 +72,11 @@ public struct StatusFile: Codable, Equatable, Sendable {
     public var title: String
     public var url: String
     /// When the question came: pear-robot's newest comment on a ticket, or the label on a PR.
-    /// Nothing when GitHub does not show it.
+    /// For an approval, when the PR reviewer passed the head commit. Nothing when GitHub does
+    /// not show it.
     public var since: Date?
+    /// Nothing in a file that a pear from before the approvals wrote. Then it is a question.
+    public var reason: Reason?
   }
 
   /// An open PR of pear-robot.
@@ -194,7 +204,8 @@ extension StatusFile {
           number: ticket.number,
           title: links.clean(ticket.title),
           url: links.issue(ticket.number),
-          since: ticket.comments.filter { $0.author == config.robotLogin }.map(\.createdAt).max()
+          since: ticket.comments.filter { $0.author == config.robotLogin }.map(\.createdAt).max(),
+          reason: .question
         )
       }
       + pullRequests.filter { $0.labels.contains(Label.needsBrian) }.map { pullRequest in
@@ -204,7 +215,21 @@ extension StatusFile {
           title: links.clean(pullRequest.title),
           url: links.pullRequest(pullRequest.number),
           since: pullRequest.labelEvents.filter { $0.kind == .added && $0.label == Label.needsBrian }
-            .map(\.createdAt).max()
+            .map(\.createdAt).max(),
+          reason: .question
+        )
+      }
+      // A PR with a question is in the list already.
+      + pullRequests.filter {
+        !$0.labels.contains(Label.needsBrian) && $0.waitsForApproval(of: config.gateLogin)
+      }.map { pullRequest in
+        WaitingItem(
+          kind: .pullRequest,
+          number: pullRequest.number,
+          title: links.clean(pullRequest.title),
+          url: links.pullRequest(pullRequest.number),
+          since: pullRequest.statuses[Status.prReview]?.createdAt,
+          reason: .approval
         )
       }
     self.pullRequests = pullRequests.map { links.pipelineItem($0) }

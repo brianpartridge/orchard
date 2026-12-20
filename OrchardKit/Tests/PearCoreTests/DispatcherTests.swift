@@ -4,7 +4,8 @@ import Testing
 
 /// pear turns on auto-merge as soon as the PR reviewer passed the head commit and no thread is
 /// open. GitHub then waits for the required checks, the resolved conversations and the owner.
-/// It also counts an answer of the owner on the PR.
+/// Until the owner approves the head commit, a green PR gives its place away. It also counts an
+/// answer of the owner on the PR.
 @Suite struct DispatcherTests {
   private let ticket = claimedTicket(1) { $0.status = .inReview }
 
@@ -213,6 +214,70 @@ import Testing
       plan([ticket, readyTicket(2)], [waiting], settings: settings)
         == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")] + claim(2, worker: "1")
     )
+  }
+
+  // MARK: The owner's approval
+
+  /// Everything passed and auto-merge is on, so GitHub waits only for the owner's approval.
+  private func green(_ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
+    reviewedPullRequest {
+      $0.autoMergeIsOn = true
+      change(&$0)
+    }
+  }
+
+  private func review(
+    by author: String? = "brianpartridge",
+    _ state: PullRequest.LatestReview.State? = .approved,
+    of sha: String? = "aaa"
+  ) -> PullRequest.LatestReview {
+    PullRequest.LatestReview(author: author, state: state, sha: sha)
+  }
+
+  /// One place, and the Ready ticket 2, which takes it when the PR gives it away.
+  private func planWithOnePlace(_ pullRequest: PullRequest) -> [Action] {
+    var settings = PearSettings.withoutWorkLimits
+    settings.workerCount = 1
+    return plan([ticket, readyTicket(2)], [pullRequest], settings: settings)
+  }
+
+  @Test func waitsForTheOwnerBeforeTheApproval() {
+    let snapshot = Snapshot(tickets: [ticket], pullRequests: [green()], truncated: [])
+
+    #expect(planWithOnePlace(green()) == claim(2, worker: "1"))
+    #expect(snapshot.summary().hasSuffix("PR #100 waits for your approval"))
+  }
+
+  /// GitHub merges it now, so it keeps its place, and `pear status` says nothing about it.
+  @Test func keepsThePlaceAfterTheApprovalOfTheOwner() {
+    let approved = green { $0.latestReviews = [review(by: "copilot-pull-request-reviewer[bot]"), review()] }
+    let snapshot = Snapshot(tickets: [ticket], pullRequests: [approved], truncated: [])
+
+    #expect(planWithOnePlace(approved) == [])
+    #expect(!snapshot.summary().contains("approval"))
+  }
+
+  /// pear turns on auto-merge with no worker, as it does before the approval.
+  @Test func turnsOnAutoMergeAfterTheApprovalOfTheOwner() {
+    let approved = reviewedPullRequest { $0.latestReviews = [review()] }
+
+    #expect(plan([ticket], [approved]) == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")])
+  }
+
+  /// A push came after the approval. GitHub dismisses it too, because the ruleset says so.
+  @Test func anApprovalOfAnOlderCommitDoesNotCount() {
+    #expect(planWithOnePlace(green { $0.latestReviews = [review(of: "zzz")] }) == claim(2, worker: "1"))
+    #expect(planWithOnePlace(green { $0.latestReviews = [review(of: nil)] }) == claim(2, worker: "1"))
+  }
+
+  @Test(arguments: ["someone", "pear-robot", "copilot-pull-request-reviewer[bot]", "brianpartridge[bot]"])
+  func anApprovalByAnotherLoginDoesNotCount(login: String) {
+    #expect(planWithOnePlace(green { $0.latestReviews = [review(by: login)] }) == claim(2, worker: "1"))
+  }
+
+  @Test(arguments: [.changesRequested, .commented, .dismissed, .pending, nil] as [PullRequest.LatestReview.State?])
+  func onlyAnApprovalCounts(state: PullRequest.LatestReview.State?) {
+    #expect(planWithOnePlace(green { $0.latestReviews = [review(state)] }) == claim(2, worker: "1"))
   }
 
   // MARK: An answer on the PR

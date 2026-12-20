@@ -67,7 +67,7 @@ import Testing
     )
 
     #expect(
-      snapshot.summary == """
+      snapshot.summary() == """
         Ready tickets: 1
         Running tickets: 1
         Open PRs: 1
@@ -172,6 +172,14 @@ import Testing
           )
         ]
       },
+      reviewedPullRequest {
+        $0.number = 92
+        $0.title = "pear: go on after the owner approves"
+        $0.closingIssues = [22]
+        $0.autoMergeIsOn = true
+        $0.statuses = ["pear/pr-review": status(.success, at: noon(minus: 5))]
+        $0.history = [PullRequest.CommitResult(sha: "aaa", prReview: status(.success, at: noon(minus: 5)))]
+      },
     ]
     let workers = [
       StatusFile.Worker(
@@ -248,6 +256,35 @@ import Testing
 
     #expect(item.stage == stage)
     #expect(item.openThreads == openThreads)
+  }
+
+  /// A green PR with auto-merge waits for the owner until he approves its head commit. A PR with a
+  /// question is in the list once.
+  @Test func aGreenPRWaitsForTheApprovalOfTheOwner() {
+    let green = reviewedPullRequest { $0.autoMergeIsOn = true }
+    let approved = reviewedPullRequest {
+      $0.autoMergeIsOn = true
+      $0.latestReviews = [PullRequest.LatestReview(author: "brianpartridge", state: .approved, sha: "aaa")]
+    }
+    let asking = reviewedPullRequest {
+      $0.autoMergeIsOn = true
+      $0.labels = ["needs:brian"]
+    }
+
+    #expect(
+      statusFile([], [green]).waitingOnBrian == [
+        StatusFile.WaitingItem(
+          kind: .pullRequest,
+          number: 100,
+          title: "A ticket",
+          url: "https://github.com/brianpartridge/orchard/pull/100",
+          since: minute(5),
+          reason: .approval
+        )
+      ]
+    )
+    #expect(statusFile([], [approved]).waitingOnBrian == [])
+    #expect(statusFile([], [asking]).waitingOnBrian.map(\.reason) == [.question])
   }
 
   @Test func queueIsInDispatchOrder() {

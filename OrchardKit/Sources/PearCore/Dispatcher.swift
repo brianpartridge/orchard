@@ -103,7 +103,8 @@ private struct Planner {
     let known = Set(snapshot.tickets.map(\.number) + snapshot.pullRequests.map(\.number))
     incomplete = Set(
       snapshot.truncated
-        .filter { ![.epicLabels, .labelEvents, .comments].contains($0.list) }
+        // A cut-off list of reviews can hide only an approval. Then the PR waits for the owner.
+        .filter { ![.epicLabels, .labelEvents, .comments, .latestReviews].contains($0.list) }
         .compactMap(\.number)
     )
     let workerPRs = Set(snapshot.pullRequests.filter { $0.isFromWorker(config) }.map(\.number))
@@ -443,11 +444,13 @@ private struct Planner {
   }
 
   /// Only the owner can bring this PR forward. Ask this when no role has work.
+  ///
+  /// After his approval of the head commit, a green PR with auto-merge keeps its place until
+  /// GitHub merges it.
   func waitsForOwner(_ pullRequest: PullRequest) -> Bool {
     let ci = [pullRequest.checks["lint"], pullRequest.checks["test"]]
     return pullRequest.isDraft || pullRequest.untrustedThreadCount > 0 || ci.contains(.cancelled)
-      // GitHub merges such a PR at once, unless it needs an approval.
-      || pullRequest.autoMergeIsOn && ci.allSatisfy { $0 == .success }
+      || pullRequest.waitsForApproval(of: config.gateLogin)
   }
 
   mutating func updateStatus(_ ticket: Ticket, _ pullRequest: PullRequest?) {

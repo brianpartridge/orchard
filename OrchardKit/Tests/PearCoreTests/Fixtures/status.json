@@ -76,6 +76,20 @@
       ],
       "title" : "pear: status page",
       "url" : "https://github.com/brianpartridge/orchard/pull/91"
+    },
+    {
+      "autoMerge" : true,
+      "ci" : "success",
+      "number" : 92,
+      "openThreads" : 0,
+      "prReview" : "success",
+      "reviewRounds" : 1,
+      "stage" : "autoMerge",
+      "tickets" : [
+        22
+      ],
+      "title" : "pear: go on after the owner approves",
+      "url" : "https://github.com/brianpartridge/orchard/pull/92"
     }
   ],
   "queue" : {
@@ -134,6 +148,7 @@
     {
       "kind" : "ticket",
       "number" : 20,
+      "reason" : "question",
       "since" : "2026-12-15T10:30:00Z",
       "title" : "pear: status page",
       "url" : "https://github.com/brianpartridge/orchard/issues/20"
@@ -141,9 +156,18 @@
     {
       "kind" : "pullRequest",
       "number" : 91,
+      "reason" : "question",
       "since" : "2026-12-15T10:40:00Z",
       "title" : "pear: status page",
       "url" : "https://github.com/brianpartridge/orchard/pull/91"
+    },
+    {
+      "kind" : "pullRequest",
+      "number" : 92,
+      "reason" : "approval",
+      "since" : "2026-12-15T11:55:00Z",
+      "title" : "pear: go on after the owner approves",
+      "url" : "https://github.com/brianpartridge/orchard/pull/92"
     }
   ]
 }

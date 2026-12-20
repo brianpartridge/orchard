@@ -1,4 +1,4 @@
-/// One query for the whole snapshot. It costs about 88 of the 5,000 points in an hour: each
+/// One query for the whole snapshot. It costs about 89 of the 5,000 points in an hour: each
 /// list in the 50 PRs adds half a point.
 /// A list inside a list inside a list costs the most, so add one with care. The authors of
 /// the review threads cost 50.
@@ -64,7 +64,6 @@ let snapshotQuery = """
           headRefName
           headRefOid
           mergeable
-          reviewDecision
           autoMergeRequest { enabledAt }
           labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
           closingIssuesReferences(first: 10) { pageInfo { hasNextPage } nodes { number repository { nameWithOwner } } }
@@ -78,6 +77,12 @@ let snapshotQuery = """
           # started. One that he started long ago and submitted later can be missing.
           reviews(last: 5, author: $gate, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
             nodes { author { ...account } submittedAt }
+          }
+          # For the owner's approval of the head commit. `reviewDecision` stays null under the
+          # ruleset of `main`, also after his approval.
+          latestReviews(first: 20) {
+            pageInfo { hasNextPage }
+            nodes { author { ...account } state commit { oid } }
           }
           timelineItems(last: 50, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
             pageInfo { hasPreviousPage }

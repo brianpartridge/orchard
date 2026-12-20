@@ -46,6 +46,7 @@ public struct Snapshot: Equatable, Sendable {
       case closingIssues = "closing issues"
       case reviewThreads = "review threads"
       case labelEvents = "label events"
+      case latestReviews = "latest reviews"
       case checks
     }
 
@@ -80,7 +81,7 @@ extension Snapshot {
   }
 
   /// The text of `pear status`.
-  public var summary: String {
+  public func summary(config: PearConfig = PearConfig()) -> String {
     var lines = [
       "Ready tickets: \(tickets.count(where: \.isReady))",
       "Running tickets: \(tickets.count(where: \.isRunning))",
@@ -97,6 +98,9 @@ extension Snapshot {
       "PR #\($0.number) waits for you: the author of an open thread is not trusted"
     }
     lines += cancelledJobs
+    lines += pullRequests.filter { $0.waitsForApproval(of: config.gateLogin) }.map {
+      "PR #\($0.number) waits for your approval"
+    }
     lines += truncated.map { "Not complete: GitHub has more \($0) than pear reads" }
     if hasMoreIdeas { lines.append("Not complete: GitHub has more open ideas than pear reads") }
     lines += mergedDocuments.filter(\.isCutOff).map {
