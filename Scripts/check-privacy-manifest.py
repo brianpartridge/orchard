@@ -40,13 +40,14 @@ RULES: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
             r"\.(creationDate|modificationDate|contentModificationDate|fileModificationDate)\b"
             r"|\b(creationDateKey|contentModificationDateKey)\b"
             r"|\bNSFile(Creation|Modification)Date\b"
+            r"|\bNSURL(CreationDate|ContentModificationDate)Key\b"
             r"|\b[fl]?stat(at)?\s*\("
         ),
         (FILE_TIMESTAMP,),
     ),
     (
         re.compile(
-            r"\bvolume(Available|Total)Capacity\w*"
+            r"\b(NSURLV|v)olume(Available|Total)Capacity\w*"
             r"|\.(systemFreeSize|systemSize)\b"
             r"|\bNSFileSystem(Free)?Size\b"
             r"|\bf?statv?fs\s*\("
@@ -113,8 +114,8 @@ def main() -> int:
     if problems:
         print("\n".join(problems))
         print(
-            "check-privacy-manifest: declare each category with its reason in the same PR "
-            "(see AGENTS.md); Apple's reasons are in 'Describing use of required reason API'"
+            "check-privacy-manifest: declare each category with its reason in the same PR; "
+            "Apple's reasons are in 'Describing use of required reason API'"
         )
         return 1
     print("check-privacy-manifest: clean")
