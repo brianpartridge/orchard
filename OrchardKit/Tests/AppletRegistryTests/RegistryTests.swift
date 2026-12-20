@@ -24,6 +24,19 @@ struct RegistryTests {
   }
 
   @Test
+  func quotesIsRegistered() throws {
+    let quotes = try #require(AppletRegistry.all.first { $0.manifest.id == "quotes" }).manifest
+
+    #expect(String(localized: quotes.displayName) == "Quotes")
+    #expect(quotes.symbol == "quote.opening")
+    #expect(quotes.tint == .indigo)
+    #expect(quotes.capabilities == [.localNotifications(budget: 14), .backgroundRefresh(task: "refresh")])
+    #expect(quotes.backgroundTaskIdentifiers == ["net.brianpartridge.orchard.quotes.refresh"])
+    #expect(quotes.platforms == [.iPhone, .iPad, .mac])
+    #expect(quotes.visibility == .visible)
+  }
+
+  @Test
   func acceptsBudgetsOfExactly64() {
     let manifests = [
       manifest(id: "counter", capabilities: [.localNotifications(budget: 50)]),

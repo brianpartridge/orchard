@@ -25,6 +25,7 @@ let package = Package(
     .library(name: "Platform", targets: ["Platform"]),
     // The dispatcher, a Mac tool. PearCore has no product, so the app cannot link it.
     .executable(name: "pear", targets: ["pear"]),
+    .library(name: "QuotesApplet", targets: ["QuotesApplet"]),
     .library(name: "Shell", targets: ["Shell"]),
   ],
   dependencies: [
@@ -59,6 +60,7 @@ let package = Package(
       dependencies: [
         "AppletKit",
         "CounterApplet",
+        "QuotesApplet",
       ],
       swiftSettings: swiftSettings
     ),
@@ -137,6 +139,22 @@ let package = Package(
         "Platform",
         .product(name: "Sharing", package: "swift-sharing"),
       ],
+      swiftSettings: swiftSettings
+    ),
+    .target(
+      name: "QuotesApplet",
+      dependencies: [
+        "AppletKit",
+        .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+        .product(name: "URLRouting", package: "swift-url-routing"),
+      ],
+      path: "Sources/Applets/Quotes",
+      exclude: ["README.md"],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "QuotesAppletTests",
+      dependencies: ["QuotesApplet"],
       swiftSettings: swiftSettings
     ),
     .target(
