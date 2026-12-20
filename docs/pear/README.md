@@ -404,7 +404,8 @@ PR Build archives the normal Orchard scheme, so the build is the same app and go
 
 - **Writes:** the worktree, `quarantine` and `builds` in `~/Development/pear`, `~/Development/orchard/.git` (worktree commits live there), the temporary folders, and one folder for Xcode's diagnostics. Nothing else in Brian's home folder, including his other projects in `~/Development`.
 - **No writes:** `state`, `logs` and `www` in `~/Development/pear`, and `config` and `hooks` in `~/Development/orchard/.git`. pear and Brian's own programs use these files outside the sandbox.
-- **Reads:** blocked for personal folders (Documents, Desktop, Downloads, Pictures, Mail, Messages, iCloud Drive), the keychains, `~/.ssh`, `~/.config/gh` and other credential files. Deny rules give the Read tool the same limits, since the sandbox covers only commands.
+- **Reads:** blocked for Pictures, Movies, Music, the keychains, `~/.ssh`, `~/.config/gh` and other credential files. Deny rules give the Read tool the same limits, since the sandbox covers only commands.
+- **Folders that macOS protects** (Documents, Desktop, Downloads, Mail, Messages, iCloud Drive) are in neither list. macOS blocks them already: `pear` has no access to them, and the owner never gives it access. Claude Code opens each path in the lists before each command and each Read, so a protected folder there makes macOS ask the owner each time, and the worker waits until the owner answers.
 - **Network:** GitHub only, for `gh`, `git` and Swift packages. Anything else is refused without a prompt.
 - **The Edit and Write tools** are not in the sandbox. `.claude/settings.json` allows them only in the folder where the session starts. Everywhere else, a worker gets a refusal.
 
