@@ -306,7 +306,7 @@ The worker gets only these variables:
 | `GIT_CONFIG_GLOBAL` | `~/Development/pear/state/gitconfig` |
 | `GIT_CONFIG_NOSYSTEM` | `1`, to skip the system config. It has the keychain helper, which knows Brian's GitHub login. |
 | `PEAR_ROLE`, `PEAR_WORKER` | The role, and the name of the worker |
-| `PEAR_OUTER_SANDBOX` | `1`, so that `make` starts no second sandbox, and builds outside the worktree |
+| `PEAR_OUTER_SANDBOX` | `1`, so that `make` starts no second sandbox, and builds outside the worktree. `StopSignalTests` also skips the real `pkill` then, because the sandbox does not let it list processes. |
 | `MISE_TRUSTED_CONFIG_PATHS` | `~/Development/pear/worktrees`, because mise refuses to run in a new folder |
 
 `pear` writes `state/gitconfig` only when it is missing:
