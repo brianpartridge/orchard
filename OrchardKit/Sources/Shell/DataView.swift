@@ -248,7 +248,8 @@ private struct QuarantineRowView: View {
   }
 }
 
-private struct SizeText: View {
+/// The size of a sandbox. The info sheet shows it too.
+struct SizeText: View {
   let size: DataRow.Size
 
   var body: some View {
@@ -263,7 +264,8 @@ private struct SizeText: View {
   }
 }
 
-private struct ExportingProgress: View {
+/// The spinner while a zip is made. The info sheet shows it too.
+struct ExportingProgress: View {
   var body: some View {
     ProgressView()
       .accessibilityLabel(
@@ -272,7 +274,8 @@ private struct ExportingProgress: View {
   }
 }
 
-private struct ShareButton: View {
+/// Shares the zip that Export made. The info sheet shows it too.
+struct ShareButton: View {
   let archive: URL
 
   var body: some View {

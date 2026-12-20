@@ -1,6 +1,7 @@
 import AppletKit
 import ComposableArchitecture
 @_spi(AppletHost) import Platform
+import SwiftUI
 import Testing
 
 @testable import Shell
@@ -41,6 +42,23 @@ import Testing
     )
   }
 
+  /// Thirteen tiles, one more than the launcher shows without search.
+  let manyTiles = [
+    Tile(AppletManifest(id: "cafe", displayName: "Café", symbol: "cup.and.saucer", tint: .brown)),
+    Tile(AppletManifest(id: "ete", displayName: "Été", symbol: "sun.max", tint: .yellow)),
+    Tile(AppletManifest(id: "garden", displayName: "Garden", symbol: "leaf", tint: .green)),
+    Tile(AppletManifest(id: "weather", displayName: "Weather", symbol: "cloud", tint: .blue)),
+    Tile(AppletManifest(id: "timer", displayName: "Timer", symbol: "timer", tint: .orange)),
+    Tile(AppletManifest(id: "lights", displayName: "Lights", symbol: "lightbulb", tint: .yellow)),
+    Tile(AppletManifest(id: "compass", displayName: "Compass", symbol: "safari", tint: .red)),
+    Tile(AppletManifest(id: "library", displayName: "Library", symbol: "books.vertical", tint: .brown)),
+    Tile(AppletManifest(id: "almanac", displayName: "Almanac", symbol: "calendar", tint: .gray)),
+    Tile(AppletManifest(id: "counter", displayName: "Counter", symbol: "number", tint: .purple)),
+    Tile(AppletManifest(id: "quotes", displayName: "Quotes", symbol: "quote.bubble", tint: .indigo)),
+    Tile(AppletManifest(id: "attic", displayName: "Attic", symbol: "house", tint: .gray)),
+    Tile(AppletManifest(id: "kitchen", displayName: "Kitchen", symbol: "fork.knife", tint: .mint)),
+  ]
+
   @Test func pinnedAppletsComeFirst() async {
     let store = makeStore(loaded(recent: ["timer", "garden"]))
 
@@ -55,19 +73,64 @@ import Testing
     let store = makeStore(loaded())
 
     await store.send(\.view.settingsButtonTapped) {
-      $0.settings = SettingsFeature.State()
+      $0.destination = .settings(SettingsFeature.State())
     }
   }
 
   @Test func doneClosesSettings() async {
     var state = loaded()
-    state.settings = SettingsFeature.State()
+    state.destination = .settings(SettingsFeature.State())
     let store = makeStore(state)
 
-    await store.send(\.settings.presented.view.doneButtonTapped)
-    await store.receive(\.settings.dismiss) {
-      $0.settings = nil
+    await store.send(\.destination.settings.view.doneButtonTapped)
+    await store.receive(\.destination.dismiss) {
+      $0.destination = nil
     }
+  }
+
+  @Test func infoOpensTheAppletsInfo() async {
+    let store = makeStore(loaded())
+
+    await store.send(\.view.infoTapped, "timer") {
+      $0.destination = .info(AppletInfoFeature.State(tile: Tile(TimerApplet.manifest)))
+    }
+  }
+
+  @Test func searchAppearsAfterTwelveApplets() async {
+    let twelve = makeStore(LauncherFeature.State(applets: Array(manyTiles.prefix(12))))
+    #expect(!twelve.state.isSearchable)
+    // Without the field, text left from before filters nothing.
+    await twelve.send(\.view.searchChanged, "zzz") {
+      $0.searchText = "zzz"
+    }
+    #expect(twelve.state.tiles.count == 12)
+
+    let thirteen = makeStore(LauncherFeature.State(applets: manyTiles))
+    #expect(thirteen.state.isSearchable)
+    await thirteen.send(\.view.searchChanged, "zzz") {
+      $0.searchText = "zzz"
+    }
+    #expect(thirteen.state.tiles.isEmpty)
+    #expect(thirteen.state.hasNoMatches)
+  }
+
+  @Test func searchIgnoresCaseAndAccents() async {
+    let store = makeStore(LauncherFeature.State(applets: manyTiles))
+
+    await store.send(\.view.searchChanged, "cafe") {
+      $0.searchText = "cafe"
+    }
+    #expect(store.state.tiles.map(\.id) == ["cafe"])
+
+    await store.send(\.view.searchChanged, "ÉTÉ ") {
+      $0.searchText = "ÉTÉ "
+    }
+    #expect(store.state.tiles.map(\.id) == ["ete"])
+
+    await store.send(\.view.searchChanged, "") {
+      $0.searchText = ""
+    }
+    #expect(store.state.tiles.count == 13)
   }
 
   @Test func openingMovesAnAppletForward() async {

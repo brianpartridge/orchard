@@ -7,7 +7,7 @@
     "Actions" : {
       "comment" : "Data screen: the menu of what can be done with the data."
     },
-    "All of its data and settings move to the quarantine below, where you can still export them. %@ then starts empty." : {
+    "All of its data and settings move to the quarantine in Settings, Data, where you can still export them. %@ then starts empty." : {
       "comment" : "Data screen: the message of the alert that asks before an applet's data moves aside. The argument is the applet's name."
     },
     "Build" : {
@@ -40,8 +40,11 @@
     "Data" : {
       "comment" : "The Settings page that lists each applet's data."
     },
+    "Data Size" : {
+      "comment" : "Applet info: the label of the size of the applet's data."
+    },
     "Done" : {
-      "comment" : "The button that closes Settings."
+      "comment" : "The button that closes Settings or an applet's info."
     },
     "Export" : {
       "comment" : "Data screen: makes a zip of the applet's data."
@@ -49,11 +52,17 @@
     "Export makes one zip of every file that an applet keeps. It changes nothing. Move Data Aside puts all of an applet's data in the quarantine, and the applet starts empty." : {
       "comment" : "Footer of the list of applets on the Data screen in Settings."
     },
+    "Export makes one zip of every file that the applet keeps. It changes nothing. Move Data Aside puts all of its data in the quarantine in Settings, Data, and the applet starts empty." : {
+      "comment" : "Applet info: the footer below Export and Move Data Aside."
+    },
     "Exporting" : {
       "comment" : "Data screen: the zip is being made."
     },
     "Hidden" : {
       "comment" : "Data screen: the applet has no tile in the launcher."
+    },
+    "Info" : {
+      "comment" : "The sheet with an applet's info and data."
     },
     "Link not recognised" : {
       "comment" : "Banner when Orchard cannot follow an orchard:// link, or cannot find what it names."
@@ -92,6 +101,9 @@
     "Orchard keeps all data that was moved aside. Export makes a zip of it." : {
       "comment" : "Footer of the quarantine on the Data screen in Settings."
     },
+    "Orchard Version" : {
+      "comment" : "Applet info: the label of Orchard's version."
+    },
     "Pin" : {
       "comment" : "Menu item that pins an applet's tile first."
     },
@@ -103,6 +115,9 @@
     },
     "Retired" : {
       "comment" : "Data screen: this build has no applet for this data."
+    },
+    "Search Applets" : {
+      "comment" : "The launcher's search field."
     },
     "Settings" : {
       "comment" : "The title of Orchard's Settings."

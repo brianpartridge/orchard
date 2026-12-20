@@ -151,8 +151,9 @@ import os
 
   /// Follows a link. `nil` is a link that did not parse.
   private func open(_ link: DeepLink?, _ state: inout State) -> Effect<Action> {
-    // Settings is a sheet on the launcher, and the applet cannot show over it.
-    state.launcher.settings = nil
+    // Settings and an applet's info are sheets on the launcher, and the
+    // applet cannot show over them.
+    state.launcher.destination = nil
     switch link {
     case .launcher:
       // Always a change, so that it also overtakes an open that has not run yet.

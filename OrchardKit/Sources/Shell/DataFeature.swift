@@ -13,6 +13,9 @@ import os
 /// quarantine entry can be exported, never removed.
 @Reducer struct DataFeature {
   @ObservableState struct State: Equatable {
+    /// The one applet that the lists show, as on its info sheet, or `nil` for
+    /// every sandbox and every quarantine entry, as on the Data screen.
+    var applet: AppletID?
     var rows: IdentifiedArrayOf<DataRow> = []
     var entries: IdentifiedArrayOf<QuarantineRow> = []
     /// Whether the last load could not list the quarantine. Its entries are
@@ -165,17 +168,18 @@ import os
       }
     } message: {
       TextState(
-        "All of its data and settings move to the quarantine below, where you can still export them. \(name) then starts empty.",
+        "All of its data and settings move to the quarantine in Settings, Data, where you can still export them. \(name) then starts empty.",
         bundle: .module
       )
     }
   }
 
-  /// Starts a new load, which reads the sandboxes and the quarantine entries.
-  /// It cancels the load before it, so only the lists of the newest load show.
+  /// Starts a new load, which reads the sandboxes and the quarantine entries,
+  /// only of ``State/applet`` when it is set. It cancels the load before it,
+  /// so only the lists of the newest load show.
   private func load(_ state: inout State) -> Effect<Action> {
     state.loads += 1
-    return .run { [host, logger, roots, load = state.loads] send in
+    return .run { [host, logger, roots, applet = state.applet, load = state.loads] send in
       let manifests = await host.manifests
       let sandboxes: [SandboxSize]?
       do {
@@ -191,10 +195,12 @@ import os
         logger.error("Could not list the quarantine: \(String(describing: error), privacy: .public)")
         entries = nil
       }
+      let rows = DataRow.rows(manifests: manifests, sandboxes: sandboxes)
+      let quarantineRows = entries.map { QuarantineRow.rows(manifests: manifests, entries: $0) }
       await send(
         .rowsLoaded(
-          DataRow.rows(manifests: manifests, sandboxes: sandboxes),
-          entries: entries.map { QuarantineRow.rows(manifests: manifests, entries: $0) },
+          rows.filter { applet == nil || $0.id == applet },
+          entries: quarantineRows.map { $0.filter { applet == nil || $0.entry.applet == applet } },
           load: load
         )
       )
