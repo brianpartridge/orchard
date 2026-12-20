@@ -4,6 +4,7 @@ import Testing
 
 /// pear turns on auto-merge as soon as the PR reviewer passed the head commit and no thread is
 /// open. GitHub then waits for the required checks, the resolved conversations and the owner.
+/// It also restarts CI jobs without a runner, and counts an answer of the owner on the PR.
 @Suite struct DispatcherTests {
   private let ticket = claimedTicket(1) { $0.status = .inReview }
 
@@ -291,5 +292,19 @@ import Testing
 
     #expect(plan([waiting], [answered], truncated: [cutOff]) == [.removeLabel("needs:brian", from: 1)])
     #expect(plan([waiting], [answered]) == [])
+  }
+
+  /// The question on the ticket is older than its 50 newest comments, but it can be newer than
+  /// a review of the owner on the PR.
+  @Test func anOldReviewIsNoAnswerToACutOffQuestion() {
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+    waiting.comments = [comment(by: "someone", at: 2), comment(by: "someone", at: 3)]
+    let reviewed = reviewedPullRequest {
+      $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(1))]
+    }
+    let cutOff = Snapshot.Truncation(list: .comments, number: 1)
+
+    #expect(plan([waiting], [reviewed], truncated: [cutOff]) == [])
   }
 }

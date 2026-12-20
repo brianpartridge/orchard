@@ -922,10 +922,16 @@ private struct Planner {
       label,
     ].compactMap(\.self)
     if questions.isEmpty {
-      // A question that GitHub cut off is older than every comment that we see.
-      return [ticket.number, pullRequest?.number].compactMap(\.self).contains {
-        snapshot.truncated.contains(Snapshot.Truncation(list: .comments, number: $0))
+      // A question that GitHub cut off is older than every comment that we see in its list.
+      // It can be in each list that GitHub cut off, so the answer must be newer than all of them.
+      let lists = [(ticket.number, ticket.comments)] + (pullRequest.map { [($0.number, $0.comments)] } ?? [])
+      let cutOff = lists.filter {
+        snapshot.truncated.contains(Snapshot.Truncation(list: .comments, number: $0.0))
       }
+      return !cutOff.isEmpty
+        && cutOff.allSatisfy { _, comments in
+          comments.map(\.createdAt).min().map { answer >= $0 } ?? false
+        }
     }
     return questions.allSatisfy { answer > $0 }
   }
