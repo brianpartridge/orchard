@@ -32,6 +32,15 @@ struct LauncherView: View {
                   send(.tileTapped(tile.id))
                 }
                 .contextMenu {
+                  Button {
+                    send(.infoTapped(tile.id))
+                  } label: {
+                    Label {
+                      Text("Info", bundle: .module, comment: "The sheet with an applet's info and data.")
+                    } icon: {
+                      Image(systemName: "info.circle")
+                    }
+                  }
                   if store.state.isPinned(tile.id) {
                     Button {
                       send(.unpinTapped(tile.id))
@@ -58,8 +67,17 @@ struct LauncherView: View {
             }
             .padding(Spacing.large)
           }
+          .overlay {
+            if store.hasNoMatches {
+              ContentUnavailableView.search(text: store.searchText)
+            }
+          }
         }
       }
+      .searchable(
+        store.isSearchable,
+        text: $store.searchText.sending(\.view.searchChanged)
+      )
       .navigationTitle(Text("Orchard", bundle: .module))
       .toolbar {
         ToolbarItem(placement: .primaryToolbarItem) {
@@ -78,9 +96,28 @@ struct LauncherView: View {
         }
       }
     }
-    .sheet(item: $store.scope(\.settings, action: \.settings)) { store in
-      SettingsView(store: store)
+    .sheet(item: $store.scope(\.destination, action: \.destination)) { store in
+      switch store.case {
+      case .info(let store):
+        AppletInfoView(store: store)
+      case .settings(let store):
+        SettingsView(store: store)
+      }
     }
     .task { await send(.task).finish() }
+  }
+}
+
+extension View {
+  /// The launcher's search field, only when `isShown`.
+  @ViewBuilder fileprivate func searchable(_ isShown: Bool, text: Binding<String>) -> some View {
+    if isShown {
+      searchable(
+        text: text,
+        prompt: Text("Search Applets", bundle: .module, comment: "The launcher's search field.")
+      )
+    } else {
+      self
+    }
   }
 }

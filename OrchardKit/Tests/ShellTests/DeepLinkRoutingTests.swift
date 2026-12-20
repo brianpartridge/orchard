@@ -73,11 +73,25 @@ import URLRouting
 
   @Test func aLinkClosesSettings() async throws {
     var state = AppFeature.State()
-    state.launcher.settings = SettingsFeature.State()
+    state.launcher.destination = .settings(SettingsFeature.State())
     let store = makeStore(state)
 
     await store.send(\.view.openURL, try link("orchard://library")) {
-      $0.launcher.settings = nil
+      $0.launcher.destination = nil
+      $0.presentationChanges = 1
+    }
+    await store.receive(\.presented) {
+      $0.openApplet = OpenApplet(id: "library")
+    }
+  }
+
+  @Test func aLinkClosesAnAppletsInfo() async throws {
+    var state = AppFeature.State()
+    state.launcher.destination = .info(AppletInfoFeature.State(tile: Tile(LibraryApplet.manifest)))
+    let store = makeStore(state)
+
+    await store.send(\.view.openURL, try link("orchard://library")) {
+      $0.launcher.destination = nil
       $0.presentationChanges = 1
     }
     await store.receive(\.presented) {

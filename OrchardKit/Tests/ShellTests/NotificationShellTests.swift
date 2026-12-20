@@ -84,13 +84,13 @@ import Testing
 
   @Test func aTapClosesSettings() async {
     var state = AppFeature.State()
-    state.launcher.settings = SettingsFeature.State()
+    state.launcher.destination = .settings(SettingsFeature.State())
     let (store, listening) = await launchedStore(state)
 
     notifications.tap("orchard://almanac/day/2026-12-12")
 
     await store.receive(\.notificationTapped) {
-      $0.launcher.settings = nil
+      $0.launcher.destination = nil
       $0.presentationChanges = 1
     }
     await store.receive(\.presented) {

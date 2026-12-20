@@ -13,6 +13,9 @@ import os
 /// quarantine entry can be exported, never removed.
 @Reducer struct DataFeature {
   @ObservableState struct State: Equatable {
+    /// The one applet that the lists show, as on its info sheet, or `nil` for
+    /// every sandbox and every quarantine entry, as on the Data screen.
+    var applet: AppletID?
     var rows: IdentifiedArrayOf<DataRow> = []
     var entries: IdentifiedArrayOf<QuarantineRow> = []
     /// Whether the last load could not list the quarantine. Its entries are
@@ -55,8 +58,11 @@ import os
 
   enum CancelID { case load }
 
-  /// What `reason.json` says about a move aside that Brian asked for.
-  static let moveAsideReason = "Moved aside in Settings."
+  /// What `reason.json` says about a move aside that Brian asked for: from
+  /// the Data screen when `applet` is `nil`, or else from the applet's info.
+  static func moveAsideReason(applet: AppletID?) -> String {
+    applet == nil ? "Moved aside in Settings." : "Moved aside in the applet info."
+  }
 
   @Dependency(\.appletHost) var host
   @Dependency(\.appletLogger) var logger
@@ -68,7 +74,7 @@ import os
       case .alert(.presented(.moveAsideConfirmed(let id))):
         guard let row = state.rows[id: id], row.canMoveAside else { return .none }
         state.rows[id: id]?.isMovingAside = true
-        return moveAside(id)
+        return moveAside(id, reason: Self.moveAsideReason(applet: state.applet))
 
       case .alert:
         return .none
@@ -165,17 +171,18 @@ import os
       }
     } message: {
       TextState(
-        "All of its data and settings move to the quarantine below, where you can still export them. \(name) then starts empty.",
+        "All of its data and settings move to the quarantine in Settings, Data, where you can still export them. \(name) then starts empty.",
         bundle: .module
       )
     }
   }
 
-  /// Starts a new load, which reads the sandboxes and the quarantine entries.
-  /// It cancels the load before it, so only the lists of the newest load show.
+  /// Starts a new load, which reads the sandboxes and the quarantine entries,
+  /// only of ``State/applet`` when it is set. It cancels the load before it,
+  /// so only the lists of the newest load show.
   private func load(_ state: inout State) -> Effect<Action> {
     state.loads += 1
-    return .run { [host, logger, roots, load = state.loads] send in
+    return .run { [host, logger, roots, applet = state.applet, load = state.loads] send in
       let manifests = await host.manifests
       let sandboxes: [SandboxSize]?
       do {
@@ -191,10 +198,12 @@ import os
         logger.error("Could not list the quarantine: \(String(describing: error), privacy: .public)")
         entries = nil
       }
+      let rows = DataRow.rows(manifests: manifests, sandboxes: sandboxes)
+      let quarantineRows = entries.map { QuarantineRow.rows(manifests: manifests, entries: $0) }
       await send(
         .rowsLoaded(
-          DataRow.rows(manifests: manifests, sandboxes: sandboxes),
-          entries: entries.map { QuarantineRow.rows(manifests: manifests, entries: $0) },
+          rows.filter { applet == nil || $0.id == applet },
+          entries: quarantineRows.map { $0.filter { applet == nil || $0.entry.applet == applet } },
           load: load
         )
       )
@@ -203,14 +212,15 @@ import os
   }
 
   /// Resets the applet `id`, so that nothing of it writes, and moves its data
-  /// aside in the same main-actor turn. Then cancels its notifications.
-  private func moveAside(_ id: AppletID) -> Effect<Action> {
+  /// aside in the same main-actor turn, with `reason` in its `reason.json`.
+  /// Then cancels its notifications.
+  private func moveAside(_ id: AppletID, reason: String) -> Effect<Action> {
     .run { [host, logger] send in
       let mover = AppletDataMover()
       do {
         _ = try await MainActor.run {
           try host.reset(id)
-          return try mover.moveAside(id, reason: Self.moveAsideReason)
+          return try mover.moveAside(id, reason: reason)
         }
       } catch AppletHostError.busy {
         await send(.moveAsideFailed(id, .busy))

@@ -36,7 +36,7 @@ struct SettingsView: View {
           Button {
             send(.doneButtonTapped)
           } label: {
-            Text("Done", bundle: .module, comment: "The button that closes Settings.")
+            Text("Done", bundle: .module, comment: "The button that closes Settings or an applet's info.")
           }
         }
       }
