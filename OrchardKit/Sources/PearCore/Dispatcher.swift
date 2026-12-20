@@ -901,26 +901,41 @@ private struct Planner {
       || pullRequest?.labels.contains(label) ?? false
   }
 
-  /// Brian wrote on the ticket after the question. The question is pear-robot's
-  /// newest comment, or it is on the PR and only the label shows its time.
+  /// Brian wrote on the ticket or on the PR after the question. The question is pear-robot's
+  /// newest comment on either, or the time that `needs:brian` came on the PR.
   func hasAnswer(_ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
-    guard let answer = newestComment(on: ticket, by: config.gateLogin) else { return false }
+    let answers = [
+      newestComment(on: ticket, by: config.gateLogin),
+      pullRequest.flatMap { newestComment(on: $0, by: config.gateLogin) },
+      pullRequest?.reviews.filter { $0.author == config.gateLogin }.map(\.submittedAt).max(),
+    ]
+    guard let answer = answers.compactMap(\.self).max() else { return false }
     let label = pullRequest?.labelEvents.filter { $0.kind == .added && $0.label == Label.needsBrian }
       .map(\.createdAt).max()
     if label == nil, pullRequest?.labels.contains(Label.needsBrian) ?? false {
       // GitHub cut off the time of the question, so nobody knows which is newer.
       return false
     }
-    let questions = [newestComment(on: ticket, by: config.robotLogin), label].compactMap(\.self)
+    let questions = [
+      newestComment(on: ticket, by: config.robotLogin),
+      pullRequest.flatMap { newestComment(on: $0, by: config.robotLogin) },
+      label,
+    ].compactMap(\.self)
     if questions.isEmpty {
       // A question that GitHub cut off is older than every comment that we see.
-      return snapshot.truncated.contains(Snapshot.Truncation(list: .comments, number: ticket.number))
+      return [ticket.number, pullRequest?.number].compactMap(\.self).contains {
+        snapshot.truncated.contains(Snapshot.Truncation(list: .comments, number: $0))
+      }
     }
     return questions.allSatisfy { answer > $0 }
   }
 
   func newestComment(on ticket: Ticket, by login: String) -> Date? {
     Ticket.Comment.newest(in: ticket.comments, by: login)
+  }
+
+  func newestComment(on pullRequest: PullRequest, by login: String) -> Date? {
+    Ticket.Comment.newest(in: pullRequest.comments, by: login)
   }
 }
 

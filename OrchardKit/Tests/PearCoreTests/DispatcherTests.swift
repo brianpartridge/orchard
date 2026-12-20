@@ -213,4 +213,83 @@ import Testing
         == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")] + claim(2, worker: "1")
     )
   }
+
+  // MARK: An answer on the PR
+
+  /// A PR with a question since minute 2: pear-robot commented, and added `needs:brian`.
+  private func asking(_ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
+    reviewedPullRequest {
+      $0.labels = ["needs:brian"]
+      $0.labelEvents = [
+        PullRequest.LabelEvent(kind: .added, label: "needs:brian", actor: "pear-robot", createdAt: minute(2))
+      ]
+      $0.comments = [Ticket.Comment(author: "pear-robot", createdAt: minute(2), body: "Fix it?")]
+      change(&$0)
+    }
+  }
+
+  private func comment(by author: String, at minutes: Int) -> Ticket.Comment {
+    Ticket.Comment(author: author, createdAt: minute(minutes), body: "Yes, fix it.")
+  }
+
+  @Test func anAnswerOnThePRRemovesTheLabel() {
+    let answered = asking { $0.comments.append(comment(by: "brianpartridge", at: 3)) }
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+
+    #expect(plan([ticket], [answered]) == [.removeLabel("needs:brian", from: 100)])
+    #expect(
+      plan([waiting], [answered]) == [
+        .removeLabel("needs:brian", from: 1), .removeLabel("needs:brian", from: 100),
+      ]
+    )
+  }
+
+  @Test func anAnswerOnThePROlderThanTheQuestionDoesNotCount() {
+    let beforeTheLabel = asking {
+      $0.comments = [comment(by: "brianpartridge", at: 1)]
+    }
+    // pear-robot asked again on the PR at minute 4.
+    let beforeTheComment = asking {
+      $0.comments += [comment(by: "brianpartridge", at: 3), comment(by: "pear-robot", at: 4)]
+    }
+    var onTheTicket = ticket
+    onTheTicket.comments = [comment(by: "pear-robot", at: 4)]
+    let beforeTheTicket = asking { $0.comments.append(comment(by: "brianpartridge", at: 3)) }
+
+    #expect(plan([ticket], [beforeTheLabel]) == [])
+    #expect(plan([ticket], [beforeTheComment]) == [])
+    #expect(plan([onTheTicket], [beforeTheTicket]) == [])
+  }
+
+  @Test func aReviewByTheOwnerOnThePRIsAnAnswer() {
+    let reviewed = asking {
+      $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(3))]
+    }
+    let early = asking { $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(1))] }
+
+    #expect(plan([ticket], [reviewed]) == [.removeLabel("needs:brian", from: 100)])
+    #expect(plan([ticket], [early]) == [])
+  }
+
+  @Test func aCommentByAnotherLoginOnThePRIsNoAnswer() {
+    let commented = asking { $0.comments.append(comment(by: "someone", at: 3)) }
+    let reviewed = asking { $0.reviews = [PullRequest.Review(author: "someone", submittedAt: minute(3))] }
+
+    #expect(plan([ticket], [commented]) == [])
+    #expect(plan([ticket], [reviewed]) == [])
+  }
+
+  /// The question on the ticket is older than the 50 newest comments of the PR.
+  @Test func anAnswerOnThePRCountsWhenItsCommentsAreCutOff() {
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+    let answered = reviewedPullRequest {
+      $0.comments = [comment(by: "someone", at: 2), comment(by: "brianpartridge", at: 3)]
+    }
+    let cutOff = Snapshot.Truncation(list: .comments, number: 100)
+
+    #expect(plan([waiting], [answered], truncated: [cutOff]) == [.removeLabel("needs:brian", from: 1)])
+    #expect(plan([waiting], [answered]) == [])
+  }
 }

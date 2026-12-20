@@ -91,6 +91,7 @@ extension Response.PullRequest {
       (.closingIssues, closingIssuesReferences.hasMore),
       (.reviewThreads, reviewThreads.hasMore),
       (.labelEvents, timelineItems.hasMore),
+      (.comments, comments.hasMore),
       (.checks, commits.nodes.last?.commit.statusCheckRollup?.contexts.hasMore ?? false),
     ]
     return lists.filter(\.1).map(\.0)
@@ -214,6 +215,10 @@ extension PullRequest {
     jobsWithoutRunner = newestChecks.filter { name, check in
       ["lint", "test"].contains(name) && check.checkState == .cancelled && check.stepCount == 0
     }.compactMapValues(\.runID)
+    comments = node.comments.nodes.map(Ticket.Comment.init)
+    reviews = node.reviews.nodes.compactMap { review in
+      review.submittedAt.map { Review(author: review.author?.name, submittedAt: $0) }
+    }
   }
 }
 
@@ -429,6 +434,12 @@ private struct Response: Decodable {
       var label: Named
     }
 
+    struct Review: Decodable {
+      var author: Author?
+      /// Nothing while the author has not submitted it.
+      var submittedAt: Date?
+    }
+
     struct CommitNode: Decodable { var commit: Commit }
 
     struct Commit: Decodable {
@@ -452,6 +463,8 @@ private struct Response: Decodable {
     var labels: Connection<Named>
     var closingIssuesReferences: Connection<ClosingIssue>
     var reviewThreads: Connection<ReviewThread>
+    var comments: Connection<Issue.Comment>
+    var reviews: Connection<Review>
     var timelineItems: Connection<LabelEvent>
     var commits: Connection<CommitNode>
     var history: Connection<CommitNode>

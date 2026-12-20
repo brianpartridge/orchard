@@ -1,4 +1,5 @@
-/// One query for the whole snapshot. It costs 87 of the 5,000 points in an hour.
+/// One query for the whole snapshot. It costs about 88 of the 5,000 points in an hour: each
+/// list in the 50 PRs adds half a point.
 /// A list inside a list inside a list costs the most, so add one with care. The authors of
 /// the review threads cost 50.
 /// Each `first:` list asks for `hasNextPage`, so `Snapshot.truncated` can name it. The searches
@@ -70,6 +71,12 @@ let snapshotQuery = """
           reviewThreads(first: 100) {
             pageInfo { hasNextPage }
             nodes { isResolved comments(first: 1) { nodes { author { ...account } body } } }
+          }
+          # For an answer of the owner on the PR. A reply in a review thread is a review too.
+          comments(last: 50) { pageInfo { hasPreviousPage } nodes { author { ...account } createdAt body } }
+          # No `hasPreviousPage`: the author is the owner, so the newest review is his newest.
+          reviews(last: 5, author: $gate, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
+            nodes { author { ...account } submittedAt }
           }
           timelineItems(last: 50, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
             pageInfo { hasPreviousPage }
