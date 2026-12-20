@@ -313,4 +313,20 @@ import Testing
     #expect(plan([waiting], [reviewed], truncated: [cutOff]) == [])
     #expect(plan([waiting], [remarked], truncated: [cutOff]) == [])
   }
+
+  /// A question on the PR can hide behind its 50 newest comments. A review of the owner older
+  /// than all of them is no answer, even when it is newer than the question on the ticket.
+  @Test func anOldReviewIsNoAnswerToAQuestionCutOffFromThePR() {
+    var waiting = ticket
+    waiting.labels.insert("needs:brian")
+    waiting.comments = [comment(by: "pear-robot", at: 0)]
+    let reviewed = reviewedPullRequest {
+      $0.comments = [comment(by: "someone", at: 2), comment(by: "someone", at: 3)]
+      $0.reviews = [PullRequest.Review(author: "brianpartridge", submittedAt: minute(1))]
+    }
+    let cutOff = Snapshot.Truncation(list: .comments, number: 100)
+
+    #expect(plan([waiting], [reviewed], truncated: [cutOff]) == [])
+    #expect(plan([waiting], [reviewed]) == [.removeLabel("needs:brian", from: 1)])
+  }
 }
