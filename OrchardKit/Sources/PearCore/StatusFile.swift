@@ -20,6 +20,9 @@ public struct StatusFile: Codable, Equatable, Sendable {
   public var shipping: Shipping
   /// The runs that ended on the last seven days, newest first.
   public var history: [HistoryEntry]
+  /// The CI jobs that pear started again on the last seven days, newest first. Nothing in a file
+  /// that a pear from before the restarts wrote.
+  public var ciRestarts: [CIRestart]?
 
   /// The owner's settings of this tick: every value, or why pear cannot use the file.
   public struct Settings: Codable, Equatable, Sendable {
@@ -159,6 +162,7 @@ extension StatusFile {
     settings: Result<PearSettings, PearSettings.Problem>,
     workers: [Worker],
     history: [HistoryEntry],
+    ciRestarts: [CIRestart] = [],
     lastTick: Date?,
     generatedAt: Date,
     config: PearConfig,
@@ -235,6 +239,7 @@ extension StatusFile {
     )
     shipping = Shipping()
     self.history = history
+    self.ciRestarts = ciRestarts
   }
 }
 

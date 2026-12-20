@@ -88,7 +88,12 @@ let snapshotQuery = """
                     pageInfo { hasNextPage }
                     nodes {
                       type: __typename
-                      ... on CheckRun { name status conclusion startedAt }
+                      # A job with no step never got a runner. The CI run is the one to start again.
+                      ... on CheckRun {
+                        name status conclusion startedAt
+                        steps(first: 1) { totalCount }
+                        checkSuite { workflowRun { databaseId } }
+                      }
                       ... on StatusContext { context state createdAt }
                     }
                   }

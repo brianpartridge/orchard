@@ -82,6 +82,11 @@ struct RunHistory: Sendable {
     return entries.sorted { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }
   }
 
+  /// Midnight at the start of the first of the days of `lastSevenDays(now:)`.
+  func startOfLastSevenDays(now: Date) -> Date {
+    calendar.startOfDay(for: calendar.date(byAdding: .day, value: -6, to: now) ?? now)
+  }
+
   /// The ids of every run in every file.
   func runs() throws -> Set<String> {
     guard FileManager.default.fileExists(atPath: folder.path) else { return [] }

@@ -173,6 +173,7 @@ extension PullRequest {
     }
     // The critic starts each comment with a tag. These are the ones that are not serious.
     let minorTags = ["[test]", "[design]", "[style]"]
+    let newestChecks = newest(contexts.filter { !$0.isStatus })
     let bugThreads = trustedThreads.filter { thread in
       let body = thread.comments.nodes.first?.body.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       return !minorTags.contains { body.hasPrefix($0) }
@@ -202,7 +203,7 @@ extension PullRequest {
           createdAt: $0.createdAt
         )
       },
-      checks: newest(contexts.filter { !$0.isStatus }).mapValues(\.checkState),
+      checks: newestChecks.mapValues(\.checkState),
       statuses: newest(contexts.filter(\.isStatus)).mapValues {
         CommitStatus(state: $0.checkState, createdAt: $0.date)
       },
@@ -210,6 +211,9 @@ extension PullRequest {
       history: node.history.nodes.map { CommitResult($0.commit) },
       openCopilotThreadCount: copilotThreads.count
     )
+    jobsWithoutRunner = newestChecks.filter { name, check in
+      ["lint", "test"].contains(name) && check.checkState == .cancelled && check.stepCount == 0
+    }.compactMapValues(\.runID)
   }
 }
 
@@ -455,13 +459,21 @@ private struct Response: Decodable {
 
   /// A CI job, or a commit status.
   struct Context: Decodable {
+    struct Steps: Decodable { var totalCount: Int }
+    struct Suite: Decodable { var workflowRun: Run? }
+    struct Run: Decodable { var databaseId: Int }
+
     var isStatus: Bool
     var name: String
     var date: Date
     var checkState: CheckState
+    /// The steps of a CI job. Nothing for a status, and for a job of `history`, which does not ask.
+    var stepCount: Int?
+    /// The id of the CI run of a job. Nothing when GitHub Actions did not run it.
+    var runID: Int?
 
     private enum CodingKeys: CodingKey {
-      case type, name, status, conclusion, startedAt, context, state, createdAt
+      case type, name, status, conclusion, startedAt, context, state, createdAt, steps, checkSuite
     }
 
     init(from decoder: any Decoder) throws {
@@ -470,6 +482,8 @@ private struct Response: Decodable {
       if !isStatus {
         name = try container.decode(String.self, forKey: .name)
         date = try container.decode(Date?.self, forKey: .startedAt) ?? .distantFuture
+        stepCount = try container.decodeIfPresent(Steps.self, forKey: .steps)?.totalCount
+        runID = try container.decodeIfPresent(Suite.self, forKey: .checkSuite)?.workflowRun?.databaseId
         if try container.decode(String.self, forKey: .status) == "COMPLETED" {
           switch try container.decode(String?.self, forKey: .conclusion) {
           // GitHub lets a PR merge with each of these.

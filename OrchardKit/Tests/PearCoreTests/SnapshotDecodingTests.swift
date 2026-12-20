@@ -94,6 +94,43 @@ import Testing
     #expect(!states.contains(.failure))
   }
 
+  /// The jobs `lint` and `test` of the head commit of #62, cancelled with these steps.
+  private func cancelledJobs(lintSteps: Int, testSteps: Int) throws -> PullRequest {
+    let recorded = """
+      "nodes":[{"type":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:45:11Z"},{"type":"CheckRun","name":"test","status":"COMPLETED",\
+      "conclusion":"SUCCESS","startedAt":"2026-12-12T20:45:10Z"}
+      """
+    let cancelled = """
+      "nodes":[{"type":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"CANCELLED",\
+      "startedAt":"2026-12-12T20:45:11Z","steps":{"totalCount":\(lintSteps)},\
+      "checkSuite":{"workflowRun":{"databaseId":7001}}},{"type":"CheckRun","name":"test",\
+      "status":"COMPLETED","conclusion":"CANCELLED","startedAt":"2026-12-12T20:45:10Z",\
+      "steps":{"totalCount":\(testSteps)},"checkSuite":{"workflowRun":{"databaseId":7001}}}
+      """
+    return try #require(recordedSnapshot(replacing: recorded, with: cancelled).pullRequests.first)
+  }
+
+  /// GitHub cancels a job that it has no runner for before its first step.
+  @Test func readsTheJobsThatGotNoRunner() throws {
+    let pullRequest = try cancelledJobs(lintSteps: 0, testSteps: 0)
+
+    #expect(pullRequest.checks == ["lint": .cancelled, "test": .cancelled])
+    #expect(pullRequest.jobsWithoutRunner == ["lint": 7001, "test": 7001])
+  }
+
+  /// A job that GitHub cancelled at the time limit has steps.
+  @Test func aJobCancelledAfterItStartedHadARunner() throws {
+    let pullRequest = try cancelledJobs(lintSteps: 0, testSteps: 4)
+
+    #expect(pullRequest.jobsWithoutRunner == ["lint": 7001])
+  }
+
+  /// The recorded jobs passed, and their reply has no steps.
+  @Test func aJobThatPassedGotARunner() throws {
+    #expect(try recordedSnapshot().pullRequests.map(\.jobsWithoutRunner) == [[:], [:]])
+  }
+
   @Test func readsThatAPullRequestCanMerge() throws {
     let snapshot = try recordedSnapshot(
       replacing: #""mergeable":"UNKNOWN""#,

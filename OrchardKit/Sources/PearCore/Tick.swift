@@ -173,9 +173,11 @@ public struct Tick: Sendable {
     // Only `run` reads the requests and the disk. In the other modes a failure there must not
     // keep the tick from stopping the workers and writing the status.
     var copilotRequests: [CopilotRequest] = []
+    var ciRestarts: [CIRestart] = []
     var space: Int?
     if let running {
       copilotRequests = try CopilotRequestStore(file: folder.copilotRequests).requests()
+      ciRestarts = try CIRestartStore(file: folder.ciRestarts).restarts()
       await readCopilotReviews(
         into: &snapshot,
         requests: copilotRequests,
@@ -194,6 +196,7 @@ public struct Tick: Sendable {
       snapshot: snapshot,
       runs: runs,
       copilotRequests: copilotRequests,
+      ciRestarts: ciRestarts,
       now: now(),
       canStart: canStart,
       settings: settings,
@@ -229,7 +232,7 @@ public struct Tick: Sendable {
           + "To start now, use --ignore-usage-limit."
       )
     }
-    for line in snapshot.cancelledJobs { print(line) }
+    for line in snapshot.cancelledJobs(apartFrom: actions) { print(line) }
     if let newest = snapshot.newestPearCommit, newest != builtFrom {
       print("This pear is older than commit \(newest.prefix(7)) on main. Run `make install-pear`.")
     }
@@ -422,6 +425,12 @@ private struct Executor {
       )
     case .turnOnAutoMerge(let number, let sha):
       try await github.turnOnAutoMerge(pullRequest: number, sha: sha)
+    case .restartCIJobs(let number, let sha, let run, let jobs):
+      // First, so that pear never starts a job twice for one commit, also when GitHub fails.
+      try CIRestartStore(file: tick.folder.ciRestarts).add(
+        CIRestart(pullRequest: number, sha: sha, run: run, jobs: jobs, at: tick.now())
+      )
+      try await github.rerunFailedJobs(run: run)
     case .addIdeaLabel(let label, let number):
       try await github.addLabel(label, to: number, repo: tick.config.inboxRepo)
     case .removeIdeaLabel(let label, let number):
@@ -645,7 +654,8 @@ private struct Executor {
       numbers = Set([request.ticket, request.pullRequest].compactMap(\.self))
     case .addLabel(_, let number), .removeLabel(_, let number), .comment(_, let number),
       .setStatus(_, let number), .requestCopilotReview(let number, _), .setPRReviewStatus(_, let number, _),
-      .explainCopilotFallback(_, let number, _), .turnOnAutoMerge(let number, _):
+      .explainCopilotFallback(_, let number, _), .turnOnAutoMerge(let number, _),
+      .restartCIJobs(let number, _, _, _):
       numbers = [number]
     case .addIdeaLabel(_, let number), .removeIdeaLabel(_, let number), .commentOnIdea(_, let number):
       return [Self.ideaKey(number)]
