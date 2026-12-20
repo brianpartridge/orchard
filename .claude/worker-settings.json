@@ -30,15 +30,9 @@
       "Write(~/.zshrc)",
       "Edit(~/.zprofile)",
       "Write(~/.zprofile)",
-      "Read(~/Documents/**)",
-      "Read(~/Desktop/**)",
-      "Read(~/Downloads/**)",
       "Read(~/Pictures/**)",
       "Read(~/Movies/**)",
-      "Read(~/Music/**)",
-      "Read(~/Library/Mail/**)",
-      "Read(~/Library/Messages/**)",
-      "Read(~/Library/Mobile Documents/**)"
+      "Read(~/Music/**)"
     ],
     "disableBypassPermissionsMode": "disable"
   },
@@ -62,15 +56,9 @@
         "/private/var/folders/sd/cdtxzyzx0978bz18zkznx0wh0000gn/T/xcrun_db"
       ],
       "denyRead": [
-        "~/Documents",
-        "~/Desktop",
-        "~/Downloads",
         "~/Pictures",
         "~/Movies",
         "~/Music",
-        "~/Library/Mail",
-        "~/Library/Messages",
-        "~/Library/Mobile Documents",
         "~/Library/Keychains",
         "~/.ssh",
         "~/.gnupg",
