@@ -44,10 +44,13 @@ jobs:
         run: python3 Scripts/ci-scope.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
       - name: Toolchain
         if: steps.scope.outputs.code == 'true'
-        # The notice shows on the PR, so the versions can be compared with the Mac's.
+        # The notice shows in the run summary, so the versions can be compared
+        # with the Mac's without opening the log. A failed command fails the step.
         run: |
-          swift --version
-          echo "::notice title=Toolchain::swift format $(swift format --version), $(swift --version 2>&1 | head -n 1)"
+          format_version=$(swift format --version)
+          swift_version=$(swift --version 2>&1)
+          echo "$swift_version"
+          echo "::notice title=Toolchain::swift format $format_version, ${swift_version%%$'\n'*}"
       - name: Format check and lints
         if: steps.scope.outputs.code == 'true'
         timeout-minutes: 10
