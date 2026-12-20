@@ -81,12 +81,12 @@ private struct AppletDataSection: View {
   }
 
   @ViewBuilder private func export(_ row: DataRow) -> some View {
-    switch row.export {
-    case .exporting:
-      ExportingProgress()
-    case .ready(let archive):
+    if case .ready(let archive) = row.export {
       ShareButton(archive: archive)
-    case .none:
+    }
+    if row.export == .exporting {
+      ExportingProgress()
+    } else {
       Button {
         send(.exportTapped(id))
       } label: {

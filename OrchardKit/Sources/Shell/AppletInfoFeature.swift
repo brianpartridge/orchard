@@ -18,9 +18,6 @@ import ComposableArchitecture
       self.tile = tile
       data = DataFeature.State(applet: tile.id)
     }
-
-    /// The applet's line of the data, once it has loaded.
-    var row: DataRow? { data.rows[id: tile.id] }
   }
 
   enum Action: ViewAction {

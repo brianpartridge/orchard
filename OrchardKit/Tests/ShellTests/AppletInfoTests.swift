@@ -27,6 +27,19 @@ import Testing
   }
 
   @Test func showsTheVersionAndTheSize() async throws {
+    // A quarantine entry of garden and one of weather.
+    try makeSandboxFile("old.sqlite", of: "garden", in: roots, text: "old")
+    try makeSandboxFile("weather.sqlite", of: "weather", in: roots, text: "rain")
+    try withDependencies {
+      $0.storageRoots = roots
+      $0.date.now = exportedAt
+      $0.uuid = .incrementing
+    } operation: {
+      let mover = AppletDataMover()
+      _ = try mover.moveAside("garden", reason: "Test.")
+      _ = try mover.moveAside("weather", reason: "Test.")
+    }
+    let gardenEntries = try QuarantineInventory(roots: roots).entries().filter { $0.applet == "garden" }
     try makeSandboxFile("garden.sqlite", of: "garden", in: roots, text: "seeds")
     try makeSandboxFile("weather.sqlite", of: "weather", in: roots, text: "rain")
     try makeSandboxFile("almanac.sqlite", of: "almanac", in: roots, text: "1897")
@@ -38,12 +51,15 @@ import Testing
     await store.receive(\.data.view.task) {
       $0.data.loads = 1
     }
-    // Only this applet's line: no other applet, and no retired sandbox.
+    // Only this applet's line and entry: no other applet, and no retired sandbox.
     await store.receive(\.data.rowsLoaded) {
       $0.data.rows = [DataRow(id: "garden", displayName: "Garden", symbol: "leaf", size: .bytes(5))]
+      $0.data.entries = IdentifiedArray(
+        uniqueElements: gardenEntries.map { QuarantineRow(entry: $0, displayName: "Garden", symbol: "leaf") }
+      )
     }
 
-    #expect(store.state.row?.size == .bytes(5))
+    #expect(gardenEntries.count == 1)
     // Reading the size prepared no applet.
     #expect(host.view(for: "garden") == nil)
   }
