@@ -44,7 +44,10 @@ jobs:
         run: python3 Scripts/ci-scope.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
       - name: Toolchain
         if: steps.scope.outputs.code == 'true'
-        run: swift --version && swift format --version
+        # The notice shows on the PR, so the versions can be compared with the Mac's.
+        run: |
+          swift --version
+          echo "::notice title=Toolchain::swift format $(swift format --version), $(swift --version 2>&1 | head -n 1)"
       - name: Format check and lints
         if: steps.scope.outputs.code == 'true'
         timeout-minutes: 10
