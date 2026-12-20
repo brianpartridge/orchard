@@ -12,6 +12,18 @@ struct RegistryTests {
   }
 
   @Test
+  func counterIsRegistered() throws {
+    let counter = try #require(AppletRegistry.all.first { $0.manifest.id == "counter" }).manifest
+
+    #expect(String(localized: counter.displayName) == "Counter")
+    #expect(counter.symbol == "plus.forwardslash.minus")
+    #expect(counter.tint == .orange)
+    #expect(counter.capabilities == [])
+    #expect(counter.platforms == [.iPhone, .iPad, .mac])
+    #expect(counter.visibility == .visible)
+  }
+
+  @Test
   func acceptsBudgetsOfExactly64() {
     let manifests = [
       manifest(id: "counter", capabilities: [.localNotifications(budget: 50)]),

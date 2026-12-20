@@ -1,0 +1,12 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Counter" : {
+      "comment" : "The name of the Counter applet, on its tile, and the title of the list of counters."
+    },
+    "No counters yet" : {
+      "comment" : "Counter: the list when it has no counters."
+    }
+  },
+  "version" : "1.0"
+}
