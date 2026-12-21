@@ -1,3 +1,5 @@
+import IssueReporting
+
 /// An enum whose text is stored, in a database column or in an export.
 ///
 /// A later build can add a case, and a new case needs no migration. So a build
@@ -39,7 +41,7 @@ where AllCases == [Self] {
   static func unknown(_ text: String) -> Self
 
   /// The known case that ``resolved`` shows for an unknown text. It must be one
-  /// of `allCases`; a conformer's tests check that.
+  /// of `allCases`; ``resolved`` reports an issue when it is not.
   static var fallback: Self { get }
 
   /// The known cases only, so a picker never offers `unknown`.
@@ -56,7 +58,13 @@ extension StoredEnum {
 
   /// The known case with this value's text, or ``fallback``. For display only.
   public var resolved: Self {
-    Self.allCases.first { $0.rawValue == rawValue } ?? Self.fallback
+    if let known = Self.allCases.first(where: { $0.rawValue == rawValue }) {
+      return known
+    }
+    if !Self.allCases.contains(where: { $0.rawValue == Self.fallback.rawValue }) {
+      reportIssue("The fallback of \(Self.self), \"\(Self.fallback.rawValue)\", is not a known case.")
+    }
+    return Self.fallback
   }
 
   /// Compares the text, so `unknown("high")` equals `high`. A `switch` does not

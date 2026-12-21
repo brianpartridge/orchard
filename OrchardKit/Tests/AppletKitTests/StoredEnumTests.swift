@@ -24,8 +24,6 @@ struct StoredEnumTests {
 
   @Test
   func anUnknownTextIsWrittenBackUnchanged() throws {
-    #expect(Priority(rawValue: "urgent").rawValue == "urgent")
-
     let database = try databaseWithAnUrgentChore()
     var chore = try #require(try database.read { db in try Chore.all.fetchOne(db) })
 
@@ -54,8 +52,10 @@ struct StoredEnumTests {
   }
 
   @Test
-  func theFallbackIsAKnownCase() {
-    #expect(Priority.allCases.contains(Priority.fallback))
+  func aFallbackThatIsNotAKnownCaseIsReported() {
+    withKnownIssue {
+      _ = Shade(rawValue: "teal").resolved
+    }
   }
 
   @Test
@@ -117,6 +117,22 @@ private enum Priority: StoredEnum, QueryBindable {
     case .low: "low"
     case .medium: "medium"
     case .high: "high"
+    case .unknown(let text): text
+    }
+  }
+}
+
+/// A conformer with a mistake: its fallback is not one of its known cases.
+private enum Shade: StoredEnum {
+  case light
+  case unknown(String)
+
+  static let allCases: [Shade] = [.light]
+  static let fallback: Shade = .unknown("dark")
+
+  var rawValue: String {
+    switch self {
+    case .light: "light"
     case .unknown(let text): text
     }
   }
