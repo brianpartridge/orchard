@@ -61,18 +61,26 @@ import Testing
     let shipped = try Data(contentsOf: original)
 
     let copied = try fixtures(recording: false).copy(applet: "demo", version: 1, to: copy) { _ in }
-    try DatabaseQueue(path: copied.appending(component: "demo.sqlite").path(percentEncoded: false)).write { db in
+    try DatabaseQueue(path: copied.appending(component: "demo.sqlite").path(percentEncoded: false)).write {
+      db in
       try db.execute(sql: #"ALTER TABLE "items" ADD COLUMN "note" TEXT"#)
     }
 
     #expect(copied != fixture)
     #expect(try Data(contentsOf: original) == shipped)
-    #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.path(percentEncoded: false)) == ["demo.sqlite"])
+    #expect(
+      try FileManager.default.contentsOfDirectory(atPath: fixture.path(percentEncoded: false)) == [
+        "demo.sqlite"
+      ]
+    )
   }
 
   @Test func theFixturesAreInTheTestsFolder() {
     let fixtures = Fixtures(filePath: "/repo/OrchardKit/Tests/CounterAppletTests/CounterMigrationTests.swift")
 
-    #expect(fixtures.directory(applet: "counter", version: 1).path() == "/repo/OrchardKit/Tests/Fixtures/counter/v1/")
+    #expect(
+      fixtures.directory(applet: "counter", version: 1).path()
+        == "/repo/OrchardKit/Tests/Fixtures/counter/v1/"
+    )
   }
 }

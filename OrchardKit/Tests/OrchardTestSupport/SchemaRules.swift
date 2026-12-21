@@ -52,7 +52,11 @@ public func schemaViolations(in db: Database) throws -> [SchemaViolation] {
   .fetchAll(db)
   var violations: [SchemaViolation] = []
   for table in tables {
-    violations += try violationsOfTable(table.name, definitions: columnDefinitions(in: table.sql ?? ""), in: db)
+    violations += try violationsOfTable(
+      table.name,
+      definitions: columnDefinitions(in: table.sql ?? ""),
+      in: db
+    )
   }
   return violations
 }
@@ -170,7 +174,9 @@ private func hasReplaceOnConflict(_ definition: String) -> Bool {
 /// the statement too, because SQLite writes it there. Table constraints, such
 /// as `PRIMARY KEY (...)`, are left out.
 private func columnDefinitions(in sql: String) -> [String: String] {
-  guard let open = sql.firstIndex(of: "("), let close = sql.lastIndex(of: ")"), open < close else { return [:] }
+  guard let open = sql.firstIndex(of: "("), let close = sql.lastIndex(of: ")"), open < close else {
+    return [:]
+  }
   var definitions: [String: String] = [:]
   for part in topLevelParts(of: sql[sql.index(after: open)..<close]) {
     let definition = part.trimmingCharacters(in: .whitespacesAndNewlines)

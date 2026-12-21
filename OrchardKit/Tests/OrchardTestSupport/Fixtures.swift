@@ -25,7 +25,10 @@ public struct Fixtures: Sendable {
     while tests.lastPathComponent != "Tests", tests.pathComponents.count > 1 {
       tests.deleteLastPathComponent()
     }
-    self.init(root: tests.appending(component: "Fixtures", directoryHint: .isDirectory), environment: environment)
+    self.init(
+      root: tests.appending(component: "Fixtures", directoryHint: .isDirectory),
+      environment: environment
+    )
   }
 
   /// The fixtures in `root`, for tests of this helper.

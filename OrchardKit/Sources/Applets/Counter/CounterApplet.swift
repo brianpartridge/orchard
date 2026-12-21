@@ -17,8 +17,14 @@ public enum CounterApplet: Applet {
     tint: .orange
   )
 
+  /// Opens Counter's database and runs its migrations, once for each process.
+  public static func prepareDependencies(_ dependencies: inout DependencyValues) {
+    dependencies.openCounterDatabase()
+  }
+
   public static func makeSession() -> AppletSession<RootView> {
-    let store = Store(initialState: RootFeature.State()) {
+    @Dependency(\.counterDatabaseStatus) var databaseStatus
+    let store = Store(initialState: RootFeature.State(databaseStatus: databaseStatus)) {
       RootFeature()
     }
     return AppletSession(rootView: RootView(store: store)) { link in

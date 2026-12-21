@@ -4,8 +4,14 @@
     "Counter" : {
       "comment" : "The name of the Counter applet, on its tile, and the title of the list of counters."
     },
+    "Counter could not open its data, so it left the data unchanged. In Settings, Data, you can export it, or move the data aside and start empty." : {
+      "comment" : "Counter: the message when Counter cannot open its data. Settings is Orchard's Settings screen."
+    },
     "No counters yet" : {
       "comment" : "Counter: the list when it has no counters."
+    },
+    "Your counters are safe" : {
+      "comment" : "Counter: the title when Counter cannot open its data."
     }
   },
   "version" : "1.0"
