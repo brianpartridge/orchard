@@ -26,6 +26,8 @@ public struct PearFolder: Equatable, Sendable {
   var copilotRequests: URL { root.appending(path: "state/pr-reviews.jsonl") }
   /// The CI jobs that pear started again, one line for each restart.
   var ciRestarts: URL { root.appending(path: "state/ci-restarts.jsonl") }
+  /// The PR Builds that pear started, one line for each step.
+  var prBuilds: URL { root.appending(path: "state/pr-builds.jsonl") }
   public var runs: URL { root.appending(path: "state/runs") }
   /// The worktrees of merged work that the last tick did not remove, and why.
   var keptWorktrees: URL { root.appending(path: "state/kept-worktrees.json") }

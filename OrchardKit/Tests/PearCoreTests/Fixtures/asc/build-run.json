@@ -1,0 +1,25 @@
+{
+  "data": {
+    "type": "ciBuildRuns",
+    "id": "9e1a7c55-2222-4b6c-8d9e-000000000042",
+    "attributes": {
+      "number": 42,
+      "createdDate": "2026-12-21T09:58:00-08:00",
+      "startedDate": "2026-12-21T09:58:30-08:00",
+      "sourceCommit": {
+        "commitSha": "e51bc14036c9f7386520160a6317f1a755e70029",
+        "message": "Say who can start PR Build",
+        "webUrl": "https://github.com/brianpartridge/orchard/commit/e51bc14036c9f7386520160a6317f1a755e70029"
+      },
+      "destinationCommit": {
+        "commitSha": "3f0c2a7e9b1d4c5a6e8f0a1b2c3d4e5f6a7b8c9d"
+      },
+      "isPullRequestBuild": true,
+      "executionProgress": "RUNNING",
+      "startReason": "MANUAL"
+    }
+  },
+  "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/ciBuildRuns/9e1a7c55-2222-4b6c-8d9e-000000000042"
+  }
+}

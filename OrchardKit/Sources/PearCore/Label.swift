@@ -7,4 +7,6 @@ enum Label {
   /// Only Brian's counts. It frees the tickets of a design.
   static let approvedDesign = "approved:design"
   static let epic = "epic"
+  /// Only Brian's counts. It starts PR Build for each head commit of the PR.
+  static let testFlight = "testflight"
 }

@@ -17,6 +17,11 @@ public struct PearConfig: Equatable, Sendable {
   var trustedLogins: Set<String> { [gateLogin, robotLogin, copilotLogin] }
   /// The item in Brian's keychain that has the token of `robotLogin`.
   public var tokenService = "pear-robot-github"
+  /// The Xcode Cloud workflow PR Build, which builds one PR for TestFlight. Its only start
+  /// condition is a manual start for pull requests, so it builds only when pear or Brian starts it.
+  public var prBuildWorkflowID = "b3f28684-6932-46dc-ad16-8551f3962cdb"
+  /// Xcode Cloud's id for the repo `owner/repo`, for the ids of its PRs.
+  public var xcodeCloudRepositoryID = "471637c4-2804-47ce-9e41-6175de1629e1"
 
   // The limits of "Stuck detection" in section 6 of the spec. The limits of a live worker are in
   // `PearSettings`.

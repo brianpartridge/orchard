@@ -174,10 +174,13 @@ public struct Tick: Sendable {
     // keep the tick from stopping the workers and writing the status.
     var copilotRequests: [CopilotRequest] = []
     var ciRestarts: [CIRestart] = []
+    var prBuilds: [PRBuild] = []
     var space: Int?
     if let running {
       copilotRequests = try CopilotRequestStore(file: folder.copilotRequests).requests()
       ciRestarts = try CIRestartStore(file: folder.ciRestarts).restarts()
+      prBuilds = try PRBuildStore(file: folder.prBuilds).builds()
+      await readTestFlightBuilds(into: &prBuilds, open: Set(snapshot.pullRequests.map(\.number)))
       await readCopilotReviews(
         into: &snapshot,
         requests: copilotRequests,
@@ -197,6 +200,7 @@ public struct Tick: Sendable {
       runs: runs,
       copilotRequests: copilotRequests,
       ciRestarts: ciRestarts,
+      prBuilds: prBuilds,
       now: now(),
       canStart: canStart,
       settings: settings,
@@ -266,6 +270,29 @@ public struct Tick: Sendable {
       } catch {
         snapshot.pullRequests[index].copilotReviews = nil
         print("Failed: read the Copilot reviews of PR #\(pullRequest.number): \(error)")
+      }
+    }
+  }
+
+  /// Adds the built commit and the builds on TestFlight to each PR Build that pear has not
+  /// commented on, of an open PR. Other builds cost no call. A build that pear cannot read waits
+  /// for the next tick: without its commit, the tick does not read its builds either.
+  private func readTestFlightBuilds(into builds: inout [PRBuild], open: Set<Int>) async {
+    let xcodeCloud = XcodeCloud(config: config, runner: runner)
+    for index in builds.indices {
+      let build = builds[index]
+      guard let run = build.run, !build.isCommented, open.contains(build.pullRequest) else { continue }
+      do {
+        builds[index].builtSHA = try await xcodeCloud.builtSHA(run: run)
+      } catch {
+        builds[index].builtSHAIsUnread = true
+        print("Failed: read the commit of PR Build \(run) of PR #\(build.pullRequest): \(error)")
+        continue
+      }
+      do {
+        builds[index].testFlightBuilds = try await xcodeCloud.builds(run: run)
+      } catch {
+        print("Failed: read the TestFlight builds of PR Build \(run) of PR #\(build.pullRequest): \(error)")
       }
     }
   }
@@ -431,6 +458,13 @@ private struct Executor {
         CIRestart(pullRequest: number, sha: sha, run: run, jobs: jobs, at: tick.now())
       )
       try await github.rerunFailedJobs(run: run)
+    case .startPRBuild(let number, let sha):
+      try await startPRBuild(number, sha: sha)
+    case .commentOnPRBuild(let text, let number, let sha, let builtSHA):
+      try await github.comment(text, on: number)
+      try prBuilds.add(
+        PRBuildEvent(pullRequest: number, sha: sha, at: tick.now(), event: .commented, builtSHA: builtSHA)
+      )
     case .addIdeaLabel(let label, let number):
       try await github.addLabel(label, to: number, repo: tick.config.inboxRepo)
     case .removeIdeaLabel(let label, let number):
@@ -441,6 +475,23 @@ private struct Executor {
   }
 
   private var copilotRequests: CopilotRequestStore { CopilotRequestStore(file: tick.folder.copilotRequests) }
+
+  private var prBuilds: PRBuildStore { PRBuildStore(file: tick.folder.prBuilds) }
+
+  /// A PR that Xcode Cloud does not know yet gets no record, so the next tick tries again.
+  private func startPRBuild(_ number: Int, sha: String) async throws {
+    let xcodeCloud = XcodeCloud(config: tick.config, runner: tick.runner)
+    guard let pullRequestID = try await xcodeCloud.pullRequestID(number: number) else {
+      throw Problem(description: "Xcode Cloud does not know PR #\(number) yet.")
+    }
+    try await PRBuildEvent.recordStart(
+      pullRequest: number,
+      sha: sha,
+      now: tick.now,
+      add: prBuilds.add,
+      start: { try await xcodeCloud.startBuild(pullRequestID: pullRequestID) }
+    )
+  }
 
   /// The request is on the record before it goes out, so the wait for the review starts there.
   /// A refusal is on the record too: the next tick starts the critic.
@@ -655,7 +706,8 @@ private struct Executor {
     case .addLabel(_, let number), .removeLabel(_, let number), .comment(_, let number),
       .setStatus(_, let number), .requestCopilotReview(let number, _), .setPRReviewStatus(_, let number, _),
       .explainCopilotFallback(_, let number, _), .turnOnAutoMerge(let number, _),
-      .restartCIJobs(let number, _, _, _):
+      .restartCIJobs(let number, _, _, _), .startPRBuild(let number, _),
+      .commentOnPRBuild(_, let number, _, _):
       numbers = [number]
     case .addIdeaLabel(_, let number), .removeIdeaLabel(_, let number), .commentOnIdea(_, let number):
       return [Self.ideaKey(number)]

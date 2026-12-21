@@ -8,6 +8,8 @@ public enum Dispatcher {
   ///   - runs: Every run on this Mac, also the ones that ended.
   ///   - copilotRequests: What pear asked of Copilot, from `state/pr-reviews.jsonl`.
   ///   - ciRestarts: The CI jobs that pear started again, from `state/ci-restarts.jsonl`.
+  ///   - prBuilds: The PR Builds that pear started, from `state/pr-builds.jsonl`, with their
+  ///     builds on TestFlight.
   ///   - now: The time of the tick, for the limits of a live worker and the wait for Copilot.
   ///   - canStart: When this is false, the plan starts no worker. Everything else goes on.
   ///   - settings: The owner's settings. Nothing when pear cannot use the file: then the plan is
@@ -17,6 +19,7 @@ public enum Dispatcher {
     runs: [Run],
     copilotRequests: [CopilotRequest] = [],
     ciRestarts: [CIRestart] = [],
+    prBuilds: [PRBuild] = [],
     now: Date,
     canStart: Bool = true,
     settings: PearSettings?,
@@ -27,6 +30,7 @@ public enum Dispatcher {
       runs: runs,
       copilotRequests: copilotRequests,
       ciRestarts: ciRestarts,
+      prBuilds: prBuilds,
       now: now,
       canStart: canStart,
       settings: settings,
@@ -43,6 +47,7 @@ public enum Dispatcher {
     planner.startReadyTickets(settings)
     planner.freeDesignedTickets()
     planner.continueEarlyStages()
+    planner.continuePRBuilds()
     return planner.actions
   }
 }
@@ -51,6 +56,7 @@ private struct Planner {
   let snapshot: Snapshot
   let copilotRequests: [CopilotRequest]
   let ciRestarts: [CIRestart]
+  let prBuilds: [PRBuild]
   let now: Date
   let canStart: Bool
   /// Nothing when pear cannot use the file of the settings.
@@ -84,6 +90,7 @@ private struct Planner {
     runs: [Run],
     copilotRequests: [CopilotRequest],
     ciRestarts: [CIRestart],
+    prBuilds: [PRBuild],
     now: Date,
     canStart: Bool,
     settings: PearSettings?,
@@ -92,6 +99,7 @@ private struct Planner {
     self.snapshot = snapshot
     self.copilotRequests = copilotRequests
     self.ciRestarts = ciRestarts
+    self.prBuilds = prBuilds
     self.now = now
     self.canStart = canStart
     self.settings = settings
@@ -598,9 +606,74 @@ private struct Planner {
 
   /// The issue has `approved:design`, and Brian added it the last time that someone did.
   func isApprovedByBrian(_ labels: Set<String>, _ events: [PullRequest.LabelEvent]) -> Bool {
-    let added = events.filter { $0.kind == .added && $0.label == Label.approvedDesign }
-    return labels.contains(Label.approvedDesign)
+    hasLabelFromBrian(Label.approvedDesign, labels, events)
+  }
+
+  /// The issue or PR has the label, and Brian added it the last time that someone did.
+  func hasLabelFromBrian(_ label: String, _ labels: Set<String>, _ events: [PullRequest.LabelEvent]) -> Bool {
+    let added = events.filter { $0.kind == .added && $0.label == label }
+    return labels.contains(label)
       && added.max(by: { $0.createdAt < $1.createdAt })?.actor == config.gateLogin
+  }
+
+  // MARK: PR Build
+
+  /// Starts PR Build for the head commit of each PR that has `testflight` from Brian, once for
+  /// each commit, also when the start failed. A commit that an earlier run built counts as built,
+  /// also when pear asked for another one; while pear cannot read which commit a run built, the
+  /// PR gets no new build. A run that Xcode Cloud answers for without a commit does not hold the
+  /// PR: a run that fails before TestFlight never gets a comment, so it would hold the PR for
+  /// good. Then says once on the PR what became of each build: its number when TestFlight is
+  /// done with it, or that it did not start.
+  mutating func continuePRBuilds() {
+    for pullRequest in snapshot.pullRequests {
+      for build in prBuilds where build.pullRequest == pullRequest.number && !build.isCommented {
+        guard let text = prBuildComment(build) else { continue }
+        actions.append(
+          .commentOnPRBuild(text, pullRequest: pullRequest.number, sha: build.sha, builtSHA: build.builtSHA)
+        )
+      }
+      let isBuilt = prBuilds.contains {
+        $0.pullRequest == pullRequest.number
+          && ($0.covers(pullRequest.headSHA) || ($0.builtSHAIsUnread && !$0.isCommented))
+      }
+      if !isBuilt, hasLabelFromBrian(Label.testFlight, pullRequest.labels, pullRequest.labelEvents) {
+        actions.append(.startPRBuild(pullRequest: pullRequest.number, sha: pullRequest.headSHA))
+      }
+    }
+  }
+
+  /// Nothing while TestFlight still works on the build, or pear could not read its builds.
+  /// The reason of a failed start stays in `tick.log`, because the PR is public and the text
+  /// comes from `asc`. The comment names the commit that the run built, or the run when pear
+  /// could not read the commit.
+  func prBuildComment(_ build: PRBuild) -> String? {
+    if build.startFailure != nil {
+      return "Xcode Cloud did not start PR Build for commit \(build.sha), or pear does not know if it did. "
+        + "pear does not try this commit again: push a new commit, or start the build in App Store Connect. "
+        + "The reason is in `tick.log`."
+    }
+    guard let run = build.run, !build.builtSHAIsUnread, let builds = build.testFlightBuilds, !builds.isEmpty,
+      builds.allSatisfy(\.processingState.isFinal)
+    else { return nil }
+    let source = build.builtSHA.map { "commit \($0)" } ?? "PR Build run \(run)"
+    let note =
+      if let builtSHA = build.builtSHA, builtSHA != build.sha {
+        " pear asked for commit \(build.sha), but Xcode Cloud built the head of the PR that it knew."
+      } else { "" }
+    let processed = numbers(builds.filter { $0.processingState == .valid })
+    if !processed.isEmpty {
+      return "TestFlight processed \(processed) of \(source).\(note)"
+    }
+    return "TestFlight could not process \(numbers(builds)) of \(source).\(note)"
+  }
+
+  /// "build 7", or "builds 7 and 8" when the builds of one run have more than one number.
+  func numbers(_ builds: [TestFlightBuild]) -> String {
+    var versions: [String] = []
+    for build in builds where !versions.contains(build.version) { versions.append(build.version) }
+    guard !versions.isEmpty else { return "" }
+    return versions.count == 1 ? "build \(versions[0])" : "builds \(versions.joined(separator: " and "))"
   }
 
   // MARK: Ideas, specs, plans and epics

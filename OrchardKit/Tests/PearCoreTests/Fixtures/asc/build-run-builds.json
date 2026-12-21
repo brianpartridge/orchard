@@ -1,0 +1,42 @@
+{
+  "data": [
+    {
+      "type": "builds",
+      "id": "0f3c1d2e-1111-4a5b-9c8d-000000000001",
+      "attributes": {
+        "version": "42",
+        "uploadedDate": "2026-12-21T10:12:00-08:00",
+        "expirationDate": "2027-03-21T10:12:00-08:00",
+        "expired": false,
+        "minOsVersion": "27.0",
+        "processingState": "VALID",
+        "buildAudienceType": "INTERNAL_ONLY",
+        "usesNonExemptEncryption": false
+      }
+    },
+    {
+      "type": "builds",
+      "id": "0f3c1d2e-1111-4a5b-9c8d-000000000002",
+      "attributes": {
+        "version": "42",
+        "uploadedDate": "2026-12-21T10:14:00-08:00",
+        "expirationDate": "2027-03-21T10:14:00-08:00",
+        "expired": false,
+        "minOsVersion": "27.0",
+        "lsMinimumSystemVersion": "27.0",
+        "processingState": "PROCESSING",
+        "buildAudienceType": "INTERNAL_ONLY",
+        "usesNonExemptEncryption": false
+      }
+    }
+  ],
+  "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/ciBuildRuns/9e1a7c55-2222-4b6c-8d9e-000000000042/builds"
+  },
+  "meta": {
+    "paging": {
+      "total": 2,
+      "limit": 50
+    }
+  }
+}

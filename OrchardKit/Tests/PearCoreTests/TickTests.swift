@@ -481,6 +481,182 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: folder.ciRestarts.path))
   }
 
+  // MARK: PR Build
+
+  /// The arguments of each `asc` call, which are also the keys of the replies.
+  private static let pullRequestIDs =
+    "xcode-cloud scm repositories pull-requests --repo-id 471637c4-2804-47ce-9e41-6175de1629e1 "
+    + "--paginate --output json"
+  private static let startBuild =
+    "xcode-cloud run --workflow-id b3f28684-6932-46dc-ad16-8551f3962cdb --pull-request-id pr-100 --output json"
+  private static let readBuilds = "xcode-cloud build-runs builds --run-id run-1 --paginate --output json"
+  private static let readRun = "xcode-cloud build-runs view --id run-1 --output json"
+  /// Xcode Cloud built `aaa`, the commit that pear asked for.
+  private static let runOfHead =
+    #"{"data": {"id": "run-1", "attributes": {"sourceCommit": {"commitSha": "aaa"}}}}"#
+  private static let comment =
+    "gh api --silent -X POST repos/brianpartridge/orchard/issues/100/comments -F body=@-"
+  private static let knownPullRequest = #"{"data": [{"id": "pr-100", "attributes": {"number": 100}}]}"#
+
+  private var prBuilds: PRBuildStore { PRBuildStore(file: folder.prBuilds) }
+
+  /// PR #100 of ticket 1 has `testflight` from Brian, auto-merge is on, and nothing else waits.
+  private var labelledPullRequest: PullRequest {
+    reviewedPullRequest {
+      $0.autoMergeIsOn = true
+      $0.labels = ["testflight"]
+      $0.labelEvents = [
+        PullRequest.LabelEvent(
+          kind: .added,
+          label: "testflight",
+          actor: "brianpartridge",
+          createdAt: minute(2)
+        )
+      ]
+    }
+  }
+
+  /// A tick in which `asc` gives each reply by its arguments, and the start of a build says how
+  /// many lines the record had.
+  /// - Parameter head: The head commit of PR #100.
+  private func buildTick(
+    head: String = "aaa",
+    pullRequestIDs: String = knownPullRequest,
+    start: CommandResult = CommandResult(output: Data(#"{"buildRunId": "run-1"}"#.utf8)),
+    run: String = runOfHead,
+    builds: String = #"{"data": []}"#
+  ) -> Tick {
+    var pullRequest = labelledPullRequest
+    pullRequest.headSHA = head
+    var tick = tick(
+      [claimedTicket(1) { $0.status = .inReview }],
+      [pullRequest],
+      replies: [Self.pullRequestIDs: pullRequestIDs, Self.readRun: run, Self.readBuilds: builds]
+    )
+    let runner = tick.runner
+    tick.runner = CommandRunner { [calls, prBuilds] command in
+      guard command.arguments.joined(separator: " ") == Self.startBuild else {
+        return try await runner.run(command)
+      }
+      calls.add("asc \(Self.startBuild) after \(try prBuilds.builds().count) record", command)
+      return start
+    }
+    return tick
+  }
+
+  @Test func startsPRBuildAndRecordsTheRequestFirst() async throws {
+    try await buildTick().run()
+    try await buildTick().run()
+
+    #expect(
+      calls.lines == [
+        "asc \(Self.pullRequestIDs)", "asc \(Self.startBuild) after 1 record",
+        // The second tick only asks for the commit and the builds of the run.
+        "asc \(Self.readRun)", "asc \(Self.readBuilds)",
+      ]
+    )
+    #expect(
+      try prBuilds.builds() == [PRBuild(pullRequest: 100, sha: "aaa", requestedAt: minute(9), run: "run-1")]
+    )
+    #expect(calls.printed.contains("Done: Start PR Build for commit aaa of PR #100"))
+  }
+
+  /// pear cannot read which commit run 1 built, so it may be `bbb`: no comment, no build of `bbb`.
+  @Test func waitsWhileTheCommitOfARunIsUnread() async throws {
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .requested))
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .started, run: "run-1"))
+
+    try await buildTick(head: "bbb", run: "not JSON").run()
+
+    #expect(calls.lines == ["asc \(Self.readRun)"])
+    #expect(calls.printed.contains { $0.hasPrefix("Failed: read the commit of PR Build run-1 of PR #100") })
+  }
+
+  /// A push came before Xcode Cloud started the run of `aaa`, so it built `bbb`. The comment names
+  /// `bbb`, the record keeps it, and `bbb` gets no second build.
+  @Test func recordsTheCommitThatXcodeCloudBuilt() async throws {
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .requested))
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .started, run: "run-1"))
+    let newer = #"{"data": {"id": "run-1", "attributes": {"sourceCommit": {"commitSha": "bbb"}}}}"#
+    let processed = #"{"data": [{"id": "b1", "attributes": {"version": "42", "processingState": "VALID"}}]}"#
+
+    try await buildTick(head: "bbb", run: newer).run()
+    try await buildTick(head: "bbb", run: newer, builds: processed).run()
+    try await buildTick(head: "bbb", run: newer, builds: processed).run()
+
+    #expect(
+      calls.lines == [
+        "asc \(Self.readRun)", "asc \(Self.readBuilds)", "asc \(Self.readRun)", "asc \(Self.readBuilds)",
+        Self.comment,
+      ]
+    )
+    #expect(calls.commands.last?.input.hasPrefix("TestFlight processed build 42 of commit bbb.") == true)
+    #expect(try prBuilds.builds().map(\.builtSHA) == ["bbb"])
+  }
+
+  /// The next tick tries again, because nothing started.
+  @Test func waitsUntilXcodeCloudKnowsThePullRequest() async throws {
+    try await buildTick(pullRequestIDs: #"{"data": []}"#).run()
+
+    #expect(calls.lines == ["asc \(Self.pullRequestIDs)"])
+    #expect(try prBuilds.builds() == [])
+    #expect(
+      calls.printed.contains(
+        "Failed: Start PR Build for commit aaa of PR #100: Xcode Cloud does not know PR #100 yet."
+      )
+    )
+  }
+
+  /// The reason goes to `tick.log` only. The PR gets a comment without it.
+  @Test func aFailedStartIsCommentedOnceAndNotTriedAgain() async throws {
+    let failure = CommandResult(exitCode: 1, errorOutput: Data("the workflow has no PR start condition".utf8))
+
+    try await buildTick(start: failure).run()
+    try await buildTick().run()
+    try await buildTick().run()
+
+    #expect(
+      calls.lines == ["asc \(Self.pullRequestIDs)", "asc \(Self.startBuild) after 1 record", Self.comment]
+    )
+    #expect(!calls.commands.contains { $0.input.contains("condition") })
+    #expect(calls.printed.contains { $0.hasPrefix("Failed: Start PR Build") && $0.contains("condition") })
+    #expect(try prBuilds.builds().map(\.isCommented) == [true])
+  }
+
+  @Test func commentsTheBuildNumberOnceTestFlightProcessedIt() async throws {
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .requested))
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .started, run: "run-1"))
+    let processed = #"{"data": [{"id": "b1", "attributes": {"version": "42", "processingState": "VALID"}}]}"#
+
+    try await buildTick(builds: processed).run()
+    try await buildTick(builds: processed).run()
+
+    #expect(calls.lines == ["asc \(Self.readRun)", "asc \(Self.readBuilds)", Self.comment])
+    #expect(calls.commands.last?.input == "TestFlight processed build 42 of commit aaa.")
+    #expect(try prBuilds.builds().map(\.isCommented) == [true])
+    #expect(try prBuilds.builds().map(\.builtSHA) == ["aaa"])
+  }
+
+  /// PR #99 is closed, so its build costs no call.
+  @Test func readsNoBuildsOfAClosedPullRequest() async throws {
+    try prBuilds.add(PRBuildEvent(pullRequest: 99, sha: "zzz", at: minute(1), event: .requested))
+    try prBuilds.add(PRBuildEvent(pullRequest: 99, sha: "zzz", at: minute(1), event: .started, run: "run-1"))
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .requested))
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .commented))
+
+    try await buildTick().run()
+
+    #expect(calls.lines == [])
+  }
+
+  @Test func aDryRunPlansTheBuildAndStartsNothing() async throws {
+    try await buildTick().run(isDryRun: true)
+
+    #expect(calls.lines == [])
+    #expect(calls.printed.last == "Plan: Start PR Build for commit aaa of PR #100")
+    #expect(!FileManager.default.fileExists(atPath: folder.prBuilds.path))
+  }
+
   // MARK: The settings
 
   /// A live run of ticket 1 whose supervisor holds its lock, so pear can stop it.

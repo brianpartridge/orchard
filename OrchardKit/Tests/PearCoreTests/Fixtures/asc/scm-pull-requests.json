@@ -1,0 +1,37 @@
+{
+  "data": [
+    {
+      "type": "scmPullRequests",
+      "id": "8b34ff86-5c42-4f9a-bd93-a3e24474fb4c",
+      "attributes": {
+        "title": "ci: run lint on Linux so that only test needs a macOS runner",
+        "number": 143,
+        "webUrl": "https://github.com/brianpartridge/orchard/pull/143",
+        "sourceRepositoryOwner": "brianpartridge",
+        "sourceRepositoryName": "orchard",
+        "sourceBranchName": "pear/95-ci-run-lint-on-linux-so-that-only-test-needs-a",
+        "destinationRepositoryOwner": "brianpartridge",
+        "destinationRepositoryName": "orchard",
+        "destinationBranchName": "main"
+      }
+    },
+    {
+      "type": "scmPullRequests",
+      "id": "4c3b93d1-142d-4e37-8056-40a0a1e897f6",
+      "attributes": {
+        "title": "Add a privacy manifest",
+        "number": 144,
+        "webUrl": "https://github.com/brianpartridge/orchard/pull/144",
+        "sourceRepositoryOwner": "brianpartridge",
+        "sourceRepositoryName": "orchard",
+        "sourceBranchName": "pear/128-add-a-privacy-manifest",
+        "destinationRepositoryOwner": "brianpartridge",
+        "destinationRepositoryName": "orchard",
+        "destinationBranchName": "main"
+      }
+    }
+  ],
+  "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/scmRepositories/471637c4-2804-47ce-9e41-6175de1629e1/pullRequests"
+  }
+}
