@@ -620,8 +620,9 @@ private struct Planner {
 
   /// Starts PR Build for the head commit of each PR that has `testflight` from Brian, once for
   /// each commit, also when the start failed. A commit that an earlier run built counts as built,
-  /// also when pear asked for another one. Then says once on the PR what became of each build:
-  /// its number when TestFlight is done with it, or that it did not start.
+  /// also when pear asked for another one; while pear cannot read which commit a run built, the
+  /// PR gets no new build. Then says once on the PR what became of each build: its number when
+  /// TestFlight is done with it, or that it did not start.
   mutating func continuePRBuilds() {
     for pullRequest in snapshot.pullRequests {
       for build in prBuilds where build.pullRequest == pullRequest.number && !build.isCommented {
@@ -631,7 +632,8 @@ private struct Planner {
         )
       }
       let isBuilt = prBuilds.contains {
-        $0.pullRequest == pullRequest.number && $0.covers(pullRequest.headSHA)
+        $0.pullRequest == pullRequest.number
+          && ($0.covers(pullRequest.headSHA) || ($0.builtSHAIsUnread && !$0.isCommented))
       }
       if !isBuilt, hasLabelFromBrian(Label.testFlight, pullRequest.labels, pullRequest.labelEvents) {
         actions.append(.startPRBuild(pullRequest: pullRequest.number, sha: pullRequest.headSHA))
@@ -649,7 +651,7 @@ private struct Planner {
         + "pear does not try this commit again: push a new commit, or start the build in App Store Connect. "
         + "The reason is in `tick.log`."
     }
-    guard let run = build.run, let builds = build.testFlightBuilds, !builds.isEmpty,
+    guard let run = build.run, !build.builtSHAIsUnread, let builds = build.testFlightBuilds, !builds.isEmpty,
       builds.allSatisfy(\.processingState.isFinal)
     else { return nil }
     let source = build.builtSHA.map { "commit \($0)" } ?? "PR Build run \(run)"

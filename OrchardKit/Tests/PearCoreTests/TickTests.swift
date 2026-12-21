@@ -518,16 +518,13 @@ import Testing
 
   /// A tick in which `asc` gives each reply by its arguments, and the start of a build says how
   /// many lines the record had.
-  /// - Parameters:
-  ///   - head: The head commit of PR #100.
-  ///   - whileStarting: Runs while `asc` starts the build.
+  /// - Parameter head: The head commit of PR #100.
   private func buildTick(
     head: String = "aaa",
     pullRequestIDs: String = knownPullRequest,
     start: CommandResult = CommandResult(output: Data(#"{"buildRunId": "run-1"}"#.utf8)),
     run: String = runOfHead,
-    builds: String = #"{"data": []}"#,
-    whileStarting: @escaping @Sendable () throws -> Void = {}
+    builds: String = #"{"data": []}"#
   ) -> Tick {
     var pullRequest = labelledPullRequest
     pullRequest.headSHA = head
@@ -542,7 +539,6 @@ import Testing
         return try await runner.run(command)
       }
       calls.add("asc \(Self.startBuild) after \(try prBuilds.builds().count) record", command)
-      try whileStarting()
       return start
     }
     return tick
@@ -565,19 +561,15 @@ import Testing
     #expect(calls.printed.contains("Done: Start PR Build for commit aaa of PR #100"))
   }
 
-  /// Xcode Cloud started the build, so the failed write is not a failed start: the request stays
-  /// without an answer, and the commit is not tried again.
-  @Test func aRecordThatFailsAfterTheStartIsNoFailedStart() async throws {
-    let file = folder.prBuilds
-    try await buildTick {
-      try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
-    }.run()
-    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
-    try await buildTick().run()
+  /// pear cannot read which commit run 1 built, so it may be `bbb`: no comment, no build of `bbb`.
+  @Test func waitsWhileTheCommitOfARunIsUnread() async throws {
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .requested))
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .started, run: "run-1"))
 
-    #expect(try prBuilds.builds().map(\.failure) == [nil])
-    #expect(calls.lines.filter { $0.contains("xcode-cloud run") }.count == 1)
-    #expect(calls.printed.contains { $0.hasPrefix("Failed: Start PR Build") })
+    try await buildTick(head: "bbb", run: "not JSON").run()
+
+    #expect(calls.lines == ["asc \(Self.readRun)"])
+    #expect(calls.printed.contains { $0.hasPrefix("Failed: read the commit of PR Build run-1 of PR #100") })
   }
 
   /// A push came before Xcode Cloud started the run of `aaa`, so it built `bbb`. The comment names

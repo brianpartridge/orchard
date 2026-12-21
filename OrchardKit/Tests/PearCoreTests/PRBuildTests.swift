@@ -246,6 +246,28 @@ import Testing
     )
   }
 
+  /// The tick could not read which commit run 1 built, so it may have built the head `bbb`. The
+  /// PR waits for the next tick: no comment and no new build.
+  @Test func anUnreadCommitHoldsBackThePullRequest() {
+    let unread = build {
+      $0.builtSHA = nil
+      $0.builtSHAIsUnread = true
+      $0.testFlightBuilds = [TestFlightBuild(version: "42", processingState: .valid)]
+    }
+    let commented = build {
+      $0.builtSHA = nil
+      $0.builtSHAIsUnread = true
+      $0.isCommented = true
+    }
+
+    #expect(plan(labelled { $0.headSHA = "bbb" }, builds: [unread]) == [])
+    #expect(
+      plan(labelled { $0.headSHA = "bbb" }, builds: [commented]) == [
+        .startPRBuild(pullRequest: 100, sha: "bbb")
+      ]
+    )
+  }
+
   @Test func pauseStartsNoBuild() {
     var paused = PearSettings.withoutWorkLimits
     paused.mode = .pause
@@ -283,6 +305,52 @@ import Testing
     )
   }
 
+  /// Xcode Cloud started the build, so a failed write of the answer is not a failed start: the
+  /// request stays without an answer, and nobody records the disk error as the reason.
+  @Test func aFailedWriteAfterTheStartIsNoFailedStart() async throws {
+    var events: [PRBuildEvent] = []
+    var thrown: (any Error)?
+    do {
+      try await PRBuildEvent.recordStart(
+        pullRequest: 100,
+        sha: "aaa",
+        now: { minute(1) },
+        add: { event in
+          if event.event == .started { throw DiskFull() }
+          events.append(event)
+        },
+        start: { "run-1" }
+      )
+    } catch {
+      thrown = error
+    }
+
+    #expect(thrown is DiskFull)
+    #expect(events.map(\.event) == [.requested])
+  }
+
+  private struct DiskFull: Error {}
+
+  @Test func aFailedStartIsRecordedWithItsReason() async throws {
+    var events: [PRBuildEvent] = []
+    var thrown: (any Error)?
+    do {
+      try await PRBuildEvent.recordStart(
+        pullRequest: 100,
+        sha: "aaa",
+        now: { minute(1) },
+        add: { events.append($0) },
+        start: { throw XcodeCloudError(description: "no") }
+      )
+    } catch {
+      thrown = error
+    }
+
+    #expect(thrown is XcodeCloudError)
+    #expect(events.map(\.event) == [.requested, .failed])
+    #expect(events.last?.reason == "no")
+  }
+
   // MARK: The output of asc
 
   /// Recorded from `asc xcode-cloud scm repositories pull-requests` on issue 23.
@@ -318,6 +386,8 @@ import Testing
       try XcodeCloud.builtSHA(in: fixture("build-run")) == "e51bc14036c9f7386520160a6317f1a755e70029"
     )
     #expect(try XcodeCloud.builtSHA(in: Data(#"{"data": {"id": "r", "attributes": {}}}"#.utf8)) == nil)
+    #expect(try XcodeCloud.builtSHA(in: Data("{}".utf8)) == nil)
+    #expect(throws: DecodingError.self) { try XcodeCloud.builtSHA(in: Data("not JSON".utf8)) }
     #expect(
       try XcodeCloud.builtSHA(
         in: Data(#"{"data": {"id": "r", "attributes": {"sourceCommit": {"commitSha": ""}}}}"#.utf8)

@@ -79,24 +79,29 @@ struct XcodeCloud: Sendable {
     }
   }
 
-  /// `sourceCommit.commitSha` in the API's JSON of `GET /v1/ciBuildRuns/{id}`.
+  /// `sourceCommit.commitSha` in the API's JSON of `GET /v1/ciBuildRuns/{id}`. JSON without it
+  /// names no commit; only output that is not JSON throws.
   static func builtSHA(in data: Data) throws -> String? {
-    let sha = try JSONDecoder().decode(Resource<BuildRunAttributes>.self, from: data).data.attributes
-      .sourceCommit?.commitSha
+    let sha = try JSONDecoder().decode(BuildRunResource.self, from: data).data?.attributes?.sourceCommit?
+      .commitSha
     return sha?.isEmpty == false ? sha : nil
   }
 }
 
-private struct Resource<Attributes: Decodable>: Decodable {
-  var data: Resources<Attributes>.Resource
-}
+private struct BuildRunResource: Decodable {
+  struct Resource: Decodable {
+    var attributes: Attributes?
+  }
 
-private struct BuildRunAttributes: Decodable {
+  struct Attributes: Decodable {
+    var sourceCommit: Commit?
+  }
+
   struct Commit: Decodable {
     var commitSha: String?
   }
 
-  var sourceCommit: Commit?
+  var data: Resource?
 }
 
 private struct Resources<Attributes: Decodable>: Decodable {

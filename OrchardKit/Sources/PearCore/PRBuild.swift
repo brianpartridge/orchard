@@ -48,6 +48,9 @@ public struct PRBuild: Equatable, Sendable {
   /// differ from `sha` after a push. From the record of the comment, or else read by the tick
   /// while the build has no comment. Nothing when nobody read it yet.
   public var builtSHA: String?
+  /// The tick could not read `builtSHA` from Xcode Cloud. Then the run may have built any commit,
+  /// so pear neither comments on it nor starts another build for its PR, until it can read it.
+  public var builtSHAIsUnread = false
   /// Why the start failed.
   public var failure: String?
   /// pear commented the result on the PR.
@@ -62,6 +65,7 @@ public struct PRBuild: Equatable, Sendable {
     requestedAt: Date,
     run: String? = nil,
     builtSHA: String? = nil,
+    builtSHAIsUnread: Bool = false,
     failure: String? = nil,
     isCommented: Bool = false,
     testFlightBuilds: [TestFlightBuild]? = nil
@@ -71,6 +75,7 @@ public struct PRBuild: Equatable, Sendable {
     self.requestedAt = requestedAt
     self.run = run
     self.builtSHA = builtSHA
+    self.builtSHAIsUnread = builtSHAIsUnread
     self.failure = failure
     self.isCommented = isCommented
     self.testFlightBuilds = testFlightBuilds
@@ -110,6 +115,28 @@ struct PRBuildEvent: Codable, Equatable, Sendable {
   var builtSHA: String?
   /// Why the start failed, for `failed`.
   var reason: String?
+
+  /// Writes the request, starts the build, then writes its answer. The request is on the record
+  /// before the start, so a commit never gets a second build, also when pear stops before Xcode
+  /// Cloud answers. Only a failure of `start` is a failed start: when the answer of a started build
+  /// cannot be written, the request stays without one.
+  static func recordStart(
+    pullRequest: Int,
+    sha: String,
+    now: () -> Date,
+    add: (PRBuildEvent) throws -> Void,
+    start: () async throws -> String
+  ) async throws {
+    try add(PRBuildEvent(pullRequest: pullRequest, sha: sha, at: now(), event: .requested))
+    let run: String
+    do {
+      run = try await start()
+    } catch {
+      try add(PRBuildEvent(pullRequest: pullRequest, sha: sha, at: now(), event: .failed, reason: "\(error)"))
+      throw error
+    }
+    try add(PRBuildEvent(pullRequest: pullRequest, sha: sha, at: now(), event: .started, run: run))
+  }
 }
 
 /// The file of the builds that pear started. No worker can write it, because it is in `state`.

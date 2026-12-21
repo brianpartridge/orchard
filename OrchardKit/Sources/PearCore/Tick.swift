@@ -276,7 +276,7 @@ public struct Tick: Sendable {
 
   /// Adds the built commit and the builds on TestFlight to each PR Build that pear has not
   /// commented on, of an open PR. Other builds cost no call. A build that pear cannot read waits
-  /// for the next tick.
+  /// for the next tick: without its commit, the tick does not read its builds either.
   private func readTestFlightBuilds(into builds: inout [PRBuild], open: Set<Int>) async {
     let xcodeCloud = XcodeCloud(config: config, runner: runner)
     for index in builds.indices {
@@ -285,7 +285,9 @@ public struct Tick: Sendable {
       do {
         builds[index].builtSHA = try await xcodeCloud.builtSHA(run: run)
       } catch {
+        builds[index].builtSHAIsUnread = true
         print("Failed: read the commit of PR Build \(run) of PR #\(build.pullRequest): \(error)")
+        continue
       }
       do {
         builds[index].testFlightBuilds = try await xcodeCloud.builds(run: run)
@@ -476,26 +478,19 @@ private struct Executor {
 
   private var prBuilds: PRBuildStore { PRBuildStore(file: tick.folder.prBuilds) }
 
-  /// The request is on the record before `asc` starts the build, so a commit never gets a second
-  /// build, also when pear stops before Xcode Cloud answers. A PR that Xcode Cloud does not know
-  /// yet gets no record, so the next tick tries again. Only a failure of `asc` is a failed start:
-  /// when the record of a started build cannot be written, the request stays without an answer.
+  /// A PR that Xcode Cloud does not know yet gets no record, so the next tick tries again.
   private func startPRBuild(_ number: Int, sha: String) async throws {
     let xcodeCloud = XcodeCloud(config: tick.config, runner: tick.runner)
     guard let pullRequestID = try await xcodeCloud.pullRequestID(number: number) else {
       throw Problem(description: "Xcode Cloud does not know PR #\(number) yet.")
     }
-    try prBuilds.add(PRBuildEvent(pullRequest: number, sha: sha, at: tick.now(), event: .requested))
-    let run: String
-    do {
-      run = try await xcodeCloud.startBuild(pullRequestID: pullRequestID)
-    } catch {
-      try prBuilds.add(
-        PRBuildEvent(pullRequest: number, sha: sha, at: tick.now(), event: .failed, reason: "\(error)")
-      )
-      throw error
-    }
-    try prBuilds.add(PRBuildEvent(pullRequest: number, sha: sha, at: tick.now(), event: .started, run: run))
+    try await PRBuildEvent.recordStart(
+      pullRequest: number,
+      sha: sha,
+      now: tick.now,
+      add: prBuilds.add,
+      start: { try await xcodeCloud.startBuild(pullRequestID: pullRequestID) }
+    )
   }
 
   /// The request is on the record before it goes out, so the wait for the review starts there.
