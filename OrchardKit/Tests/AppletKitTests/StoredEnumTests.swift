@@ -30,9 +30,11 @@ struct StoredEnumTests {
     chore.note = "Edited, priority untouched"
     try database.write { db in try Chore.update(chore).execute(db) }
 
+    let saved = try database.read { db in try Chore.all.fetchOne(db) }
     let stored = try database.read { db in
       try String.fetchOne(db, sql: #"SELECT "priority" FROM "chores""#)
     }
+    #expect(saved?.note == "Edited, priority untouched")
     #expect(stored == "urgent")
   }
 
