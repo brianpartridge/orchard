@@ -1,0 +1,114 @@
+import AppletKit
+import Foundation
+import SQLiteData
+import Testing
+
+@Suite
+struct StoredEnumTests {
+  @Test
+  func anUnknownTextReads() {
+    let priority = Priority(rawValue: "urgent")
+
+    #expect(priority == .unknown("urgent"))
+    #expect(priority.resolved == .medium)
+  }
+
+  @Test
+  func aKnownTextReadsAsItsCase() {
+    let priority = Priority(rawValue: "high")
+
+    #expect(priority.rawValue == "high")
+    #expect(priority.resolved == .high)
+    #expect(Priority.allCases.contains(priority))
+  }
+
+  @Test
+  func anUnknownTextIsWrittenBackUnchanged() throws {
+    let priority = Priority(rawValue: "urgent")
+
+    #expect(priority.rawValue == "urgent")
+
+    let chore = Chore(id: try #require(UUID(uuidString: zeroID)), priority: priority)
+    let data = try JSONEncoder().encode(chore)
+    #expect(String(decoding: data, as: UTF8.self).contains(#""priority":"urgent""#))
+    #expect(try JSONDecoder().decode(Chore.self, from: data).priority.rawValue == "urgent")
+  }
+
+  @Test
+  func allCasesHasNoUnknown() {
+    #expect(Priority.allCases.map(\.rawValue) == ["low", "medium", "high"])
+  }
+
+  @Test
+  func anUnknownValueEqualsTheKnownCaseWithItsText() {
+    let value = Priority.unknown("high")
+
+    #expect(value == .high)
+    #expect(Set([value, .high]).count == 1)
+    #expect(value.resolved == .high)
+    #expect(Priority.unknown("urgent") != .unknown("later"))
+  }
+
+  @Test
+  func aRowWithAnUnknownTextDecodes() throws {
+    let database = try DatabaseQueue()
+    try database.write { db in
+      try #sql(
+        """
+        CREATE TABLE "chores" (
+          "id" TEXT PRIMARY KEY NOT NULL,
+          "priority" TEXT NOT NULL DEFAULT 'medium',
+          "note" TEXT NOT NULL DEFAULT ''
+        )
+        """
+      )
+      .execute(db)
+      try #sql(
+        """
+        INSERT INTO "chores" ("id", "priority") VALUES (\(bind: zeroID), 'urgent')
+        """
+      )
+      .execute(db)
+    }
+
+    var chore = try #require(try database.read { db in try Chore.all.fetchOne(db) })
+    #expect(chore.priority == .unknown("urgent"))
+    #expect(chore.priority.resolved == .medium)
+
+    chore.note = "Edited, priority untouched"
+    try database.write { db in try Chore.update(chore).execute(db) }
+
+    let stored = try database.read { db in
+      try String.fetchOne(db, sql: #"SELECT "priority" FROM "chores""#)
+    }
+    #expect(stored == "urgent")
+  }
+}
+
+private enum Priority: StoredEnum, QueryBindable {
+  case low
+  case medium
+  case high
+  case unknown(String)
+
+  static let allCases: [Priority] = [.low, .medium, .high]
+  static let fallback: Priority = .medium
+
+  var rawValue: String {
+    switch self {
+    case .low: "low"
+    case .medium: "medium"
+    case .high: "high"
+    case .unknown(let text): text
+    }
+  }
+}
+
+private let zeroID = "00000000-0000-0000-0000-000000000000"
+
+@Table
+private struct Chore: Codable, Equatable {
+  let id: UUID
+  var priority: Priority
+  var note = ""
+}
