@@ -621,8 +621,10 @@ private struct Planner {
   /// Starts PR Build for the head commit of each PR that has `testflight` from Brian, once for
   /// each commit, also when the start failed. A commit that an earlier run built counts as built,
   /// also when pear asked for another one; while pear cannot read which commit a run built, the
-  /// PR gets no new build. Then says once on the PR what became of each build: its number when
-  /// TestFlight is done with it, or that it did not start.
+  /// PR gets no new build. A run that Xcode Cloud answers for without a commit does not hold the
+  /// PR: a run that fails before TestFlight never gets a comment, so it would hold the PR for
+  /// good. Then says once on the PR what became of each build: its number when TestFlight is
+  /// done with it, or that it did not start.
   mutating func continuePRBuilds() {
     for pullRequest in snapshot.pullRequests {
       for build in prBuilds where build.pullRequest == pullRequest.number && !build.isCommented {
