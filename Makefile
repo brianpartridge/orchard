@@ -69,11 +69,13 @@ lint:
 	Scripts/check-package.sh
 	Scripts/check-deps.sh
 	Scripts/check-fixtures.sh
+	python3 Scripts/check-privacy-manifest.py
 	python3 Scripts/tests/test_guard.py
 	python3 Scripts/tests/test_makefile.py
 	python3 Scripts/tests/test_ci_scripts.py
 	python3 Scripts/tests/test_ci_scope.py
 	python3 Scripts/tests/test_lints.py
+	python3 Scripts/tests/test_privacy_manifest.py
 
 # Downloads the packages for SwiftPM and for Xcode, so CI can save them.
 resolve:
