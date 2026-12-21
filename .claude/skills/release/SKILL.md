@@ -37,6 +37,16 @@ If the build failed, open a P0 issue with the failing step and the last 50 log l
 - Each push to a labelled PR starts one more build; removing the label stops them. `pear` comments the build number on the PR once TestFlight has processed it.
 - The tester notes say whether the PR adds migrations, so Brian can decide before opening a changed applet.
 
+## CloudKit schema
+
+Only for an applet that syncs. Every TestFlight build uses CloudKit's Production environment, the builds of `main` and PR builds alike. Production cannot create a record type or a field, so a save that needs a new one fails. CloudKit adds them only to the Development environment, when a Debug build saves them.
+
+- **When:** Brian deploys the new record types and fields to Production before he adds `testflight` to the PR, and before the PR merges. Each change to `main` becomes a TestFlight build at once, so a deploy after the merge is too late.
+- **What counts:** a new synced table is a new record type once a row is saved. A new column on a synced table is a new field at the next save of any row of that table, also when no code writes the column, because SQLiteData sends a change time field for each column.
+- **The PR:** a PR that adds a synced table or a column of one has a *CloudKit schema* section that lists each new record type and field. Its schema must be final first: a deploy to Production is permanent, and a record type or a field never leaves Production. Ask Brian on the PR, and add `needs:brian`.
+- **The steps, for Brian:** run a Debug build that is signed in to iCloud. Save a row of each changed table, with a value in each new column. Check the record types in the Development environment of the applet's container in the CloudKit Console. Deploy the schema changes, and check that the list holds only the expected types and fields.
+- Agents never deploy a schema, never change the CloudKit Console, and never create a record type or a field by hand. A wrong name or type breaks sync.
+
 ## Feedback back into the inbox
 
 ```
