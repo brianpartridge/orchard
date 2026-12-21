@@ -105,6 +105,14 @@ let package = Package(
       path: "Tests/OrchardTestSupport",
       swiftSettings: swiftSettings
     ),
+    .testTarget(
+      name: "OrchardTestSupportTests",
+      dependencies: [
+        "OrchardTestSupport",
+        .product(name: "SQLiteData", package: "sqlite-data"),
+      ],
+      swiftSettings: swiftSettings
+    ),
     .executableTarget(
       name: "pear",
       dependencies: [
