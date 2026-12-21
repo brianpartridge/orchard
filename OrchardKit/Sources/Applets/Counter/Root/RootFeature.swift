@@ -4,7 +4,7 @@ import ComposableArchitecture
 @Reducer struct RootFeature {
   @ObservableState struct State: Equatable {
     /// Whether Counter's database opened. When it did not, the screen says that the data is safe.
-    var databaseStatus = CounterDatabaseStatus.open
+    var databaseStatus: CounterDatabaseStatus
   }
 
   enum Action {

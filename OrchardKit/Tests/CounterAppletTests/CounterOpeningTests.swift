@@ -118,16 +118,27 @@ import Testing
       .execute(db)
       try #sql(#"INSERT INTO "grdb_migrations" ("identifier") VALUES ('v2: from a PR build')"#).execute(db)
     }
-    let before = try Data(contentsOf: file)
+    let before = try dataFiles()
 
     let opened = openCounter()
 
     #expect(opened.status == .unavailable)
-    #expect(try Data(contentsOf: file) == before)
+    #expect(try dataFiles() == before)
     #expect(throws: CounterDatabaseError.unknownMigrations(["v2: from a PR build"])) {
       try openFile(at: file)
     }
-    #expect(try Data(contentsOf: file) == before)
+    #expect(try dataFiles() == before)
+  }
+
+  /// The contents of each file in the sandbox that holds data, by name. The
+  /// `-shm` file is SQLite's shared index of the `-wal` file, which every
+  /// connection uses, so it is left out.
+  func dataFiles() throws -> [String: Data] {
+    var files: [String: Data] = [:]
+    for name in try sandboxFiles() where !name.hasSuffix("-shm") {
+      files[name] = try Data(contentsOf: paths.sandbox.appending(component: name))
+    }
+    return files
   }
 
   @Test func aDamagedFileStaysInPlace() throws {

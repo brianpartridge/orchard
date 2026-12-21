@@ -22,9 +22,14 @@ public enum CounterApplet: Applet {
     dependencies.openCounterDatabase()
   }
 
-  public static func makeSession() -> AppletSession<RootView> {
+  /// The root's first state, with what `prepareDependencies(_:)` found.
+  static func initialState() -> RootFeature.State {
     @Dependency(\.counterDatabaseStatus) var databaseStatus
-    let store = Store(initialState: RootFeature.State(databaseStatus: databaseStatus)) {
+    return RootFeature.State(databaseStatus: databaseStatus)
+  }
+
+  public static func makeSession() -> AppletSession<RootView> {
+    let store = Store(initialState: initialState()) {
       RootFeature()
     }
     return AppletSession(rootView: RootView(store: store)) { link in
