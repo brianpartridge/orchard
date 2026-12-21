@@ -12,40 +12,64 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
+# timeout-minutes seems to count the wait for a runner too. With 15, each job
+# that got no runner was cancelled 15 minutes and 1 or 2 seconds after it was
+# queued, with no steps (#95). So each job's limit is its work plus a wait for
+# a runner, and the steps that do the work have their own limits.
 jobs:
+  # Needs no Xcode, so it runs on Linux and leaves the macOS runners to test.
+  # The image's swift format is the version in the Xcode of .xcode-version
+  # (6.4.4 in Xcode 27.2), so it gives the same result as on the Mac. When
+  # .xcode-version changes, change the image to match.
   lint:
-    runs-on: xcode-27
-    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    container: swift:6.4.4-noble
+    # The work takes about 1 minute, and ubuntu-latest gives a runner in seconds.
+    # 20 covers the step limits (15) and the image pull, with a few minutes to
+    # wait. It is not 15, so a cancellation at 15 minutes is GitHub's, not ours.
+    timeout-minutes: 20
     steps:
+      - name: Install the tools for make lint
+        # git comes first, so the checkout is a repository that the scripts can read.
+        timeout-minutes: 5
+        run: apt-get -q update && apt-get -q install -y --no-install-recommends git jq make python3 zsh
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # check-fixtures compares against the merge base
+      - name: Let git read the checkout
+        # The job runs as root, but the runner's own user owns the checkout, and
+        # git refuses such a repository. The checkout step allows it only for itself.
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Scope
         id: scope
         # A change to Markdown only needs no build, test or lint. The job still
         # passes, because lint and test are required checks.
         run: python3 Scripts/ci-scope.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
-      - name: Select the Xcode in .xcode-version
-        if: steps.scope.outputs.code == 'true'
-        run: sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
-      - name: Install the tools in mise.lock
-        if: steps.scope.outputs.code == 'true'
-        uses: jdx/mise-action@v5
       - name: Toolchain
         if: steps.scope.outputs.code == 'true'
-        run: xcodebuild -version && swift --version
+        # The notice shows in the run summary, so the versions can be compared
+        # with the Mac's without opening the log. A failed command fails the step.
+        run: |
+          format_version=$(swift format --version)
+          swift_version=$(swift --version 2>&1)
+          echo "$swift_version"
+          echo "::notice title=Toolchain::swift format $format_version, ${swift_version%%$'\n'*}"
       - name: Format check and lints
         if: steps.scope.outputs.code == 'true'
+        timeout-minutes: 10
         run: make format-check lint
 
   # Builds both platforms and runs the package tests. Never start a simulator
   # here: on this runner that took 5 to 12 minutes for seconds of tests.
   test:
     runs-on: xcode-27
-    # The budget is 10 minutes, and a normal run takes about 7. A run with empty
-    # caches takes almost 10: after a package or Xcode change, and on the first
-    # run on main after that. Find the cause before you raise this.
-    timeout-minutes: 15
+    # The work has a budget of 10 minutes, and a normal run takes about 7. A run
+    # with empty caches takes almost 10: after a package or Xcode change, and on
+    # the first run on main after that. The steps that download, build and test
+    # have the limits. Find the cause before you raise one. The job's 30 minutes
+    # leave a cold run within the 10-minute budget 20 minutes to wait for a runner. The longest wait seen
+    # that still got one was 10 minutes.
+    timeout-minutes: 30
     env:
       # Nobody can answer a trust prompt here. Brian approves every change to
       # Package.resolved, so the macros and plugins are already reviewed.
@@ -77,6 +101,7 @@ jobs:
           restore-keys: packages-${{ runner.os }}-
       - name: Download the Swift packages
         if: steps.scope.outputs.code == 'true' && steps.packages.outputs.cache-hit != 'true'
+        timeout-minutes: 5
         run: make resolve
       - name: Save the Swift packages
         if: steps.scope.outputs.code == 'true' && steps.packages.outputs.cache-hit != 'true'
@@ -95,9 +120,11 @@ jobs:
           key: compilation-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
       - name: Build for iOS
         if: steps.scope.outputs.code == 'true'
+        timeout-minutes: 6
         run: make build
       - name: Build for Mac Catalyst
         if: steps.scope.outputs.code == 'true'
+        timeout-minutes: 5
         run: make build-mac
       - name: Save the compilation cache
         if: steps.scope.outputs.code == 'true' && steps.compilation.outputs.cache-hit != 'true'
@@ -109,4 +136,5 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         # Then the speed budget: a test over 1 second, or the suite over 60,
         # fails the job and is named (Scripts/check-test-budget.py).
+        timeout-minutes: 8
         run: make test-host
