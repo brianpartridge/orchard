@@ -35,14 +35,19 @@ import Testing
     )
   }
 
-  /// pear started a build of `aaa` of PR 100 at minute 3, and Xcode Cloud took it.
+  /// pear started a build of `aaa` of PR 100 at minute 3, and Xcode Cloud built `aaa`.
   private func build(_ change: (inout PRBuild) -> Void = { _ in }) -> PRBuild {
-    var build = PRBuild(pullRequest: 100, sha: "aaa", requestedAt: minute(3), run: "run-1")
+    var build = PRBuild(pullRequest: 100, sha: "aaa", requestedAt: minute(3), run: "run-1", builtSHA: "aaa")
     change(&build)
     return build
   }
 
   private let start = Action.startPRBuild(pullRequest: 100, sha: "aaa")
+
+  /// The comment on PR 100 about the build that pear asked for `aaa`.
+  private func comment(_ text: String, builtSHA: String? = "aaa") -> Action {
+    .commentOnPRBuild(text, pullRequest: 100, sha: "aaa", builtSHA: builtSHA)
+  }
 
   @Test func onlyBriansLabelCounts() {
     #expect(plan(labelled()) == [start])
@@ -77,9 +82,13 @@ import Testing
   @Test func aFailedStartIsNotTriedAgain() {
     let failed = build {
       $0.run = nil
+      $0.builtSHA = nil
       $0.failure = "asc failed with code 1: no"
     }
-    let unanswered = build { $0.run = nil }
+    let unanswered = build {
+      $0.run = nil
+      $0.builtSHA = nil
+    }
 
     #expect(plan(labelled(), builds: [failed]).filter { $0 == start } == [])
     #expect(plan(labelled(), builds: [unanswered]).filter { $0 == start } == [])
@@ -115,9 +124,7 @@ import Testing
     }
 
     #expect(
-      plan(labelled(), builds: [processed]) == [
-        .commentOnPRBuild("TestFlight processed build 42 of commit aaa.", pullRequest: 100, sha: "aaa")
-      ]
+      plan(labelled(), builds: [processed]) == [comment("TestFlight processed build 42 of commit aaa.")]
     )
     #expect(plan(labelled(), builds: [commented]) == [])
   }
@@ -153,13 +160,7 @@ import Testing
     }
 
     #expect(
-      plan(labelled(), builds: [two]) == [
-        .commentOnPRBuild(
-          "TestFlight processed builds 42 and 43 of commit aaa.",
-          pullRequest: 100,
-          sha: "aaa"
-        )
-      ]
+      plan(labelled(), builds: [two]) == [comment("TestFlight processed builds 42 and 43 of commit aaa.")]
     )
   }
 
@@ -172,13 +173,7 @@ import Testing
     }
 
     #expect(
-      plan(labelled(), builds: [invalid]) == [
-        .commentOnPRBuild(
-          "TestFlight could not process build 42 of commit aaa.",
-          pullRequest: 100,
-          sha: "aaa"
-        )
-      ]
+      plan(labelled(), builds: [invalid]) == [comment("TestFlight could not process build 42 of commit aaa.")]
     )
   }
 
@@ -186,6 +181,7 @@ import Testing
   @Test func saysOnceThatABuildDidNotStart() {
     let failed = build {
       $0.run = nil
+      $0.builtSHA = nil
       $0.failure = "asc failed with code 1: secret details"
     }
     let text =
@@ -193,7 +189,7 @@ import Testing
       + "pear does not try this commit again: push a new commit, or start the build in App Store Connect. "
       + "The reason is in `tick.log`."
 
-    #expect(plan(labelled(), builds: [failed]) == [.commentOnPRBuild(text, pullRequest: 100, sha: "aaa")])
+    #expect(plan(labelled(), builds: [failed]) == [comment(text, builtSHA: nil)])
     #expect(
       plan(
         labelled(),
@@ -214,9 +210,38 @@ import Testing
       $0.labels = []
     }
 
+    #expect(plan(pushed, builds: [processed]) == [comment("TestFlight processed build 42 of commit aaa.")])
+  }
+
+  /// Xcode Cloud built `bbb`, the head that it knew, when pear asked for `aaa`. The comment names
+  /// `bbb`, and `bbb` gets no second build.
+  @Test func countsTheCommitThatXcodeCloudBuilt() {
+    let newer = build {
+      $0.builtSHA = "bbb"
+      $0.testFlightBuilds = [TestFlightBuild(version: "42", processingState: .valid)]
+    }
+    let commented = build {
+      $0.builtSHA = "bbb"
+      $0.isCommented = true
+    }
+    let text =
+      "TestFlight processed build 42 of commit bbb. "
+      + "pear asked for commit aaa, but Xcode Cloud built the head of the PR that it knew."
+
+    #expect(plan(labelled { $0.headSHA = "bbb" }, builds: [newer]) == [comment(text, builtSHA: "bbb")])
+    #expect(plan(labelled { $0.headSHA = "bbb" }, builds: [commented]) == [])
+  }
+
+  /// Without the commit of the run, the comment names the run, not a commit it may not contain.
+  @Test func namesTheRunWhenTheCommitIsUnknown() {
+    let unknown = build {
+      $0.builtSHA = nil
+      $0.testFlightBuilds = [TestFlightBuild(version: "42", processingState: .valid)]
+    }
+
     #expect(
-      plan(pushed, builds: [processed]) == [
-        .commentOnPRBuild("TestFlight processed build 42 of commit aaa.", pullRequest: 100, sha: "aaa")
+      plan(labelled(), builds: [unknown]) == [
+        comment("TestFlight processed build 42 of PR Build run run-1.", builtSHA: nil)
       ]
     )
   }
@@ -238,12 +263,22 @@ import Testing
     try store.add(PRBuildEvent(pullRequest: 100, sha: "bbb", at: minute(2), event: .requested))
     try store.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(3), event: .started, run: "run-1"))
     try store.add(PRBuildEvent(pullRequest: 100, sha: "bbb", at: minute(3), event: .failed, reason: "no"))
-    try store.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(4), event: .commented))
+    try store.add(
+      PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(4), event: .commented, builtSHA: "ccc")
+    )
+    try store.add(PRBuildEvent(pullRequest: 100, sha: "bbb", at: minute(5), event: .commented))
 
     #expect(
       try store.builds() == [
-        PRBuild(pullRequest: 100, sha: "aaa", requestedAt: minute(1), run: "run-1", isCommented: true),
-        PRBuild(pullRequest: 100, sha: "bbb", requestedAt: minute(2), failure: "no"),
+        PRBuild(
+          pullRequest: 100,
+          sha: "aaa",
+          requestedAt: minute(1),
+          run: "run-1",
+          builtSHA: "ccc",
+          isCommented: true
+        ),
+        PRBuild(pullRequest: 100, sha: "bbb", requestedAt: minute(2), failure: "no", isCommented: true),
       ]
     )
   }
@@ -273,6 +308,20 @@ import Testing
         TestFlightBuild(version: "42", processingState: .valid),
         TestFlightBuild(version: "42", processingState: .processing),
       ]
+    )
+  }
+
+  /// Written by hand, with the shape of the API's JSON of `GET /v1/ciBuildRuns/{id}`, which asc
+  /// prints as it is. Replace it with real output after the first PR Build.
+  @Test func readsTheCommitOfARun() throws {
+    #expect(
+      try XcodeCloud.builtSHA(in: fixture("build-run")) == "e51bc14036c9f7386520160a6317f1a755e70029"
+    )
+    #expect(try XcodeCloud.builtSHA(in: Data(#"{"data": {"id": "r", "attributes": {}}}"#.utf8)) == nil)
+    #expect(
+      try XcodeCloud.builtSHA(
+        in: Data(#"{"data": {"id": "r", "attributes": {"sourceCommit": {"commitSha": ""}}}}"#.utf8)
+      ) == nil
     )
   }
 

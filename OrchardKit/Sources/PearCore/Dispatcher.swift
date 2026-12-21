@@ -619,16 +619,19 @@ private struct Planner {
   // MARK: PR Build
 
   /// Starts PR Build for the head commit of each PR that has `testflight` from Brian, once for
-  /// each commit, also when the start failed. Then says once on the PR what became of each build:
+  /// each commit, also when the start failed. A commit that an earlier run built counts as built,
+  /// also when pear asked for another one. Then says once on the PR what became of each build:
   /// its number when TestFlight is done with it, or that it did not start.
   mutating func continuePRBuilds() {
     for pullRequest in snapshot.pullRequests {
       for build in prBuilds where build.pullRequest == pullRequest.number && !build.isCommented {
         guard let text = prBuildComment(build) else { continue }
-        actions.append(.commentOnPRBuild(text, pullRequest: pullRequest.number, sha: build.sha))
+        actions.append(
+          .commentOnPRBuild(text, pullRequest: pullRequest.number, sha: build.sha, builtSHA: build.builtSHA)
+        )
       }
       let isBuilt = prBuilds.contains {
-        $0.pullRequest == pullRequest.number && $0.sha == pullRequest.headSHA
+        $0.pullRequest == pullRequest.number && $0.covers(pullRequest.headSHA)
       }
       if !isBuilt, hasLabelFromBrian(Label.testFlight, pullRequest.labels, pullRequest.labelEvents) {
         actions.append(.startPRBuild(pullRequest: pullRequest.number, sha: pullRequest.headSHA))
@@ -638,20 +641,27 @@ private struct Planner {
 
   /// Nothing while TestFlight still works on the build, or pear could not read its builds.
   /// The reason of a failed start stays in `tick.log`, because the PR is public and the text
-  /// comes from `asc`.
+  /// comes from `asc`. The comment names the commit that the run built, or the run when pear
+  /// could not read the commit.
   func prBuildComment(_ build: PRBuild) -> String? {
     if build.startFailure != nil {
       return "Xcode Cloud did not start PR Build for commit \(build.sha), or pear does not know if it did. "
         + "pear does not try this commit again: push a new commit, or start the build in App Store Connect. "
         + "The reason is in `tick.log`."
     }
-    guard let builds = build.testFlightBuilds, !builds.isEmpty, builds.allSatisfy(\.processingState.isFinal)
+    guard let run = build.run, let builds = build.testFlightBuilds, !builds.isEmpty,
+      builds.allSatisfy(\.processingState.isFinal)
     else { return nil }
+    let source = build.builtSHA.map { "commit \($0)" } ?? "PR Build run \(run)"
+    let note =
+      if let builtSHA = build.builtSHA, builtSHA != build.sha {
+        " pear asked for commit \(build.sha), but Xcode Cloud built the head of the PR that it knew."
+      } else { "" }
     let processed = numbers(builds.filter { $0.processingState == .valid })
     if !processed.isEmpty {
-      return "TestFlight processed \(processed) of commit \(build.sha)."
+      return "TestFlight processed \(processed) of \(source).\(note)"
     }
-    return "TestFlight could not process \(numbers(builds)) of commit \(build.sha)."
+    return "TestFlight could not process \(numbers(builds)) of \(source).\(note)"
   }
 
   /// "build 7", or "builds 7 and 8" when the builds of one run have more than one number.

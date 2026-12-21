@@ -38,6 +38,12 @@ struct XcodeCloud: Sendable {
     return try Self.builds(in: output)
   }
 
+  /// The commit that a build run builds. Nothing while Xcode Cloud has not picked it yet.
+  func builtSHA(run: String) async throws -> String? {
+    let output = try await asc(["xcode-cloud", "build-runs", "view", "--id", run, "--output", "json"])
+    return try Self.builtSHA(in: output)
+  }
+
   private func asc(_ arguments: [String]) async throws -> Data {
     let result = try await runner.run(Command("asc", arguments))
     guard result.exitCode == 0 else {
@@ -72,6 +78,25 @@ struct XcodeCloud: Sendable {
       )
     }
   }
+
+  /// `sourceCommit.commitSha` in the API's JSON of `GET /v1/ciBuildRuns/{id}`.
+  static func builtSHA(in data: Data) throws -> String? {
+    let sha = try JSONDecoder().decode(Resource<BuildRunAttributes>.self, from: data).data.attributes
+      .sourceCommit?.commitSha
+    return sha?.isEmpty == false ? sha : nil
+  }
+}
+
+private struct Resource<Attributes: Decodable>: Decodable {
+  var data: Resources<Attributes>.Resource
+}
+
+private struct BuildRunAttributes: Decodable {
+  struct Commit: Decodable {
+    var commitSha: String?
+  }
+
+  var sourceCommit: Commit?
 }
 
 private struct Resources<Attributes: Decodable>: Decodable {

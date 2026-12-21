@@ -490,6 +490,10 @@ import Testing
   private static let startBuild =
     "xcode-cloud run --workflow-id b3f28684-6932-46dc-ad16-8551f3962cdb --pull-request-id pr-100 --output json"
   private static let readBuilds = "xcode-cloud build-runs builds --run-id run-1 --paginate --output json"
+  private static let readRun = "xcode-cloud build-runs view --id run-1 --output json"
+  /// Xcode Cloud built `aaa`, the commit that pear asked for.
+  private static let runOfHead =
+    #"{"data": {"id": "run-1", "attributes": {"sourceCommit": {"commitSha": "aaa"}}}}"#
   private static let comment =
     "gh api --silent -X POST repos/brianpartridge/orchard/issues/100/comments -F body=@-"
   private static let knownPullRequest = #"{"data": [{"id": "pr-100", "attributes": {"number": 100}}]}"#
@@ -514,15 +518,23 @@ import Testing
 
   /// A tick in which `asc` gives each reply by its arguments, and the start of a build says how
   /// many lines the record had.
+  /// - Parameters:
+  ///   - head: The head commit of PR #100.
+  ///   - whileStarting: Runs while `asc` starts the build.
   private func buildTick(
+    head: String = "aaa",
     pullRequestIDs: String = knownPullRequest,
     start: CommandResult = CommandResult(output: Data(#"{"buildRunId": "run-1"}"#.utf8)),
-    builds: String = #"{"data": []}"#
+    run: String = runOfHead,
+    builds: String = #"{"data": []}"#,
+    whileStarting: @escaping @Sendable () throws -> Void = {}
   ) -> Tick {
+    var pullRequest = labelledPullRequest
+    pullRequest.headSHA = head
     var tick = tick(
       [claimedTicket(1) { $0.status = .inReview }],
-      [labelledPullRequest],
-      replies: [Self.pullRequestIDs: pullRequestIDs, Self.readBuilds: builds]
+      [pullRequest],
+      replies: [Self.pullRequestIDs: pullRequestIDs, Self.readRun: run, Self.readBuilds: builds]
     )
     let runner = tick.runner
     tick.runner = CommandRunner { [calls, prBuilds] command in
@@ -530,6 +542,7 @@ import Testing
         return try await runner.run(command)
       }
       calls.add("asc \(Self.startBuild) after \(try prBuilds.builds().count) record", command)
+      try whileStarting()
       return start
     }
     return tick
@@ -542,14 +555,51 @@ import Testing
     #expect(
       calls.lines == [
         "asc \(Self.pullRequestIDs)", "asc \(Self.startBuild) after 1 record",
-        // The second tick only asks for the builds of the run.
-        "asc \(Self.readBuilds)",
+        // The second tick only asks for the commit and the builds of the run.
+        "asc \(Self.readRun)", "asc \(Self.readBuilds)",
       ]
     )
     #expect(
       try prBuilds.builds() == [PRBuild(pullRequest: 100, sha: "aaa", requestedAt: minute(9), run: "run-1")]
     )
     #expect(calls.printed.contains("Done: Start PR Build for commit aaa of PR #100"))
+  }
+
+  /// Xcode Cloud started the build, so the failed write is not a failed start: the request stays
+  /// without an answer, and the commit is not tried again.
+  @Test func aRecordThatFailsAfterTheStartIsNoFailedStart() async throws {
+    let file = folder.prBuilds
+    try await buildTick {
+      try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
+    }.run()
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+    try await buildTick().run()
+
+    #expect(try prBuilds.builds().map(\.failure) == [nil])
+    #expect(calls.lines.filter { $0.contains("xcode-cloud run") }.count == 1)
+    #expect(calls.printed.contains { $0.hasPrefix("Failed: Start PR Build") })
+  }
+
+  /// A push came before Xcode Cloud started the run of `aaa`, so it built `bbb`. The comment names
+  /// `bbb`, the record keeps it, and `bbb` gets no second build.
+  @Test func recordsTheCommitThatXcodeCloudBuilt() async throws {
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .requested))
+    try prBuilds.add(PRBuildEvent(pullRequest: 100, sha: "aaa", at: minute(1), event: .started, run: "run-1"))
+    let newer = #"{"data": {"id": "run-1", "attributes": {"sourceCommit": {"commitSha": "bbb"}}}}"#
+    let processed = #"{"data": [{"id": "b1", "attributes": {"version": "42", "processingState": "VALID"}}]}"#
+
+    try await buildTick(head: "bbb", run: newer).run()
+    try await buildTick(head: "bbb", run: newer, builds: processed).run()
+    try await buildTick(head: "bbb", run: newer, builds: processed).run()
+
+    #expect(
+      calls.lines == [
+        "asc \(Self.readRun)", "asc \(Self.readBuilds)", "asc \(Self.readRun)", "asc \(Self.readBuilds)",
+        Self.comment,
+      ]
+    )
+    #expect(calls.commands.last?.input.hasPrefix("TestFlight processed build 42 of commit bbb.") == true)
+    #expect(try prBuilds.builds().map(\.builtSHA) == ["bbb"])
   }
 
   /// The next tick tries again, because nothing started.
@@ -589,9 +639,10 @@ import Testing
     try await buildTick(builds: processed).run()
     try await buildTick(builds: processed).run()
 
-    #expect(calls.lines == ["asc \(Self.readBuilds)", Self.comment])
+    #expect(calls.lines == ["asc \(Self.readRun)", "asc \(Self.readBuilds)", Self.comment])
     #expect(calls.commands.last?.input == "TestFlight processed build 42 of commit aaa.")
     #expect(try prBuilds.builds().map(\.isCommented) == [true])
+    #expect(try prBuilds.builds().map(\.builtSHA) == ["aaa"])
   }
 
   /// PR #99 is closed, so its build costs no call.

@@ -30,8 +30,9 @@ public enum Action: Equatable, Sendable {
   /// Start the Xcode Cloud workflow PR Build for the head commit of a PR. Write the request down
   /// first, so that one commit never gets two builds.
   case startPRBuild(pullRequest: Int, sha: String)
-  /// Say on the PR what became of the PR Build of a commit, then write that down.
-  case commentOnPRBuild(String, pullRequest: Int, sha: String)
+  /// Say on the PR what became of the PR Build of a commit, then write that down with the commit
+  /// that the build run built, when pear knows it.
+  case commentOnPRBuild(String, pullRequest: Int, sha: String, builtSHA: String?)
   /// The number is an idea in the inbox repo.
   case addIdeaLabel(String, to: Int)
   case removeIdeaLabel(String, from: Int)
@@ -82,7 +83,7 @@ extension Action: CustomStringConvertible {
         + "for commit \(sha.prefix(7)) of PR #\(number), because GitHub had no runner"
     case .startPRBuild(let number, let sha):
       return "Start PR Build for commit \(sha.prefix(7)) of PR #\(number)"
-    case .commentOnPRBuild(_, let number, let sha):
+    case .commentOnPRBuild(_, let number, let sha, _):
       return "Comment on PR #\(number) about the PR Build of commit \(sha.prefix(7))"
     case .addIdeaLabel(let label, let number): return "Add \(label) to idea #\(number)"
     case .removeIdeaLabel(let label, let number): return "Remove \(label) from idea #\(number)"

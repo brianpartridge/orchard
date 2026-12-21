@@ -274,13 +274,19 @@ public struct Tick: Sendable {
     }
   }
 
-  /// Adds the builds on TestFlight to each PR Build that pear has not commented on, of an open PR.
-  /// Other builds cost no call. A build that pear cannot read waits for the next tick.
+  /// Adds the built commit and the builds on TestFlight to each PR Build that pear has not
+  /// commented on, of an open PR. Other builds cost no call. A build that pear cannot read waits
+  /// for the next tick.
   private func readTestFlightBuilds(into builds: inout [PRBuild], open: Set<Int>) async {
     let xcodeCloud = XcodeCloud(config: config, runner: runner)
     for index in builds.indices {
       let build = builds[index]
       guard let run = build.run, !build.isCommented, open.contains(build.pullRequest) else { continue }
+      do {
+        builds[index].builtSHA = try await xcodeCloud.builtSHA(run: run)
+      } catch {
+        print("Failed: read the commit of PR Build \(run) of PR #\(build.pullRequest): \(error)")
+      }
       do {
         builds[index].testFlightBuilds = try await xcodeCloud.builds(run: run)
       } catch {
@@ -452,9 +458,11 @@ private struct Executor {
       try await github.rerunFailedJobs(run: run)
     case .startPRBuild(let number, let sha):
       try await startPRBuild(number, sha: sha)
-    case .commentOnPRBuild(let text, let number, let sha):
+    case .commentOnPRBuild(let text, let number, let sha, let builtSHA):
       try await github.comment(text, on: number)
-      try prBuilds.add(PRBuildEvent(pullRequest: number, sha: sha, at: tick.now(), event: .commented))
+      try prBuilds.add(
+        PRBuildEvent(pullRequest: number, sha: sha, at: tick.now(), event: .commented, builtSHA: builtSHA)
+      )
     case .addIdeaLabel(let label, let number):
       try await github.addLabel(label, to: number, repo: tick.config.inboxRepo)
     case .removeIdeaLabel(let label, let number):
@@ -470,22 +478,24 @@ private struct Executor {
 
   /// The request is on the record before `asc` starts the build, so a commit never gets a second
   /// build, also when pear stops before Xcode Cloud answers. A PR that Xcode Cloud does not know
-  /// yet gets no record, so the next tick tries again.
+  /// yet gets no record, so the next tick tries again. Only a failure of `asc` is a failed start:
+  /// when the record of a started build cannot be written, the request stays without an answer.
   private func startPRBuild(_ number: Int, sha: String) async throws {
     let xcodeCloud = XcodeCloud(config: tick.config, runner: tick.runner)
     guard let pullRequestID = try await xcodeCloud.pullRequestID(number: number) else {
       throw Problem(description: "Xcode Cloud does not know PR #\(number) yet.")
     }
     try prBuilds.add(PRBuildEvent(pullRequest: number, sha: sha, at: tick.now(), event: .requested))
+    let run: String
     do {
-      let run = try await xcodeCloud.startBuild(pullRequestID: pullRequestID)
-      try prBuilds.add(PRBuildEvent(pullRequest: number, sha: sha, at: tick.now(), event: .started, run: run))
+      run = try await xcodeCloud.startBuild(pullRequestID: pullRequestID)
     } catch {
       try prBuilds.add(
         PRBuildEvent(pullRequest: number, sha: sha, at: tick.now(), event: .failed, reason: "\(error)")
       )
       throw error
     }
+    try prBuilds.add(PRBuildEvent(pullRequest: number, sha: sha, at: tick.now(), event: .started, run: run))
   }
 
   /// The request is on the record before it goes out, so the wait for the review starts there.
@@ -701,7 +711,8 @@ private struct Executor {
     case .addLabel(_, let number), .removeLabel(_, let number), .comment(_, let number),
       .setStatus(_, let number), .requestCopilotReview(let number, _), .setPRReviewStatus(_, let number, _),
       .explainCopilotFallback(_, let number, _), .turnOnAutoMerge(let number, _),
-      .restartCIJobs(let number, _, _, _), .startPRBuild(let number, _), .commentOnPRBuild(_, let number, _):
+      .restartCIJobs(let number, _, _, _), .startPRBuild(let number, _),
+      .commentOnPRBuild(_, let number, _, _):
       numbers = [number]
     case .addIdeaLabel(_, let number), .removeIdeaLabel(_, let number), .commentOnIdea(_, let number):
       return [Self.ideaKey(number)]

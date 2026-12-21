@@ -38,11 +38,16 @@ public struct TestFlightBuild: Equatable, Sendable {
 /// What pear did to build one commit of a PR, from `state/pr-builds.jsonl`.
 public struct PRBuild: Equatable, Sendable {
   public var pullRequest: Int
+  /// The head commit of the PR when pear asked for the build.
   public var sha: String
   /// pear wrote this down before it asked Xcode Cloud.
   public var requestedAt: Date
   /// The id of the build run that Xcode Cloud started.
   public var run: String?
+  /// The commit that `run` built. Xcode Cloud builds the head that it knows for the PR, which can
+  /// differ from `sha` after a push. From the record of the comment, or else read by the tick
+  /// while the build has no comment. Nothing when nobody read it yet.
+  public var builtSHA: String?
   /// Why the start failed.
   public var failure: String?
   /// pear commented the result on the PR.
@@ -56,6 +61,7 @@ public struct PRBuild: Equatable, Sendable {
     sha: String,
     requestedAt: Date,
     run: String? = nil,
+    builtSHA: String? = nil,
     failure: String? = nil,
     isCommented: Bool = false,
     testFlightBuilds: [TestFlightBuild]? = nil
@@ -64,10 +70,14 @@ public struct PRBuild: Equatable, Sendable {
     self.sha = sha
     self.requestedAt = requestedAt
     self.run = run
+    self.builtSHA = builtSHA
     self.failure = failure
     self.isCommented = isCommented
     self.testFlightBuilds = testFlightBuilds
   }
+
+  /// pear asked for a build of this commit, or Xcode Cloud built it.
+  func covers(_ commit: String) -> Bool { sha == commit || builtSHA == commit }
 
   /// A request with no answer means that pear stopped while it waited for Xcode Cloud. Then
   /// nobody knows if the build started, so pear does not try again.
@@ -96,6 +106,8 @@ struct PRBuildEvent: Codable, Equatable, Sendable {
   var event: Kind
   /// The id of the build run, for `started`.
   var run: String?
+  /// The commit that the build run built, for `commented`, when pear knew it.
+  var builtSHA: String?
   /// Why the start failed, for `failed`.
   var reason: String?
 }
@@ -134,7 +146,9 @@ struct PRBuildStore: Sendable {
       case .requested: break
       case .started: builds[index].run = event.run
       case .failed: builds[index].failure = event.reason ?? "Xcode Cloud did not start the build"
-      case .commented: builds[index].isCommented = true
+      case .commented:
+        builds[index].isCommented = true
+        builds[index].builtSHA = event.builtSHA
       }
     }
     return builds
