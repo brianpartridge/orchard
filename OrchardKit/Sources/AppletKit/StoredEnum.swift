@@ -38,7 +38,8 @@ where AllCases == [Self] {
   /// `case unknown(String)` satisfies it.
   static func unknown(_ text: String) -> Self
 
-  /// The known case that ``resolved`` shows for an unknown text.
+  /// The known case that ``resolved`` shows for an unknown text. It must be one
+  /// of `allCases`; a conformer's tests check that.
   static var fallback: Self { get }
 
   /// The known cases only, so a picker never offers `unknown`.
@@ -58,7 +59,8 @@ extension StoredEnum {
     Self.allCases.first { $0.rawValue == rawValue } ?? Self.fallback
   }
 
-  /// Compares the text, so `unknown("high")` equals `high`.
+  /// Compares the text, so `unknown("high")` equals `high`. A `switch` does not
+  /// see this equality, so switch on ``resolved``.
   public static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.rawValue == rhs.rawValue
   }

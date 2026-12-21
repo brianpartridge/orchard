@@ -24,12 +24,26 @@ struct StoredEnumTests {
 
   @Test
   func anUnknownTextIsWrittenBackUnchanged() throws {
-    let priority = Priority(rawValue: "urgent")
+    #expect(Priority(rawValue: "urgent").rawValue == "urgent")
 
-    #expect(priority.rawValue == "urgent")
+    let database = try databaseWithAnUrgentChore()
+    var chore = try #require(try database.read { db in try Chore.all.fetchOne(db) })
 
-    let chore = Chore(id: try #require(UUID(uuidString: zeroID)), priority: priority)
+    chore.note = "Edited, priority untouched"
+    try database.write { db in try Chore.update(chore).execute(db) }
+
+    let stored = try database.read { db in
+      try String.fetchOne(db, sql: #"SELECT "priority" FROM "chores""#)
+    }
+    #expect(stored == "urgent")
+  }
+
+  @Test
+  func anUnknownTextSurvivesCodable() throws {
+    let chore = Chore(id: try #require(UUID(uuidString: zeroID)), priority: .unknown("urgent"))
+
     let data = try JSONEncoder().encode(chore)
+
     #expect(String(decoding: data, as: UTF8.self).contains(#""priority":"urgent""#))
     #expect(try JSONDecoder().decode(Chore.self, from: data).priority.rawValue == "urgent")
   }
@@ -37,6 +51,11 @@ struct StoredEnumTests {
   @Test
   func allCasesHasNoUnknown() {
     #expect(Priority.allCases.map(\.rawValue) == ["low", "medium", "high"])
+  }
+
+  @Test
+  func theFallbackIsAKnownCase() {
+    #expect(Priority.allCases.contains(Priority.fallback))
   }
 
   @Test
@@ -51,6 +70,16 @@ struct StoredEnumTests {
 
   @Test
   func aRowWithAnUnknownTextDecodes() throws {
+    let database = try databaseWithAnUrgentChore()
+
+    let chore = try #require(try database.read { db in try Chore.all.fetchOne(db) })
+
+    #expect(chore.priority == .unknown("urgent"))
+    #expect(chore.priority.resolved == .medium)
+  }
+
+  /// An in-memory database with one chore whose priority this build does not know.
+  private func databaseWithAnUrgentChore() throws -> DatabaseQueue {
     let database = try DatabaseQueue()
     try database.write { db in
       try #sql(
@@ -70,18 +99,7 @@ struct StoredEnumTests {
       )
       .execute(db)
     }
-
-    var chore = try #require(try database.read { db in try Chore.all.fetchOne(db) })
-    #expect(chore.priority == .unknown("urgent"))
-    #expect(chore.priority.resolved == .medium)
-
-    chore.note = "Edited, priority untouched"
-    try database.write { db in try Chore.update(chore).execute(db) }
-
-    let stored = try database.read { db in
-      try String.fetchOne(db, sql: #"SELECT "priority" FROM "chores""#)
-    }
-    #expect(stored == "urgent")
+    return database
   }
 }
 
