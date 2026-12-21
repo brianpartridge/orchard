@@ -488,7 +488,7 @@ import Testing
     "xcode-cloud scm repositories pull-requests --repo-id 471637c4-2804-47ce-9e41-6175de1629e1 "
     + "--paginate --output json"
   private static let startBuild =
-    "xcode-cloud run --workflow-id 1668BCAA-86F8-464D-A141-30B3818508EF --pull-request-id pr-100 --output json"
+    "xcode-cloud run --workflow-id b3f28684-6932-46dc-ad16-8551f3962cdb --pull-request-id pr-100 --output json"
   private static let readBuilds = "xcode-cloud build-runs builds --run-id run-1 --paginate --output json"
   private static let comment =
     "gh api --silent -X POST repos/brianpartridge/orchard/issues/100/comments -F body=@-"
