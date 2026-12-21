@@ -61,9 +61,10 @@ extension StoredEnum {
     if let known = Self.allCases.first(where: { $0.rawValue == rawValue }) {
       return known
     }
-    if !Self.allCases.contains(where: { $0.rawValue == Self.fallback.rawValue }) {
-      reportIssue("The fallback of \(Self.self), \"\(Self.fallback.rawValue)\", is not a known case.")
+    if let fallback = Self.allCases.first(where: { $0.rawValue == Self.fallback.rawValue }) {
+      return fallback
     }
+    reportIssue("The fallback of \(Self.self), \"\(Self.fallback.rawValue)\", is not a known case.")
     return Self.fallback
   }
 

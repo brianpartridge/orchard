@@ -59,6 +59,14 @@ struct StoredEnumTests {
   }
 
   @Test
+  func aFallbackWithTheTextOfAKnownCaseResolvesToThatCase() {
+    let resolved = Tone(rawValue: "loud").resolved
+
+    let isTheKnownCase = if case .soft = resolved { true } else { false }
+    #expect(isTheKnownCase)
+  }
+
+  @Test
   func anUnknownValueEqualsTheKnownCaseWithItsText() {
     let value = Priority.unknown("high")
 
@@ -133,6 +141,22 @@ private enum Shade: StoredEnum {
   var rawValue: String {
     switch self {
     case .light: "light"
+    case .unknown(let text): text
+    }
+  }
+}
+
+/// A conformer whose fallback is written as `unknown` with the text of a known case.
+private enum Tone: StoredEnum {
+  case soft
+  case unknown(String)
+
+  static let allCases: [Tone] = [.soft]
+  static let fallback: Tone = .unknown("soft")
+
+  var rawValue: String {
+    switch self {
+    case .soft: "soft"
     case .unknown(let text): text
     }
   }
