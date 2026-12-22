@@ -1,6 +1,29 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld counters" : {
+      "comment" : "Counter: how many counters the list has, until the list shows them. The number is never 0.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld counter"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld counters"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Counter" : {
       "comment" : "The name of the Counter applet, on its tile, and the title of the list of counters."
     },

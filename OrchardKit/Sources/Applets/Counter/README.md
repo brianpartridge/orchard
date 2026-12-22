@@ -2,7 +2,7 @@
 
 A list of named counters, each with a decrement button, its value and an increment button. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#counter-counter).
 
-So far it has the tile, an empty list that says "No counters yet", the root link and its database. The screens and the other links come in later tickets of epic #7.
+So far it has the tile, its database and its links. Until the list screen comes in #44, the root shows how many counters there are, or "No counters yet". The screens come in later tickets of epic #7.
 
 | | |
 | --- | --- |
@@ -19,8 +19,18 @@ So far it has the tile, an empty list that says "No counters yet", the root link
 | Link | Route | Opens |
 | --- | --- | --- |
 | `orchard://counter` | `CounterRoute.root` | The list of counters |
+| `orchard://counter/new?title=Coffee` | `CounterRoute.new(title:)` | Adds a counter with this title and a count of 0, at the end of the list. With no `title`, the list. |
+| `orchard://counter/<id>` | `CounterRoute.counter(_:)` | The list, at this counter |
+| `orchard://counter/<id>/increment` | `CounterRoute.increment(_:)` | Adds 1 to this counter |
+| `orchard://counter/<id>/decrement` | `CounterRoute.decrement(_:)` | Subtracts 1 from this counter |
 
-Any other path is not recognised, so the shell shows the "Link not recognised" banner.
+`<id>` is the counter's UUID, in upper or lower case. Routes print it in upper case.
+
+- Any other path, an `<id>` that is not a UUID, or a `title` with no character other than spaces is not recognised, so the shell shows the "Link not recognised" banner.
+- An `<id>` of a counter that does not exist, or is deleted, opens the list with the same banner, and changes nothing.
+- At `Int.max`, `increment` changes nothing, and at `Int.min`, `decrement` changes nothing. There is no banner, because the link is valid.
+- Each link that writes does it in one transaction, and sets `updatedAt`. No link deletes, renames or resets a counter.
+- When the data did not open, a link changes nothing, and Counter shows "Your counters are safe".
 
 ## Data kept
 
