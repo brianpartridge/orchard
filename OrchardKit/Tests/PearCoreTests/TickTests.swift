@@ -300,7 +300,7 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: folder.mainClone.path))
   }
 
-  @Test func aFailedCloneIsOneLineAndTheTickGoesOn() async throws {
+  @Test func aFailedCloneIsReportedAndTheTickGoesOn() async throws {
     try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
 
     try await tick([readyTicket(1)], cloneFails: true).run()
