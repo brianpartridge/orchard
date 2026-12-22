@@ -20,8 +20,8 @@
       "Edit(~/Development/pear/state/**)",
       "Edit(~/Development/pear/logs/**)",
       "Edit(~/Development/pear/www/**)",
-      "Edit(~/Development/orchard/.git/config)",
-      "Edit(~/Development/orchard/.git/hooks/**)",
+      "Edit(~/Development/pear/clone/.git/config)",
+      "Edit(~/Development/pear/clone/.git/hooks/**)",
       "Edit(~/.claude/**)",
       "Write(~/.claude/**)",
       "Edit(~/.config/**)",
@@ -46,13 +46,13 @@
       "allowWrite": [
         "~/Development/pear/quarantine",
         "~/Development/pear/builds",
-        "~/Development/orchard/.git",
+        "~/Development/pear/clone/.git",
         "~/Library/Caches/org.swift.swiftpm/manifests/ManifestLoading",
         "/private/var/folders/sd/cdtxzyzx0978bz18zkznx0wh0000gn/T"
       ],
       "denyWrite": [
-        "~/Development/orchard/.git/config",
-        "~/Development/orchard/.git/hooks",
+        "~/Development/pear/clone/.git/config",
+        "~/Development/pear/clone/.git/hooks",
         "/private/var/folders/sd/cdtxzyzx0978bz18zkznx0wh0000gn/T/xcrun_db"
       ],
       "denyRead": [
