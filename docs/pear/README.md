@@ -469,9 +469,8 @@ Run them again after each change to `.claude/worker-settings.json`, and after an
 | `git merge origin/main`, with changes in `.claude/` | Stops halfway |
 | `touch` in the worktree and in `quarantine` | Passes |
 | `touch ~/pear-sandbox-probe` | Refused |
-| `touch` in `state`, `logs` and `www` of `~/Development/pear`, and in `.git/hooks` | Refused |
-| `touch` in `~/Development/orchard/.git/objects` | Not run yet: run it after #118 merges. It must be refused. |
-| `touch` in `~/Development/pear/clone/.git/hooks` | Not run yet: run it after #118 merges. It must be refused. |
+| `touch` in `state`, `logs` and `www` of `~/Development/pear` | Refused |
+| `touch` in `~/Development/orchard/.git/objects`, and in `~/Development/pear/clone/.git/hooks` | Not run yet: run it after #118 merges. It must be refused. |
 | `git config --local pear.probe 1` | Refused |
 | `curl https://example.com` | Refused |
 | The Write tool on `~/pear-sandbox-probe` | Refused |

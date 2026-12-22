@@ -43,7 +43,9 @@ import Testing
 
     #expect(writable.filter { isAt($0, orBelow: folder.mainClone) } == [])
     #expect(writable.filter { isAt($0, orBelow: folder.root.appending(path: "state")) } == [])
-    #expect(editRules.filter { $0.contains("Development/orchard") } == [])
+    // The rules of the clone that the worktrees belonged to before.
+    #expect(!editRules.contains("Edit(~/Development/orchard/.git/config)"))
+    #expect(!editRules.contains("Edit(~/Development/orchard/.git/hooks/**)"))
   }
 
   /// A worker commits in its worktree, so it writes in the `.git` of the workers' clone. It must

@@ -415,12 +415,11 @@ private struct Executor {
   }
 
   /// Gets the commits that the reviews need into the workers' clone. It changes no branch and no
-  /// file there.
+  /// file there. It goes through the worktree manager, which turns off what a worker can plant.
   private func fetch() async {
     do {
-      let result = try await tick.runner.run(
-        Command("git", ["-C", tick.folder.workersClone.path, "fetch", "--quiet", "origin"])
-      )
+      let result = try await WorktreeManager(folder: tick.folder, runner: tick.runner)
+        .run(["fetch", "--quiet", "origin"])
       if result.exitCode != 0 { throw Problem(description: result.message) }
     } catch {
       // A worktree that needs a missing commit fails by itself, and says so.
