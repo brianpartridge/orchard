@@ -286,18 +286,29 @@ import Testing
   }
 
   /// No worker can write in the main clone, so the worktrees belong to a clone of pear's own.
+  /// The tick also fetches and starts a worker, and the main clone stays as it was.
   @Test func theFirstTickMakesTheWorkersClone() async throws {
     try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
+    _ = try await GitRepos.git(["clone", "--quiet", remote.path, folder.mainClone.path])
+    let mainClone = folder.mainClone.path
+    func mainCloneState() async throws -> [String] {
+      try await [
+        GitRepos.git(["-C", mainClone, "for-each-ref"]),
+        GitRepos.git(["-C", mainClone, "worktree", "list", "--porcelain"]),
+      ]
+    }
+    let before = try await mainCloneState()
 
-    try await tick([]).run()
+    try await tick([readyTicket(1)]).run()
 
     #expect(calls.printed.contains("Done: make the workers' clone from \(Self.github)"))
+    #expect(calls.printed.last == "Done: Start implementer 1 for #1")
     let main = try await GitRepos.git(["-C", remote.path, "rev-parse", "refs/heads/main"])
     let cloned = try await GitRepos.git([
       "-C", folder.workersClone.path, "rev-parse", "refs/remotes/origin/main",
     ])
     #expect(cloned == main)
-    #expect(!FileManager.default.fileExists(atPath: folder.mainClone.path))
+    #expect(try await mainCloneState() == before)
   }
 
   @Test func aFailedCloneIsReportedAndTheTickGoesOn() async throws {
