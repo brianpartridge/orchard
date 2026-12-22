@@ -224,15 +224,17 @@ private struct Planner {
       .publishVerdict(verdict, run: run.id, pullRequest: snapshot.pullRequests[index].number, sha: sha)
     )
     let state: CheckState = verdict.state == .success ? .success : .failure
-    snapshot.pullRequests[index].statuses[Status.prReview] = PullRequest.CommitStatus(
-      state: state,
-      createdAt: now
-    )
+    let status = PullRequest.CommitStatus(state: state, createdAt: now)
+    snapshot.pullRequests[index].statuses[Status.prReview] = status
+    // The round counts at once, for the limit of review rounds in this plan.
+    if let entry = snapshot.pullRequests[index].history.lastIndex(where: { $0.sha == sha }) {
+      snapshot.pullRequests[index].history[entry].prReview = status
+    } else {
+      snapshot.pullRequests[index].history.append(PullRequest.CommitResult(sha: sha, prReview: status))
+    }
     if !run.reviewIsPosted {
       snapshot.pullRequests[index].openThreadCount += verdict.findings.count
-      snapshot.pullRequests[index].openBugThreadCount += verdict.findings.count {
-        ![.test, .design, .style].contains($0.tag)
-      }
+      snapshot.pullRequests[index].openBugThreadCount += verdict.findings.count { !$0.tag.isMinor }
     }
   }
 

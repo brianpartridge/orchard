@@ -23,6 +23,12 @@ public struct CriticVerdict: Codable, Equatable, Sendable {
     case test
     case design
     case style
+
+    /// A thread with this tag is not about a bug, data safety, security or concurrency.
+    var isMinor: Bool { [.test, .design, .style].contains(self) }
+
+    /// The tags of minor threads, as the critic starts a comment with them.
+    static let minorPrefixes = allCases.filter(\.isMinor).map { "[\($0.rawValue)]" }
   }
 
   public struct Finding: Codable, Equatable, Sendable {

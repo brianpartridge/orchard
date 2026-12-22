@@ -107,6 +107,31 @@ import Testing
     )
   }
 
+  /// The round that pear publishes counts at once, so a fourth failure asks Brian, and starts no
+  /// shepherd first.
+  @Test func thePublishedRoundCountsForTheLimitOfRounds() {
+    let threeRounds = unreviewedPullRequest {
+      $0.history =
+        (1...3).map { PullRequest.CommitResult(sha: "sha\($0)", prReview: status(.failure)) }
+        + [PullRequest.CommitResult(sha: "aaa")]
+    }
+
+    #expect(
+      plan([ticket], [threeRounds], runs: [endedCritic(.accepted(failingVerdict()))]) == [
+        .publishVerdict(failingVerdict(), run: "run", pullRequest: 100, sha: "aaa"),
+        .finishRun(id: "run", .finished),
+        .comment(
+          """
+          PR #100 had more than 3 review rounds, and a thread \
+          about a bug is still open. Write a comment here with what to do.
+          """,
+          on: 1
+        ),
+        .addLabel("needs:brian", to: 1),
+      ]
+    )
+  }
+
   /// A pass with a [style] finding leaves a thread open, so no auto-merge yet.
   @Test func aPassWithAStyleFindingWaitsForTheShepherd() {
     var verdict = failingVerdict()
