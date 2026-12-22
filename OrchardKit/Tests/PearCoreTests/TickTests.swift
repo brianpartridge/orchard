@@ -11,11 +11,16 @@ import Testing
   private let folder: PearFolder
   private let calls = Calls()
   private let head: String
+  private let remote: URL
+  /// The remote that the tick clones. The tests clone `remote` in its place.
+  private static let github = "https://github.com/brianpartridge/orchard.git"
 
   init() async throws {
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
-    head = try await GitRepos(home: home.url, clone: folder.clone, branches: ["pear/1-a-ticket"]).first
+    let repos = try await GitRepos(home: home.url, clone: folder.workersClone, branches: ["pear/1-a-ticket"])
+    head = repos.first
+    remote = repos.remote
     // Without the file, each tick acts as in mode stop.
     try folder.save(Self.settings)
   }
@@ -49,6 +54,7 @@ import Testing
   /// - Parameters:
   ///   - fails: Each `gh` command that contains this text fails.
   ///   - replies: The output of a `gh` command, by its arguments.
+  ///   - cloneFails: `git clone` fails, as when GitHub cannot be reached.
   private func tick(
     _ tickets: [Ticket],
     _ pullRequests: [PullRequest] = [],
@@ -57,13 +63,21 @@ import Testing
     freeSpace: Int = 50_000_000_000,
     fails: String? = nil,
     replies: [String: String] = [:],
-    ignoresUsageLimit: Bool = false
+    ignoresUsageLimit: Bool = false,
+    cloneFails: Bool = false
   ) -> Tick {
     Tick(
       folder: folder,
-      runner: CommandRunner { [calls] command in
+      runner: CommandRunner { [calls, remote] command in
         let line = command.arguments.joined(separator: " ")
         switch command.executable {
+        case "git" where command.arguments.contains("clone"):
+          if cloneFails {
+            return CommandResult(exitCode: 128, errorOutput: Data("Could not reach GitHub.".utf8))
+          }
+          var command = command
+          command.arguments = command.arguments.map { $0 == Self.github ? remote.path : $0 }
+          return try await CommandRunner.local.run(command)
         case "git": return try await CommandRunner.local.run(command)
         case "tmutil": return CommandResult()
         case "security": return CommandResult(output: Data("token\n".utf8))
@@ -253,6 +267,9 @@ import Testing
   }
 
   @Test func dryRunSendsNoCommand() async throws {
+    // A dry run does not make the workers' clone either.
+    try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
+
     try await tick([readyTicket(1)]).run(isDryRun: true)
 
     #expect(calls.lines == [])
@@ -266,6 +283,49 @@ import Testing
       ]
     )
     #expect(try FileManager.default.contentsOfDirectory(atPath: folder.root.path) == ["settings.json"])
+  }
+
+  /// No worker can write in the main clone, so the worktrees belong to a clone of pear's own.
+  /// The tick also fetches and starts a worker, and the main clone stays as it was.
+  @Test func theFirstTickMakesTheWorkersClone() async throws {
+    try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
+    let mainClone = folder.mainClone.path
+    try await GitRepos.git(["clone", "--quiet", remote.path, mainClone])
+    // A newer `main` on GitHub, so that a fetch into the main clone would change its refs.
+    let newer = try await GitRepos.git([
+      "-C", remote.path, "commit-tree", "-p", "main", "-m", "Newer", "main^{tree}",
+    ])
+    try await GitRepos.git(["-C", remote.path, "update-ref", "refs/heads/main", newer])
+    func mainCloneState() async throws -> [String] {
+      try await [
+        GitRepos.git(["-C", mainClone, "for-each-ref"]),
+        GitRepos.git(["-C", mainClone, "worktree", "list", "--porcelain"]),
+        GitRepos.git(["-C", mainClone, "status", "--porcelain"]),
+      ]
+    }
+    let before = try await mainCloneState()
+
+    try await tick([readyTicket(1)]).run()
+
+    #expect(calls.printed.contains("Done: make the workers' clone from \(Self.github)"))
+    #expect(calls.printed.last == "Done: Start implementer 1 for #1")
+    let cloned = try await GitRepos.git([
+      "-C", folder.workersClone.path, "rev-parse", "refs/remotes/origin/main",
+    ])
+    #expect(cloned == newer)
+    #expect(try await mainCloneState() == before)
+  }
+
+  @Test func aFailedCloneIsReportedAndTheTickGoesOn() async throws {
+    try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
+
+    try await tick([readyTicket(1)], cloneFails: true).run()
+
+    let printed = calls.printed
+    #expect(printed.contains { $0.hasPrefix("Failed: make the workers' clone: git failed: ") })
+    #expect(printed.contains("Done: Add pear:claimed to #1"))
+    #expect(printed.contains { $0.hasPrefix("Failed: Start implementer 1 for #1: ") })
+    #expect(!FileManager.default.fileExists(atPath: folder.workersClone.path))
   }
 
   @Test func dryRunNamesTheProblemOfTheSettings() async throws {

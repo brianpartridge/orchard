@@ -23,12 +23,12 @@ import Testing
         return try await CommandRunner.local.run(command)
       }
     )
-    repos = try await GitRepos(home: home.url, clone: folder.clone)
+    repos = try await GitRepos(home: home.url, clone: folder.workersClone)
   }
 
   @discardableResult
   private func git(_ arguments: String..., in directory: URL? = nil) async throws -> String {
-    try await GitRepos.git(["-C", (directory ?? folder.clone).path] + arguments)
+    try await GitRepos.git(["-C", (directory ?? folder.workersClone).path] + arguments)
   }
 
   @discardableResult
@@ -42,7 +42,7 @@ import Testing
   @Test func createsABranchFromOriginMain() async throws {
     // A commit that is only in the clone must not get into the branch.
     let main = try await git("rev-parse", "origin/main")
-    try await commit("Local", in: folder.clone)
+    try await commit("Local", in: folder.workersClone)
 
     let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
 
@@ -52,10 +52,79 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: folder.builds.path))
   }
 
+  /// No worker can write in the main clone, so no worktree of a worker belongs to it.
+  @Test func aWorkWorktreeBelongsToTheWorkersClone() async throws {
+    try await GitRepos.git(["clone", "--quiet", repos.remote.path, folder.mainClone.path])
+
+    let work = try await manager.prepare(request(.implementer, "1"), branch: branch)
+    let plan = try await manager.prepare(
+      WorkerRequest(role: .shaper, worker: "plan", ticket: 5),
+      branch: "main"
+    )
+
+    let clone = folder.workersClone.appending(path: ".git").path
+    for worktree in [work, plan] {
+      #expect(try await git("rev-parse", "--path-format=absolute", "--git-common-dir", in: worktree) == clone)
+    }
+    let mainWorktrees = try await git("worktree", "list", "--porcelain", in: folder.mainClone)
+    #expect(
+      mainWorktrees.split(separator: "\n").filter { $0.hasPrefix("worktree ") } == [
+        "worktree \(folder.mainClone.path)"
+      ]
+    )
+  }
+
+  /// The first tick makes the clone from GitHub. It makes it once, and never in the main clone.
+  @Test func makesTheWorkersCloneWhenItIsMissing() async throws {
+    let other = PearFolder(home: home.url.appending(path: "other"))
+    let manager = WorktreeManager(folder: other, runner: .local)
+
+    #expect(try await manager.makeWorkersClone(from: repos.remote.path))
+    #expect(try await !manager.makeWorkersClone(from: "/nowhere"))
+
+    let main = try await git("rev-parse", "refs/heads/main", in: repos.remote)
+    #expect(try await git("rev-parse", "refs/remotes/origin/main", in: other.workersClone) == main)
+    #expect(!FileManager.default.fileExists(atPath: other.mainClone.path))
+    // No checkout: nobody works in the clone itself.
+    #expect(try FileManager.default.contentsOfDirectory(atPath: other.workersClone.path) == [".git"])
+  }
+
+  /// A worktree that pear made in the main clone before the workers' clone. It can have work
+  /// that nobody pushed.
+  @Test func leavesAWorktreeOfTheMainCloneAlone() async throws {
+    try await GitRepos.git(["clone", "--quiet", repos.remote.path, folder.mainClone.path])
+    let old = folder.worktrees.appending(path: "1")
+    try await git("worktree", "add", "--quiet", "-b", branch, old.path, in: folder.mainClone)
+    let file = old.appending(path: "work.txt")
+    try Data("not committed".utf8).write(to: file)
+
+    await #expect(throws: WorktreeManager.Problem.notAWorktree(old.path)) {
+      try await manager.prepare(request(.implementer, "1"), branch: branch)
+    }
+
+    #expect(try String(contentsOf: file, encoding: .utf8) == "not committed")
+    #expect(
+      WorktreeManager.statusLines(folder: folder) == [
+        "Left alone: the worktree 1 belongs to the main clone, from before the workers' clone. "
+          + "pear starts no worker in it, and never removes or moves it."
+      ]
+    )
+  }
+
+  @Test func theStatusNamesNoWorktreeOfTheWorkersClone() async throws {
+    _ = try await manager.prepare(request(.implementer, "1"), branch: branch)
+    try FileManager.default.createDirectory(
+      at: folder.worktrees.appending(path: "notes"),
+      withIntermediateDirectories: true
+    )
+
+    #expect(WorktreeManager.statusLines(folder: folder) == [])
+  }
+
   /// They make their own branch, and a branch of an earlier run keeps its commits.
   @Test func theShaperAndThePlannerStartAtMain() async throws {
     let main = try await git("rev-parse", "origin/main")
-    try await commit("Local", in: folder.clone)
+    try await commit("Local", in: folder.workersClone)
     let shaper = WorkerRequest(role: .shaper, worker: "plan", ticket: 5)
     let planner = WorkerRequest(role: .planner, worker: "plan", ticket: 70, document: .spec)
 
@@ -83,7 +152,7 @@ import Testing
 
   @Test func aWorkerCannotChangeWhereABranchStarts() async throws {
     let main = try await git("rev-parse", "refs/remotes/origin/main")
-    let forged = try await commit("Forged", in: folder.clone)
+    let forged = try await commit("Forged", in: folder.workersClone)
     try await git("tag", "origin/main", forged)
     try await git("update-ref", "refs/remotes/origin/main", forged)
     try await git("update-ref", "refs/remotes/origin/\(branch)", forged)
@@ -127,7 +196,7 @@ import Testing
 
   @Test func usesALocalBranchThatIsOnTheRemote() async throws {
     try await git("branch", branch)
-    let pushed = try await commit("Pushed", in: folder.clone)
+    let pushed = try await commit("Pushed", in: folder.workersClone)
     try await git("push", "--quiet", "origin", "HEAD:refs/heads/\(branch)")
 
     let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
@@ -137,7 +206,7 @@ import Testing
   }
 
   @Test func leavesALocalBranchWithOtherCommitsAlone() async throws {
-    let local = try await commit("Local", in: folder.clone)
+    let local = try await commit("Local", in: folder.workersClone)
     try await git("branch", branch)
 
     await #expect(throws: WorktreeManager.Problem.unknownCommits(branch)) {
@@ -163,7 +232,7 @@ import Testing
 
   @Test func reviewWorktreeIsDetachedAtTheHead() async throws {
     let first = try await git("rev-parse", "HEAD")
-    let second = try await commit("Second", in: folder.clone)
+    let second = try await commit("Second", in: folder.workersClone)
 
     let worktree = try await manager.prepare(review(first), branch: branch)
     #expect(worktree == folder.worktrees.appending(path: "review-100"))
@@ -176,7 +245,7 @@ import Testing
 
   @Test func leavesADirtyReviewWorktreeAlone() async throws {
     let first = try await git("rev-parse", "HEAD")
-    let second = try await commit("Second", in: folder.clone)
+    let second = try await commit("Second", in: folder.workersClone)
     let worktree = try await manager.prepare(review(first), branch: branch)
     let file = worktree.appending(path: "notes.txt")
     try Data("notes".utf8).write(to: file)
@@ -203,10 +272,10 @@ import Testing
 
   @Test func leavesAnIgnoredFileInAReviewWorktreeAlone() async throws {
     let first = try await git("rev-parse", "HEAD")
-    try Data("theirs".utf8).write(to: folder.clone.appending(path: "notes.txt"))
+    try Data("theirs".utf8).write(to: folder.workersClone.appending(path: "notes.txt"))
     try await git("add", "notes.txt")
-    let second = try await commit("Add notes", in: folder.clone)
-    try Data("notes.txt\n".utf8).write(to: folder.clone.appending(path: ".git/info/exclude"))
+    let second = try await commit("Add notes", in: folder.workersClone)
+    try Data("notes.txt\n".utf8).write(to: folder.workersClone.appending(path: ".git/info/exclude"))
     let worktree = try await manager.prepare(review(first), branch: branch)
     let file = worktree.appending(path: "notes.txt")
     try Data("mine".utf8).write(to: file)
@@ -245,7 +314,7 @@ import Testing
 
   @Test func doesNotFollowALinkToTheBuildsFolder() async throws {
     try FileManager.default.createDirectory(at: folder.root, withIntermediateDirectories: true)
-    try FileManager.default.createSymbolicLink(at: folder.builds, withDestinationURL: folder.clone)
+    try FileManager.default.createSymbolicLink(at: folder.builds, withDestinationURL: folder.workersClone)
 
     await #expect(throws: WorktreeManager.Problem.notAFolder(folder.builds.path)) {
       try await manager.prepare(request(.implementer, "1"), branch: branch)
@@ -255,7 +324,7 @@ import Testing
   @Test func doesNotFollowALinkToTheClone() async throws {
     let path = folder.worktrees.appending(path: "1")
     try FileManager.default.createDirectory(at: folder.worktrees, withIntermediateDirectories: true)
-    try FileManager.default.createSymbolicLink(at: path, withDestinationURL: folder.clone)
+    try FileManager.default.createSymbolicLink(at: path, withDestinationURL: folder.workersClone)
 
     await #expect(throws: WorktreeManager.Problem.notAFolder(path.path)) {
       try await manager.prepare(request(.implementer, "1"), branch: branch)

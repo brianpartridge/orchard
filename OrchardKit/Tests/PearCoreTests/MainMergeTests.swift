@@ -19,7 +19,7 @@ import Testing
   init() async throws {
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
-    repos = try await GitRepos(home: home.url, clone: folder.clone)
+    repos = try await GitRepos(home: home.url, clone: folder.workersClone)
     base = try await repos.commit(writing: ["a.txt": "base\n"], onto: "main")
     try repos.push(base, to: branch)
     // Without the file, the tick acts as in mode stop.
@@ -99,8 +99,8 @@ import Testing
     let read = try await push("c.txt", "main\n", onto: "main")
     // `main` moves on after the snapshot, and the local `origin/main` has the newer commit.
     let newer = try await push("d.txt", "newer\n", onto: "main")
-    try await git("fetch", "--quiet", "origin", in: folder.clone)
-    #expect(try await git("rev-parse", "refs/remotes/origin/main", in: folder.clone) == newer)
+    try await git("fetch", "--quiet", "origin", in: folder.workersClone)
+    #expect(try await git("rev-parse", "refs/remotes/origin/main", in: folder.workersClone) == newer)
 
     try await tick(main: read).run()
 
@@ -270,7 +270,7 @@ import Testing
   ) async throws {
     let head = try await push("b.txt", "branch\n", onto: branch)
     let main = try await push(added, "theirs\n", onto: "main")
-    try Data("\(pattern)\n".utf8).write(to: folder.clone.appending(path: ".git/info/exclude"))
+    try Data("\(pattern)\n".utf8).write(to: folder.workersClone.appending(path: ".git/info/exclude"))
     _ = try await manager.prepare(shepherd, branch: branch)
     let file = worktree.appending(path: mine)
     try FileManager.default.createDirectory(
@@ -292,7 +292,7 @@ import Testing
   @Test func mergesBesideAnIgnoredFile() async throws {
     let head = try await push("b.txt", "branch\n", onto: branch)
     let main = try await push("c.txt", "main\n", onto: "main")
-    try Data(".build/\n".utf8).write(to: folder.clone.appending(path: ".git/info/exclude"))
+    try Data(".build/\n".utf8).write(to: folder.workersClone.appending(path: ".git/info/exclude"))
     _ = try await manager.prepare(shepherd, branch: branch)
     try FileManager.default.createDirectory(
       at: worktree.appending(path: ".build"),

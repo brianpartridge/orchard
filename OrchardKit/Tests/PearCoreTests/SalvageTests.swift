@@ -16,7 +16,7 @@ import Testing
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
     manager = Self.manager(folder)
-    remote = try await GitRepos(home: home.url, clone: folder.clone).remote.path
+    remote = try await GitRepos(home: home.url, clone: folder.workersClone).remote.path
   }
 
   /// - Parameter failsPush: Each `git push` fails, as when GitHub cannot be reached.
@@ -81,13 +81,13 @@ import Testing
     #expect(try await git("rev-parse", "\(salvageBranch)~1", in: pushed) == commit)
     #expect(try await git("log", "-1", "--format=%an", salvageBranch, in: pushed) == "pear-robot")
     // Only the salvage branch has the uncommitted work.
-    #expect(try await git("rev-parse", "refs/heads/\(branch)", in: folder.clone) == commit)
+    #expect(try await git("rev-parse", "refs/heads/\(branch)", in: folder.workersClone) == commit)
   }
 
   @Test func movesTheWorktreeAside() async throws {
     let (worktree, _) = try await workOfAStoppedWorker()
     // An ignored file is in no commit, so only the move keeps it.
-    try write("notes.txt\n", to: ".git/info/exclude", in: folder.clone)
+    try write("notes.txt\n", to: ".git/info/exclude", in: folder.workersClone)
     try write("mine", to: "notes.txt", in: worktree)
 
     let salvage = try await salvage(worktree)
@@ -99,7 +99,9 @@ import Testing
     #expect(try read("new.txt", in: moved) == "new")
     #expect(try await git("branch", "--show-current", in: moved) == salvageBranch)
     #expect(
-      try await git("worktree", "list", "--porcelain", in: folder.clone).contains("worktree \(moved.path)\n")
+      try await git("worktree", "list", "--porcelain", in: folder.workersClone).contains(
+        "worktree \(moved.path)\n"
+      )
     )
   }
 
@@ -112,7 +114,7 @@ import Testing
 
     #expect(try read("new.txt", in: worktree) == "new")
     #expect(!FileManager.default.fileExists(atPath: folder.quarantine.path))
-    #expect(try await git("ls-remote", "origin", salvageBranch, in: folder.clone) == "")
+    #expect(try await git("ls-remote", "origin", salvageBranch, in: folder.workersClone) == "")
   }
 
   @Test func namesThePushedBranchWhenTheMoveFails() async throws {
@@ -134,7 +136,7 @@ import Testing
 
   @Test func aRetryStartsAfterTheSalvage() async throws {
     let (worktree, commit) = try await workOfAStoppedWorker()
-    let main = try await git("rev-parse", "origin/main", in: folder.clone)
+    let main = try await git("rev-parse", "origin/main", in: folder.workersClone)
     let salvage = try await salvage(worktree)
 
     let again = try await manager.prepare(request(.implementer, "1"), branch: branch)
@@ -150,8 +152,8 @@ import Testing
     let (worktree, _) = try await workOfAStoppedWorker()
     _ = try await salvage(worktree)
     // A commit after the salvage, which is only in the clone.
-    try await git("commit", "--quiet", "--allow-empty", "-m", "Only here", in: folder.clone)
-    try await git("branch", "--force", branch, "HEAD", in: folder.clone)
+    try await git("commit", "--quiet", "--allow-empty", "-m", "Only here", in: folder.workersClone)
+    try await git("branch", "--force", branch, "HEAD", in: folder.workersClone)
 
     await #expect(throws: WorktreeManager.Problem.unknownCommits(branch)) {
       try await manager.prepare(request(.implementer, "1"), branch: branch)

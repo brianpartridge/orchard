@@ -20,12 +20,12 @@ import Testing
   init() async throws {
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
-    repos = try await GitRepos(home: home.url, clone: folder.clone, branches: [branch])
+    repos = try await GitRepos(home: home.url, clone: folder.workersClone, branches: [branch])
   }
 
   @discardableResult
   private func git(_ arguments: String..., in directory: URL? = nil) async throws -> String {
-    try await GitRepos.git(["-C", (directory ?? folder.clone).path] + arguments)
+    try await GitRepos.git(["-C", (directory ?? folder.workersClone).path] + arguments)
   }
 
   private var runner: CommandRunner {
@@ -89,7 +89,7 @@ import Testing
 
   /// Patterns that the clone and each of its worktrees ignore.
   private func ignore(_ patterns: String) throws {
-    try Data(patterns.utf8).write(to: folder.clone.appending(path: ".git/info/exclude"))
+    try Data(patterns.utf8).write(to: folder.workersClone.appending(path: ".git/info/exclude"))
   }
 
   @Test func removesACleanMergedWorktree() async throws {
@@ -193,7 +193,7 @@ import Testing
     try await git("commit", "--quiet", "--allow-empty", "-m", "Not pushed", in: work)
     let unpushed = try await git("rev-parse", "HEAD", in: work)
     // A worker can write this file. It makes the unpushed commit a parent of the merged one.
-    let grafts = folder.clone.appending(path: ".git/info/grafts")
+    let grafts = folder.workersClone.appending(path: ".git/info/grafts")
     try Data("\(merged) \(unpushed)\n\(unpushed) \(first)\n".utf8).write(to: grafts)
 
     try await retire()
@@ -300,7 +300,28 @@ import Testing
     #expect(exists(other))
     #expect(
       kept == [
-        "Kept: the worktree 1 of closed work. \(other.path) exists, but it is not a worktree of the clone."
+        "Kept: the worktree 1 of closed work. \(other.path) exists, but it is not a worktree of the "
+          + "workers' clone, so pear leaves it alone."
+      ]
+    )
+  }
+
+  /// pear made it in the main clone before the workers' clone, and it never removes it.
+  @Test func keepsAWorktreeOfTheMainClone() async throws {
+    try repos.push(repos.work, to: branch)
+    mergedHead.withLock { $0 = repos.work }
+    try await GitRepos.git(["clone", "--quiet", repos.remote.path, folder.mainClone.path])
+    let old = folder.worktrees.appending(path: "1")
+    try await git("worktree", "add", "--quiet", "--detach", old.path, repos.first, in: folder.mainClone)
+
+    try await retire()
+
+    #expect(exists(old))
+    #expect(try await git("worktree", "list", "--porcelain", in: folder.mainClone).contains(old.path))
+    #expect(
+      kept == [
+        "Kept: the worktree 1 of closed work. \(old.path) exists, but it is not a worktree of the "
+          + "workers' clone, so pear leaves it alone."
       ]
     )
   }
