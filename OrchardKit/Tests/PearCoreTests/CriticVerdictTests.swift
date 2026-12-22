@@ -43,9 +43,14 @@ import Testing
     struct Event: Encodable {
       var type = "result"
       var result: String
-      var is_error: Bool
+      var isError: Bool
+
+      enum CodingKeys: String, CodingKey {
+        case type, result
+        case isError = "is_error"
+      }
     }
-    return try JSONEncoder().encode(Event(result: text, is_error: isError)) + Data("\n".utf8)
+    return try JSONEncoder().encode(Event(result: text, isError: isError)) + Data("\n".utf8)
   }
 
   private static func problem(_ output: Data) -> String? {
