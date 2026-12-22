@@ -14,7 +14,8 @@ public struct CriticVerdict: Codable, Equatable, Sendable {
     case failure
   }
 
-  public enum Tag: String, Codable, Sendable {
+  /// The tags of `.claude/agents/critic.md`.
+  public enum Tag: String, Codable, Sendable, CaseIterable {
     case bug
     case dataSafety = "data-safety"
     case security

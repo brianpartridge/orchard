@@ -230,4 +230,42 @@ import Testing
         == "The critic found only [style] problems"
     )
   }
+
+  // MARK: The agent file
+
+  /// `.claude/agents/critic.md` on this commit. Brian commits the file, because its path is protected.
+  private static func agentFile() throws -> String {
+    let file = URL(filePath: #filePath)
+      .deletingLastPathComponent()
+      .appending(path: "../../../.claude/agents/critic.md")
+      .standardized
+    return try String(contentsOf: file, encoding: .utf8)
+  }
+
+  /// The example in the agent file is a verdict that pear reads, and the file names every tag.
+  @Test func theAgentFileDescribesTheVerdictThatPearReads() throws {
+    let text = try Self.agentFile()
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+    let fence = try #require(
+      lines.firstIndex { $0.trimmingCharacters(in: .whitespaces) == "```pear-verdict" }
+    )
+    let example = try #require(lines.dropFirst(fence + 1).first)
+
+    let verdict = try JSONDecoder().decode(CriticVerdict.self, from: Data(example.utf8))
+
+    #expect(verdict.findings.count == 1)
+    for tag in CriticVerdict.Tag.allCases {
+      #expect(text.contains("`\(tag.rawValue)`"), "The agent file does not name the tag \(tag.rawValue).")
+    }
+  }
+
+  /// pear posts the findings and sets the status, so the critic has no command that does.
+  @Test func theAgentFileHasTheCriticPostNothing() throws {
+    let text = try Self.agentFile()
+
+    #expect(!text.contains("/statuses/"))
+    #expect(!text.contains("/comments -X POST"))
+    #expect(!text.contains("gh pr review"))
+    #expect(text.contains("Post nothing on GitHub"))
+  }
 }
