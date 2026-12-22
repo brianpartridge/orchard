@@ -289,12 +289,18 @@ import Testing
   /// The tick also fetches and starts a worker, and the main clone stays as it was.
   @Test func theFirstTickMakesTheWorkersClone() async throws {
     try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
-    _ = try await GitRepos.git(["clone", "--quiet", remote.path, folder.mainClone.path])
     let mainClone = folder.mainClone.path
+    try await GitRepos.git(["clone", "--quiet", remote.path, mainClone])
+    // A newer `main` on GitHub, so that a fetch into the main clone would change its refs.
+    let newer = try await GitRepos.git([
+      "-C", remote.path, "commit-tree", "-p", "main", "-m", "Newer", "main^{tree}",
+    ])
+    try await GitRepos.git(["-C", remote.path, "update-ref", "refs/heads/main", newer])
     func mainCloneState() async throws -> [String] {
       try await [
         GitRepos.git(["-C", mainClone, "for-each-ref"]),
         GitRepos.git(["-C", mainClone, "worktree", "list", "--porcelain"]),
+        GitRepos.git(["-C", mainClone, "status", "--porcelain"]),
       ]
     }
     let before = try await mainCloneState()
@@ -303,11 +309,10 @@ import Testing
 
     #expect(calls.printed.contains("Done: make the workers' clone from \(Self.github)"))
     #expect(calls.printed.last == "Done: Start implementer 1 for #1")
-    let main = try await GitRepos.git(["-C", remote.path, "rev-parse", "refs/heads/main"])
     let cloned = try await GitRepos.git([
       "-C", folder.workersClone.path, "rev-parse", "refs/remotes/origin/main",
     ])
-    #expect(cloned == main)
+    #expect(cloned == newer)
     #expect(try await mainCloneState() == before)
   }
 
