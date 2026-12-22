@@ -9,9 +9,19 @@ public struct RootView: View {
     NavigationStack {
       Group {
         switch store.databaseStatus {
-        case .open:
+        case .open where store.counterCount == 0:
           EmptyState(
             Text("No counters yet", bundle: .module, comment: "Counter: the list when it has no counters."),
+            systemImage: "plus.forwardslash.minus"
+          )
+        case .open:
+          EmptyState(
+            Text(
+              "\(store.counterCount) counters",
+              bundle: .module,
+              comment:
+                "Counter: how many counters the list has, until the list shows them. The number is never 0."
+            ),
             systemImage: "plus.forwardslash.minus"
           )
         case .unavailable:
