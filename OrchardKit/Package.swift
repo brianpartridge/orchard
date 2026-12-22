@@ -52,7 +52,10 @@ let package = Package(
     ),
     .testTarget(
       name: "AppletKitTests",
-      dependencies: ["AppletKit"],
+      dependencies: [
+        "AppletKit",
+        .product(name: "SQLiteData", package: "sqlite-data"),
+      ],
       swiftSettings: swiftSettings
     ),
     .target(
