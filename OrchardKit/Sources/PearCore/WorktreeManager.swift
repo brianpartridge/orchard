@@ -24,7 +24,8 @@ public struct WorktreeManager: Sendable {
     public var description: String {
       switch self {
       case .git(let message): "git failed: \(message)"
-      case .notAWorktree(let path): "\(path) exists, but it is not a worktree of the clone."
+      case .notAWorktree(let path):
+        "\(path) exists, but it is not a worktree of the workers' clone, so pear leaves it alone."
       case .notAFolder(let path): "\(path) is not a folder, or a link is in its path."
       case .otherBranch(let path, let expected): "\(path) is not on the branch \(expected)."
       case .hasChanges(let path): "\(path) has work that is nowhere else, so pear leaves it alone."
@@ -66,6 +67,54 @@ public struct WorktreeManager: Sendable {
       slug += "-\(word)"
     }
     return "pear/\(ticket)\(slug)"
+  }
+
+  /// Makes the workers' clone when nothing is at its path. It leaves anything that is there as it
+  /// is, and it reads and writes nothing in the main clone.
+  ///
+  /// - Parameter remote: The URL of the repo on GitHub.
+  /// - Returns: Whether it made the clone.
+  @discardableResult
+  public func makeWorkersClone(from remote: String) async throws -> Bool {
+    guard try !isFolder(folder.workersClone) else { return false }
+    if try !isFolder(folder.root) {
+      try FileManager.default.createDirectory(at: folder.root, withIntermediateDirectories: true)
+    }
+    // No checkout: no one works in the clone itself. It still has `origin/main` for the workers.
+    // git refuses a path that something took in the meantime, and removes a half-made clone.
+    let arguments = ["clone", "--quiet", "--no-checkout", "--", remote, folder.workersClone.path]
+    try await git(arguments, in: folder.root, environment: commitEnvironment)
+    return true
+  }
+
+  /// The names of the folders in `worktrees` that are worktrees of the main clone, from before
+  /// the workers' clone. pear starts no worker in them, and never removes or moves them. It
+  /// reads only the `.git` file of each folder, and starts no `git` in the main clone.
+  public func mainCloneWorktrees() throws -> [String] {
+    guard try isFolder(folder.worktrees) else { return [] }
+    let prefix = "gitdir: " + folder.mainClone.appending(path: ".git/worktrees").path + "/"
+    return try FileManager.default.contentsOfDirectory(atPath: folder.worktrees.path).sorted().filter {
+      name in
+      let file = folder.worktrees.appending(path: "\(name)/.git")
+      let values = try? file.resourceValues(forKeys: [.isRegularFileKey])
+      guard values?.isRegularFile == true, let text = try? String(contentsOf: file, encoding: .utf8) else {
+        return false
+      }
+      return text.hasPrefix(prefix)
+    }
+  }
+
+  /// The lines of `pear status`: each worktree of the main clone in `worktrees`. One line says so
+  /// when pear cannot read the folder, so that the rest of the status still shows.
+  public static func statusLines(folder: PearFolder) -> [String] {
+    do {
+      return try WorktreeManager(folder: folder).mainCloneWorktrees().map { name in
+        "Left alone: the worktree \(name) belongs to the main clone, from before the workers' clone. "
+          + "pear starts no worker in it, and never removes or moves it."
+      }
+    } catch {
+      return ["Failed: read the worktrees: \(error)"]
+    }
   }
 
   /// - Parameter branch: The branch of the ticket. A review does not use it.
@@ -324,16 +373,16 @@ public struct WorktreeManager: Sendable {
     ]
   }
 
-  /// Every `git` command of the worktree manager goes through this. A worker can write
-  /// `refs/replace`, `info/grafts` and `objects/info/commit-graph` in the clone, and git
-  /// then shows other content or other parents. git does not check the commit-graph's
-  /// checksum when it reads it.
+  /// Every `git` command of the worktree manager goes through this, in the workers' clone unless
+  /// it names another folder. A worker can write `refs/replace`, `info/grafts` and
+  /// `objects/info/commit-graph` in that clone, and git then shows other content or other
+  /// parents. git does not check the commit-graph's checksum when it reads it.
   func run(
     _ arguments: [String],
     in directory: URL? = nil,
     environment: [String: String] = [:]
   ) async throws -> CommandResult {
-    let path = (directory ?? folder.clone).path
+    let path = (directory ?? folder.workersClone).path
     let options = ["--no-replace-objects", "-c", "core.commitGraph=false", "-C", path]
     return try await runner.run(
       Command(

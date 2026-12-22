@@ -71,6 +71,7 @@ struct Status: AsyncParsableCommand {
     print(PearSettings.line(settings))
     print(snapshot.summary())
     for line in Retirement.statusLines(folder: PearFolder()) { print(line) }
+    for line in WorktreeManager.statusLines(folder: PearFolder()) { print(line) }
   }
 }
 

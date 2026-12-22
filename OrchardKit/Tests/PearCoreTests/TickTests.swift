@@ -15,7 +15,7 @@ import Testing
   init() async throws {
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
-    head = try await GitRepos(home: home.url, clone: folder.clone, branches: ["pear/1-a-ticket"]).first
+    head = try await GitRepos(home: home.url, clone: folder.workersClone, branches: ["pear/1-a-ticket"]).first
     // Without the file, each tick acts as in mode stop.
     try folder.save(Self.settings)
   }
@@ -265,7 +265,12 @@ import Testing
         "Plan: Start implementer 1 for #1",
       ]
     )
-    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.root.path) == ["settings.json"])
+    // The test made the workers' clone.
+    #expect(
+      try FileManager.default.contentsOfDirectory(atPath: folder.root.path).sorted() == [
+        "clone", "settings.json",
+      ]
+    )
   }
 
   @Test func dryRunNamesTheProblemOfTheSettings() async throws {

@@ -381,6 +381,7 @@ private struct Executor {
   private var store: RunStore { RunStore(folder: tick.folder.runs) }
 
   mutating func runAll() async {
+    await makeWorkersClone()
     if plan.actions.contains(where: { if case .start = $0 { true } else { false } }) {
       await fetch()
     }
@@ -400,11 +401,25 @@ private struct Executor {
     }
   }
 
-  /// Gets the commits that the reviews need. It changes no branch and no file of the clone.
+  /// Makes the workers' clone when it is missing, from GitHub. It changes nothing in the main clone.
+  private func makeWorkersClone() async {
+    let remote = "https://github.com/\(tick.config.owner)/\(tick.config.repo).git"
+    do {
+      if try await WorktreeManager(folder: tick.folder, runner: tick.runner).makeWorkersClone(from: remote) {
+        tick.print("Done: make the workers' clone from \(remote)")
+      }
+    } catch {
+      // Each worktree that needs the clone fails by itself, and says so.
+      tick.print("Failed: make the workers' clone: \(error)")
+    }
+  }
+
+  /// Gets the commits that the reviews need into the workers' clone. It changes no branch and no
+  /// file there.
   private func fetch() async {
     do {
       let result = try await tick.runner.run(
-        Command("git", ["-C", tick.folder.clone.path, "fetch", "--quiet", "origin"])
+        Command("git", ["-C", tick.folder.workersClone.path, "fetch", "--quiet", "origin"])
       )
       if result.exitCode != 0 { throw Problem(description: result.message) }
     } catch {

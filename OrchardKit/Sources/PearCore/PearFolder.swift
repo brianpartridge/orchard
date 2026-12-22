@@ -8,9 +8,13 @@ public struct PearFolder: Equatable, Sendable {
     self.home = home
   }
 
-  /// The main clone. pear never changes its branch or files.
-  public var clone: URL { home.appending(path: "Development/orchard") }
+  /// The main clone, where Brian works and where `pear` runs. pear changes no file, branch or
+  /// worktree there, and no worker can write in it.
+  public var mainClone: URL { home.appending(path: "Development/orchard") }
   public var root: URL { home.appending(path: "Development/pear") }
+  /// The clone whose worktrees the workers use. A worker can write in its `.git`, so pear trusts
+  /// nothing in it.
+  public var workersClone: URL { root.appending(path: "clone") }
   public var worktrees: URL { root.appending(path: "worktrees") }
   /// The build products of each worktree. The sandbox of a worker allows no new git
   /// repository in the worktree, and Swift packages are git repositories.
@@ -20,7 +24,7 @@ public struct PearFolder: Equatable, Sendable {
   /// Only one tick at a time has the lock on this file.
   public var tickLock: URL { root.appending(path: "state/tick.lock") }
   /// The owner's settings. No worker can write it, because the sandbox lets a worker write only
-  /// in `worktrees`, `quarantine` and `builds` of `root`.
+  /// in `worktrees`, `quarantine`, `builds` and the `.git` of `clone` in `root`.
   public var settings: URL { root.appending(path: "settings.json") }
   /// What pear asked of Copilot, one line for each step.
   var copilotRequests: URL { root.appending(path: "state/pr-reviews.jsonl") }
