@@ -7,11 +7,17 @@
     "Quotes" : {
       "comment" : "The name of the Quotes applet, on its tile."
     },
+    "Quotes could not open its data, so it left the data unchanged. In Settings, Data, you can export it, or move the data aside and start empty." : {
+      "comment" : "Quotes: the message when Quotes cannot open its data. Settings is Orchard's Settings screen."
+    },
     "Settings" : {
       "comment" : "Quotes: the tab and the title of the Quotes settings."
     },
     "Today" : {
       "comment" : "Quotes: the tab and the title of the quote of the day."
+    },
+    "Your quotes are safe" : {
+      "comment" : "Quotes: the title when Quotes cannot open its data."
     }
   },
   "version" : "1.0"

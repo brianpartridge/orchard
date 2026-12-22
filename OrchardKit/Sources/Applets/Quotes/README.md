@@ -2,7 +2,7 @@
 
 Quote of the Day: one quote each day, delivered as a local notification each morning, with a history of past quotes. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#quote-of-the-day-quotes).
 
-This is the skeleton: the tile, the capabilities, a root with three empty tabs (Today, History and Settings), and the root link. The quotes, the database, the notifications, the background refresh, the screens and the other links come in later tickets of epic #7.
+So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), the root link and its database. The quotes, the notifications, the background refresh, the screens and the other links come in later tickets of epic #7.
 
 | | |
 | --- | --- |
@@ -24,4 +24,35 @@ Any other path is not recognised, so the shell shows the "Link not recognised" b
 
 ## Data kept
 
-None yet. Ticket #49 adds `quotes.sqlite` in Quotes' sandbox directory.
+`quotes.sqlite` in Quotes' sandbox directory, a SQLiteData database in WAL mode. The code is in `Persistence/`, and the migrations are in `QuotesMigrations.swift`.
+
+| Version | Migration | Fixture |
+| --- | --- | --- |
+| 1 | `v1: create deliveries` | `OrchardKit/Tests/Fixtures/quotes/v1/` |
+
+The `deliveries` table has one row for each date, and follows CloudKit's rules (`applet-persistence` skill):
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | A lower-case UUID. `uuid()` gives one to a row inserted with none. |
+| `date` | `TEXT` | The day, such as `2026-12-11`. Default `''`. |
+| `quoteID` | `TEXT` | The id of the quote in the bundled list. Default `''`. It never changes once the row exists. |
+| `scheduledAt` | `TEXT` | When the notification is due. UTC, `yyyy-MM-dd HH:mm:ss.SSS`, with a `strftime` default. |
+| `openedAt` | `TEXT` | `NULL` until the user first opens the quote |
+| `isFavorite` | `INTEGER` | Default 0 |
+
+CloudKit allows no `UNIQUE` constraint, so `Delivery.save(date:scheduledAt:in:quoteID:)` keeps one row for each date. In one transaction, it looks up the date. A date with a row keeps its quote, its favourite and its opened time, and gets the new `scheduledAt`. Only a new date asks for a quote. If a date has two rows, such as after a sync, the row with the lowest id is the date's row.
+
+`Delivery.history(through:)` is the list of History: every date up to today, newest first. The rows of future days exist, because the notifications are scheduled ahead, and it leaves them out.
+
+There is no `deletedAt`, `createdAt` or `updatedAt`. The user never adds or deletes a delivery. The applet makes one for each date, and the user only changes its favourite.
+
+### When the database opens
+
+Quotes opens the file in `prepareDependencies(_:)`, the first time something opens Quotes in a process, and runs the migrations there. First it checks a file that exists with a read-only connection. It leaves the file as it is, and shows "Your quotes are safe" in place of the tabs, when:
+
+- the file is not a database, or SQLite's `quick_check` finds damage;
+- the file has a migration that this build does not know, such as one from a PR build that never merged;
+- a migration fails. Each migration runs in its own transaction.
+
+The user can then export the data, or move it aside, in Settings, Data. Version 1 has nothing to back up before it migrates. The ticket that adds version 2 adds the backup.

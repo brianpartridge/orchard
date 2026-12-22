@@ -1,10 +1,38 @@
 import ComposableArchitecture
+import DesignSystem
 import SwiftUI
 
 public struct RootView: View {
   @Bindable var store: StoreOf<RootFeature>
 
   public var body: some View {
+    switch store.databaseStatus {
+    case .open:
+      tabs
+    case .unavailable:
+      NavigationStack {
+        EmptyState(
+          Text(
+            "Your quotes are safe",
+            bundle: .module,
+            comment: "Quotes: the title when Quotes cannot open its data."
+          ),
+          systemImage: "lock.shield",
+          message: Text(
+            "Quotes could not open its data, so it left the data unchanged. In Settings, Data, you can export it, or move the data aside and start empty.",
+            bundle: .module,
+            comment:
+              "Quotes: the message when Quotes cannot open its data. Settings is Orchard's Settings screen."
+          )
+        )
+        .navigationTitle(
+          Text("Quotes", bundle: .module, comment: "The name of the Quotes applet, on its tile.")
+        )
+      }
+    }
+  }
+
+  private var tabs: some View {
     TabView(selection: $store.tab.sending(\.view.tabSelected)) {
       Tab(value: .today) {
         NavigationStack {

@@ -163,7 +163,10 @@ let package = Package(
       name: "QuotesApplet",
       dependencies: [
         "AppletKit",
+        "DesignSystem",
+        "Platform",
         .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+        .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "URLRouting", package: "swift-url-routing"),
       ],
       path: "Sources/Applets/Quotes",
@@ -172,7 +175,12 @@ let package = Package(
     ),
     .testTarget(
       name: "QuotesAppletTests",
-      dependencies: ["QuotesApplet"],
+      dependencies: [
+        "OrchardTestSupport",
+        "Platform",
+        "QuotesApplet",
+        .product(name: "SQLiteData", package: "sqlite-data"),
+      ],
       swiftSettings: swiftSettings
     ),
     .target(
