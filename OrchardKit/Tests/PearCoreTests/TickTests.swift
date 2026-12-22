@@ -1121,8 +1121,9 @@ import Testing
     #expect(record.prompt == record.request.prompt)
   }
 
+  /// The critic reviewed an older commit, so it did its job without a verdict.
   @Test func addsTheFallbackLabel() async throws {
-    try save(request(.critic, "critic", sha: head)) { $0.usedFallbackModel = true }
+    try save(request(.critic, "critic", sha: "bbb")) { $0.usedFallbackModel = true }
     let reviewed = reviewedPullRequest {
       $0.headSHA = head
       $0.autoMergeIsOn = true
@@ -1139,7 +1140,7 @@ import Testing
   }
 
   @Test func aRunIsJudgedAgainWhenItsLabelFails() async throws {
-    try save(request(.critic, "critic", sha: head)) { $0.usedFallbackModel = true }
+    try save(request(.critic, "critic", sha: "bbb")) { $0.usedFallbackModel = true }
     let reviewed = reviewedPullRequest {
       $0.headSHA = head
       $0.autoMergeIsOn = true
@@ -1149,6 +1150,108 @@ import Testing
 
     #expect(try store.load(id: "old").outcome == nil)
     #expect(calls.printed.last == "Skipped: Run old did its job")
+  }
+
+  // MARK: The critic's verdict
+
+  private var compare: String { "api repos/brianpartridge/orchard/compare/main...\(head)" }
+  private var reviewPost: String {
+    "api --silent -X POST repos/brianpartridge/orchard/pulls/100/reviews --input -"
+  }
+  private var statusPost: String {
+    "gh api --silent -X POST repos/brianpartridge/orchard/statuses/\(head) -f state=failure "
+      + "-f context=pear/pr-review -f description=The critic found 1 problem"
+  }
+  /// Lines 1 to 5 of `a.swift`, where `failingVerdict` has its findings.
+  private static let comparison =
+    #"{"files": [{"filename": "a.swift", "patch": "@@ -1,2 +1,5 @@\n a\n+b\n+c\n+d\n e"}]}"#
+
+  /// A critic of the head commit that ended with `failingVerdict`, and ticket 1 in review on PR 100.
+  private func criticTick(
+    comparison: String = Self.comparison,
+    fails: String? = nil,
+    reviewIsPosted: Bool = false
+  ) throws -> Tick {
+    try save(request(.critic, "critic", sha: head)) {
+      $0.endedAt = minute(5)
+      $0.exitCode = 0
+      $0.verdict = failingVerdict()
+      if reviewIsPosted { $0.reviewPostedAt = minute(6) }
+    }
+    return tick(
+      [claimedTicket(1) { $0.status = .inReview }],
+      [unreviewedPullRequest { $0.headSHA = head }],
+      fails: fails,
+      replies: [compare: comparison]
+    )
+  }
+
+  /// One review with every finding first, so that the shepherd finds them, then the status.
+  @Test func postsTheVerdictOfTheCriticThenSetsTheStatus() async throws {
+    try await criticTick().run()
+
+    #expect(calls.lines.prefix(3) == ["gh \(compare)", "gh \(reviewPost)", statusPost])
+    #expect(calls.lines.last == "start 1-shepherd-19700101T000900Z")
+    let review = try #require(calls.commands.first { $0.arguments.contains("--input") })
+    #expect(review.input == String(decoding: try failingVerdict().review(sha: head), as: UTF8.self))
+    #expect(calls.commands.allSatisfy { $0.environment == ["GH_TOKEN": "token"] })
+    let record = try store.load(id: "old")
+    #expect(record.reviewPostedAt == minute(9))
+    #expect(record.outcome == .finished)
+  }
+
+  /// The record says that the review is on GitHub, so the next tick only sets the status.
+  @Test func aFailedStatusDoesNotPostTheReviewAgain() async throws {
+    try await criticTick(fails: "statuses").run()
+
+    #expect(calls.lines == ["gh \(compare)", "gh \(reviewPost)", statusPost])
+    let record = try store.load(id: "old")
+    #expect(record.reviewPostedAt == minute(9))
+    #expect(record.outcome == nil)
+  }
+
+  @Test func aPostedReviewIsNotPostedAgain() async throws {
+    try await criticTick(reviewIsPosted: true).run()
+
+    #expect(calls.lines.prefix(2) == ["gh \(compare)", statusPost])
+    #expect(!calls.lines.contains("gh \(reviewPost)"))
+    #expect(try store.load(id: "old").outcome == .finished)
+  }
+
+  @Test func aVerdictOutsideTheDiffPostsNothingAndTheCriticRunsAgain() async throws {
+    let elsewhere = #"{"files": [{"filename": "a.swift", "patch": "@@ -10,1 +10,2 @@\n a\n+b"}]}"#
+
+    try await criticTick(comparison: elsewhere).run()
+
+    #expect(calls.lines == ["gh \(compare)", "start 1-critic-19700101T000900Z"])
+    #expect(
+      calls.printed.contains(
+        "The verdict of run old does not count: Line 3 of a.swift is not in the diff of commit \(head). "
+          + "Line 4 of a.swift is not in the diff of commit \(head)."
+      )
+    )
+    #expect(try store.load(id: "old").outcome == .unfinished)
+  }
+
+  @Test func aDiffThatPearCannotReadWaitsForTheNextTick() async throws {
+    try await criticTick(fails: "compare").run()
+
+    #expect(calls.lines == ["gh \(compare)"])
+    #expect(
+      calls.printed.contains("Failed: read the diff of commit \(head) for run old: gh failed with code 1: no")
+    )
+    #expect(try store.load(id: "old").outcome == nil)
+  }
+
+  /// In mode `pause`, the work on GitHub waits, and so does the verdict.
+  @Test func pausePostsNoVerdict() async throws {
+    let tick = try criticTick()
+    try saveSettings { $0.mode = .pause }
+
+    try await tick.run()
+
+    #expect(calls.lines == [])
+    #expect(try store.load(id: "old").outcome == nil)
   }
 
   @Test func oneFailedActionDoesNotStopTheOthers() async throws {

@@ -99,12 +99,22 @@ struct GitHubWriter {
     return ": \(reason)"
   }
 
-  /// Sets the gate that the critic sets, for a commit that Copilot reviewed.
-  func setPRReviewStatus(_ state: CheckState, sha: String) async throws {
-    let description =
-      state == .success
-      ? "Copilot reviewed this commit, and none of its threads is open"
-      : "A thread of Copilot is open"
+  /// Posts the summary and every finding of a critic as one review that only comments, so that
+  /// GitHub takes all of it or nothing.
+  func postReview(_ verdict: CriticVerdict, pullRequest number: Int, sha: String) async throws {
+    let reviews = "repos/\(config.owner)/\(config.repo)/pulls/\(number)/reviews"
+    let body = String(decoding: try verdict.review(sha: sha), as: UTF8.self)
+    try await gh(["api", "--silent", "-X", "POST", reviews, "--input", "-"], input: body)
+  }
+
+  /// The description of `pear/pr-review` for a commit that Copilot reviewed.
+  static func copilotStatusDescription(_ state: CheckState) -> String {
+    state == .success
+      ? "Copilot reviewed this commit, and none of its threads is open" : "A thread of Copilot is open"
+  }
+
+  /// Sets the gate, for a commit that Copilot or the critic reviewed. Only pear sets it.
+  func setPRReviewStatus(_ state: CheckState, sha: String, description: String) async throws {
     try await gh(
       ["api", "--silent", "-X", "POST", "repos/\(config.owner)/\(config.repo)/statuses/\(sha)"]
         + [

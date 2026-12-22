@@ -19,6 +19,9 @@ public enum Action: Equatable, Sendable {
   case requestCopilotReview(pullRequest: Int, sha: String)
   /// Set `pear/pr-review` on a commit that Copilot reviewed.
   case setPRReviewStatus(CheckState, pullRequest: Int, sha: String)
+  /// Post the findings of a critic run on the commit that it reviewed, as one review, unless its
+  /// record says that pear posted them already. Then set `pear/pr-review` on the commit.
+  case publishVerdict(CriticVerdict, run: String, pullRequest: Int, sha: String)
   /// Say on the PR why the critic reviews a commit in place of Copilot, then write that down.
   case explainCopilotFallback(String, pullRequest: Int, sha: String)
   /// Turn on auto-merge for the head commit that the PR reviewer passed. GitHub merges only when
@@ -73,6 +76,10 @@ extension Action: CustomStringConvertible {
       return "Ask Copilot to review commit \(sha.prefix(7)) of PR #\(number)"
     case .setPRReviewStatus(let state, let number, let sha):
       return "Set \(Status.prReview) of commit \(sha.prefix(7)) of PR #\(number) to \(state.rawValue)"
+    case .publishVerdict(let verdict, let id, let number, let sha):
+      let count = verdict.findings.count
+      return "Post the \(count) finding\(count == 1 ? "" : "s") of run \(id) on commit \(sha.prefix(7)) "
+        + "of PR #\(number), and set \(Status.prReview) to \(verdict.state.rawValue)"
     case .explainCopilotFallback(_, let number, let sha):
       return "Comment on PR #\(number) that the critic reviews commit \(sha.prefix(7))"
     case .turnOnAutoMerge(let number, let sha):

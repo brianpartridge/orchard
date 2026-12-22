@@ -53,7 +53,8 @@ public enum Dispatcher {
 }
 
 private struct Planner {
-  let snapshot: Snapshot
+  /// A verdict that this plan posts changes its PR here, so that the later steps see it.
+  var snapshot: Snapshot
   let copilotRequests: [CopilotRequest]
   let ciRestarts: [CIRestart]
   let prBuilds: [PRBuild]
@@ -171,6 +172,8 @@ private struct Planner {
     for index in runs.indices where runs[index].state == .ended {
       guard let outcome = outcome(of: runs[index]) else { continue }
       runs[index].state = .judged(outcome)
+      // Before `finishRun`, as the label below.
+      if outcome == .finished { publishVerdict(of: runs[index]) }
       // Before `finishRun`: if this fails, the next tick judges the run again.
       if runs[index].usedFallbackModel,
         let pullRequest = snapshot.pullRequests.first(where: { $0.number == runs[index].request.pullRequest }
@@ -199,8 +202,38 @@ private struct Planner {
       guard run.request.role == .implementer else { return .finished }
       return run.hitUsageLimit ? .hitUsageLimit : .unfinished
     }
+    // The tick reads the diff again, and nothing starts for the PR until then.
+    if run.request.role == .critic, run.verdict == .unread, run.request.headSHA == pullRequest.headSHA {
+      return nil
+    }
     if didItsJob(run, pullRequest) { return .finished }
     return run.hitUsageLimit ? .hitUsageLimit : .unfinished
+  }
+
+  /// Posts the findings of a critic that did its job, and sets `pear/pr-review` on the commit that
+  /// it reviewed. The PR in the snapshot gets the status and the threads, so that this plan goes on
+  /// from there: auto-merge after a pass, the shepherd after a failure, and no second critic.
+  mutating func publishVerdict(of run: Run) {
+    guard run.request.role == .critic, case .accepted(let verdict) = run.verdict,
+      let sha = run.request.headSHA,
+      let index = snapshot.pullRequests.firstIndex(where: {
+        $0.number == run.request.pullRequest && $0.headSHA == sha
+      })
+    else { return }
+    actions.append(
+      .publishVerdict(verdict, run: run.id, pullRequest: snapshot.pullRequests[index].number, sha: sha)
+    )
+    let state: CheckState = verdict.state == .success ? .success : .failure
+    snapshot.pullRequests[index].statuses[Status.prReview] = PullRequest.CommitStatus(
+      state: state,
+      createdAt: now
+    )
+    if !run.reviewIsPosted {
+      snapshot.pullRequests[index].openThreadCount += verdict.findings.count
+      snapshot.pullRequests[index].openBugThreadCount += verdict.findings.count {
+        ![.test, .design, .style].contains($0.tag)
+      }
+    }
   }
 
   func didItsJob(_ run: Run, _ pullRequest: PullRequest) -> Bool {
@@ -210,11 +243,11 @@ private struct Planner {
     case .reviewer:
       return true
     case .critic:
-      // Auto-merge does not count: after a pass without it, pear turns it on with no worker.
       // A push came in, so nobody waits for a review of the older commit.
       guard run.request.headSHA == pullRequest.headSHA else { return true }
-      guard let verdict = pullRequest.statuses[Status.prReview] else { return false }
-      return verdict.createdAt >= run.startedAt && verdict.state != .pending
+      // Only a verdict that pear checked counts. A status on the PR does not, because pear sets it.
+      guard case .accepted = run.verdict else { return false }
+      return true
     case .shepherd:
       // It pushed, so the PR needs a new review, or nothing is left for a shepherd.
       // Auto-merge proves nothing, because pear or the critic turns it on.
@@ -236,6 +269,8 @@ private struct Planner {
       if let pullRequest { restartJobsWithoutRunner(ticket, pullRequest) }
 
       if isBusy(ticket, pullRequest) || blocked.contains(ticket.number) { continue }
+      // A run that pear could not judge yet can still have done the work.
+      if hasUnjudgedRun(ticket, pullRequest) { continue }
       if has(Label.needsBrian, ticket, pullRequest) {
         guard hasAnswer(ticket, pullRequest) else { continue }
         removeLabel(Label.needsBrian, ticket, pullRequest)
@@ -974,6 +1009,15 @@ private struct Planner {
     live.contains {
       $0.role.worksOnTickets
         && ($0.ticket == ticket.number || (pullRequest != nil && $0.pullRequest == pullRequest?.number))
+    }
+  }
+
+  /// A run of the ticket or its PR ended, and this plan did not judge it.
+  func hasUnjudgedRun(_ ticket: Ticket, _ pullRequest: PullRequest?) -> Bool {
+    runs.contains {
+      $0.state == .ended && $0.request.role.worksOnTickets
+        && ($0.request.ticket == ticket.number
+          || (pullRequest != nil && $0.request.pullRequest == pullRequest?.number))
     }
   }
 

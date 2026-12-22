@@ -104,15 +104,28 @@ public struct Supervisor: Sendable {
       record.exitCode = exitCode
       let output = Data(try Data(contentsOf: folder.log(of: record)).dropFirst(Int(start)))
       record.usage = UsageLimit.windows(output: output) ?? record.usage
+      let fallsBack = exitCode != 0 && index + 1 < attempts.count && ModelPolicy.isRefusal(output: output)
+      if record.request.role == .critic, !fallsBack { try readVerdict(&record, output, file) }
 
       guard exitCode != 0 else { return }
-      guard index + 1 < attempts.count, ModelPolicy.isRefusal(output: output) else {
+      guard fallsBack else {
         // Only for the last try. When Opus did the work, the limit of Fable stopped nothing.
         record.usageLimitEndsAt = UsageLimit.end(output: output)
         return
       }
       record.usedFallbackModel = true
       try store.save(record)
+    }
+  }
+
+  /// The verdict of the last try counts. When the output has none, the log says why, so that the
+  /// end of the log in a comment shows it.
+  private func readVerdict(_ record: inout RunRecord, _ output: Data, _ file: FileHandle) throws {
+    do {
+      record.verdict = try CriticVerdict.read(output: output)
+    } catch {
+      record.verdict = nil
+      try file.write(contentsOf: Data("pear: \(error)\n".utf8))
     }
   }
 
