@@ -11,13 +11,34 @@ fileprivate extension HomeTemplate {
     let branch = "pear/1-a-ticket"
     _ = try await GitRepos(home: home, clone: folder.workersClone, branches: [branch])
     _ = try await WorktreeManager.local(folder).prepare(request(.implementer, "1"), branch: branch)
+    // As an earlier tick did, so that the tick of the test has less to fetch.
+    try await GitRepos.git(["-C", folder.workersClone.path, "fetch", "--quiet", "origin"])
     return [:]
+  }
+
+  /// The review worktree of PR 100, at the first commit.
+  static let reviewOfPR100 = HomeTemplate { home in
+    let folder = PearFolder(home: home)
+    let branch = "pear/1-a-ticket"
+    let repos = try await GitRepos(home: home, clone: folder.workersClone, branches: [branch])
+    let review = request(.critic, "critic", sha: repos.first)
+    _ = try await WorktreeManager.local(folder).prepare(review, branch: branch)
+    return [:]
+  }
+
+  /// The main clone, and no clone for the workers. `main` on GitHub is newer than in the clone,
+  /// so that a fetch into it would change its refs.
+  static let mainCloneOnly = HomeTemplate { home in
+    let repos = try await GitRepos(home: home, clone: PearFolder(home: home).mainClone)
+    let newer = try await repos.commit("Newer", after: repos.first)
+    try repos.push(newer, to: "main")
+    return ["newer": newer]
   }
 }
 
 /// These use real `git`, with a folder on this Mac as the remote. Every other command
 /// gets a fixed reply.
-@Suite(.gitTemplate, .prepared(.workOfTicket1)) struct TickTests {
+@Suite(.gitTemplate, .prepared(.workOfTicket1, .reviewOfPR100, .mainCloneOnly)) struct TickTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
   private let calls = Calls()
@@ -295,21 +316,8 @@ fileprivate extension HomeTemplate {
   /// The tick also fetches and starts a worker, and the main clone stays as it was.
   @Test func theFirstTickMakesTheWorkersClone() async throws {
     try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
-    let mainClone = folder.mainClone.path
-    try await GitRepos.git(["clone", "--quiet", remote.path, mainClone])
-    // A newer `main` on GitHub, so that a fetch into the main clone would change its refs.
-    let newer = try await GitRepos.git([
-      "-C", remote.path, "commit-tree", "-p", "main", "-m", "Newer", "main^{tree}",
-    ])
-    try await GitRepos.git(["-C", remote.path, "update-ref", "refs/heads/main", newer])
-    func mainCloneState() async throws -> [String] {
-      try await [
-        GitRepos.git(["-C", mainClone, "for-each-ref"]),
-        GitRepos.git(["-C", mainClone, "worktree", "list", "--porcelain"]),
-        GitRepos.git(["-C", mainClone, "status", "--porcelain"]),
-      ]
-    }
-    let before = try await mainCloneState()
+    let newer = try await HomeTemplate.mainCloneOnly.copy(to: home.url)["newer"]
+    let before = try contents(of: folder.mainClone)
 
     try await tick([readyTicket(1)]).run()
 
@@ -319,7 +327,17 @@ fileprivate extension HomeTemplate {
       "-C", folder.workersClone.path, "rev-parse", "refs/remotes/origin/main",
     ])
     #expect(cloned == newer)
-    #expect(try await mainCloneState() == before)
+    #expect(try contents(of: folder.mainClone) == before)
+  }
+
+  /// Every path in a folder, with the data of each file.
+  private func contents(of folder: URL) throws -> [String: Data?] {
+    let paths = try FileManager.default.subpathsOfDirectory(atPath: folder.path)
+    return Dictionary(
+      uniqueKeysWithValues: paths.map { path in
+        (path, FileManager.default.contents(atPath: folder.appending(path: path).path))
+      }
+    )
   }
 
   @Test func aFailedCloneIsReportedAndTheTickGoesOn() async throws {
@@ -1376,7 +1394,8 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func retiresAMergedWorktreeAfterTheActions() async throws {
-    let review = try await manager.prepare(request(.critic, "critic", sha: head), branch: "pear/1-a-ticket")
+    _ = try await HomeTemplate.reviewOfPR100.copy(to: home.url)
+    let review = folder.worktrees.appending(path: "review-100")
     let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
     var tick = tick(
       [readyTicket(2)],
@@ -1389,6 +1408,8 @@ fileprivate extension HomeTemplate {
       calls.add("start \(record.id)", nil)
     }
     defer { locks.unlockAll() }
+
+    try #require(FileManager.default.fileExists(atPath: review.path))
 
     try await tick.run()
 

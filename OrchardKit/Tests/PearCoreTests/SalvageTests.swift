@@ -22,10 +22,21 @@ fileprivate extension HomeTemplate {
     try Data("new".utf8).write(to: worktree.appending(path: "new.txt"))
     return ["main": repos.first, "commit": commit]
   }
+
+  /// Like `stoppedWork`, after pear saved the work and moved the worktree to the quarantine.
+  static let savedWork = HomeTemplate { home in
+    let commits = try await stoppedWork.copy(to: home)
+    let folder = PearFolder(home: home)
+    let worktree = folder.worktrees.appending(path: "1")
+    let salvage = try await WorktreeManager.local(folder)
+      .salvage(worktree, ticket: 1, run: "1-implementer", at: minute(9), token: "token")
+    try #require(salvage.folder == folder.quarantine.appending(path: "salvage-1-19700101T000900Z").path)
+    return commits
+  }
 }
 
 /// These use real `git`, with a folder on this Mac as the remote.
-@Suite(.gitTemplate, .prepared(.stoppedWork)) struct SalvageTests {
+@Suite(.gitTemplate, .prepared(.stoppedWork, .savedWork)) struct SalvageTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
   private let manager: WorktreeManager
@@ -68,10 +79,10 @@ fileprivate extension HomeTemplate {
   }
 
   /// Puts a copy of the stopped work, with its repos, in the home of the test.
-  private func workOfAStoppedWorker() async throws -> (worktree: URL, commit: String, main: String) {
+  private func workOfAStoppedWorker() async throws -> (worktree: URL, commit: String) {
     let commits = try await HomeTemplate.stoppedWork.copy(to: home.url)
     let worktree = folder.worktrees.appending(path: "1")
-    return (worktree, try #require(commits["commit"]), try #require(commits["main"]))
+    return (worktree, try #require(commits["commit"]))
   }
 
   private func salvage(_ worktree: URL, with manager: WorktreeManager? = nil) async throws -> Salvage {
@@ -85,7 +96,7 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func pushesUncommittedWorkToTheSalvageBranch() async throws {
-    let (worktree, commit, _) = try await workOfAStoppedWorker()
+    let (worktree, commit) = try await workOfAStoppedWorker()
 
     let salvage = try await salvage(worktree)
 
@@ -101,7 +112,7 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func movesTheWorktreeAside() async throws {
-    let (worktree, _, _) = try await workOfAStoppedWorker()
+    let (worktree, _) = try await workOfAStoppedWorker()
     // An ignored file is in no commit, so only the move keeps it.
     try write("notes.txt\n", to: ".git/info/exclude", in: folder.workersClone)
     try write("mine", to: "notes.txt", in: worktree)
@@ -122,7 +133,7 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func stopsIfThePushFails() async throws {
-    let (worktree, _, _) = try await workOfAStoppedWorker()
+    let (worktree, _) = try await workOfAStoppedWorker()
 
     await #expect(throws: WorktreeManager.Problem.git("Could not reach GitHub.")) {
       try await salvage(worktree, with: Self.manager(folder, failsPush: true))
@@ -134,7 +145,7 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func namesThePushedBranchWhenTheMoveFails() async throws {
-    let (worktree, _, _) = try await workOfAStoppedWorker()
+    let (worktree, _) = try await workOfAStoppedWorker()
     // A file where the quarantine folder should be.
     try FileManager.default.createDirectory(at: folder.root, withIntermediateDirectories: true)
     try Data().write(to: folder.quarantine)
@@ -151,20 +162,19 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func aRetryStartsAfterTheSalvage() async throws {
-    let (worktree, commit, main) = try await workOfAStoppedWorker()
-    let salvage = try await salvage(worktree)
+    let commits = try await HomeTemplate.savedWork.copy(to: home.url)
 
     let again = try await manager.prepare(request(.implementer, "1"), branch: branch)
 
-    #expect(again == worktree)
+    #expect(again == folder.worktrees.appending(path: "1"))
+    let main = try #require(commits["main"])
     #expect(try await git("rev-parse", "HEAD", "--abbrev-ref", "HEAD", in: again) == "\(main)\n\(branch)")
-    let moved = URL(filePath: try #require(salvage.folder))
-    #expect(try await git("rev-parse", "HEAD~1", in: moved) == commit)
+    let moved = folder.quarantine.appending(path: "salvage-1-19700101T000900Z")
+    #expect(try await git("rev-parse", "HEAD~1", in: moved) == commits["commit"])
   }
 
   @Test func aLocalBranchThatNoSalvageHasStaysAlone() async throws {
-    let (worktree, commit, _) = try await workOfAStoppedWorker()
-    _ = try await salvage(worktree)
+    let commit = try #require(try await HomeTemplate.savedWork.copy(to: home.url)["commit"])
     // A commit after the salvage, which is only in the clone.
     let tree = "\(commit)^{tree}"
     let local = try await git("commit-tree", "-p", commit, "-m", "Only here", tree, in: folder.workersClone)

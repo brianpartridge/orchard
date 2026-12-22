@@ -121,24 +121,39 @@ import Testing
     #expect(WorktreeManager.statusLines(folder: folder) == [])
   }
 
-  /// They make their own branch, and a branch of an earlier run keeps its commits.
-  @Test func theShaperAndThePlannerStartAtMain() async throws {
-    let main = try await git("rev-parse", "origin/main")
+  // They make their own branch, so a commit that is only in the clone must not get into it.
+
+  @Test func theShaperStartsAtMain() async throws {
     try await commit("Local", in: folder.workersClone)
-    let shaper = WorkerRequest(role: .shaper, worker: "plan", ticket: 5)
-    let planner = WorkerRequest(role: .planner, worker: "plan", ticket: 70, document: .spec)
 
     let worktree = try await manager.prepare(shaper, branch: "main")
+
     #expect(worktree == folder.worktrees.appending(path: "idea-5"))
-    #expect(try await git("rev-parse", "HEAD", in: worktree) == main)
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == repos.first)
+  }
+
+  @Test func thePlannerStartsAtMain() async throws {
+    try await commit("Local", in: folder.workersClone)
+    let planner = WorkerRequest(role: .planner, worker: "plan", ticket: 70, document: .spec)
+
+    let worktree = try await manager.prepare(planner, branch: "main")
+
+    #expect(worktree == folder.worktrees.appending(path: "plan-70"))
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == repos.first)
+  }
+
+  @Test func theNextShaperStartsAtMainAndKeepsTheEarlierBranch() async throws {
+    let worktree = try await manager.prepare(shaper, branch: "main")
     try await git("switch", "--quiet", "-c", "pear/spec-coffee", in: worktree)
     let spec = try await commit("Spec", in: worktree)
 
     #expect(try await manager.prepare(shaper, branch: "main") == worktree)
-    #expect(try await git("rev-parse", "HEAD", in: worktree) == main)
+
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == repos.first)
     #expect(try await git("rev-parse", "refs/heads/pear/spec-coffee") == spec)
-    #expect(try await manager.prepare(planner, branch: "main") == folder.worktrees.appending(path: "plan-70"))
   }
+
+  private var shaper: WorkerRequest { WorkerRequest(role: .shaper, worker: "plan", ticket: 5) }
 
   @Test func theDesignerGetsAFolderWithoutACheckout() async throws {
     let designer = WorkerRequest(role: .designer, worker: "design", ticket: 7)
@@ -196,8 +211,8 @@ import Testing
 
   @Test func usesALocalBranchThatIsOnTheRemote() async throws {
     try await git("branch", branch)
-    let pushed = try await commit("Pushed", in: folder.workersClone)
-    try await git("push", "--quiet", "origin", "HEAD:refs/heads/\(branch)")
+    let pushed = try await repos.commit("Pushed", after: repos.first)
+    try repos.push(pushed, to: branch)
 
     let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
 
@@ -217,17 +232,24 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: folder.worktrees.appending(path: "1").path))
   }
 
-  @Test func startsFromCommitsThatTheCloneDoesNotHave() async throws {
+  @Test func startsFromACommitOfMainThatTheCloneDoesNotHave() async throws {
+    let main = try await repos.commit("New on main", after: repos.first)
+    try repos.push(main, to: "main")
+
+    let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
+
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == main)
+  }
+
+  @Test func startsFromACommitOfTheBranchThatTheCloneDoesNotHave() async throws {
     let main = try await repos.commit("New on main", after: repos.first)
     try repos.push(main, to: "main")
     let pushed = try await repos.commit("New on the branch", after: main)
-    try repos.push(pushed, to: "pear/2-pushed")
+    try repos.push(pushed, to: branch)
 
-    let first = try await manager.prepare(request(.implementer, "1"), branch: branch)
-    let second = try await manager.prepare(request(.implementer, "1", ticket: 2), branch: "pear/2-pushed")
+    let worktree = try await manager.prepare(request(.implementer, "1"), branch: branch)
 
-    #expect(try await git("rev-parse", "HEAD", in: first) == main)
-    #expect(try await git("rev-parse", "HEAD", in: second) == pushed)
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == pushed)
   }
 
   @Test func reviewWorktreeIsDetachedAtTheHead() async throws {

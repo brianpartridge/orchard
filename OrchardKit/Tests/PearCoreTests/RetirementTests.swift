@@ -130,21 +130,25 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func removesACleanMergedWorktree() async throws {
-    let (work, review) = try await mergedWork()
+    let work = try await mergedTicket()
 
     try await retire()
 
     #expect(!exists(work))
-    #expect(!exists(review))
     #expect(try await git("worktree", "list", "--porcelain").contains(work.path) == false)
     // The branch stays.
     #expect(try await git("rev-parse", "refs/heads/\(branch)") == mergedHead.withLock { $0 })
-    #expect(
-      printed.withLock { $0 } == [
-        "Done: Remove the worktree 1, because its PR merged",
-        "Done: Remove the worktree review-100, because its PR merged",
-      ]
-    )
+    #expect(printed.withLock { $0 } == ["Done: Remove the worktree 1, because its PR merged"])
+    #expect(kept == [])
+  }
+
+  @Test func removesTheReviewWorktreeOfAMergedPR() async throws {
+    let (_, review) = try await mergedWork()
+
+    try await retire(open: [1])
+
+    #expect(!exists(review))
+    #expect(printed.withLock { $0 } == ["Done: Remove the worktree review-100, because its PR merged"])
     #expect(kept == [])
   }
 
@@ -200,14 +204,13 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func keepsAWorktreeWithUnpushedCommits() async throws {
-    let (work, review) = try await mergedWork()
+    let work = try await mergedTicket()
     try await git("commit", "--quiet", "--allow-empty", "-m", "Not pushed", in: work)
     let head = try await git("rev-parse", "HEAD", in: work)
 
     try await retire()
 
     #expect(try await git("rev-parse", "HEAD", in: work) == head)
-    #expect(!exists(review))
     #expect(
       kept == [
         "Kept: the worktree 1 of closed work. \(work.path) has commits that are not in the "

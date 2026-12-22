@@ -13,6 +13,12 @@ fileprivate extension HomeTemplate {
     return (repos, base)
   }
 
+  /// Fetches the branches, as an earlier tick did, so that the tick of the test has less to fetch.
+  private static func fetch(_ home: URL) async throws {
+    let clone = PearFolder(home: home).workersClone.path
+    try await GitRepos.git(["-C", clone, "fetch", "--quiet", "origin"])
+  }
+
   /// The worktree of ticket 1 at the pushed branch.
   private static func makeWorktree(_ home: URL) async throws {
     _ = try await WorktreeManager.local(PearFolder(home: home)).prepare(
@@ -26,6 +32,7 @@ fileprivate extension HomeTemplate {
     let (repos, _) = try await base(home)
     let head = try await repos.commit(writing: ["b.txt": "branch\n"], onto: "pear/1-a-ticket")
     let main = try await repos.commit(writing: ["c.txt": "main\n"], onto: "main")
+    try await fetch(home)
     return ["head": head, "main": main]
   }
 
@@ -35,8 +42,8 @@ fileprivate extension HomeTemplate {
     let commits = try await noConflict.copy(to: home)
     let remote = home.appending(path: "remote.git")
     let newer = try await GitRepos.commit(writing: ["d.txt": "newer\n"], onto: "main", in: remote)
+    try await fetch(home)
     let clone = PearFolder(home: home).workersClone.path
-    try await GitRepos.git(["-C", clone, "fetch", "--quiet", "origin"])
     let local = try await GitRepos.git(["-C", clone, "rev-parse", "refs/remotes/origin/main"])
     try #require(local == newer)
     return commits
@@ -47,6 +54,7 @@ fileprivate extension HomeTemplate {
     let (repos, _) = try await base(home)
     let head = try await repos.commit(writing: ["a.txt": "branch\n"], onto: "pear/1-a-ticket")
     let main = try await repos.commit(writing: ["a.txt": "main\n"], onto: "main")
+    try await fetch(home)
     return ["head": head, "main": main]
   }
 

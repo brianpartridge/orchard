@@ -165,33 +165,44 @@ actor HomeTemplate {
     return try await task.value
   }
 
-  /// Puts a copy of `remote.git`, the workers' clone and `worktrees` in `home`, in place of the
-  /// repos that `GitRepos` made there. Every other file in `home` stays.
+  /// Puts a copy of the remote, the clones, the worktrees and the quarantine of the template in
+  /// `home`, in place of what is there, such as the repos of `GitRepos`. Everything else in
+  /// `home` stays.
   func copy(to home: URL) async throws -> Commits {
     let template = try await prepare()
-    let source = PearFolder(home: template.home)
-    let target = PearFolder(home: home)
     let files = FileManager.default
-    try files.createDirectory(at: target.root, withIntermediateDirectories: true)
-    for (from, to) in [
-      (template.home.appending(path: "remote.git"), home.appending(path: "remote.git")),
-      (source.workersClone, target.workersClone),
-      (source.worktrees, target.worktrees),
-    ] where files.fileExists(atPath: from.path) {
+    func folders(_ home: URL) -> [URL] {
+      let folder = PearFolder(home: home)
+      return [
+        home.appending(path: "remote.git"), folder.mainClone, folder.workersClone, folder.worktrees,
+        folder.quarantine,
+      ]
+    }
+    try files.createDirectory(at: PearFolder(home: home).root, withIntermediateDirectories: true)
+    for (from, to) in zip(folders(template.home), folders(home)) where files.fileExists(atPath: from.path) {
       if files.fileExists(atPath: to.path) { try files.removeItem(at: to) }
       try files.copyItem(at: from, to: to)
     }
-    // git writes full paths in these files. The copies still name the template.
-    var texts = [target.workersClone.appending(path: ".git/config")]
-    if files.fileExists(atPath: target.worktrees.path) {
-      for name in try files.contentsOfDirectory(atPath: target.worktrees.path) {
-        texts.append(target.worktrees.appending(path: "\(name)/.git"))
-        texts.append(target.workersClone.appending(path: ".git/worktrees/\(name)/gitdir"))
-      }
-    }
-    for file in texts {
+
+    // git writes full paths in some files. The copies still name the template.
+    @discardableResult
+    func correct(_ file: URL) throws -> String {
       let text = try String(contentsOf: file, encoding: .utf8)
-      try Data(text.replacing(template.home.path, with: home.path).utf8).write(to: file)
+        .replacing(template.home.path, with: home.path)
+      try Data(text.utf8).write(to: file)
+      return text.trimmingCharacters(in: .newlines)
+    }
+    for clone in [PearFolder(home: home).mainClone, PearFolder(home: home).workersClone] {
+      let git = clone.appending(path: ".git")
+      guard files.fileExists(atPath: git.path) else { continue }
+      try correct(git.appending(path: "config"))
+      let worktrees = git.appending(path: "worktrees")
+      guard files.fileExists(atPath: worktrees.path) else { continue }
+      for name in try files.contentsOfDirectory(atPath: worktrees.path) {
+        // It holds the path of the `.git` file of the worktree, which names this folder.
+        let link = try correct(worktrees.appending(path: "\(name)/gitdir"))
+        try correct(URL(filePath: link))
+      }
     }
     return template.commits
   }
