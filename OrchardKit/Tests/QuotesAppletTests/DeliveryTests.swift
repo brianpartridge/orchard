@@ -7,6 +7,9 @@ import Testing
 
 @Suite struct DeliveryTests {
   let database: DatabaseQueue
+  /// One generator for the whole test, so a second insert would get a new id
+  /// and show as a second row.
+  let uuid = UUIDGenerator.incrementing
 
   init() throws {
     database = try migratedDatabase()
@@ -14,7 +17,7 @@ import Testing
 
   func save(_ date: String, scheduledAt: Date, quoteID: String) throws -> Delivery {
     try withDependencies {
-      $0.uuid = .incrementing
+      $0.uuid = uuid
     } operation: {
       try database.write { db in
         try Delivery.save(date: date, scheduledAt: scheduledAt, in: db) { quoteID }
@@ -97,20 +100,6 @@ import Testing
     let stored = try database.read { try Delivery.find(UUID(1)).fetchOne($0) }
     #expect(stored?.isFavorite == true)
     #expect(stored?.quoteID == "quote-1")
-  }
-
-  @Test func aDateWithTwoRowsUsesTheLowestID() throws {
-    let rows = [try delivery(2, "2026-12-11"), try delivery(1, "2026-12-11", isFavorite: true)]
-    try database.write { db in
-      try Delivery.insert { rows }.execute(db)
-    }
-
-    let saved = try save("2026-12-11", scheduledAt: try .utc("2026-12-11T09:00:00.000"), quoteID: "new")
-
-    #expect(saved.id == UUID(1))
-    #expect(saved.isFavorite)
-    let other = try database.read { try Delivery.find(UUID(2)).fetchOne($0) }
-    #expect(other == (try delivery(2, "2026-12-11")))
   }
 
   @Test func historyHidesFutureDays() throws {

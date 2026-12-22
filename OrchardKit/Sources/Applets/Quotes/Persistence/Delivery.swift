@@ -34,15 +34,14 @@ extension Delivery {
   ///
   /// A date that has a row keeps its id, its quote, its favourite and its
   /// opened time. Only `scheduledAt` changes. `quoteID` is called only for a
-  /// new date. When a date has more than one row, such as after a sync, the
-  /// row with the lowest id is the date's row, on every device.
+  /// new date.
   static func save(
     date: String,
     scheduledAt: Date,
     in db: Database,
     quoteID: () throws -> String
   ) throws -> Delivery {
-    if var existing = try Delivery.where({ $0.date.eq(date) }).order(by: \.id).fetchOne(db) {
+    if var existing = try Delivery.where({ $0.date.eq(date) }).fetchOne(db) {
       try Delivery.find(existing.id).update { $0.scheduledAt = scheduledAt }.execute(db)
       existing.scheduledAt = scheduledAt
       return existing

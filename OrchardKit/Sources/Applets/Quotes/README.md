@@ -41,7 +41,7 @@ The `deliveries` table has one row for each date, and follows CloudKit's rules (
 | `openedAt` | `TEXT` | `NULL` until the user first opens the quote |
 | `isFavorite` | `INTEGER` | Default 0 |
 
-CloudKit allows no `UNIQUE` constraint, so `Delivery.save(date:scheduledAt:in:quoteID:)` keeps one row for each date. In one transaction, it looks up the date. A date with a row keeps its quote, its favourite and its opened time, and gets the new `scheduledAt`. Only a new date asks for a quote. If a date has two rows, such as after a sync, the row with the lowest id is the date's row.
+CloudKit allows no `UNIQUE` constraint, so `Delivery.save(date:scheduledAt:in:quoteID:)` keeps one row for each date. In one transaction, it looks up the date. A date with a row keeps its quote, its favourite and its opened time, and gets the new `scheduledAt`. Only a new date asks for a quote.
 
 `Delivery.history(through:)` is the list of History: every date up to today, newest first. The rows of future days exist, because the notifications are scheduled ahead, and it leaves them out.
 
