@@ -50,6 +50,14 @@
       "parallelizable" : false,
       "target" : {
         "containerPath" : "container:OrchardKit",
+        "identifier" : "OrchardTestSupportTests",
+        "name" : "OrchardTestSupportTests"
+      }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:OrchardKit",
         "identifier" : "PlatformTests",
         "name" : "PlatformTests"
       }

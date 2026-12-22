@@ -77,7 +77,9 @@ let package = Package(
       dependencies: [
         "AppletKit",
         "DesignSystem",
+        "Platform",
         .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+        .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "URLRouting", package: "swift-url-routing"),
       ],
       path: "Sources/Applets/Counter",
@@ -86,7 +88,12 @@ let package = Package(
     ),
     .testTarget(
       name: "CounterAppletTests",
-      dependencies: ["CounterApplet"],
+      dependencies: [
+        "CounterApplet",
+        "OrchardTestSupport",
+        "Platform",
+        .product(name: "SQLiteData", package: "sqlite-data"),
+      ],
       swiftSettings: swiftSettings
     ),
     // SwiftUI only. It hides the differences between iOS, Mac Catalyst and macOS.
@@ -106,6 +113,14 @@ let package = Package(
         .product(name: "SQLiteData", package: "sqlite-data")
       ],
       path: "Tests/OrchardTestSupport",
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "OrchardTestSupportTests",
+      dependencies: [
+        "OrchardTestSupport",
+        .product(name: "SQLiteData", package: "sqlite-data"),
+      ],
       swiftSettings: swiftSettings
     ),
     .executableTarget(
