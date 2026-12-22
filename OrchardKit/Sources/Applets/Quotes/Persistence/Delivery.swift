@@ -4,9 +4,9 @@ import SQLiteData
 
 /// The quote of one date, a row of the `deliveries` table.
 ///
-/// There is one row for each date. CloudKit's rules allow no `UNIQUE`
-/// constraint, so ``save(date:scheduledAt:in:quoteID:)`` keeps it: it updates
-/// the row of a date that has one.
+/// There is one row for each date. CloudKit cannot enforce that across
+/// devices, so the schema does not say it. ``save(date:scheduledAt:in:quoteID:)``
+/// keeps it: it updates the row of a date that has one.
 @Table("deliveries")
 struct Delivery: Identifiable, Equatable, Sendable {
   let id: UUID
