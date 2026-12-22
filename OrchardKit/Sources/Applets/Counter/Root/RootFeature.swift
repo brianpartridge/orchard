@@ -55,7 +55,7 @@ import os
     case .new(let title?):
       let id = uuid()
       let now = now
-      return run { [database] in
+      return reportingAnUnlistedCounter { [database] in
         try await database.write { db in
           try Counter.add(id: id, title: title, now: now, in: db)
         }
@@ -63,7 +63,7 @@ import os
       }
 
     case .counter(let id):
-      return run { [database] in
+      return reportingAnUnlistedCounter { [database] in
         try await database.read { db in try Counter.isListed(id, in: db) }
       }
 
@@ -77,14 +77,16 @@ import os
 
   private func step(_ id: Counter.ID, by step: Int) -> Effect<Action> {
     let now = now
-    return run { [database] in
-      try await database.write { db in try Counter.step(id, by: step, now: now, in: db) }
+    return reportingAnUnlistedCounter { [database] in
+      try await database.write { db in try Counter.stepIfListed(id, by: step, now: now, in: db) }
     }
   }
 
-  /// Runs `link`, which returns whether the counter that it names is in the
-  /// list. When it is not, the shell shows "Link not recognised".
-  private func run(_ link: @escaping @Sendable () async throws -> Bool) -> Effect<Action> {
+  /// Runs `link`, which returns `true` when the counter that it names is in
+  /// the list. When it is not, the shell shows "Link not recognised".
+  private func reportingAnUnlistedCounter(
+    _ link: @escaping @Sendable () async throws -> Bool
+  ) -> Effect<Action> {
     .run { [appletContext] _ in
       if try await !link() {
         appletContext.reportUnrecognizedLink()

@@ -49,7 +49,7 @@ extension Counter {
   /// smallest number, a step that would pass it changes nothing.
   ///
   /// - Returns: Whether the counter is in the list. When it is not, nothing changes.
-  static func step(_ id: Counter.ID, by step: Int, now: Date, in db: Database) throws -> Bool {
+  static func stepIfListed(_ id: Counter.ID, by step: Int, now: Date, in db: Database) throws -> Bool {
     guard let count = try Counter.listed.where({ $0.id.eq(id) }).select(\.count).fetchOne(db) else {
       return false
     }
