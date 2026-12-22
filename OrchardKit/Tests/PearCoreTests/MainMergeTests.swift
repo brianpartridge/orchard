@@ -4,26 +4,99 @@ import Testing
 
 @testable import PearCore
 
+fileprivate extension HomeTemplate {
+  /// The repos with `a.txt` on `main` and on the branch of ticket 1.
+  private static func base(_ home: URL) async throws -> (repos: GitRepos, base: String) {
+    let repos = try await GitRepos(home: home, clone: PearFolder(home: home).workersClone)
+    let base = try await repos.commit(writing: ["a.txt": "base\n"], onto: "main")
+    try repos.push(base, to: "pear/1-a-ticket")
+    return (repos, base)
+  }
+
+  /// The worktree of ticket 1 at the pushed branch.
+  private static func makeWorktree(_ home: URL) async throws {
+    _ = try await WorktreeManager.local(PearFolder(home: home)).prepare(
+      request(.shepherd, "shepherd", sha: "aaa"),
+      branch: "pear/1-a-ticket"
+    )
+  }
+
+  /// The branch adds `b.txt`, and `main` adds `c.txt`. There is no worktree.
+  static let noConflict = HomeTemplate { home in
+    let (repos, _) = try await base(home)
+    let head = try await repos.commit(writing: ["b.txt": "branch\n"], onto: "pear/1-a-ticket")
+    let main = try await repos.commit(writing: ["c.txt": "main\n"], onto: "main")
+    return ["head": head, "main": main]
+  }
+
+  /// Like `noConflict`, and `main` moved on: it also adds `d.txt`. The local `origin/main` of the
+  /// clone has that newer commit.
+  static let newerMain = HomeTemplate { home in
+    let commits = try await noConflict.copy(to: home)
+    let remote = home.appending(path: "remote.git")
+    let newer = try await GitRepos.commit(writing: ["d.txt": "newer\n"], onto: "main", in: remote)
+    let clone = PearFolder(home: home).workersClone.path
+    try await GitRepos.git(["-C", clone, "fetch", "--quiet", "origin"])
+    let local = try await GitRepos.git(["-C", clone, "rev-parse", "refs/remotes/origin/main"])
+    try #require(local == newer)
+    return commits
+  }
+
+  /// The branch and `main` both change `a.txt`. There is no worktree.
+  static let conflict = HomeTemplate { home in
+    let (repos, _) = try await base(home)
+    let head = try await repos.commit(writing: ["a.txt": "branch\n"], onto: "pear/1-a-ticket")
+    let main = try await repos.commit(writing: ["a.txt": "main\n"], onto: "main")
+    return ["head": head, "main": main]
+  }
+
+  /// Like `conflict`, with the worktree of ticket 1.
+  static let conflictWork = HomeTemplate { home in
+    let commits = try await conflict.copy(to: home)
+    try await makeWorktree(home)
+    return commits
+  }
+
+  /// The branch adds `b.txt`, `main` has nothing new, and there is the worktree of ticket 1.
+  static let work = HomeTemplate { home in
+    let (repos, base) = try await base(home)
+    let head = try await repos.commit(writing: ["b.txt": "branch\n"], onto: "pear/1-a-ticket")
+    try await makeWorktree(home)
+    return ["head": head, "main": base]
+  }
+}
+
 /// pear merges `main` into the worktree of a ticket before a shepherd starts for a PR with a
 /// conflict. These use real `git`, with a folder on this Mac as the remote, where the commits
 /// of GitHub appear as if another clone pushed them. Every other command gets an empty reply.
-@Suite(.gitTemplate) struct MainMergeTests {
+@Suite(
+  .gitTemplate,
+  .prepared(
+    .noConflict,
+    .newerMain,
+    .conflict,
+    .conflictWork,
+    .work
+  )
+)
+struct MainMergeTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
-  private let repos: GitRepos
-  /// The commit with `a.txt`, on `main` and on the branch.
-  private let base: String
   private let branch = "pear/1-a-ticket"
   private let output = Output()
 
   init() async throws {
     home = try TemporaryFolder()
     folder = PearFolder(home: home.url)
-    repos = try await GitRepos(home: home.url, clone: folder.workersClone)
-    base = try await repos.commit(writing: ["a.txt": "base\n"], onto: "main")
-    try repos.push(base, to: branch)
     // Without the file, the tick acts as in mode stop.
     try folder.save(.running)
+  }
+
+  /// Puts a copy of the template in the home of the test.
+  /// - Returns: The head of the branch, and the commit of `main`.
+  private func start(from template: HomeTemplate) async throws -> (head: String, main: String) {
+    let commits = try await template.copy(to: home.url)
+    return (try #require(commits["head"]), try #require(commits["main"]))
   }
 
   @discardableResult
@@ -36,18 +109,17 @@ import Testing
   /// - Returns: The commit.
   @discardableResult
   private func push(_ file: String, _ text: String, onto branch: String) async throws -> String {
-    try await repos.commit(writing: [file: text], onto: branch)
+    try await GitRepos.commit(
+      writing: [file: text],
+      onto: branch,
+      in: home.url.appending(path: "remote.git")
+    )
   }
 
   private var worktree: URL { folder.worktrees.appending(path: "1") }
 
   private var manager: WorktreeManager {
-    WorktreeManager(
-      folder: folder,
-      runner: CommandRunner { command in
-        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.local.run(command)
-      }
-    )
+    .local(folder)
   }
 
   private var shepherd: WorkerRequest { request(.shepherd, "shepherd", sha: "aaa") }
@@ -95,31 +167,23 @@ import Testing
   }
 
   @Test func mergesTheCommitFromGitHub() async throws {
-    let head = try await push("b.txt", "branch\n", onto: branch)
-    let read = try await push("c.txt", "main\n", onto: "main")
-    // `main` moves on after the snapshot, and the local `origin/main` has the newer commit.
-    let newer = try await push("d.txt", "newer\n", onto: "main")
-    try await git("fetch", "--quiet", "origin", in: folder.workersClone)
-    #expect(try await git("rev-parse", "refs/remotes/origin/main", in: folder.workersClone) == newer)
+    // `main` moved on after the snapshot, and the local `origin/main` has the newer commit.
+    let (head, read) = try await start(from: .newerMain)
 
     try await tick(main: read).run()
 
-    #expect(try await git("rev-parse", "HEAD^1", in: worktree) == head)
-    #expect(try await git("rev-parse", "HEAD^2", in: worktree) == read)
-    #expect(!FileManager.default.fileExists(atPath: worktree.appending(path: "d.txt").path))
     #expect(
-      try await git("log", "-1", "--format=%an <%ae>", in: worktree)
-        == "pear-robot <368086097+pear-robot@users.noreply.github.com>"
+      try await git("log", "-1", "--format=%P%n%an <%ae>", in: worktree)
+        == "\(head) \(read)\npear-robot <368086097+pear-robot@users.noreply.github.com>"
     )
+    #expect(!FileManager.default.fileExists(atPath: worktree.appending(path: "d.txt").path))
   }
 
   @Test func leavesConflictMarkersForTheShepherd() async throws {
-    try await push("a.txt", "branch\n", onto: branch)
-    let main = try await push("a.txt", "main\n", onto: "main")
+    let (_, main) = try await start(from: .conflict)
 
     try await tick(main: main).run()
 
-    #expect(try await isMerging())
     #expect(try await git("rev-parse", "MERGE_HEAD", in: worktree) == main)
     #expect(try text("a.txt").contains("<<<<<<<"))
     #expect(output.lines.contains("start 1-shepherd-19700101T000900Z"))
@@ -132,15 +196,13 @@ import Testing
   }
 
   @Test func commitsAMergeWithoutConflicts() async throws {
-    let head = try await push("b.txt", "branch\n", onto: branch)
-    let main = try await push("c.txt", "main\n", onto: "main")
+    let (head, main) = try await start(from: .noConflict)
 
     try await tick(main: main).run()
 
     #expect(try await !isMerging())
     #expect(try await git("status", "--porcelain", "--untracked-files=all", in: worktree) == "")
-    #expect(try await git("rev-parse", "HEAD^1", in: worktree) == head)
-    #expect(try await git("rev-parse", "HEAD^2", in: worktree) == main)
+    #expect(try await git("log", "-1", "--format=%P", in: worktree) == "\(head) \(main)")
     #expect(output.lines.contains("start 1-shepherd-19700101T000900Z"))
     #expect(
       try record.prompt.hasSuffix(
@@ -151,10 +213,7 @@ import Testing
   }
 
   @Test func refusesAWorktreeWithChanges() async throws {
-    try await push("a.txt", "branch\n", onto: branch)
-    let main = try await push("a.txt", "main\n", onto: "main")
-    _ = try await manager.prepare(shepherd, branch: branch)
-    let head = try await git("rev-parse", "HEAD", in: worktree)
+    let (head, main) = try await start(from: .conflictWork)
     try Data("notes\n".utf8).write(to: worktree.appending(path: "notes.txt"))
 
     try await tick(main: main).run()
@@ -168,12 +227,20 @@ import Testing
     #expect(try text("notes.txt") == "notes\n")
   }
 
-  /// A worker can set these bits in the index of its worktree. git status then hides the change.
-  @Test(arguments: ["--skip-worktree", "--assume-unchanged"])
-  func refusesAWorktreeThatHidesChanges(bit: String) async throws {
+  // A worker can set these bits in the index of its worktree. git status then hides the change.
+  // Two tests, not one with two arguments: the results give one time for all the cases of a test.
+
+  @Test func refusesAWorktreeWithAChangeThatSkipWorktreeHides() async throws {
+    try await refusesAWorktreeThatHidesChanges(bit: "--skip-worktree")
+  }
+
+  @Test func refusesAWorktreeWithAChangeThatAssumeUnchangedHides() async throws {
+    try await refusesAWorktreeThatHidesChanges(bit: "--assume-unchanged")
+  }
+
+  private func refusesAWorktreeThatHidesChanges(bit: String) async throws {
+    let (head, _) = try await start(from: .work)
     let main = try await push("c.txt", "main\n", onto: "main")
-    _ = try await manager.prepare(shepherd, branch: branch)
-    let head = try await git("rev-parse", "HEAD", in: worktree)
     try Data("changed\n".utf8).write(to: worktree.appending(path: "a.txt"))
     try await git("update-index", bit, "a.txt", in: worktree)
 
@@ -188,10 +255,7 @@ import Testing
   /// The dispatcher starts no shepherd while a run of the ticket lives, so this asks the
   /// worktree manager itself.
   @Test func refusesAWorktreeWithALiveRun() async throws {
-    try await push("a.txt", "branch\n", onto: branch)
-    let main = try await push("a.txt", "main\n", onto: "main")
-    _ = try await manager.prepare(shepherd, branch: branch)
-    let head = try await git("rev-parse", "HEAD", in: worktree)
+    let (head, main) = try await start(from: .conflictWork)
     let store = RunStore(folder: folder.runs)
     try store.save(
       RunRecord(
@@ -217,9 +281,7 @@ import Testing
   }
 
   @Test func refusesAWorktreeWithAMergeInProgress() async throws {
-    try await push("a.txt", "branch\n", onto: branch)
-    let main = try await push("a.txt", "main\n", onto: "main")
-    _ = try await manager.prepare(shepherd, branch: branch)
+    let (_, main) = try await start(from: .conflictWork)
     #expect(try await manager.mergeMain(main, into: worktree) == .conflicts)
     let conflict = try text("a.txt")
 
@@ -268,10 +330,9 @@ import Testing
     mine: String,
     ignored: String
   ) async throws {
-    let head = try await push("b.txt", "branch\n", onto: branch)
+    let (head, _) = try await start(from: .work)
     let main = try await push(added, "theirs\n", onto: "main")
     try Data("\(pattern)\n".utf8).write(to: folder.workersClone.appending(path: ".git/info/exclude"))
-    _ = try await manager.prepare(shepherd, branch: branch)
     let file = worktree.appending(path: mine)
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(),
@@ -290,10 +351,9 @@ import Testing
 
   /// A build product that `main` does not touch does not stop the merge.
   @Test func mergesBesideAnIgnoredFile() async throws {
-    let head = try await push("b.txt", "branch\n", onto: branch)
+    let (head, _) = try await start(from: .work)
     let main = try await push("c.txt", "main\n", onto: "main")
     try Data(".build/\n".utf8).write(to: folder.workersClone.appending(path: ".git/info/exclude"))
-    _ = try await manager.prepare(shepherd, branch: branch)
     try FileManager.default.createDirectory(
       at: worktree.appending(path: ".build"),
       withIntermediateDirectories: true
@@ -306,14 +366,14 @@ import Testing
   }
 
   @Test func saysWhenTheBranchHasMainAlready() async throws {
-    _ = try await manager.prepare(shepherd, branch: branch)
+    let (head, main) = try await start(from: .work)
 
-    #expect(try await manager.mergeMain(base, into: worktree) == .upToDate)
-    #expect(try await git("rev-parse", "HEAD", in: worktree) == base)
+    #expect(try await manager.mergeMain(main, into: worktree) == .upToDate)
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == head)
   }
 
   @Test func refusesATextThatIsNotACommit() async throws {
-    _ = try await manager.prepare(shepherd, branch: branch)
+    _ = try await start(from: .work)
 
     await #expect(throws: WorktreeManager.Problem.notACommitOfMain("--abort")) {
       try await manager.mergeMain("--abort", into: worktree)
@@ -321,10 +381,7 @@ import Testing
   }
 
   @Test func aDryRunMergesNothing() async throws {
-    try await push("a.txt", "branch\n", onto: branch)
-    let main = try await push("a.txt", "main\n", onto: "main")
-    _ = try await manager.prepare(shepherd, branch: branch)
-    let head = try await git("rev-parse", "HEAD", in: worktree)
+    let (head, main) = try await start(from: .conflictWork)
 
     try await tick(main: main).run(isDryRun: true)
 

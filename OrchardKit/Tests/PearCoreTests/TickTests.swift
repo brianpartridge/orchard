@@ -4,9 +4,20 @@ import Testing
 
 @testable import PearCore
 
+fileprivate extension HomeTemplate {
+  /// The worktree of ticket 1, whose branch is on the remote.
+  static let workOfTicket1 = HomeTemplate { home in
+    let folder = PearFolder(home: home)
+    let branch = "pear/1-a-ticket"
+    _ = try await GitRepos(home: home, clone: folder.workersClone, branches: [branch])
+    _ = try await WorktreeManager.local(folder).prepare(request(.implementer, "1"), branch: branch)
+    return [:]
+  }
+}
+
 /// These use real `git`, with a folder on this Mac as the remote. Every other command
 /// gets a fixed reply.
-@Suite(.gitTemplate) struct TickTests {
+@Suite(.gitTemplate, .prepared(.workOfTicket1)) struct TickTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
   private let calls = Calls()
@@ -43,12 +54,7 @@ import Testing
 
   /// Makes worktrees with real `git`, like the tick does.
   private var manager: WorktreeManager {
-    WorktreeManager(
-      folder: folder,
-      runner: CommandRunner { command in
-        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.local.run(command)
-      }
-    )
+    .local(folder)
   }
 
   /// - Parameters:
@@ -410,14 +416,26 @@ import Testing
     )
   }
 
-  @Test(
-    arguments: [
-      (end: 9, newerRun: false, ignores: false),
-      (end: 20, newerRun: true, ignores: false),
-      (end: 20, newerRun: false, ignores: true),
-    ]
-  )
-  func startsAgainAfterTheUsageLimit(end: Int, newerRun: Bool, ignores: Bool) async throws {
+  // Three tests, not one with three arguments: the results give one time for all the cases of a
+  // test, and each case makes a worktree.
+
+  @Test func startsAgainWhenTheUsageLimitEnds() async throws {
+    try await startsAgainAfterTheUsageLimit(end: 9)
+  }
+
+  @Test func startsAgainWhenANewerRunWentOn() async throws {
+    try await startsAgainAfterTheUsageLimit(end: 20, newerRun: true)
+  }
+
+  @Test func startsAgainAtTheUsageLimitWhenToldTo() async throws {
+    try await startsAgainAfterTheUsageLimit(end: 20, ignores: true)
+  }
+
+  private func startsAgainAfterTheUsageLimit(
+    end: Int,
+    newerRun: Bool = false,
+    ignores: Bool = false
+  ) async throws {
     try save(request(.implementer, "1"), id: "1") { $0.usageLimitEndsAt = minute(end) }
     if newerRun { try save(request(.critic, "critic", ticket: 2), id: "2") { $0.startedAt = minute(2) } }
 
@@ -454,14 +472,25 @@ import Testing
     )
   }
 
-  @Test(
-    arguments: [
-      (utilization: 0.89, resetsAt: 30, ignores: false),
-      (utilization: 0.95, resetsAt: 9, ignores: false),
-      (utilization: 0.95, resetsAt: 30, ignores: true),
-    ]
-  )
-  func startsWhenTheReserveIsFree(utilization: Double, resetsAt: Int, ignores: Bool) async throws {
+  // Three tests, for the same reason as above.
+
+  @Test func startsBelowTheReserve() async throws {
+    try await startsWhenTheReserveIsFree(utilization: 0.89, resetsAt: 30)
+  }
+
+  @Test func startsWhenTheWindowOfTheReserveEnded() async throws {
+    try await startsWhenTheReserveIsFree(utilization: 0.95, resetsAt: 9)
+  }
+
+  @Test func startsInTheReserveWhenToldTo() async throws {
+    try await startsWhenTheReserveIsFree(utilization: 0.95, resetsAt: 30, ignores: true)
+  }
+
+  private func startsWhenTheReserveIsFree(
+    utilization: Double,
+    resetsAt: Int,
+    ignores: Bool = false
+  ) async throws {
     try save(request(.critic, "critic", ticket: 2), id: "2") {
       $0.usage = used(utilization, resetsAt: resetsAt)
       $0.endedAt = minute(3)
@@ -1269,7 +1298,8 @@ import Testing
 
   /// A worktree of ticket 1 with a file that nobody committed, and a run that pear stopped.
   private func stoppedWorker() async throws -> URL {
-    let worktree = try await manager.prepare(request(.implementer, "1"), branch: "pear/1-a-ticket")
+    _ = try await HomeTemplate.workOfTicket1.copy(to: home.url)
+    let worktree = folder.worktrees.appending(path: "1")
     try Data("work".utf8).write(to: worktree.appending(path: "work.txt"))
     try save(request(.implementer, "1")) {
       $0.worktree = worktree.path

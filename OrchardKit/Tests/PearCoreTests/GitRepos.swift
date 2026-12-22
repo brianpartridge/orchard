@@ -64,6 +64,15 @@ struct GitRepos {
   /// - Returns: The commit.
   @discardableResult
   func commit(writing files: [String: String], onto branch: String) async throws -> String {
+    try await Self.commit(writing: files, onto: branch, in: remote)
+  }
+
+  @discardableResult
+  static func commit(
+    writing files: [String: String],
+    onto branch: String,
+    in remote: URL
+  ) async throws -> String {
     func data(_ text: String) -> String { "data \(text.utf8.count)\n\(text)\n" }
     var stream = "commit refs/heads/\(branch)\nmark :1\ncommitter T <t@example.com> 0 +0000\n"
     stream += data("Change \(files.keys.sorted().joined(separator: ", ")) on \(branch)")
@@ -132,8 +141,95 @@ extension Trait where Self == GitTemplateTrait {
   static var gitTemplate: Self { Self() }
 }
 
+/// A home folder with repos and worktrees that many tests of a suite start from. The suite trait
+/// `.prepared` makes it once, with real `git` and the real `WorktreeManager`, and each test gets
+/// a copy of its own. So a test pays only for the commands that it is about.
+actor HomeTemplate {
+  /// The commits that the tests of the template name.
+  typealias Commits = [String: String]
+
+  private let make: @Sendable (_ home: URL) async throws -> Commits
+  private var made: Task<(home: URL, commits: Commits), any Error>?
+
+  init(_ make: @escaping @Sendable (_ home: URL) async throws -> Commits) { self.make = make }
+
+  @discardableResult
+  func prepare() async throws -> (home: URL, commits: Commits) {
+    let task =
+      made
+      ?? Task { [make] in
+        let home = try Template.folder()
+        return (home, try await make(home))
+      }
+    made = task
+    return try await task.value
+  }
+
+  /// Puts a copy of `remote.git`, the workers' clone and `worktrees` in `home`, in place of the
+  /// repos that `GitRepos` made there. Every other file in `home` stays.
+  func copy(to home: URL) async throws -> Commits {
+    let template = try await prepare()
+    let source = PearFolder(home: template.home)
+    let target = PearFolder(home: home)
+    let files = FileManager.default
+    try files.createDirectory(at: target.root, withIntermediateDirectories: true)
+    for (from, to) in [
+      (template.home.appending(path: "remote.git"), home.appending(path: "remote.git")),
+      (source.workersClone, target.workersClone),
+      (source.worktrees, target.worktrees),
+    ] where files.fileExists(atPath: from.path) {
+      if files.fileExists(atPath: to.path) { try files.removeItem(at: to) }
+      try files.copyItem(at: from, to: to)
+    }
+    // git writes full paths in these files. The copies still name the template.
+    var texts = [target.workersClone.appending(path: ".git/config")]
+    if files.fileExists(atPath: target.worktrees.path) {
+      for name in try files.contentsOfDirectory(atPath: target.worktrees.path) {
+        texts.append(target.worktrees.appending(path: "\(name)/.git"))
+        texts.append(target.workersClone.appending(path: ".git/worktrees/\(name)/gitdir"))
+      }
+    }
+    for file in texts {
+      let text = try String(contentsOf: file, encoding: .utf8)
+      try Data(text.replacing(template.home.path, with: home.path).utf8).write(to: file)
+    }
+    return template.commits
+  }
+}
+
+/// Makes each home template before the first test of the suite starts, for the reason that
+/// `GitTemplateTrait` gives.
+struct HomeTemplateTrait: SuiteTrait, TestScoping {
+  let templates: [HomeTemplate]
+
+  func provideScope(
+    for test: Test,
+    testCase: Test.Case?,
+    performing function: @Sendable () async throws -> Void
+  ) async throws {
+    for template in templates { try await template.prepare() }
+    try await function()
+  }
+}
+
+extension Trait where Self == HomeTemplateTrait {
+  static func prepared(_ templates: HomeTemplate...) -> Self { Self(templates: templates) }
+}
+
+extension WorktreeManager {
+  /// Makes worktrees with real `git`, and changes nothing in Time Machine.
+  static func local(_ folder: PearFolder) -> WorktreeManager {
+    WorktreeManager(
+      folder: folder,
+      runner: CommandRunner { command in
+        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.local.run(command)
+      }
+    )
+  }
+}
+
 /// The repos that each test copies. They stay in the temporary folder after the tests, as
-/// one small folder for each test run, because nothing runs after the last test.
+/// a few small folders for each test run, because nothing runs after the last test.
 private actor Template {
   static let shared = Template()
 
@@ -166,22 +262,36 @@ private actor Template {
     return try await task.value
   }
 
-  /// With as few processes as it can: the first suite with `.gitTemplate` waits for them.
-  private static func make() async throws -> Repos {
+  /// A new folder for one template.
+  static func folder() throws -> URL {
+    // The path of the temporary folder has a link in it, and pear refuses links.
     guard let root = realpath(FileManager.default.temporaryDirectory.path, nil) else {
       throw POSIXError(.ENOENT)
     }
     defer { free(root) }
-    let name = "pear-tests-template-\(UUID().uuidString)"
-    let folder = URL(filePath: String(cString: root)).appending(path: name)
+    let folder = URL(filePath: String(cString: root)).appending(
+      path: "pear-tests-template-\(UUID().uuidString)"
+    )
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
+  }
+
+  /// With as few processes as it can: the first suite with `.gitTemplate` waits for them.
+  private static func make() async throws -> Repos {
+    let folder = try folder()
     let remote = folder.appending(path: "remote.git")
     let clone = folder.appending(path: "clone")
-    try await GitRepos.git(["init", "--quiet", "--bare", "--initial-branch=main", remote.path])
+    try await GitRepos.git(["init", "--quiet", "--bare", "--template=", "--initial-branch=main", remote.path])
     try append("[receive]\n\tautoGC = false\n", to: remote.appending(path: "config"))
     let first = try await GitRepos.commit("First", after: nil, in: remote.path)
     try Data("\(first)\n".utf8).write(to: remote.appending(path: "refs/heads/main"))
-    try await GitRepos.git(["clone", "--quiet", remote.path, clone.path])
+    try await GitRepos.git(["clone", "--quiet", "--template=", remote.path, clone.path])
     try append("[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n", to: clone.appending(path: ".git/config"))
+    // Without git's own template, each copy has 16 sample files less. Tests write in `info`.
+    try FileManager.default.createDirectory(
+      at: clone.appending(path: ".git/info"),
+      withIntermediateDirectories: true
+    )
     // After the clone, which copies every object of a remote on this Mac.
     let work = try await GitRepos.commit("The work", after: first, in: remote.path)
     return Repos(remote: remote, clone: clone, first: first, work: work)
