@@ -188,10 +188,11 @@ private struct Planner {
 
   /// A tick can start seconds after a worker ends, and GitHub can show its last push or label
   /// later. Then a run that did its job looks unfinished, so a later tick judges it before it
-  /// counts against a limit. A late write never makes an unfinished run look finished.
+  /// counts against a limit. A late write never makes an unfinished run look finished. It
+  /// counts from the time the tick read GitHub, not from the plan, which can be much later.
   func mayBeLate(_ outcome: Run.Outcome, _ run: Run) -> Bool {
     guard outcome == .unfinished, let endedAt = run.endedAt else { return false }
-    return now.timeIntervalSince(endedAt) < config.gitHubDelay
+    return (snapshot.readAt ?? now).timeIntervalSince(endedAt) < config.gitHubDelay
   }
 
   /// Nothing when the snapshot does not show enough to judge the run.

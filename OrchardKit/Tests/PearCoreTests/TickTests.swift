@@ -801,6 +801,24 @@ fileprivate extension HomeTemplate {
     )
   }
 
+  /// The steps after the snapshot can take a long time. The wait counts from the read of GitHub.
+  @Test func waitsForGitHubFromTheTimeItWasRead() async throws {
+    try saveSettings { $0.mode = .pause }
+    try save(request(.implementer, "1", ticket: 2), id: "ended") { $0.endedAt = minute(9) - 30 }
+    let clock = Mutex(minute(9))
+    var tick = tick([claimedTicket(2)])
+    let snapshot = tick.snapshot
+    tick.snapshot = { token in
+      defer { clock.withLock { $0 = minute(10) } }
+      return try await snapshot(token)
+    }
+    tick.now = { clock.withLock { $0 } }
+
+    try await tick.run()
+
+    #expect(try store.load(id: "ended").outcome == nil)
+  }
+
   @Test func pauseLetsARunningWorkerFinish() async throws {
     try saveSettings { $0.mode = .pause }
     let lock = try liveWorker()

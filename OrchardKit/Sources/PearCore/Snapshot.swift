@@ -23,6 +23,10 @@ public struct Snapshot: Equatable, Sendable {
   /// reviews of Copilot after the snapshot, so a newer review can come without its threads.
   /// Nothing when every review is older than the threads.
   public var threadsReadAt: Date?
+  /// When this Mac started to read the snapshot, by its own clock. The steps after the snapshot
+  /// can take many seconds, so the time of the plan can be much later. Nothing in a snapshot
+  /// that no tick read: the plan then uses its own time.
+  public var readAt: Date?
   /// The open ideas of the inbox repo, oldest first.
   public var ideas: [Idea] = []
   /// The inbox repo has more open ideas than `ideas`. This is not in `truncated`, because the

@@ -169,9 +169,11 @@ public struct Tick: Sendable {
     let (records, savedRuns) = try await readRuns()
     var runs = savedRuns
     // Before the snapshot, and with the time that the clock of this Mac can be ahead of GitHub's.
-    let threadsReadAt = now().addingTimeInterval(-config.clockSkew)
+    let readAt = now()
+    let threadsReadAt = readAt.addingTimeInterval(-config.clockSkew)
     var snapshot = try await snapshot(token)
     snapshot.threadsReadAt = threadsReadAt
+    snapshot.readAt = readAt
     // Only `run` reads the requests and the disk. In the other modes a failure there must not
     // keep the tick from stopping the workers and writing the status.
     var copilotRequests: [CopilotRequest] = []
