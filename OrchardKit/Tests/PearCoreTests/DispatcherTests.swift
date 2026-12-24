@@ -492,7 +492,12 @@ import Testing
 
     #expect(planWithOneWorker(tickets, [waitingForCI()], runs: [secondImplementer]) == [])
     #expect(
-      planWithOneWorker(tickets, [waitingForCopilot()], runs: [secondImplementer], requests: [copilotRequest()])
+      planWithOneWorker(
+        tickets,
+        [waitingForCopilot()],
+        runs: [secondImplementer],
+        requests: [copilotRequest()]
+      )
         == []
     )
     #expect(
@@ -509,7 +514,9 @@ import Testing
     let sameModule = readyTicket(2) { $0.body.sections[.modules] = "shell" }
 
     #expect(planWithOneWorker([waiting, sameModule], [waitingForCI()]) == [])
-    #expect(planWithOneWorker([waiting, sameModule, readyTicket(3)], [waitingForCI()]) == claim(3, worker: "1"))
+    #expect(
+      planWithOneWorker([waiting, sameModule, readyTicket(3)], [waitingForCI()]) == claim(3, worker: "1")
+    )
   }
 
   // MARK: An answer on the PR
