@@ -5,8 +5,8 @@ import Testing
 
 /// pear turns on auto-merge as soon as the PR reviewer passed the head commit and no thread is
 /// open. GitHub then waits for the required checks, the resolved conversations and the owner.
-/// A PR that only waits, for CI, for Copilot or for the owner, holds no place. It also counts an
-/// answer of the owner on the PR.
+/// A PR that only waits, for CI, for Copilot or for the owner, holds no place. pear also counts
+/// an answer of the owner on the PR.
 @Suite struct DispatcherTests {
   private let ticket = claimedTicket(1) { $0.status = .inReview }
 
@@ -499,6 +499,12 @@ import Testing
         requests: [copilotRequest()]
       )
         == []
+    )
+    // Asking Copilot needs no worker, so it does not wait for a place.
+    #expect(
+      planWithOneWorker(tickets, [unreviewedPullRequest()], runs: [secondImplementer]) == [
+        .requestCopilotReview(pullRequest: 100, sha: "aaa")
+      ]
     )
     #expect(
       planWithOneWorker([ticket, readyTicket(2), readyTicket(3)], [waitingForCI()]) == claim(2, worker: "1")

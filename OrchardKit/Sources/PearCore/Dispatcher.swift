@@ -69,7 +69,8 @@ private struct Planner {
   /// The workers that live now, and the ones that this plan starts.
   var live: [WorkerRequest]
   var actions: [Action] = []
-  /// The tickets that pear works on now, each by the number of its PR if it has one.
+  /// The tickets that hold a place: a live worker, a worker that this plan starts, or a ready
+  /// ticket that this plan claims, each by the number of its PR if it has one.
   var working: Set<Int>
   /// The ready tickets that this plan claims.
   var claimed: Set<Int> = []
