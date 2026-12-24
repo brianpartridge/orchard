@@ -487,6 +487,70 @@ import Testing
     )
   }
 
+  /// The recorded log has two `result` events of one `claude`: it went on when the reviewer ended.
+  /// The cost and the tokens of the second count from the start, and the turns do not.
+  @Test func recordsTheCostOfTheRun() async throws {
+    _ = try save(.implementer)
+
+    try await supervisor(claude: "cat \"\(try Self.fixture("run-cost").path)\"").run(id: "run")
+
+    #expect(
+      try store.load(id: "run").cost
+        == RunCost(
+          costUSD: 2.5722706000000002,
+          turns: 77,
+          inputTokens: 29_992,
+          outputTokens: 54_530,
+          cacheReadInputTokens: 3_571_160,
+          cacheCreationInputTokens: 123_580,
+          attempts: 1
+        )
+    )
+  }
+
+  /// Fable refused, so Opus did the work. Both tries count.
+  @Test func addsTheCostOfEachTry() async throws {
+    _ = try save(.critic, isHighRisk: true)
+
+    try await supervisor(
+      claude: """
+        case "$*" in *"--model fable"*) cat "\(try Self.fixture("fable-refusal").path)"; exit 1 ;; esac
+        cat "\(try Self.fixture("run-cost").path)"
+        """
+    ).run(id: "run")
+
+    let ended = try store.load(id: "run")
+    #expect(ended.usedFallbackModel)
+    #expect(
+      ended.cost
+        == RunCost(
+          costUSD: 2.5722706000000002,
+          turns: 78,
+          inputTokens: 29_992,
+          outputTokens: 54_530,
+          cacheReadInputTokens: 3_571_160,
+          cacheCreationInputTokens: 123_580,
+          attempts: 2
+        )
+    )
+  }
+
+  /// As when pear stopped the worker before it ended.
+  @Test func aRunWithoutAResultHasNoCost() async throws {
+    _ = try save(.implementer)
+
+    try await supervisor(
+      claude: """
+        echo '{"type":"assistant","message":{"content":[{"type":"tool_use"}]}}'
+        kill -TERM $$
+        """
+    ).run(id: "run")
+
+    let ended = try store.load(id: "run")
+    #expect(ended.exitCode == 128 + SIGTERM)
+    #expect(ended.cost == nil)
+  }
+
   @Test func releasesItsLockOnExit() async throws {
     _ = try save()
     try home.gate()

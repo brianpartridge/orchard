@@ -118,7 +118,8 @@ public struct StatusReport: Sendable {
       endedAt: record.endedAt,
       outcome: outcome,
       model: LogTail.model(in: folder.log(of: record)),
-      stopped: try store.loadStop(id: record.id)?.reason
+      stopped: try store.loadStop(id: record.id)?.reason,
+      cost: record.cost
     )
   }
 
