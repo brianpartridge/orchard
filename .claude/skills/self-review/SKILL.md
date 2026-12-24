@@ -35,7 +35,7 @@ The reviewer answers the agent that started it. It posts nothing.
 - First a verdict line: "Pass" or "Fail: 1 blocker, 2 majors".
 - Then the findings, grouped by severity. Each one has the file, the line, the problem in one sentence and a concrete fix.
 
-The critic posts its findings on the PR, as its agent file says.
+The critic posts nothing either. It ends with a `pear-verdict` block, as its agent file says, and `pear` posts its findings and sets `pear/pr-review`.
 
 ## Later reviews
 

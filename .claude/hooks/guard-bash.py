@@ -29,9 +29,6 @@ from dataclasses import dataclass, field
 
 TRASH_HINT = "Use Scripts/pear-trash <path> to move it into ~/Development/pear/quarantine instead."
 
-# Commit statuses the agents post; each belongs to one role.
-STATUS_CONTEXT = "pear/pr-review"
-
 # Labels only Brian applies. A prefix ending in ":" matches the whole family.
 BRIAN_ONLY_LABELS = ("approved:", "testflight")
 
@@ -263,12 +260,7 @@ def check_gh(args: list[str]) -> None:
         if method_delete:
             block("DELETE calls to the GitHub API are not allowed.")
         if any("/statuses/" in arg for arg in args):
-            if os.environ.get("PEAR_ROLE") != "critic":
-                block("Only the critic posts commit statuses.")
-            # Without a context, GitHub gives the status the name "default".
-            contexts = [arg.partition("context=")[2] for arg in args if "context=" in arg]
-            if contexts != [STATUS_CONTEXT]:
-                block(f"The critic posts only {STATUS_CONTEXT}.")
+            block("Only pear sets commit statuses, such as pear/pr-review. The critic ends with its verdict.")
 
 
 def check_words(words: list[str]) -> None:
