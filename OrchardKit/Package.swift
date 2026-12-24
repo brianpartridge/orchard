@@ -171,6 +171,7 @@ let package = Package(
       ],
       path: "Sources/Applets/Quotes",
       exclude: ["README.md"],
+      resources: [.process("Resources")],
       swiftSettings: swiftSettings
     ),
     .testTarget(

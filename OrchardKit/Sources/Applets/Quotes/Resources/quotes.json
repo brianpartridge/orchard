@@ -1,0 +1,986 @@
+[
+  {
+    "id": "austen-persuasion-01",
+    "text": "We none of us expect to be in smooth water all our days.",
+    "author": "Jane Austen",
+    "work": "Persuasion",
+    "year": 1817,
+    "source": "https://www.gutenberg.org/ebooks/105.html.images"
+  },
+  {
+    "id": "austen-persuasion-02",
+    "text": "My idea of good company, Mr Elliot, is the company of clever, well-informed people, who have a great deal of conversation; that is what I call good company.",
+    "author": "Jane Austen",
+    "work": "Persuasion",
+    "year": 1817,
+    "source": "https://www.gutenberg.org/ebooks/105.html.images"
+  },
+  {
+    "id": "austen-pride-01",
+    "text": "Think only of the past as its remembrance gives you pleasure.",
+    "author": "Jane Austen",
+    "work": "Pride and Prejudice",
+    "year": 1813,
+    "source": "https://www.gutenberg.org/ebooks/1342.html.images"
+  },
+  {
+    "id": "austen-pride-02",
+    "text": "There is a stubbornness about me that never can bear to be frightened at the will of others. My courage always rises with every attempt to intimidate me.",
+    "author": "Jane Austen",
+    "work": "Pride and Prejudice",
+    "year": 1813,
+    "source": "https://www.gutenberg.org/ebooks/1342.html.images"
+  },
+  {
+    "id": "austen-emma-01",
+    "text": "If I loved you less, I might be able to talk about it more.",
+    "author": "Jane Austen",
+    "work": "Emma",
+    "year": 1815,
+    "source": "https://www.gutenberg.org/ebooks/158.html.images"
+  },
+  {
+    "id": "austen-emma-02",
+    "text": "One half of the world cannot understand the pleasures of the other.",
+    "author": "Jane Austen",
+    "work": "Emma",
+    "year": 1815,
+    "source": "https://www.gutenberg.org/ebooks/158.html.images"
+  },
+  {
+    "id": "austen-mansfield-01",
+    "text": "We have all a better guide in ourselves, if we would attend to it, than any other person can be.",
+    "author": "Jane Austen",
+    "work": "Mansfield Park",
+    "year": 1814,
+    "source": "https://www.gutenberg.org/ebooks/141.html.images"
+  },
+  {
+    "id": "austen-northanger-01",
+    "text": "The person, be it gentleman or lady, who has not pleasure in a good novel, must be intolerably stupid.",
+    "author": "Jane Austen",
+    "work": "Northanger Abbey",
+    "year": 1817,
+    "source": "https://www.gutenberg.org/ebooks/121.html.images"
+  },
+  {
+    "id": "austen-sense-01",
+    "text": "It is not time or opportunity that is to determine intimacy;—it is disposition alone.",
+    "author": "Jane Austen",
+    "work": "Sense and Sensibility",
+    "year": 1811,
+    "source": "https://www.gutenberg.org/ebooks/161.html.images"
+  },
+  {
+    "id": "austen-sense-02",
+    "text": "Know your own happiness. You want nothing but patience—or give it a more fascinating name, call it hope.",
+    "author": "Jane Austen",
+    "work": "Sense and Sensibility",
+    "year": 1811,
+    "source": "https://www.gutenberg.org/ebooks/161.html.images"
+  },
+  {
+    "id": "dickens-two-cities-01",
+    "text": "It is a far, far better thing that I do, than I have ever done; it is a far, far better rest that I go to than I have ever known.",
+    "author": "Charles Dickens",
+    "work": "A Tale of Two Cities",
+    "year": 1859,
+    "source": "https://www.gutenberg.org/ebooks/98.html.images"
+  },
+  {
+    "id": "dickens-two-cities-02",
+    "text": "A wonderful fact to reflect upon, that every human creature is constituted to be that profound secret and mystery to every other.",
+    "author": "Charles Dickens",
+    "work": "A Tale of Two Cities",
+    "year": 1859,
+    "source": "https://www.gutenberg.org/ebooks/98.html.images"
+  },
+  {
+    "id": "dickens-expectations-01",
+    "text": "Take nothing on its looks; take everything on evidence. There’s no better rule.",
+    "author": "Charles Dickens",
+    "work": "Great Expectations",
+    "year": 1861,
+    "source": "https://www.gutenberg.org/ebooks/1400.html.images"
+  },
+  {
+    "id": "dickens-expectations-02",
+    "text": "Heaven knows we need never be ashamed of our tears, for they are rain upon the blinding dust of earth, overlying our hard hearts.",
+    "author": "Charles Dickens",
+    "work": "Great Expectations",
+    "year": 1861,
+    "source": "https://www.gutenberg.org/ebooks/1400.html.images"
+  },
+  {
+    "id": "dickens-copperfield-01",
+    "text": "My advice is, never do tomorrow what you can do today. Procrastination is the thief of time. Collar him!",
+    "author": "Charles Dickens",
+    "work": "David Copperfield",
+    "year": 1850,
+    "source": "https://www.gutenberg.org/ebooks/766.html.images"
+  },
+  {
+    "id": "dickens-carol-01",
+    "text": "I will honour Christmas in my heart, and try to keep it all the year.",
+    "author": "Charles Dickens",
+    "work": "A Christmas Carol",
+    "year": 1843,
+    "source": "https://www.gutenberg.org/ebooks/46.html.images"
+  },
+  {
+    "id": "dickens-carol-02",
+    "text": "It is a fair, even-handed, noble adjustment of things, that while there is infection in disease and sorrow, there is nothing in the world so irresistibly contagious as laughter and good-humour.",
+    "author": "Charles Dickens",
+    "work": "A Christmas Carol",
+    "year": 1843,
+    "source": "https://www.gutenberg.org/ebooks/46.html.images"
+  },
+  {
+    "id": "eliot-middlemarch-01",
+    "text": "What do we live for, if it is not to make life less difficult to each other?",
+    "author": "George Eliot",
+    "work": "Middlemarch",
+    "year": 1871,
+    "source": "https://www.gutenberg.org/ebooks/145.html.images"
+  },
+  {
+    "id": "eliot-middlemarch-02",
+    "text": "If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.",
+    "author": "George Eliot",
+    "work": "Middlemarch",
+    "year": 1871,
+    "source": "https://www.gutenberg.org/ebooks/145.html.images"
+  },
+  {
+    "id": "eliot-middlemarch-03",
+    "text": "You must be sure of two things: you must love your work, and not be always looking over the edge of it, wanting your play to begin.",
+    "author": "George Eliot",
+    "work": "Middlemarch",
+    "year": 1871,
+    "source": "https://www.gutenberg.org/ebooks/145.html.images"
+  },
+  {
+    "id": "thoreau-walden-01",
+    "text": "I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "year": 1854,
+    "source": "https://www.gutenberg.org/ebooks/205.html.images"
+  },
+  {
+    "id": "thoreau-walden-02",
+    "text": "If you have built castles in the air, your work need not be lost; that is where they should be. Now put the foundations under them.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "year": 1854,
+    "source": "https://www.gutenberg.org/ebooks/205.html.images"
+  },
+  {
+    "id": "thoreau-walden-03",
+    "text": "If a man does not keep pace with his companions, perhaps it is because he hears a different drummer. Let him step to the music which he hears, however measured or far away.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "year": 1854,
+    "source": "https://www.gutenberg.org/ebooks/205.html.images"
+  },
+  {
+    "id": "thoreau-walden-04",
+    "text": "Only that day dawns to which we are awake. There is more day to dawn. The sun is but a morning star.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "year": 1854,
+    "source": "https://www.gutenberg.org/ebooks/205.html.images"
+  },
+  {
+    "id": "thoreau-walden-05",
+    "text": "Time is but the stream I go a-fishing in.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "year": 1854,
+    "source": "https://www.gutenberg.org/ebooks/205.html.images"
+  },
+  {
+    "id": "thoreau-walden-06",
+    "text": "However mean your life is, meet it and live it; do not shun it and call it hard names.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "year": 1854,
+    "source": "https://www.gutenberg.org/ebooks/205.html.images"
+  },
+  {
+    "id": "thoreau-walden-07",
+    "text": "I learned this, at least, by my experiment; that if one advances confidently in the direction of his dreams, and endeavors to live the life which he has imagined, he will meet with a success unexpected in common hours.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "year": 1854,
+    "source": "https://www.gutenberg.org/ebooks/205.html.images"
+  },
+  {
+    "id": "thoreau-walking-01",
+    "text": "Above all, we cannot afford not to live in the present.",
+    "author": "Henry David Thoreau",
+    "work": "Walking",
+    "year": 1862,
+    "source": "https://www.gutenberg.org/ebooks/1022.html.images"
+  },
+  {
+    "id": "thoreau-week-01",
+    "text": "Dreams are the touchstones of our characters.",
+    "author": "Henry David Thoreau",
+    "work": "A Week on the Concord and Merrimack Rivers",
+    "year": 1849,
+    "source": "https://www.gutenberg.org/ebooks/4232.html.images"
+  },
+  {
+    "id": "bronte-jane-eyre-01",
+    "text": "I am no bird; and no net ensnares me; I am a free human being with an independent will, which I now exert to leave you.",
+    "author": "Charlotte Brontë",
+    "work": "Jane Eyre",
+    "year": 1847,
+    "source": "https://www.gutenberg.org/ebooks/1260.html.images"
+  },
+  {
+    "id": "bronte-jane-eyre-02",
+    "text": "Life appears to me too short to be spent in nursing animosity or registering wrongs.",
+    "author": "Charlotte Brontë",
+    "work": "Jane Eyre",
+    "year": 1847,
+    "source": "https://www.gutenberg.org/ebooks/1260.html.images"
+  },
+  {
+    "id": "bronte-jane-eyre-03",
+    "text": "I care for myself. The more solitary, the more friendless, the more unsustained I am, the more I will respect myself.",
+    "author": "Charlotte Brontë",
+    "work": "Jane Eyre",
+    "year": 1847,
+    "source": "https://www.gutenberg.org/ebooks/1260.html.images"
+  },
+  {
+    "id": "bronte-wildfell-01",
+    "text": "I often cry when I am happy, and smile when I am sad.",
+    "author": "Anne Brontë",
+    "work": "The Tenant of Wildfell Hall",
+    "year": 1848,
+    "source": "https://www.gutenberg.org/ebooks/969.html.images"
+  },
+  {
+    "id": "melville-moby-dick-01",
+    "text": "It is not down in any map; true places never are.",
+    "author": "Herman Melville",
+    "work": "Moby-Dick",
+    "year": 1851,
+    "source": "https://www.gutenberg.org/ebooks/2701.html.images"
+  },
+  {
+    "id": "melville-moby-dick-02",
+    "text": "I know not all that may be coming, but be it what it will, I’ll go to it laughing.",
+    "author": "Herman Melville",
+    "work": "Moby-Dick",
+    "year": 1851,
+    "source": "https://www.gutenberg.org/ebooks/2701.html.images"
+  },
+  {
+    "id": "alcott-little-women-01",
+    "text": "I don’t know how long it will last, but I’m not afraid of storms, for I’m learning how to sail my ship.",
+    "author": "Louisa May Alcott",
+    "work": "Little Women",
+    "year": 1868,
+    "source": "https://www.gutenberg.org/ebooks/514.html.images"
+  },
+  {
+    "id": "alcott-little-women-02",
+    "text": "Have regular hours for work and play, make each day both useful and pleasant, and prove that you understand the worth of time by employing it well.",
+    "author": "Louisa May Alcott",
+    "work": "Little Women",
+    "year": 1868,
+    "source": "https://www.gutenberg.org/ebooks/514.html.images"
+  },
+  {
+    "id": "doyle-sherlock-01",
+    "text": "It has long been an axiom of mine that the little things are infinitely the most important.",
+    "author": "Arthur Conan Doyle",
+    "work": "The Adventures of Sherlock Holmes",
+    "year": 1892,
+    "source": "https://www.gutenberg.org/ebooks/1661.html.images"
+  },
+  {
+    "id": "doyle-sherlock-02",
+    "text": "It is a capital mistake to theorise before one has data.",
+    "author": "Arthur Conan Doyle",
+    "work": "The Adventures of Sherlock Holmes",
+    "year": 1892,
+    "source": "https://www.gutenberg.org/ebooks/1661.html.images"
+  },
+  {
+    "id": "wilde-windermere-01",
+    "text": "No, we are all in the gutter, but some of us are looking at the stars.",
+    "author": "Oscar Wilde",
+    "work": "Lady Windermere's Fan",
+    "year": 1893,
+    "source": "https://www.gutenberg.org/ebooks/790.html.images"
+  },
+  {
+    "id": "wilde-intentions-01",
+    "text": "For a dreamer is one who can only find his way by moonlight, and his punishment is that he sees the dawn before the rest of the world.",
+    "author": "Oscar Wilde",
+    "work": "Intentions",
+    "year": 1891,
+    "source": "https://www.gutenberg.org/ebooks/887.html.images"
+  },
+  {
+    "id": "aurelius-thoughts-01",
+    "text": "Such as are thy habitual thoughts, such also will be the character of thy mind; for the soul is dyed by the thoughts.",
+    "author": "Marcus Aurelius",
+    "work": "Thoughts of Marcus Aurelius Antoninus",
+    "year": 1862,
+    "source": "https://www.gutenberg.org/ebooks/15877.html.images"
+  },
+  {
+    "id": "aurelius-thoughts-02",
+    "text": "No longer talk at all about the kind of man that a good man ought to be, but be such.",
+    "author": "Marcus Aurelius",
+    "work": "Thoughts of Marcus Aurelius Antoninus",
+    "year": 1862,
+    "source": "https://www.gutenberg.org/ebooks/15877.html.images"
+  },
+  {
+    "id": "aurelius-thoughts-03",
+    "text": "Look within. Within is the fountain of good, and it will ever bubble up, if thou wilt ever dig.",
+    "author": "Marcus Aurelius",
+    "work": "Thoughts of Marcus Aurelius Antoninus",
+    "year": 1862,
+    "source": "https://www.gutenberg.org/ebooks/15877.html.images"
+  },
+  {
+    "id": "aurelius-thoughts-04",
+    "text": "In the morning when thou risest unwillingly, let this thought be present,—I am rising to the work of a human being.",
+    "author": "Marcus Aurelius",
+    "work": "Thoughts of Marcus Aurelius Antoninus",
+    "year": 1862,
+    "source": "https://www.gutenberg.org/ebooks/15877.html.images"
+  },
+  {
+    "id": "aurelius-thoughts-05",
+    "text": "The universe is transformation: life is opinion.",
+    "author": "Marcus Aurelius",
+    "work": "Thoughts of Marcus Aurelius Antoninus",
+    "year": 1862,
+    "source": "https://www.gutenberg.org/ebooks/15877.html.images"
+  },
+  {
+    "id": "emerson-essays-01",
+    "text": "Trust thyself: every heart vibrates to that iron string.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "year": 1841,
+    "source": "https://www.gutenberg.org/ebooks/2944.html.images"
+  },
+  {
+    "id": "emerson-essays-02",
+    "text": "Nothing great was ever achieved without enthusiasm.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "year": 1841,
+    "source": "https://www.gutenberg.org/ebooks/2944.html.images"
+  },
+  {
+    "id": "emerson-essays-03",
+    "text": "Nothing can bring you peace but yourself. Nothing can bring you peace but the triumph of principles.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "year": 1841,
+    "source": "https://www.gutenberg.org/ebooks/2944.html.images"
+  },
+  {
+    "id": "emerson-essays-04",
+    "text": "The only reward of virtue is virtue; the only way to have a friend is to be one.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "year": 1841,
+    "source": "https://www.gutenberg.org/ebooks/2944.html.images"
+  },
+  {
+    "id": "emerson-essays-05",
+    "text": "A foolish consistency is the hobgoblin of little minds, adored by little statesmen and philosophers and divines.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "year": 1841,
+    "source": "https://www.gutenberg.org/ebooks/2944.html.images"
+  },
+  {
+    "id": "emerson-essays-06",
+    "text": "Though we travel the world over to find the beautiful, we must carry it with us, or we find it not.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "year": 1841,
+    "source": "https://www.gutenberg.org/ebooks/2944.html.images"
+  },
+  {
+    "id": "emerson-second-01",
+    "text": "To finish the moment, to find the journey's end in every step of the road, to live the greatest number of good hours, is wisdom.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: Second Series",
+    "year": 1844,
+    "source": "https://www.gutenberg.org/ebooks/2945.html.images"
+  },
+  {
+    "id": "emerson-nature-01",
+    "text": "In the woods, we return to reason and faith.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Nature",
+    "year": 1836,
+    "source": "https://www.gutenberg.org/ebooks/29433.html.images"
+  },
+  {
+    "id": "emerson-conduct-01",
+    "text": "The first wealth is health.",
+    "author": "Ralph Waldo Emerson",
+    "work": "The Conduct of Life",
+    "year": 1860,
+    "source": "https://www.gutenberg.org/ebooks/39827.html.images"
+  },
+  {
+    "id": "fitzgerald-gatsby-01",
+    "text": "So we beat on, boats against the current, borne back ceaselessly into the past.",
+    "author": "F. Scott Fitzgerald",
+    "work": "The Great Gatsby",
+    "year": 1925,
+    "source": "https://www.gutenberg.org/ebooks/64317.html.images"
+  },
+  {
+    "id": "fitzgerald-gatsby-02",
+    "text": "And so with the sunshine and the great bursts of leaves growing on the trees, just as things grow in fast movies, I had that familiar conviction that life was beginning over again with the summer.",
+    "author": "F. Scott Fitzgerald",
+    "work": "The Great Gatsby",
+    "year": 1925,
+    "source": "https://www.gutenberg.org/ebooks/64317.html.images"
+  },
+  {
+    "id": "grahame-willows-01",
+    "text": "Believe me, my young friend, there is nothing—absolute nothing—half so much worth doing as simply messing about in boats.",
+    "author": "Kenneth Grahame",
+    "work": "The Wind in the Willows",
+    "year": 1908,
+    "source": "https://www.gutenberg.org/ebooks/289.html.images"
+  },
+  {
+    "id": "montgomery-gables-01",
+    "text": "I’m so glad I live in a world where there are Octobers.",
+    "author": "L. M. Montgomery",
+    "work": "Anne of Green Gables",
+    "year": 1908,
+    "source": "https://www.gutenberg.org/ebooks/45.html.images"
+  },
+  {
+    "id": "montgomery-gables-02",
+    "text": "Isn’t it splendid to think of all the things there are to find out about? It just makes me feel glad to be alive—it’s such an interesting world.",
+    "author": "L. M. Montgomery",
+    "work": "Anne of Green Gables",
+    "year": 1908,
+    "source": "https://www.gutenberg.org/ebooks/45.html.images"
+  },
+  {
+    "id": "montgomery-gables-03",
+    "text": "Marilla, isn’t it nice to think that tomorrow is a new day with no mistakes in it yet?",
+    "author": "L. M. Montgomery",
+    "work": "Anne of Green Gables",
+    "year": 1908,
+    "source": "https://www.gutenberg.org/ebooks/45.html.images"
+  },
+  {
+    "id": "montgomery-gables-04",
+    "text": "Kindred spirits are not so scarce as I used to think. It’s splendid to find out there are so many of them in the world.",
+    "author": "L. M. Montgomery",
+    "work": "Anne of Green Gables",
+    "year": 1908,
+    "source": "https://www.gutenberg.org/ebooks/45.html.images"
+  },
+  {
+    "id": "montgomery-avonlea-01",
+    "text": "I believe the nicest and sweetest days are not those on which anything very splendid or wonderful or exciting happens but just those that bring simple little pleasures, following one another softly, like pearls slipping off a string.",
+    "author": "L. M. Montgomery",
+    "work": "Anne of Avonlea",
+    "year": 1909,
+    "source": "https://www.gutenberg.org/ebooks/47.html.images"
+  },
+  {
+    "id": "burnett-garden-01",
+    "text": "At first people refuse to believe that a strange new thing can be done, then they begin to hope it can be done, then they see it can be done—then it is done and all the world wonders why it was not done centuries ago.",
+    "author": "Frances Hodgson Burnett",
+    "work": "The Secret Garden",
+    "year": 1911,
+    "source": "https://www.gutenberg.org/ebooks/113.html.images"
+  },
+  {
+    "id": "burnett-princess-01",
+    "text": "If I am a princess in rags and tatters, I can be a princess inside.",
+    "author": "Frances Hodgson Burnett",
+    "work": "A Little Princess",
+    "year": 1905,
+    "source": "https://www.gutenberg.org/ebooks/146.html.images"
+  },
+  {
+    "id": "barrie-pan-01",
+    "text": "You see, Wendy, when the first baby laughed for the first time, its laugh broke into a thousand pieces, and they all went skipping about, and that was the beginning of fairies.",
+    "author": "J. M. Barrie",
+    "work": "Peter and Wendy",
+    "year": 1911,
+    "source": "https://www.gutenberg.org/ebooks/16.html.images"
+  },
+  {
+    "id": "barrie-pan-02",
+    "text": "To die will be an awfully big adventure.",
+    "author": "J. M. Barrie",
+    "work": "Peter and Wendy",
+    "year": 1911,
+    "source": "https://www.gutenberg.org/ebooks/16.html.images"
+  },
+  {
+    "id": "carroll-alice-01",
+    "text": "Everything’s got a moral, if only you can find it.",
+    "author": "Lewis Carroll",
+    "work": "Alice's Adventures in Wonderland",
+    "year": 1865,
+    "source": "https://www.gutenberg.org/ebooks/11.html.images"
+  },
+  {
+    "id": "carroll-looking-glass-01",
+    "text": "Why, sometimes I’ve believed as many as six impossible things before breakfast.",
+    "author": "Lewis Carroll",
+    "work": "Through the Looking-Glass",
+    "year": 1871,
+    "source": "https://www.gutenberg.org/ebooks/12.html.images"
+  },
+  {
+    "id": "stevenson-virginibus-01",
+    "text": "Little do ye know your own blessedness; for to travel hopefully is a better thing than to arrive, and the true success is to labour.",
+    "author": "Robert Louis Stevenson",
+    "work": "Virginibus Puerisque",
+    "year": 1881,
+    "source": "https://www.gutenberg.org/ebooks/386.html.images"
+  },
+  {
+    "id": "stevenson-virginibus-02",
+    "text": "There is no duty we so much underrate as the duty of being happy.",
+    "author": "Robert Louis Stevenson",
+    "work": "Virginibus Puerisque",
+    "year": 1881,
+    "source": "https://www.gutenberg.org/ebooks/386.html.images"
+  },
+  {
+    "id": "stevenson-donkey-01",
+    "text": "For my part, I travel not to go anywhere, but to go. I travel for travel’s sake.",
+    "author": "Robert Louis Stevenson",
+    "work": "Travels with a Donkey in the Cévennes",
+    "year": 1879,
+    "source": "https://www.gutenberg.org/ebooks/535.html.images"
+  },
+  {
+    "id": "forster-view-01",
+    "text": "Choose a place where you won’t do harm—yes, choose a place where you won’t do very much harm, and stand in it for all you are worth, facing the sunshine.",
+    "author": "E. M. Forster",
+    "work": "A Room with a View",
+    "year": 1908,
+    "source": "https://www.gutenberg.org/ebooks/2641.html.images"
+  },
+  {
+    "id": "forster-howards-end-01",
+    "text": "Only connect the prose and the passion, and both will be exalted, and human love will be seen at its height.",
+    "author": "E. M. Forster",
+    "work": "Howards End",
+    "year": 1910,
+    "source": "https://www.gutenberg.org/ebooks/2891.html.images"
+  },
+  {
+    "id": "cather-antonia-01",
+    "text": "At any rate, that is happiness; to be dissolved into something complete and great.",
+    "author": "Willa Cather",
+    "work": "My Ántonia",
+    "year": 1918,
+    "source": "https://www.gutenberg.org/ebooks/242.html.images"
+  },
+  {
+    "id": "cather-antonia-02",
+    "text": "Some memories are realities, and are better than anything that can ever happen to one again.",
+    "author": "Willa Cather",
+    "work": "My Ántonia",
+    "year": 1918,
+    "source": "https://www.gutenberg.org/ebooks/242.html.images"
+  },
+  {
+    "id": "cather-pioneers-01",
+    "text": "The history of every country begins in the heart of a man or a woman.",
+    "author": "Willa Cather",
+    "work": "O Pioneers!",
+    "year": 1913,
+    "source": "https://www.gutenberg.org/ebooks/24.html.images"
+  },
+  {
+    "id": "baum-oz-01",
+    "text": "The True courage is in facing danger when you are afraid, and that kind of courage you have in plenty.",
+    "author": "L. Frank Baum",
+    "work": "The Wonderful Wizard of Oz",
+    "year": 1900,
+    "source": "https://www.gutenberg.org/ebooks/55.html.images"
+  },
+  {
+    "id": "dubois-souls-01",
+    "text": "I sit with Shakespeare and he winces not.",
+    "author": "W. E. B. Du Bois",
+    "work": "The Souls of Black Folk",
+    "year": 1903,
+    "source": "https://www.gutenberg.org/ebooks/408.html.images"
+  },
+  {
+    "id": "washington-slavery-01",
+    "text": "I have learned that success is to be measured not so much by the position that one has reached in life as by the obstacles which he has overcome while trying to succeed.",
+    "author": "Booker T. Washington",
+    "work": "Up from Slavery",
+    "year": 1901,
+    "source": "https://www.gutenberg.org/ebooks/2376.html.images"
+  },
+  {
+    "id": "washington-slavery-02",
+    "text": "Before the end of the year, I think I began learning that those who are happiest are those who do the most for others.",
+    "author": "Booker T. Washington",
+    "work": "Up from Slavery",
+    "year": 1901,
+    "source": "https://www.gutenberg.org/ebooks/2376.html.images"
+  },
+  {
+    "id": "douglass-bondage-01",
+    "text": "A man, without force, is without the essential dignity of humanity.",
+    "author": "Frederick Douglass",
+    "work": "My Bondage and My Freedom",
+    "year": 1855,
+    "source": "https://www.gutenberg.org/ebooks/202.html.images"
+  },
+  {
+    "id": "douglass-narrative-01",
+    "text": "You have seen how a man was made a slave; you shall see how a slave was made a man.",
+    "author": "Frederick Douglass",
+    "work": "Narrative of the Life of Frederick Douglass",
+    "year": 1845,
+    "source": "https://www.gutenberg.org/ebooks/23.html.images"
+  },
+  {
+    "id": "twain-wilson-01",
+    "text": "Courage is resistance to fear, mastery of fear—not absence of fear.",
+    "author": "Mark Twain",
+    "work": "The Tragedy of Pudd'nhead Wilson",
+    "year": 1894,
+    "source": "https://www.gutenberg.org/ebooks/102.html.images"
+  },
+  {
+    "id": "twain-equator-01",
+    "text": "Truth is stranger than fiction, but it is because Fiction is obliged to stick to possibilities; Truth isn’t.",
+    "author": "Mark Twain",
+    "work": "Following the Equator",
+    "year": 1897,
+    "source": "https://www.gutenberg.org/ebooks/2895.html.images"
+  },
+  {
+    "id": "twain-equator-02",
+    "text": "Grief can take care of itself; but to get the full value of a joy you must have somebody to divide it with.",
+    "author": "Mark Twain",
+    "work": "Following the Equator",
+    "year": 1897,
+    "source": "https://www.gutenberg.org/ebooks/2895.html.images"
+  },
+  {
+    "id": "twain-innocents-01",
+    "text": "Travel is fatal to prejudice, bigotry and narrow-mindedness, and many of our people need it sorely on these accounts.",
+    "author": "Mark Twain",
+    "work": "The Innocents Abroad",
+    "year": 1869,
+    "source": "https://www.gutenberg.org/ebooks/3176.html.images"
+  },
+  {
+    "id": "gibran-prophet-01",
+    "text": "Work is love made visible.",
+    "author": "Kahlil Gibran",
+    "work": "The Prophet",
+    "year": 1923,
+    "source": "https://www.gutenberg.org/ebooks/58585.html.images"
+  },
+  {
+    "id": "gibran-prophet-02",
+    "text": "Your joy is your sorrow unmasked.",
+    "author": "Kahlil Gibran",
+    "work": "The Prophet",
+    "year": 1923,
+    "source": "https://www.gutenberg.org/ebooks/58585.html.images"
+  },
+  {
+    "id": "gibran-prophet-03",
+    "text": "It is when you give of yourself that you truly give.",
+    "author": "Kahlil Gibran",
+    "work": "The Prophet",
+    "year": 1923,
+    "source": "https://www.gutenberg.org/ebooks/58585.html.images"
+  },
+  {
+    "id": "gibran-prophet-04",
+    "text": "For in the dew of little things the heart finds its morning and is refreshed.",
+    "author": "Kahlil Gibran",
+    "work": "The Prophet",
+    "year": 1923,
+    "source": "https://www.gutenberg.org/ebooks/58585.html.images"
+  },
+  {
+    "id": "gibran-prophet-05",
+    "text": "And forget not that the earth delights to feel your bare feet and the winds long to play with your hair.",
+    "author": "Kahlil Gibran",
+    "work": "The Prophet",
+    "year": 1923,
+    "source": "https://www.gutenberg.org/ebooks/58585.html.images"
+  },
+  {
+    "id": "chesterton-things-01",
+    "text": "An adventure is only an inconvenience rightly considered. An inconvenience is only an adventure wrongly considered.",
+    "author": "G. K. Chesterton",
+    "work": "All Things Considered",
+    "year": 1908,
+    "source": "https://www.gutenberg.org/ebooks/11505.html.images"
+  },
+  {
+    "id": "chesterton-trifles-01",
+    "text": "The world will never starve for want of wonders; but only for want of wonder.",
+    "author": "G. K. Chesterton",
+    "work": "Tremendous Trifles",
+    "year": 1909,
+    "source": "https://www.gutenberg.org/ebooks/8092.html.images"
+  },
+  {
+    "id": "chesterton-orthodoxy-01",
+    "text": "Angels can fly because they can take themselves lightly.",
+    "author": "G. K. Chesterton",
+    "work": "Orthodoxy",
+    "year": 1908,
+    "source": "https://www.gutenberg.org/ebooks/130.html.images"
+  },
+  {
+    "id": "james-teachers-01",
+    "text": "Keep the faculty of effort alive in you by a little gratuitous exercise every day.",
+    "author": "William James",
+    "work": "Talks to Teachers on Psychology",
+    "year": 1899,
+    "source": "https://www.gutenberg.org/ebooks/16287.html.images"
+  },
+  {
+    "id": "keller-optimism-01",
+    "text": "Optimism is the faith that leads to achievement; nothing can be done without hope.",
+    "author": "Helen Keller",
+    "work": "Optimism",
+    "year": 1903,
+    "source": "https://www.gutenberg.org/ebooks/31622.html.images"
+  },
+  {
+    "id": "keller-story-01",
+    "text": "Everything has its wonders, even darkness and silence, and I learn, whatever state I may be in, therein to be content.",
+    "author": "Helen Keller",
+    "work": "The Story of My Life",
+    "year": 1903,
+    "source": "https://www.gutenberg.org/ebooks/2397.html.images"
+  },
+  {
+    "id": "wollstonecraft-vindication-01",
+    "text": "I do not wish them to have power over men; but over themselves.",
+    "author": "Mary Wollstonecraft",
+    "work": "A Vindication of the Rights of Woman",
+    "year": 1792,
+    "source": "https://www.gutenberg.org/ebooks/3420.html.images"
+  },
+  {
+    "id": "mill-liberty-01",
+    "text": "He who knows only his own side of the case, knows little of that.",
+    "author": "John Stuart Mill",
+    "work": "On Liberty",
+    "year": 1859,
+    "source": "https://www.gutenberg.org/ebooks/34901.html.images"
+  },
+  {
+    "id": "shakespeare-hamlet-01",
+    "text": "Lord, we know what we are, but know not what we may be.",
+    "author": "William Shakespeare",
+    "work": "Hamlet",
+    "year": 1603,
+    "source": "https://www.gutenberg.org/ebooks/1524.html.images"
+  },
+  {
+    "id": "shakespeare-as-you-like-it-01",
+    "text": "The fool doth think he is wise, but the wise man knows himself to be a fool.",
+    "author": "William Shakespeare",
+    "work": "As You Like It",
+    "year": 1623,
+    "source": "https://www.gutenberg.org/ebooks/1523.html.images"
+  },
+  {
+    "id": "shakespeare-twelfth-night-01",
+    "text": "Some are born great, some achieve greatness, and some have greatness thrust upon ’em.",
+    "author": "William Shakespeare",
+    "work": "Twelfth Night",
+    "year": 1623,
+    "source": "https://www.gutenberg.org/ebooks/1526.html.images"
+  },
+  {
+    "id": "chopin-awakening-01",
+    "text": "The bird that would soar above the level plain of tradition and prejudice must have strong wings.",
+    "author": "Kate Chopin",
+    "work": "The Awakening",
+    "year": 1899,
+    "source": "https://www.gutenberg.org/ebooks/160.html.images"
+  },
+  {
+    "id": "johnson-rasselas-01",
+    "text": "Few things are impossible to diligence and skill.",
+    "author": "Samuel Johnson",
+    "work": "Rasselas",
+    "year": 1759,
+    "source": "https://www.gutenberg.org/ebooks/652.html.images"
+  },
+  {
+    "id": "johnson-rasselas-02",
+    "text": "Great works are performed not by strength, but perseverance; yonder palace was raised by single stones, yet you see its height and spaciousness.",
+    "author": "Samuel Johnson",
+    "work": "Rasselas",
+    "year": 1759,
+    "source": "https://www.gutenberg.org/ebooks/652.html.images"
+  },
+  {
+    "id": "bacon-essays-01",
+    "text": "A wise man will make more opportunities, than he finds.",
+    "author": "Francis Bacon",
+    "work": "Essays",
+    "year": 1597,
+    "source": "https://www.gutenberg.org/ebooks/575.html.images"
+  },
+  {
+    "id": "morris-hopes-01",
+    "text": "Have nothing in your houses that you do not know to be useful or believe to be beautiful.",
+    "author": "William Morris",
+    "work": "Hopes and Fears for Art",
+    "year": 1882,
+    "source": "https://www.gutenberg.org/ebooks/3773.html.images"
+  },
+  {
+    "id": "ruskin-last-01",
+    "text": "There is no Wealth but Life.",
+    "author": "John Ruskin",
+    "work": "Unto This Last",
+    "year": 1862,
+    "source": "https://www.gutenberg.org/ebooks/36541.html.images"
+  },
+  {
+    "id": "pater-renaissance-01",
+    "text": "To burn always with this hard, gemlike flame, to maintain this ecstasy, is success in life.",
+    "author": "Walter Pater",
+    "work": "The Renaissance",
+    "year": 1873,
+    "source": "https://www.gutenberg.org/ebooks/2398.html.images"
+  },
+  {
+    "id": "muir-sierra-01",
+    "text": "When we try to pick out anything by itself, we find it hitched to everything else in the universe.",
+    "author": "John Muir",
+    "work": "My First Summer in the Sierra",
+    "year": 1911,
+    "source": "https://www.gutenberg.org/ebooks/32540.html.images"
+  },
+  {
+    "id": "paine-common-sense-01",
+    "text": "We have it in our power to begin the world over again.",
+    "author": "Thomas Paine",
+    "work": "Common Sense",
+    "year": 1776,
+    "source": "https://www.gutenberg.org/ebooks/147.html.images"
+  },
+  {
+    "id": "paine-crisis-01",
+    "text": "Tyranny, like hell, is not easily conquered; yet we have this consolation with us, that the harder the conflict, the more glorious the triumph.",
+    "author": "Thomas Paine",
+    "work": "The American Crisis",
+    "year": 1776,
+    "source": "https://www.gutenberg.org/ebooks/3741.html.images"
+  },
+  {
+    "id": "webster-daddy-01",
+    "text": "It isn't the big troubles in life that require character. Anybody can rise to a crisis and face a crushing tragedy with courage, but to meet the petty hazards of the day with a laugh—I really think that requires SPIRIT.",
+    "author": "Jean Webster",
+    "work": "Daddy-Long-Legs",
+    "year": 1912,
+    "source": "https://www.gutenberg.org/ebooks/157.html.images"
+  },
+  {
+    "id": "webster-daddy-02",
+    "text": "It isn't the great big pleasures that count the most; it's making a great deal out of the little ones—I've discovered the true secret of happiness, Daddy, and that is to live in the now.",
+    "author": "Jean Webster",
+    "work": "Daddy-Long-Legs",
+    "year": 1912,
+    "source": "https://www.gutenberg.org/ebooks/157.html.images"
+  },
+  {
+    "id": "porter-pollyanna-01",
+    "text": "And most generally there is something about everything that you can be glad about, if you keep hunting long enough to find it.",
+    "author": "Eleanor H. Porter",
+    "work": "Pollyanna",
+    "year": 1913,
+    "source": "https://www.gutenberg.org/ebooks/1450.html.images"
+  },
+  {
+    "id": "santayana-reason-01",
+    "text": "Those who cannot remember the past are condemned to repeat it.",
+    "author": "George Santayana",
+    "work": "The Life of Reason",
+    "year": 1905,
+    "source": "https://www.gutenberg.org/ebooks/15000.html.images"
+  },
+  {
+    "id": "bennett-hours-01",
+    "text": "You wake up in the morning, and lo! your purse is magically filled with twenty-four hours of the unmanufactured tissue of the universe of your life!",
+    "author": "Arnold Bennett",
+    "work": "How to Live on Twenty-Four Hours a Day",
+    "year": 1908,
+    "source": "https://www.gutenberg.org/ebooks/2274.html.images"
+  },
+  {
+    "id": "jerome-boat-01",
+    "text": "I like work: it fascinates me. I can sit and look at it for hours.",
+    "author": "Jerome K. Jerome",
+    "work": "Three Men in a Boat",
+    "year": 1889,
+    "source": "https://www.gutenberg.org/ebooks/308.html.images"
+  },
+  {
+    "id": "franklin-autobiography-01",
+    "text": "Human felicity is produced not so much by great pieces of good fortune that seldom happen, as by little advantages that occur every day.",
+    "author": "Benjamin Franklin",
+    "work": "Autobiography of Benjamin Franklin",
+    "year": 1791,
+    "source": "https://www.gutenberg.org/ebooks/20203.html.images"
+  },
+  {
+    "id": "williams-rabbit-01",
+    "text": "When a child loves you for a long, long time, not just to play with, but REALLY loves you, then you become Real.",
+    "author": "Margery Williams",
+    "work": "The Velveteen Rabbit",
+    "year": 1922,
+    "source": "https://www.gutenberg.org/ebooks/11757.html.images"
+  },
+  {
+    "id": "milne-pooh-01",
+    "text": "It's so much more friendly with two.",
+    "author": "A. A. Milne",
+    "work": "Winnie-the-Pooh",
+    "year": 1926,
+    "source": "https://www.gutenberg.org/ebooks/67098.html.images"
+  },
+  {
+    "id": "hawthorne-gables-01",
+    "text": "Life is made up of marble and mud.",
+    "author": "Nathaniel Hawthorne",
+    "work": "The House of the Seven Gables",
+    "year": 1851,
+    "source": "https://www.gutenberg.org/ebooks/77.html.images"
+  }
+]
