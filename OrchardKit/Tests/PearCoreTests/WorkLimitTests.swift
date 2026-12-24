@@ -3,7 +3,8 @@ import Testing
 
 @testable import PearCore
 
-/// pear brings one ticket to its merge before it goes on with the next one.
+/// pear runs at most `workerCount` workers on tickets, and an open ticket that needs a worker comes
+/// before a new one. A ticket that only waits holds no place.
 @Suite struct WorkLimitTests {
   private func plan(
     _ tickets: [Ticket],
@@ -89,7 +90,7 @@ import Testing
     #expect(plan([openTicket(1), claimedTicket(2), readyTicket(3)], [failing(1)], runs: [live]) == [])
   }
 
-  @Test func aPRThatWaitsForCIKeepsThePlace() {
+  @Test func aPRThatWaitsForCIGivesItsPlaceAway() {
     let pullRequests = [
       reviewed(1) {
         $0.checks["test"] = .pending
@@ -98,7 +99,7 @@ import Testing
       failing(2),
     ]
 
-    #expect(plan([openTicket(1), openTicket(2), readyTicket(3)], pullRequests) == [])
+    #expect(plan([openTicket(1), openTicket(2), readyTicket(3)], pullRequests) == [shepherd(2)])
   }
 
   @Test(
@@ -129,11 +130,13 @@ import Testing
     #expect(plan([openTicket(1), readyTicket(2)], [reviewed(1)]) == [autoMerge] + claim(2, worker: "1"))
   }
 
-  @Test func aPRWhoseAutoMergePearTurnsOnKeepsItsPlaceWhileCIRuns() {
+  @Test func aPRWhoseAutoMergePearTurnsOnGivesItsPlaceAwayWhileCIRuns() {
     let pullRequests = [reviewed(1) { $0.checks["test"] = .pending }, failing(2)]
 
     #expect(
-      plan([openTicket(1), openTicket(2)], pullRequests) == [.turnOnAutoMerge(pullRequest: 101, sha: "aaa")]
+      plan([openTicket(1), openTicket(2)], pullRequests) == [
+        .turnOnAutoMerge(pullRequest: 101, sha: "aaa"), shepherd(2),
+      ]
     )
   }
 
@@ -143,6 +146,19 @@ import Testing
 
     #expect(plan(open + [readyTicket(4)], waiting) == [])
     #expect(plan(Array(open.dropLast()) + [readyTicket(4)], waiting) == claim(4, worker: "1"))
+  }
+
+  /// No worker runs, but the open tickets still count.
+  @Test func takesNoNewTicketWhenEnoughWaitForCI() {
+    let open = (1...3).map { openTicket($0) }
+    let waiting = (1...3).map {
+      reviewed($0) {
+        $0.autoMergeIsOn = true
+        $0.checks["test"] = .pending
+      }
+    }
+
+    #expect(plan(open + [readyTicket(4)], waiting) == [])
   }
 
   @Test func aTicketOfAPersonDoesNotCount() {
