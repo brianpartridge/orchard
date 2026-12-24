@@ -60,8 +60,14 @@ public struct Supervisor: Sendable {
 
   // MARK: The supervisor's side
 
-  /// Returns when the worker ended.
+  /// Returns when the worker ended, and a tick started.
   public func run(id: String) async throws {
+    let record = try await supervise(id: id)
+    await startTick(log: record)
+  }
+
+  /// - Returns: The record with its end, saved. The lock of the run is free again.
+  private func supervise(id: String) async throws -> RunRecord {
     let inherited = RunLock(inheritedFor: try store.file(id: id, "lock"))
     guard let lock = try inherited ?? store.lock(id: id) else { throw Problem.alreadyRuns(id) }
     defer { lock.unlock() }
@@ -83,6 +89,29 @@ public struct Supervisor: Sendable {
     }
     record.endedAt = now()
     try store.save(record)
+    return record
+  }
+
+  /// Asks launchd to start the tick job now, so that the next step of the ticket does not wait
+  /// for the timed tick. After the lock is free: a tick that saw the lock would take the run for
+  /// live and not judge it.
+  ///
+  /// When a tick runs already, launchd starts none. That tick or the timed one sees the end,
+  /// because a tick reads the runs first. A failure only goes to the log, and the timed tick
+  /// comes as before.
+  private func startTick(log record: RunRecord) async {
+    let problem: String
+    do {
+      let target = "gui/\(getuid())/\(config.tickJob)"
+      let result = try await runner.run(Command("/bin/launchctl", ["kickstart", target]))
+      guard result.exitCode != 0 else { return }
+      problem = result.message
+    } catch {
+      problem = "\(error)"
+    }
+    try? openLog(of: record).write(
+      contentsOf: Data("pear: launchctl did not start a tick: \(problem)\n".utf8)
+    )
   }
 
   private func runWorker(_ record: inout RunRecord, _ file: FileHandle) async throws {

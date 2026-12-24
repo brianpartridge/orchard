@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import PearCore
@@ -18,6 +19,28 @@ import Testing
       if case .finishRun("run", let outcome) = action { outcome } else { nil }
     }
     return outcomes.first
+  }
+
+  /// GitHub can show the last push or label of a worker some seconds late. A run that looks
+  /// unfinished right after its end waits for a later tick, so that it does not count against a
+  /// limit by mistake. Nothing starts for its ticket until then.
+  @Test func anUnfinishedRunWaitsForGitHubRightAfterItsEnd() {
+    func actions(endedAt: Date, _ pullRequest: PullRequest?) -> [Action] {
+      var ended = run(request(.implementer, "1"), .ended)
+      ended.endedAt = endedAt
+      return plan([claimedTicket(1)], pullRequest.map { [$0] } ?? [], runs: [ended], now: minute(10))
+    }
+
+    for pullRequest in [nil, pullRequest()] {
+      let waiting = actions(endedAt: minute(10).addingTimeInterval(-59), pullRequest)
+      #expect(!waiting.contains { if case .finishRun = $0 { true } else { false } })
+      #expect(!waiting.contains { if case .start = $0 { true } else { false } })
+    }
+    #expect(actions(endedAt: minute(9), nil).contains(.finishRun(id: "run", .unfinished)))
+    #expect(
+      actions(endedAt: minute(10).addingTimeInterval(-5), pullRequest { $0.isDraft = false })
+        .contains(.finishRun(id: "run", .finished))
+    )
   }
 
   @Test func anImplementerTakesItsPROutOfDraft() {

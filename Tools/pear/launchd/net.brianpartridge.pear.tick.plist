@@ -4,7 +4,8 @@
   Runs the dispatcher every 5 minutes. Load it only once the pear CLI from
   Milestone 0 has merged and `pear` is on the PATH below:
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.brianpartridge.pear.tick.plist
-  launchd skips a run while the previous one is still going.
+  launchd skips a run while the previous one is still going. When a worker
+  ends, its supervisor starts this job at once with `launchctl kickstart`.
 -->
 <plist version="1.0">
 <dict>

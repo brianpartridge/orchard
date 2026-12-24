@@ -788,6 +788,37 @@ fileprivate extension HomeTemplate {
     #expect(try store.load(id: "ended").outcome == .unfinished)
   }
 
+  /// The supervisor starts a tick seconds after the end. GitHub may not show the last push yet.
+  @Test func judgesAnUnfinishedRunOnlyAMinuteAfterItsEnd() async throws {
+    try saveSettings { $0.mode = .pause }
+    try save(request(.implementer, "1", ticket: 2), id: "ended") { $0.endedAt = minute(9) - 30 }
+
+    try await tick([claimedTicket(2)]).run()
+
+    #expect(try store.load(id: "ended").outcome == nil)
+    #expect(
+      calls.printed == ["1970-01-01T00:09:00Z Mode pause: 0 ready, 1 running, 0 PRs, 0 workers, 0 actions"]
+    )
+  }
+
+  /// The steps after the snapshot can take a long time. The wait counts from the read of GitHub.
+  @Test func waitsForGitHubFromTheTimeItWasRead() async throws {
+    try saveSettings { $0.mode = .pause }
+    try save(request(.implementer, "1", ticket: 2), id: "ended") { $0.endedAt = minute(9) - 30 }
+    let clock = Mutex(minute(9))
+    var tick = tick([claimedTicket(2)])
+    let snapshot = tick.snapshot
+    tick.snapshot = { token in
+      defer { clock.withLock { $0 = minute(10) } }
+      return try await snapshot(token)
+    }
+    tick.now = { clock.withLock { $0 } }
+
+    try await tick.run()
+
+    #expect(try store.load(id: "ended").outcome == nil)
+  }
+
   @Test func pauseLetsARunningWorkerFinish() async throws {
     try saveSettings { $0.mode = .pause }
     let lock = try liveWorker()
