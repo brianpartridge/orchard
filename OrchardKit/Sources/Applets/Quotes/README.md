@@ -26,9 +26,9 @@ Any other path is not recognised, so the shell shows the "Link not recognised" b
 
 `quotes.sqlite` in Quotes' sandbox directory, a SQLiteData database in WAL mode. The code is in `Persistence/`, and the migrations are in `QuotesMigrations.swift`.
 
-| Version | Migration | Fixture |
+| Version | Migration | Shipped schema |
 | --- | --- | --- |
-| 1 | `v1: create deliveries` | `OrchardKit/Tests/Fixtures/quotes/v1/` |
+| 1 | `v1: create deliveries` | `OrchardKit/Tests/QuotesAppletTests/ShippedSchemas/QuotesV1.swift` |
 
 The `deliveries` table has one row for each date, and follows CloudKit's rules (`applet-persistence` skill):
 

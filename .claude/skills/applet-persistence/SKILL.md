@@ -1,6 +1,6 @@
 ---
 name: applet-persistence
-description: The principles each Orchard applet follows to look after its own data without ever losing it - the sandbox directory, scoped clients, its own SQLiteData database, CloudKit-ready schemas, additive migrations that run when the applet opens, backups, fixtures and soft delete. Load for any change to tables, migrations, sync, key-value settings, keychain items or files.
+description: The principles each Orchard applet follows to look after its own data without ever losing it - the sandbox directory, scoped clients, its own SQLiteData database, CloudKit-ready schemas, additive migrations that run when the applet opens, backups, shipped schemas and soft delete. Load for any change to tables, migrations, sync, key-value settings, keychain items or files.
 ---
 
 # Applet persistence
@@ -49,11 +49,14 @@ Each applet has a schema test that reads `sqlite_master` and checks these rules,
 
 The shell prepares an applet's scope the first time something opens it: the launcher, a deep link, a notification action or a background task. The applet opens its database and runs its pending migrations there, once per process. Never at app launch, and never for another applet.
 
-## Fixtures prove every old database still opens
+## Shipped schemas prove every old database still opens
 
-- When a PR adds schema version N, it also records `OrchardKit/Tests/Fixtures/<id>/vN/`: a snapshot of the sandbox directory at version N with representative rows, made by the test helper in record mode.
-- The migration test copies every fixture to a temporary directory, migrates it to the current version, and checks the rows survived with the same values.
-- Merged fixtures are never changed or deleted (`Scripts/check-fixtures.sh`).
+- When a PR adds schema version N, it also adds `OrchardKit/Tests/<Name>AppletTests/ShippedSchemas/<Name>VN.swift`: a `ShippedSchema` with the database of version N as fixed SQL text. It has the tables, representative rows and the `grdb_migrations` rows. Write dates and UUIDs as the stored text, such as `2026-12-01 08:00:00.000` and a lower-case UUID.
+- You do not record or generate a file. Add the migration and run the tests. `everyMigrationMakesItsShippedSchema()` fails and prints the SQL of the new version. Copy it, then add the rows.
+- **The schema test** calls `shippedSchemaProblems(_:migrator:configuration:)` with every shipped schema. It fails when a migration has no shipped schema, and when a merged migration changes.
+- **The migration test** has one test for each version. It writes the shipped schema to a new file, opens that file with the applet's own code, and checks that the rows survived with the same values.
+- The text never uses the applet's migrations or models, because those change. A merged file is never changed, renamed or deleted (`Scripts/check-fixtures.sh`).
+- Counter is the example: `CounterV1.swift`, `CounterMigrationTests` and `CounterSchemaTests`.
 
 ## Protect existing data
 
@@ -88,7 +91,7 @@ Rules for a running engine. They come from Glisten, which runs the same SQLiteDa
 ## Review checklist
 
 - [ ] No API outside the scoped clients, and no database code outside the applet.
-- [ ] Migration is additive, runs on first open after a backup of existing data, has a test and a new `vN/` fixture, and has a stable identifier that never changes after merge.
+- [ ] Migration is additive, runs on first open after a backup of existing data, has a test and a new `ShippedSchemas` file, and has a stable identifier that never changes after merge.
 - [ ] Schema follows CloudKit's rules and the schema test passes: the id form, `NOT NULL ON CONFLICT REPLACE DEFAULT` on every other `NOT NULL` column that is not a foreign key, no `UNIQUE`, and no reserved column name.
 - [ ] A synced table only gains columns. It is never renamed, rebuilt or reshaped.
 - [ ] An applet that syncs has its own account change method, backups on a schedule, and no `SyncEngine` on a backup copy. A new record type or field is in the PR's *CloudKit schema* list for Brian.

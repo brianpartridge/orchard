@@ -10,7 +10,7 @@ description: The rubric, severities and reporting format for a review of an Orch
 Check each area. Every finding names the file and line and proposes a concrete fix.
 
 1. **Does it do the ticket?** Every acceptance criterion is met and shown. Nothing beyond the ticket was added.
-2. **Data safety.** No delete, drop, overwrite, truncate or reset of user data. Migrations add only, run when the applet first opens (never at app launch), and come with a test and a `vN/` fixture. Schemas follow CloudKit's rules: UUID primary keys, no `UNIQUE`, defaults on `NOT NULL`, soft deletes. Decoding failures keep raw data. No link or background task can destroy data.
+2. **Data safety.** No delete, drop, overwrite, truncate or reset of user data. Migrations add only, run when the applet first opens (never at app launch), and come with a test and a new `ShippedSchemas` file. Schemas follow CloudKit's rules: UUID primary keys, no `UNIQUE`, defaults on `NOT NULL`, soft deletes. Decoding failures keep raw data. No link or background task can destroy data.
 3. **Sandbox.** Storage only through scoped clients. Notification ids carry the applet prefix and stay in budget; nothing removes every notification; categories are `<id>.<name>`. No import of `Shell`, the registry or another applet.
 4. **Platforms.** Applets and `AppletKit` are SwiftUI only, with no platform checks; views adapt to width, not device. The iOS and Mac Catalyst builds pass.
 5. **Concurrency.** No Combine, `DispatchQueue`, `Task.detached`, `Timer`. Effects are cancellable where they can be restarted. Every `@unchecked Sendable` or `nonisolated(unsafe)` has a convincing comment. Build settings unchanged unless the ticket says so.

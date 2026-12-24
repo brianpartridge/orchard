@@ -7,7 +7,7 @@ import Testing
 @testable import CounterApplet
 
 @Suite struct CounterMigrationTests {
-  /// The rows of the version 1 fixture: one normal, one negative, one at the
+  /// The rows of the version 1 schema: one normal, one negative, one at the
   /// largest number and one deleted.
   func versionOneRows() throws -> [Counter] {
     [
@@ -50,35 +50,11 @@ import Testing
     ]
   }
 
-  /// Makes the version 1 fixture in `sandbox`. Only record mode calls it.
-  ///
-  /// After the checkpoint, the database file holds every row. Apple's SQLite
-  /// keeps an empty `-wal` file and the `-shm` index beside it, which hold no
-  /// data. So the database is made in a folder of its own, and only its file
-  /// goes in the fixture.
-  func recordVersionOne(in sandbox: URL) throws {
-    let folder = try temporaryFolder()
-    let database = try openFile(at: folder.appending(component: CounterDatabase.path))
-    let rows = try versionOneRows()
-    try database.write { db in
-      try Counter.insert { rows }.execute(db)
-    }
-    try checkpointAndClose(database)
-    try FileManager.default.copyItem(
-      at: folder.appending(component: CounterDatabase.path),
-      to: sandbox.appending(component: CounterDatabase.path)
-    )
-  }
+  @Test func versionOneKeepsItsRows() throws {
+    let file = try temporaryFolder().appending(component: CounterDatabase.path)
+    try ShippedSchema.counterV1.write(to: file, configuration: CounterDatabase.configuration)
 
-  @Test func versionOneFixtureKeepsItsRows() throws {
-    let sandbox = try Fixtures().copy(
-      applet: "counter",
-      version: 1,
-      to: temporaryFolder().appending(component: "counter", directoryHint: .isDirectory),
-      record: recordVersionOne(in:)
-    )
-
-    let database = try openFile(at: sandbox.appending(component: CounterDatabase.path))
+    let database = try openFile(at: file)
 
     let rows = try database.read { try Counter.order(by: \.position).fetchAll($0) }
     #expect(rows == (try versionOneRows()))

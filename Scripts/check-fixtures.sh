@@ -1,8 +1,7 @@
 #!/bin/bash
-# Migration fixtures are snapshots of an applet's sandbox directory at each
-# shipped schema version (OrchardKit/Tests/Fixtures/<applet-id>/v<N>/). A PR may
-# add fixtures but never change, rename or delete a file in one, because that
-# would hide data loss.
+# The database of each shipped schema version is fixed SQL text, in
+# OrchardKit/Tests/<Name>AppletTests/ShippedSchemas/. A PR may add a file but
+# never change, rename or delete a merged one, because that would hide data loss.
 # Usage: Scripts/check-fixtures.sh [base-ref]   (default: origin/main)
 
 set -euo pipefail
@@ -17,11 +16,12 @@ if ! git rev-parse --verify --quiet "$base" >/dev/null; then
 fi
 
 merge_base="$(git merge-base HEAD "$base")"
-changed="$(git diff --name-only --diff-filter=DMRT "$merge_base" HEAD -- OrchardKit/Tests/Fixtures)"
+# Without rename detection, a renamed file is a deleted one.
+changed="$(git diff --name-only --no-renames --diff-filter=DMT "$merge_base" HEAD -- ':(glob)OrchardKit/Tests/**/ShippedSchemas/**')"
 
 if [ -n "$changed" ]; then
-  echo "x fixtures are immutable once merged; add a new v<N>/ fixture instead:"
+  echo "x a shipped schema never changes once merged; add a file for the new version instead:"
   echo "$changed" | sed 's/^/    /'
   exit 1
 fi
-echo "check-fixtures: shipped fixtures unchanged"
+echo "check-fixtures: shipped schemas unchanged"

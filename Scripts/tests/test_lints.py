@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for lint-sandbox.sh, check-deps.sh and check-test-budget.py.
+"""Tests for lint-sandbox.sh, check-deps.sh, check-fixtures.sh and check-test-budget.py.
 
 Run: python3 Scripts/tests/test_lints.py
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LINT_SANDBOX = ROOT / "Scripts" / "lint-sandbox.sh"
 CHECK_DEPS = ROOT / "Scripts" / "check-deps.sh"
+CHECK_FIXTURES = ROOT / "Scripts" / "check-fixtures.sh"
 CHECK_BUDGET = ROOT / "Scripts" / "check-test-budget.py"
 
 
@@ -181,6 +183,58 @@ class CheckDeps(Tree):
 
 def target(name: str, *dependencies: dict[str, object], kind: str = "regular") -> dict[str, object]:
     return {"name": name, "type": kind, "dependencies": list(dependencies)}
+
+
+class CheckFixtures(Tree):
+    """The script looks at its own checkout, so each test has a copy in a new repository."""
+
+    MERGED = "OrchardKit/Tests/CounterAppletTests/ShippedSchemas/CounterV1.swift"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write("Scripts/check-fixtures.sh")
+        shutil.copy(CHECK_FIXTURES, self.root / "Scripts" / "check-fixtures.sh")
+        self.write(self.MERGED, "version one\nwith more\nthan one line\n")
+        self.write("OrchardKit/Tests/CounterAppletTests/CounterSchemaTests.swift", "tests\n")
+        self.git("init", "-q")
+        self.commit()
+        self.git("branch", "base")
+
+    def git(self, *arguments: str) -> None:
+        user = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", *user, *arguments], cwd=self.root, check=True, capture_output=True)
+
+    def commit(self) -> None:
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "Change")
+
+    def check(self) -> subprocess.CompletedProcess[str]:
+        self.commit()
+        return self.run_script(self.root / "Scripts" / "check-fixtures.sh", "base")
+
+    def assert_refused(self) -> None:
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(self.MERGED, result.stdout)
+
+    def test_a_new_version_and_a_changed_test_pass(self) -> None:
+        self.write(self.MERGED.replace("V1", "V2"), "version two\n")
+        self.write("OrchardKit/Tests/QuotesAppletTests/ShippedSchemas/QuotesV1.swift", "version one\n")
+        self.write("OrchardKit/Tests/CounterAppletTests/CounterSchemaTests.swift", "more tests\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_changed_shipped_schema_fails(self) -> None:
+        self.write(self.MERGED, "another version one\n")
+        self.assert_refused()
+
+    def test_a_renamed_shipped_schema_fails(self) -> None:
+        (self.root / self.MERGED).rename(self.root / self.MERGED.replace("V1", "V3"))
+        self.assert_refused()
+
+    def test_a_deleted_shipped_schema_fails(self) -> None:
+        (self.root / self.MERGED).unlink()
+        self.assert_refused()
 
 
 class TestBudget(Tree):

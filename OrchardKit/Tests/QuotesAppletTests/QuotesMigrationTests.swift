@@ -7,7 +7,7 @@ import Testing
 @testable import QuotesApplet
 
 @Suite struct QuotesMigrationTests {
-  /// The rows of the version 1 fixture: a past day that was opened and is a
+  /// The rows of the version 1 schema: a past day that was opened and is a
   /// favourite, a past day that was never opened, today, and a future day
   /// that is only scheduled.
   func versionOneRows() throws -> [Delivery] {
@@ -47,35 +47,11 @@ import Testing
     ]
   }
 
-  /// Makes the version 1 fixture in `sandbox`. Only record mode calls it.
-  ///
-  /// After the checkpoint, the database file holds every row. Apple's SQLite
-  /// keeps an empty `-wal` file and the `-shm` index beside it, which hold no
-  /// data. So the database is made in a folder of its own, and only its file
-  /// goes in the fixture.
-  func recordVersionOne(in sandbox: URL) throws {
-    let folder = try temporaryFolder()
-    let database = try openFile(at: folder.appending(component: QuotesDatabase.path))
-    let rows = try versionOneRows()
-    try database.write { db in
-      try Delivery.insert { rows }.execute(db)
-    }
-    try checkpointAndClose(database)
-    try FileManager.default.copyItem(
-      at: folder.appending(component: QuotesDatabase.path),
-      to: sandbox.appending(component: QuotesDatabase.path)
-    )
-  }
+  @Test func versionOneKeepsItsRows() throws {
+    let file = try temporaryFolder().appending(component: QuotesDatabase.path)
+    try ShippedSchema.quotesV1.write(to: file, configuration: QuotesDatabase.configuration)
 
-  @Test func versionOneFixtureKeepsItsRows() throws {
-    let sandbox = try Fixtures().copy(
-      applet: "quotes",
-      version: 1,
-      to: temporaryFolder().appending(component: "quotes", directoryHint: .isDirectory),
-      record: recordVersionOne(in:)
-    )
-
-    let database = try openFile(at: sandbox.appending(component: QuotesDatabase.path))
+    let database = try openFile(at: file)
 
     let rows = try database.read { try Delivery.order(by: \.date).fetchAll($0) }
     #expect(rows == (try versionOneRows()))

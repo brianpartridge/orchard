@@ -3,8 +3,8 @@ import SQLiteData
 /// Quotes' schema, one migration for each version.
 ///
 /// Migrations only add, and a merged migration never changes, not even its
-/// identifier. A new version also records its fixture in
-/// `OrchardKit/Tests/Fixtures/quotes/v<N>/`, and adds a backup before it
+/// identifier. A new version also adds its SQL text in
+/// `OrchardKit/Tests/QuotesAppletTests/ShippedSchemas/`, and a backup before it
 /// migrates (see the `applet-persistence` skill).
 enum QuotesMigrations {
   static var migrator: DatabaseMigrator {

@@ -42,7 +42,7 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 | `OrchardKit/Sources/Shell` | Launcher, deep-link router, notification delegate, Settings and Data, diagnostics |
 | `OrchardKit/Sources/AppletRegistry` | The only list of every applet |
 | `OrchardKit/Sources/Applets/<Name>` | One module per applet, target `<Name>Applet`, with a `README.md` |
-| `OrchardKit/Tests/` | One test target per module; `Fixtures/<applet-id>/v<N>/`, a snapshot of the applet's sandbox directory, for every shipped schema |
+| `OrchardKit/Tests/` | One test target per module; `<Name>AppletTests/ShippedSchemas/` has the database of every shipped schema version as SQL text, which never changes after merge |
 | `OrchardKit/Tests/OrchardTestSupport` | Helpers that more than one test target uses |
 | `Tools/pear` | pear's status page (`www/`) and launchd agents (`launchd/`) |
 | `mise.toml`, `mise.lock`, `.xcode-version` | Pinned versions of every command-line tool and of Xcode. Only Brian changes them. |
@@ -60,7 +60,7 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 | `make resolve` | Download the packages for SwiftPM and Xcode |
 | `make install-pear` | Build the `pear` tool. Only Brian runs it. |
 | `make format` | Apply `swift format` |
-| `make lint` | Sandbox lint, one manifest and one lockfile, module rules, fixture immutability, privacy manifest, guard and Makefile tests |
+| `make lint` | Sandbox lint, one manifest and one lockfile, module rules, unchanged shipped schemas, privacy manifest, guard and Makefile tests |
 | `Scripts/pear-trash <path>…` | The only way to remove files |
 
 The Xcode MCP server (`xcode`) gives you build diagnostics and test navigation. Use `make` for anything CI must reproduce. Workers that `pear` starts have no MCP servers, so they use `make` for everything.
@@ -88,7 +88,7 @@ Stop, comment on the issue with one clear question (and your recommended answer)
 ## Definition of done
 
 - Every acceptance criterion in the ticket is met and shown in the PR (test names, screenshots).
-- New behaviour has `TestStore` tests; new routes have round-trip tests; schema changes have a migration test, a new fixture and a passing CloudKit schema test; the PR for a UI change says what changes on screen.
+- New behaviour has `TestStore` tests; new routes have round-trip tests; schema changes have a migration test, a new `ShippedSchemas` file and a passing CloudKit schema test; the PR for a UI change says what changes on screen.
 - The app builds for iOS and Mac Catalyst.
 - `make verify` is green with no new warnings.
 - No TODO without an issue link, no dead code, no commented-out code.
@@ -117,7 +117,7 @@ Point-Free's skills (the Point-Free Way: ComposableArchitecture, SQLiteData, Dep
 ## Environment
 
 - A Mac mini, in Brian's own macOS account. Work only in your worktree (`~/Development/pear/worktrees/<issue>`). Never touch his other folders or projects, `~/.claude`, `~/Library` or his shell profile.
-- Workers run inside Claude Code's sandbox: commands can write only to the worktree, `quarantine` and `builds` in `~/Development/pear`, the `.git` of the workers' clone `~/Development/pear/clone` without its `config` and `hooks`, and the temporary folders, and reach only GitHub. Each worktree belongs to that clone, not to the main clone `~/Development/orchard`, where no worker can write. Use `make` for each build, because it puts a worker's build products in `~/Development/pear/builds`. The sandbox stops a merge halfway when `main` changed a protected file. So before `git merge origin/main`, run `git diff --name-only HEAD...origin/main -- .claude .mcp.json .github/CODEOWNERS AGENTS.md Scripts/pear-trash mise.toml mise.lock OrchardKit/Tests/Fixtures`. If it prints a file, do not merge: stop and ask. If the sandbox blocks a step the ticket needs, stop and ask; never look for a way around it.
+- Workers run inside Claude Code's sandbox: commands can write only to the worktree, `quarantine` and `builds` in `~/Development/pear`, the `.git` of the workers' clone `~/Development/pear/clone` without its `config` and `hooks`, and the temporary folders, and reach only GitHub. Each worktree belongs to that clone, not to the main clone `~/Development/orchard`, where no worker can write. Use `make` for each build, because it puts a worker's build products in `~/Development/pear/builds`. The sandbox stops a merge halfway when `main` changed a protected file. So before `git merge origin/main`, run `git diff --name-only HEAD...origin/main -- .claude .mcp.json .github/CODEOWNERS AGENTS.md Scripts/pear-trash mise.toml mise.lock`. If it prints a file, do not merge: stop and ask. If the sandbox blocks a step the ticket needs, stop and ask; never look for a way around it.
 - Workers get no permission prompts, so Claude Code refuses each command that it cannot read. Run one simple command in each call, with the values written out: no `$(…)`, shell variables, functions, loops or `>` into a file.
   - To post long text, put it in `.build/<name>.md` in the worktree with the Write tool, then use `--body-file`, `git commit -F` or `gh api -F body=@<file>`. The temporary folders are closed to the Write tool.
   - Without the Write tool, send the text on stdin: `gh pr review <n> --comment --body-file - <<'EOF'`. Use no apostrophe and no `<` in it, because the guard hook cannot read them. For a short text in `gh api`, use `-f body='…'` with single quotes and no apostrophe in the text. Claude Code also refuses an escaped apostrophe. Never put backticks in double quotes, and never send JSON on stdin.
