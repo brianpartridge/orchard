@@ -764,7 +764,9 @@ private struct Executor {
   }
 
   /// Tells the worker why the newest earlier run of the same work did not do its job, and where its
-  /// work and the end of its log are. Nothing when there was no such run, or when it did its job.
+  /// work and the end of its log are. Nothing when there was no such run, or when pear did not stop
+  /// it and it did not end unfinished. A stopped run gets the note whatever its outcome, because
+  /// its salvage branch can hold work that is nowhere else.
   /// The implementer and the shepherd do the same work: either can go on from the other.
   ///
   /// It reads the record and the stop again, because this plan can have judged and salvaged that
