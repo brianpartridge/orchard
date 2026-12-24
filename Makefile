@@ -104,7 +104,7 @@ test: test-host
 
 # Every test is in the package and runs on the Mac host, with no app and no
 # simulator. One at a time, because TestStore changes a hook that the whole process shares.
-# Then the speed budget: 1 second for a test, 60 for the suite (see the testing skill).
+# Then the speed budget: 60 seconds for the suite (see the testing skill).
 # swift test writes a results file only for a kind of test that ran, so the marker
 # lets the budget skip a file from an earlier run.
 TEST_RESULTS := .build/test-results/host.xml

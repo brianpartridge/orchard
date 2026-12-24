@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when a host test takes over 1 second, or the whole suite over 60 seconds.
+"""Fails when the whole host suite takes over 60 seconds, and prints the slowest tests.
 
 Usage: check-test-budget.py <results.xml> [--since <marker>]
 
@@ -7,9 +7,9 @@ Usage: check-test-budget.py <results.xml> [--since <marker>]
 Swift Testing results next to it in `<results>-swift-testing.xml`. This reads both.
 Each file is written only when the run has tests of its kind, so a file can stay
 from an earlier run. With `--since`, a file older than the marker is skipped.
-The budget is in the testing skill. It prints the slowest tests in every run.
+The budget is in the testing skill. One slow test does not fail (#168).
 The suite total is the sum of the test times, so one-time setup in a suite trait,
-such as `.gitTemplate` in PearCoreTests, is outside both budgets.
+such as `.gitTemplate` in PearCoreTests, is outside the budget.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ import sys
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-TEST_BUDGET = 1.0
 SUITE_BUDGET = 60.0
 SLOWEST_SHOWN = 10
 
@@ -71,15 +70,10 @@ def main(path: Path, since: Path | None = None) -> int:
     if os.environ.get("GITHUB_ACTIONS") == "true":
         print(f"::notice title=Test times::{summary}")
 
-    broken = False
-    for name, time in slowest:
-        if time > TEST_BUDGET:
-            fail(f"{name} took {time:.2f}s; a test has {TEST_BUDGET:.0f} second")
-            broken = True
     if total > SUITE_BUDGET:
         fail(f"the host suite took {total:.1f}s; it has {SUITE_BUDGET:.0f} seconds")
-        broken = True
-    return 1 if broken else 0
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

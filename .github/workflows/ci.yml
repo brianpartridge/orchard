@@ -134,7 +134,7 @@ jobs:
           key: ${{ steps.compilation.outputs.cache-primary-key }}
       - name: Host tests
         if: steps.scope.outputs.code == 'true'
-        # Then the speed budget: a test over 1 second, or the suite over 60,
-        # fails the job and is named (Scripts/check-test-budget.py).
+        # Then the speed budget: the suite over 60 seconds fails the job
+        # (Scripts/check-test-budget.py). It also prints the slowest tests.
         timeout-minutes: 8
         run: make test-host

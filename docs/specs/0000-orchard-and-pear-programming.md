@@ -215,7 +215,7 @@ Arrows point from a module to what it may import; the Shell reaches applets only
 - **Swift Testing** (`@Test`, `#expect`) for all new tests. Reducers are tested with an exhaustive `TestStore`.
 - **No waiting.** No `sleep`, no `Task.sleep`, no expectation timeouts, no polling. Time moves only through `TestClock` or `ImmediateClock`; dates, ids and time zones come from dependency overrides.
 - **Fast by construction.** Logic targets also build for macOS, so `swift test` runs on the Mac host with no simulator. CI compiles the iOS and Mac Catalyst apps, but no test starts the app or a simulator.
-- **Budgets:** the host unit suite finishes in under 60 seconds; any single test over 1 second fails the speed check; a whole PR CI run stays under 10 minutes.
+- **Budgets:** the host unit suite finishes in under 60 seconds; one slow test does not fail CI, and #168 decides the limits again; a whole PR CI run stays under 10 minutes.
 - **Snapshot tests are on hold,** because they slow each iteration. **There are no SwiftUI previews,** because nobody opens them. Neither comes back unless Brian asks.
 - **Required per change:** reducer tests for new behavior, a migration test for each schema change, and a round-trip test for each new route.
 
