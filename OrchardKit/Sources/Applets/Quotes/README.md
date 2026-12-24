@@ -2,7 +2,7 @@
 
 Quote of the Day: one quote each day, delivered as a local notification each morning, with a history of past quotes. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#quote-of-the-day-quotes).
 
-So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), its links and its database. The quotes, the notifications, the background refresh and the screens come in later tickets of epic #7.
+So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), its links, its database and its list of quotes. The choice of the quote for a date, the notifications, the background refresh and the screens come in later tickets of epic #7.
 
 | | |
 | --- | --- |
@@ -28,6 +28,20 @@ Any other path is not recognised, so the shell shows the "Link not recognised" b
 `QuoteDay` is a day of the Gregorian calendar, in the user's time zone. Its text form, such as `2026-12-11`, is the same in links and in the `date` column.
 
 A day link selects its day only when the day was delivered: it is today or earlier, and it has a row in `deliveries`. A later day has no quote yet, even when the 14-day window already has its row. A day with no quote opens Today on today, with the banner. A delivered day gets its `openedAt` the first time a link opens it. No link changes anything else.
+
+## The quotes
+
+`Resources/quotes.json` is the bundled list. Each entry has these fields:
+
+| Field | Notes |
+| --- | --- |
+| `id` | Author, work and number, such as `austen-persuasion-01`. It never changes, because `deliveries` keeps it. |
+| `text` | A copy of the words and punctuation on the source page. At most 240 characters. |
+| `author`, `work` | |
+| `year` | When the work, or its first part, was first published, always before 1931. For a translation, the year of the translation. |
+| `source` | The full text on Project Gutenberg |
+
+A new quote needs a new id and a check against its source page. A quote site is not a source.
 
 ## Data kept
 
