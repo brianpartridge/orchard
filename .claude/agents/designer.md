@@ -14,7 +14,7 @@ You draw what the plan says needs design, so Brian can approve the flow before a
 
 1. Read the epic, the spec and the plan. List the screens, states and transitions to draw.
 2. Draw them in the "Orchard Wireframes" Figma file on a new page named `<NNNN> <Feature>`, as the `figma-wireframes` skill describes.
-3. Export a screenshot of each frame. Comment on the epic with the Figma link, the screenshots, and the questions you could not settle.
+3. Check a screenshot of each frame. Comment on the epic with a Figma link to each frame, and the questions you could not settle.
 4. Set the epic's status to Design review and add `needs:brian`. In a question session (`PEAR_SESSION=question`), ask your questions with `AskUserQuestion` and copy the answers onto the epic.
 5. When Brian leaves Figma comments or issue comments, revise the frames, reply to each comment, and ask again.
 

@@ -303,7 +303,7 @@ The shepherd fixes PR review feedback on the same PR, and every push sends it ba
 | 3 | Spec gate | Brian | Brian approves the spec PR and it merges | Spec review |
 | 4 | Plan | Planner (Fable) | A plan PR lists every ticket with acceptance criteria, test plan, modules, size, risk and blockers | Planning |
 | 5 | Plan gate | Brian | Brian approves the plan PR; on merge the planner files the issues | Plan review |
-| 6 | Design | Designer (Opus + Figma) | New applets and large flows only: frames in Figma, screenshots on the epic | Design |
+| 6 | Design | Designer (Opus + Figma) | New applets and large flows only: frames in Figma, links to them on the epic | Design |
 | 7 | Design gate | Brian | Brian adds `approved:design` (feedback goes in Figma comments) | Design review |
 | 8 | Implement | Implementer (Opus), own worktree | Draft PR open, `make verify` green | In progress |
 | 9 | Early review | Reviewer (Opus), started by the implementer before the push, fresh context | Its blockers and majors are fixed, or answered in the PR; PR leaves draft | In progress |
@@ -373,7 +373,7 @@ A deterministic `pear` CLI decides what runs next, Claude Code does the judgemen
 | --- | --- | --- | --- | --- |
 | Shaper | Fable, default effort (fallback: Opus, xhigh) | An inbox issue is in Shaping and Brian has replied | Comment on the idea, open a spec PR | Write code |
 | Planner | Fable, default effort (fallback: Opus, xhigh) | A spec PR merges | Open a plan PR; file issues once it merges | Write code |
-| Designer | Opus, high | A ticket needs design | Write frames in the Orchard Figma file, post screenshots | Touch the repo |
+| Designer | Opus, high | A ticket needs design | Write frames in the Orchard Figma file, post links to them | Touch the repo |
 | Implementer | Opus, medium | The dispatcher claims a Ready ticket | Edit its worktree, build, test, start the reviewer, push its branch, open a PR | Merge; edit `.claude/`, `.github/` or packages outside the plan |
 | Reviewer | Opus, high | The implementer or the shepherd starts it before a push | Read, answer with findings | Edit code, post on GitHub |
 | Critic | Opus, high (Fable, high for `risk:high`) | A PR has left draft and its head commit has no review, and `PEAR_PR_REVIEWER` is not `copilot` or Copilot could not review | Read, end with a verdict that `pear` posts | Edit code, post on GitHub, approve |
