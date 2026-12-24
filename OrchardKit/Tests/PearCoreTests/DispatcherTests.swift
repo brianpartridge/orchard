@@ -68,22 +68,146 @@ import Testing
     #expect(plan([ticket], [failed]) == [.start(request(.shepherd, "shepherd", sha: "aaa"))])
   }
 
-  @Test func theCriticTurnsOnAutoMergeAfterItsVerdict() {
+  // MARK: The critic's verdict
+
+  @Test func theCriticPostsNothingAndEndsWithItsVerdict() {
     let critic = request(.critic, "critic", sha: "aaa")
 
-    #expect(critic.prompt.hasPrefix("Review PR #100. "))
-    #expect(critic.prompt.contains("gh pr merge 100 --auto --squash --match-head-commit aaa"))
+    #expect(critic.prompt.hasPrefix("Review PR #100 at commit aaa. "))
+    #expect(
+      critic.prompt.contains("Post nothing on GitHub: no comment, no review, no status and no auto-merge.")
+    )
+    #expect(critic.prompt.contains("End your last message with the block `pear-verdict`"))
+    #expect(!critic.prompt.contains("gh "))
   }
 
-  @Test func theCriticTurnsOnNoAutoMergeWhileAThreadIsOpen() {
-    let critic = request(.critic, "critic", sha: "aaa")
+  /// pear sets the status and turns on auto-merge in the same tick, and starts no second critic.
+  @Test func pearPublishesAPassAndTurnsOnAutoMerge() {
+    let critic = endedCritic(.accepted(passingVerdict()))
 
     #expect(
-      critic.prompt.contains(
-        "only when no review thread of the PR is open, also none of your [style] comments"
-      )
+      plan([ticket], [unreviewedPullRequest()], runs: [critic]) == [
+        .publishVerdict(passingVerdict(), run: "run", pullRequest: 100, sha: "aaa"),
+        .finishRun(id: "run", .finished),
+        .turnOnAutoMerge(pullRequest: 100, sha: "aaa"),
+      ]
     )
-    #expect(critic.prompt.contains("Do not turn it on after a failure or while a thread is open"))
+  }
+
+  /// The findings become open threads, so the shepherd answers them in the same tick.
+  @Test func pearPublishesAFailureAndStartsTheShepherd() {
+    let critic = endedCritic(.accepted(failingVerdict()))
+
+    #expect(
+      plan([ticket], [unreviewedPullRequest()], runs: [critic]) == [
+        .publishVerdict(failingVerdict(), run: "run", pullRequest: 100, sha: "aaa"),
+        .finishRun(id: "run", .finished),
+        .start(request(.shepherd, "shepherd", sha: "aaa")),
+      ]
+    )
+  }
+
+  /// The round that pear publishes counts at once, so a fourth failure asks Brian, and starts no
+  /// shepherd first.
+  @Test func thePublishedRoundCountsForTheLimitOfRounds() {
+    let threeRounds = unreviewedPullRequest {
+      $0.history =
+        (1...3).map { PullRequest.CommitResult(sha: "sha\($0)", prReview: status(.failure)) }
+        + [PullRequest.CommitResult(sha: "aaa")]
+    }
+
+    #expect(
+      plan([ticket], [threeRounds], runs: [endedCritic(.accepted(failingVerdict()))]) == [
+        .publishVerdict(failingVerdict(), run: "run", pullRequest: 100, sha: "aaa"),
+        .finishRun(id: "run", .finished),
+        .comment(
+          """
+          PR #100 had more than 3 review rounds, and a thread \
+          about a bug is still open. Write a comment here with what to do.
+          """,
+          on: 1
+        ),
+        .addLabel("needs:brian", to: 1),
+      ]
+    )
+  }
+
+  /// A pass with a [style] finding leaves a thread open, so no auto-merge yet.
+  @Test func aPassWithAStyleFindingWaitsForTheShepherd() {
+    var verdict = failingVerdict()
+    verdict.state = .success
+    verdict.findings.removeFirst()
+
+    #expect(
+      plan([ticket], [unreviewedPullRequest()], runs: [endedCritic(.accepted(verdict))]) == [
+        .publishVerdict(verdict, run: "run", pullRequest: 100, sha: "aaa"),
+        .finishRun(id: "run", .finished),
+        .start(request(.shepherd, "shepherd", sha: "aaa")),
+      ]
+    )
+  }
+
+  /// A tick that posted the review, and then failed on the status, sets the status again. The
+  /// snapshot already has the threads of the review.
+  @Test func aPostedReviewIsNotCountedTwice() {
+    let critic = endedCritic(.accepted(passingVerdict()), reviewIsPosted: true)
+
+    #expect(
+      plan([ticket], [unreviewedPullRequest()], runs: [critic]) == [
+        .publishVerdict(passingVerdict(), run: "run", pullRequest: 100, sha: "aaa"),
+        .finishRun(id: "run", .finished),
+        .turnOnAutoMerge(pullRequest: 100, sha: "aaa"),
+      ]
+    )
+  }
+
+  /// A verdict that fails the check counts as no verdict, and sets no status.
+  @Test(arguments: [
+    VerdictCheck.rejected(problems: ["Line 9 of a.swift is not in the diff of commit aaa."]), nil,
+  ])
+  func withoutAGoodVerdictTheCriticRunsAgain(verdict: VerdictCheck?) {
+    #expect(
+      plan([ticket], [unreviewedPullRequest()], runs: [endedCritic(verdict)]) == [
+        .finishRun(id: "run", .unfinished),
+        .start(request(.critic, "critic", sha: "aaa")),
+      ]
+    )
+  }
+
+  @Test func aSecondCriticWithoutAGoodVerdictMakesTheTicketStuck() {
+    var earlier = run(
+      request(.critic, "critic", sha: "aaa"),
+      .judged(.unfinished),
+      id: "earlier",
+      startedAt: minute(0)
+    )
+    earlier.logTail = "pear: The last message of the critic has no block `pear-verdict`."
+    let actions = plan(
+      [ticket],
+      [unreviewedPullRequest()],
+      runs: [earlier, endedCritic(.rejected(problems: ["The summary is empty."]))]
+    )
+
+    #expect(actions.first == .finishRun(id: "run", .unfinished))
+    #expect(actions.contains(.addLabel("pear:stuck", to: 1)))
+    #expect(!actions.contains { if case .publishVerdict = $0 { true } else { false } })
+  }
+
+  /// Until the tick can read the diff, nothing happens to the PR.
+  @Test func aVerdictThatPearCouldNotCheckWaits() {
+    #expect(plan([ticket], [unreviewedPullRequest()], runs: [endedCritic(.unread)]) == [])
+  }
+
+  /// A push came in, so the verdict is about an older commit, and pear posts nothing.
+  @Test func aVerdictOnAnOlderCommitIsNotPublished() {
+    let pushed = unreviewedPullRequest { $0.headSHA = "bbb" }
+
+    #expect(
+      plan([ticket], [pushed], runs: [endedCritic(.accepted(failingVerdict()))]) == [
+        .finishRun(id: "run", .finished),
+        .start(WorkerRequest(role: .critic, worker: "critic", ticket: 1, pullRequest: 100, headSHA: "bbb")),
+      ]
+    )
   }
 
   // MARK: CI jobs that got no runner

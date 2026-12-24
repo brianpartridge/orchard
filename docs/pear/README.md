@@ -214,6 +214,7 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 | State of the PR's head commit | Action |
 | --- | --- |
 | A run for this ticket is live | Wait |
+| A run for this ticket ended, and `pear` could not judge it yet, such as a critic whose diff `pear` could not read | Wait for the next tick |
 | `needs:brian` or `pear:stuck` on the ticket or the PR | Wait for Brian |
 | Draft, and the last implementer did not finish | Start the implementer again |
 | Draft | Wait for Brian |
@@ -230,10 +231,9 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 
 | Who | When |
 | --- | --- |
-| The critic | As the last step of its run, after it set `pear/pr-review` to success, when no thread is open, also none of its `[style]` comments. Its prompt from `pear` has the command. |
-| `pear`, as `pear-robot` | In the tick that sets `pear/pr-review` to success for a commit of Copilot, when no thread is open. Also in each later tick that sees a passed review, no open thread and auto-merge off, for example after the shepherd resolved the last thread, or when a critic did not turn it on. |
+| `pear`, as `pear-robot` | In the tick that sets `pear/pr-review` to success, for a commit of Copilot or of the critic, when no thread is open, also none of the critic's `[style]` findings. Also in each later tick that sees a passed review, no open thread and auto-merge off, for example after the shepherd resolved the last thread. |
 
-Both use `gh pr merge <PR> --auto --squash --match-head-commit <commit>`, so GitHub refuses when a push came after the review. A failed CI job after that still starts the shepherd, and its push needs a new review.
+No worker turns it on. `pear` uses `gh pr merge <PR> --auto --squash --match-head-commit <commit>`, so GitHub refuses when a push came after the review. A failed CI job after that still starts the shepherd, and its push needs a new review.
 
 **A merge conflict.** Before `pear` starts the shepherd for a PR with a conflict, it merges `main` into the worktree of the ticket itself (#87). In the sandbox, a merge stops halfway when `main` changed a protected file, such as one in `.claude/` (see *The sandbox*). `pear` merges the commit of `main` that the snapshot read from GitHub, never the local `origin/main`, because a worker can change that ref. It fetches that commit from GitHub, and commits as `pear-robot`, with no hook and no signature.
 
@@ -355,18 +355,28 @@ Command-line flags override an agent file's `model` and `effort`. The next run t
 
 ### Reviews
 
-The author of a commit starts the `reviewer` agent before the push, and fixes or answers its findings. This early review runs before each push, for each value of `prReviewer`. Nothing on GitHub waits for it. `pear` runs the PR reviewer when a PR is out of draft and its head commit has no `pear/pr-review`. The PR reviewer is the Claude critic or Copilot, never both (see *The PR reviewer*). The critic runs with `PEAR_ROLE=critic`, which is what lets the guard hook accept `pear/pr-review` from it. The hook accepts no other status and no other role.
+The author of a commit starts the `reviewer` agent before the push, and fixes or answers its findings. This early review runs before each push, for each value of `prReviewer`. Nothing on GitHub waits for it. `pear` runs the PR reviewer when a PR is out of draft and its head commit has no `pear/pr-review`. The PR reviewer is the Claude critic or Copilot, never both (see *The PR reviewer*).
 
-The critic's steps: it reads the ticket and the diff, posts each finding as an inline comment, and sets `pear/pr-review` on the head commit. After a success with no open thread, it turns on auto-merge for that commit as its last step (see *Auto-merge*). After a failure, or while a thread is open, such as one of its `[style]` comments, it leaves auto-merge alone, and pear turns it on once the last thread is resolved. A critic that set its status did its job, also without auto-merge, because then the next tick turns it on.
+**Who sets `pear/pr-review`.** Only `pear` sets it, in the tick, outside the sandbox: for Copilot (see *The PR reviewer*) and for the critic. No worker sets it. The guard hook refuses `gh api` with `/statuses/` for every role, also for the critic. For now `pear` sets it with the token of `pear-robot`, which every worker also has, so a worker that does not follow its rules can still set it without the guard hook: through a script, a test or `make`. #156 moves `pear` to a token of a GitHub App that no worker has. Then the owner binds the check in the ruleset to that App, as `lint` and `test` are bound to GitHub Actions, and a status from `pear-robot`'s token stops counting.
 
-To run the critic by hand, for example on the phase 3 gate test PR:
+**The critic's verdict.** The critic posts nothing on GitHub. It reads the ticket and the diff, and ends its last message with a block `pear-verdict`, in the form of `.claude/agents/critic.md`: its verdict, a summary, and for each finding the path, the line, the tag and the text. Then:
+
+1. The supervisor reads the block from the last `result` event of the log, and writes the verdict in the run record. When the output has none, or `pear` cannot read it, the log ends with a `pear:` line that says why, so the comment of a stuck ticket shows it.
+2. The tick checks the verdict against the diff of the commit that the run got, from `GET /repos/{owner}/{repo}/compare/main...{commit}`, while that commit is still the head of the PR. Each finding must be on a line of the diff on its new side, where GitHub takes an inline comment. A failure needs a finding that is not `[style]`, and a success may have only `[style]` findings. GitHub lists at most 300 files there, so a finding in a file after those fails the check.
+3. A verdict that passes: `pear` posts the summary and every finding as one review that only comments, on that commit, and writes the time in the run record, so that a later tick does not post it again. Then it sets `pear/pr-review`, with the number of findings in the description. A pass with no open thread turns on auto-merge in the same tick, and a failure starts the shepherd in the same tick.
+4. A verdict that fails the check, or no verdict, counts as an unfinished run: `pear` posts nothing, sets no status, prints why in `tick.log`, and starts the critic again, within the retry limit (see *Limits*). When `pear` cannot read the diff, the run waits for the next tick, and nothing starts for the PR. If it never can, the PR waits with no label, and only the `Failed:` lines in `tick.log` show it.
+5. A push after the start ends the run without a verdict: nobody waits for a review of the older commit.
+
+In mode `pause` or `stop`, the tick checks no verdict, so the run waits until mode `run`.
+
+To run the critic by hand, for example on the phase 3 gate test PR, use the command below. It prints its verdict and posts nothing; nobody checks or posts it.
 
 ```
 cd ~/Development/orchard
 GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github -w)" \
 PEAR_ROLE=critic PEAR_OUTER_SANDBOX=1 \
 claude -p --agent critic --settings .claude/worker-settings.json --permission-mode dontAsk \
-  "Review PR #<number>."
+  "Review PR #<number> at commit <commit>."
 ```
 
 #### The PR reviewer

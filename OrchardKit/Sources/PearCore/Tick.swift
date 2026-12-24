@@ -165,7 +165,8 @@ public struct Tick: Sendable {
     // Only `run` starts workers, so only then do their limits count.
     let running = mode == .run ? settings : nil
     // Before the snapshot: a worker that ends between the two would look like a failure.
-    let (records, runs) = try await readRuns()
+    let (records, savedRuns) = try await readRuns()
+    var runs = savedRuns
     // Before the snapshot, and with the time that the clock of this Mac can be ahead of GitHub's.
     let threadsReadAt = now().addingTimeInterval(-config.clockSkew)
     var snapshot = try await snapshot(token)
@@ -187,6 +188,7 @@ public struct Tick: Sendable {
         reviewer: running.prReviewer,
         token: token
       )
+      await checkVerdicts(of: &runs, records: records, snapshot: snapshot, token: token)
       space = try freeSpace()
     }
     // The space that pear needs, when the disk has less.
@@ -274,6 +276,33 @@ public struct Tick: Sendable {
     }
   }
 
+  /// Checks the verdict of each critic run that ended and waits for its judgement, against the
+  /// diff of the commit that the run got, while that commit is still the head of the PR. Other runs
+  /// cost no call. A verdict whose diff pear cannot read stays unread, and its PR waits for the
+  /// next tick.
+  private func checkVerdicts(of runs: inout [Run], records: [RunRecord], snapshot: Snapshot, token: String?)
+    async
+  {
+    for index in runs.indices where runs[index].state == .ended && runs[index].verdict != nil {
+      let run = runs[index]
+      guard let verdict = records.first(where: { $0.id == run.id })?.verdict, let sha = run.request.headSHA,
+        snapshot.pullRequests.contains(where: { $0.number == run.request.pullRequest && $0.headSHA == sha })
+      else { continue }
+      do {
+        let diff = try await CommitDiff.read(sha: sha, config: config, runner: runner, token: token)
+        let problems = verdict.problems(in: diff)
+        if problems.isEmpty {
+          runs[index].verdict = .accepted(verdict)
+        } else {
+          runs[index].verdict = .rejected(problems: problems)
+          print("The verdict of run \(run.id) does not count: \(problems.joined(separator: " "))")
+        }
+      } catch {
+        print("Failed: read the diff of commit \(sha) for run \(run.id): \(error)")
+      }
+    }
+  }
+
   /// Adds the built commit and the builds on TestFlight to each PR Build that pear has not
   /// commented on, of an open PR. Other builds cost no call. A build that pear cannot read waits
   /// for the next tick: without its commit, the tick does not read its builds either.
@@ -338,7 +367,10 @@ public struct Tick: Sendable {
           lastActivity: isLive ? await lastActivity(of: record) : nil,
           stoppedAt: try store.loadStop(id: id)?.at,
           salvage: record.salvage,
-          exitCode: record.exitCode
+          exitCode: record.exitCode,
+          // `checkVerdicts` checks it in mode `run`.
+          verdict: record.verdict == nil ? nil : .unread,
+          reviewIsPosted: record.reviewPostedAt != nil
         )
       )
     }
@@ -458,7 +490,13 @@ private struct Executor {
     case .requestCopilotReview(let number, let sha):
       try await requestCopilotReview(number, sha: sha)
     case .setPRReviewStatus(let state, _, let sha):
-      try await github.setPRReviewStatus(state, sha: sha)
+      try await github.setPRReviewStatus(
+        state,
+        sha: sha,
+        description: GitHubWriter.copilotStatusDescription(state)
+      )
+    case .publishVerdict(let verdict, let id, let number, let sha):
+      try await publish(verdict, run: id, pullRequest: number, sha: sha)
     case .explainCopilotFallback(let text, let number, let sha):
       try await github.comment(text, on: number)
       try copilotRequests.add(
@@ -505,6 +543,21 @@ private struct Executor {
       add: prBuilds.add,
       start: { try await xcodeCloud.startBuild(pullRequestID: pullRequestID) }
     )
+  }
+
+  /// The record says when the review went out, so a later tick does not post it a second time
+  /// when the status failed. The status comes last, so that the shepherd finds every finding.
+  private func publish(_ verdict: CriticVerdict, run id: String, pullRequest number: Int, sha: String)
+    async throws
+  {
+    var record = try store.load(id: id)
+    if record.reviewPostedAt == nil {
+      try await github.postReview(verdict, pullRequest: number, sha: sha)
+      record.reviewPostedAt = tick.now()
+      try store.save(record)
+    }
+    let state: CheckState = verdict.state == .success ? .success : .failure
+    try await github.setPRReviewStatus(state, sha: sha, description: verdict.statusDescription)
   }
 
   /// The request is on the record before it goes out, so the wait for the review starts there.
@@ -719,6 +772,7 @@ private struct Executor {
       numbers = Set([request.ticket, request.pullRequest].compactMap(\.self))
     case .addLabel(_, let number), .removeLabel(_, let number), .comment(_, let number),
       .setStatus(_, let number), .requestCopilotReview(let number, _), .setPRReviewStatus(_, let number, _),
+      .publishVerdict(_, _, let number, _),
       .explainCopilotFallback(_, let number, _), .turnOnAutoMerge(let number, _),
       .restartCIJobs(let number, _, _, _), .startPRBuild(let number, _),
       .commentOnPRBuild(_, let number, _, _):

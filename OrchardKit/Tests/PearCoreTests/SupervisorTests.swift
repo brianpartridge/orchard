@@ -216,11 +216,12 @@ import Testing
     let refusal = try #require(
       Bundle.module.url(forResource: "fable-refusal", withExtension: "jsonl", subdirectory: "Fixtures")
     )
+    let verdict = try Self.fixture("critic-verdict")
 
     try await supervisor(
       claude: """
         case "$*" in *"--model fable"*) cat "\(refusal.path)"; exit 1 ;; esac
-        echo reviewed
+        cat "\(verdict.path)"
         """
     ).run(id: "run")
 
@@ -231,7 +232,42 @@ import Testing
     #expect(calls.count == 2)
     #expect(calls.first?.contains("--model fable") == true)
     #expect(calls.last?.contains("--model") == false)
-    #expect(try log(record).hasSuffix("reviewed\n"))
+    // Opus wrote the verdict. The refused try of Fable has none, and that does not count.
+    #expect(ended.verdict?.state == .failure)
+    #expect(try !log(record).contains("pear: "))
+  }
+
+  private static func fixture(_ name: String) throws -> URL {
+    try #require(Bundle.module.url(forResource: name, withExtension: "jsonl", subdirectory: "Fixtures"))
+  }
+
+  @Test func recordsTheVerdictOfACritic() async throws {
+    _ = try save(.critic)
+
+    try await supervisor(claude: "cat \"\(try Self.fixture("critic-verdict").path)\"").run(id: "run")
+
+    let verdict = try #require(try store.load(id: "run").verdict)
+    #expect(verdict.state == .failure)
+    #expect(verdict.findings.map(\.line) == [77, 12])
+  }
+
+  /// The end of the log says why, for the comment when the ticket gets stuck.
+  @Test func aCriticWithoutAVerdictSaysSoInTheLog() async throws {
+    let record = try save(.critic)
+
+    try await supervisor(claude: "cat \"\(try Self.fixture("critic-without-verdict").path)\"").run(id: "run")
+
+    #expect(try store.load(id: "run").verdict == nil)
+    #expect(try log(record).hasSuffix("pear: The last message of the critic has no block `pear-verdict`.\n"))
+  }
+
+  @Test func onlyACriticHasAVerdict() async throws {
+    let record = try save(.implementer)
+
+    try await supervisor(claude: "cat \"\(try Self.fixture("critic-verdict").path)\"").run(id: "run")
+
+    #expect(try store.load(id: "run").verdict == nil)
+    #expect(try !log(record).contains("pear: "))
   }
 
   /// The agent files of the shaper and the planner ask for Fable. Opus takes over at xhigh effort.

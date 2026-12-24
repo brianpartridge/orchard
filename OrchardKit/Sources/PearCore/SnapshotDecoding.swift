@@ -174,7 +174,7 @@ extension PullRequest {
       $0.comments.nodes.first?.author?.name == config.copilotLogin
     }
     // The critic starts each comment with a tag. These are the ones that are not serious.
-    let minorTags = ["[test]", "[design]", "[style]"]
+    let minorTags = CriticVerdict.Tag.minorPrefixes
     let newestChecks = newest(contexts.filter { !$0.isStatus })
     let bugThreads = trustedThreads.filter { thread in
       let body = thread.comments.nodes.first?.body.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
