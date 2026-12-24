@@ -153,7 +153,8 @@ struct QuotesLinkTests {
     let store = makeStore()
     // The database writes on its own queue, so the day may arrive before the
     // root link or be cancelled by it. Either way Today must end on today.
-    // Only a day that arrives after the root link would change that.
+    // Only a day that arrives after the root link would change that, so the
+    // test catches a missing cancel only when the write ends after the link.
     store.exhaustivity = .off
 
     await store.send(.open(.day(day("2026-12-10"))))

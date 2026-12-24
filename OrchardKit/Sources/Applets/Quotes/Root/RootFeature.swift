@@ -60,6 +60,7 @@ import os
         state.tab = .today
         state.day = nil
         // The screen says that the data is safe, and nothing touches the file.
+        // An older look-up still stops.
         guard state.databaseStatus == .open else { return .cancel(id: CancelID.dayLink) }
         return open(day).cancellable(id: CancelID.dayLink, cancelInFlight: true)
 
