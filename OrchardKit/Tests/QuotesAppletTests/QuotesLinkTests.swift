@@ -148,6 +148,24 @@ struct QuotesLinkTests {
   }
 
   @Test
+  func aLaterLinkWinsOverAnOpeningDay() async throws {
+    try seed(try delivery(1, "2026-12-10"))
+    let store = makeStore()
+    // The database writes on its own queue, so the day may arrive before the
+    // root link or be cancelled by it. Either way Today must end on today.
+    // Only a day that arrives after the root link would change that.
+    store.exhaustivity = .off
+
+    await store.send(.open(.day(day("2026-12-10"))))
+    await store.send(.open(.root))
+    await store.finish()
+
+    #expect(store.state.tab == .today)
+    #expect(store.state.day == nil)
+    #expect(reports.value == 0)
+  }
+
+  @Test
   func historyAndSettingsSelectTheirTab() async throws {
     try seed(try delivery(1, "2026-12-11"))
     let store = makeStore()

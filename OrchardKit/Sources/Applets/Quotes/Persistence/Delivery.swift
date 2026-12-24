@@ -28,13 +28,6 @@ extension Delivery {
     Delivery.where { $0.date.lte(today) }.order { $0.date.desc() }
   }
 
-  /// Saves the delivery of `date` and returns its row. Call it inside one
-  /// write transaction, so the look-up and the write cannot interleave with
-  /// another save.
-  ///
-  /// A date that has a row keeps its id, its quote, its favourite and its
-  /// opened time. Only `scheduledAt` changes. `quoteID` is called only for a
-  /// new date.
   /// Notes that the user opened the quote of `date` at `now`, if it has no
   /// opened time yet. Returns `false` when the date has no row. Call it inside
   /// one write transaction.
@@ -46,6 +39,13 @@ extension Delivery {
     return true
   }
 
+  /// Saves the delivery of `date` and returns its row. Call it inside one
+  /// write transaction, so the look-up and the write cannot interleave with
+  /// another save.
+  ///
+  /// A date that has a row keeps its id, its quote, its favourite and its
+  /// opened time. Only `scheduledAt` changes. `quoteID` is called only for a
+  /// new date.
   static func save(
     date: String,
     scheduledAt: Date,

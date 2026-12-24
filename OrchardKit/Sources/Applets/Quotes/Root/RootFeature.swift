@@ -35,6 +35,12 @@ import os
     }
   }
 
+  enum CancelID {
+    /// The look-up of a day link. A newer link replaces it, so an older day
+    /// never arrives after it.
+    case dayLink
+  }
+
   @Dependency(\.appletContext) var appletContext
   @Dependency(\.appletLogger) var logger
   @Dependency(\.date.now) var now
@@ -47,23 +53,23 @@ import os
       case .open(.root):
         state.tab = .today
         state.day = nil
-        return .none
+        return .cancel(id: CancelID.dayLink)
 
       case .open(.day(let day)):
         // Today shows today until the day is known to have a quote.
         state.tab = .today
         state.day = nil
         // The screen says that the data is safe, and nothing touches the file.
-        guard state.databaseStatus == .open else { return .none }
-        return open(day)
+        guard state.databaseStatus == .open else { return .cancel(id: CancelID.dayLink) }
+        return open(day).cancellable(id: CancelID.dayLink, cancelInFlight: true)
 
       case .open(.history):
         state.tab = .history
-        return .none
+        return .cancel(id: CancelID.dayLink)
 
       case .open(.settings):
         state.tab = .settings
-        return .none
+        return .cancel(id: CancelID.dayLink)
 
       case .dayOpened(let day):
         state.day = day
