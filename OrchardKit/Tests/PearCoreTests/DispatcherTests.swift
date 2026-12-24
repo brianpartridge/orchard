@@ -712,4 +712,76 @@ import Testing
     #expect(plan([waiting], [reviewed], truncated: [cutOff]) == [])
     #expect(plan([waiting], [reviewed]) == [.removeLabel("needs:brian", from: 1), autoMerge])
   }
+
+  // MARK: The sign of the planner
+
+  private let planner = WorkerRequest(role: .planner, worker: "plan", ticket: 70, document: .plan)
+
+  /// The merged plan PR 70, with these comments.
+  private func planMerge(_ comments: [Ticket.Comment] = []) -> Snapshot {
+    var snapshot = Snapshot(tickets: [], pullRequests: [], truncated: [])
+    snapshot.mergedDocuments = [MergedDocument(number: 70, kind: .plan, labels: [], comments: comments)]
+    return snapshot
+  }
+
+  private func endedPlanner(exitCode: Int32) -> Run {
+    var ended = run(planner, .ended)
+    ended.exitCode = exitCode
+    ended.endedAt = minute(5)
+    return ended
+  }
+
+  private let sign = Ticket.Comment(
+    author: "pear-robot",
+    createdAt: minute(4),
+    body: "Filed the epic #80 and the tickets #81 and #82.\n\npear:planned"
+  )
+
+  @Test func aPlannerRunWithoutItsSignIsUnfinished() {
+    let robotWithoutSign = Ticket.Comment(author: "pear-robot", createdAt: minute(4), body: "Filed #81.")
+    // Only pear-robot can leave the sign.
+    let stranger = Ticket.Comment(author: "someone", createdAt: minute(4), body: "pear:planned")
+
+    for comments in [[], [robotWithoutSign], [stranger]] {
+      #expect(
+        Dispatcher.plan(
+          snapshot: planMerge(comments),
+          runs: [endedPlanner(exitCode: 0)],
+          now: minute(10),
+          settings: .withoutWorkLimits
+        ) == [.finishRun(id: "run", .unfinished), .start(planner)]
+      )
+    }
+  }
+
+  @Test func aPlannerRunWithItsSignIsFinished() {
+    for exitCode: Int32 in [0, 1] {
+      #expect(
+        Dispatcher.plan(
+          snapshot: planMerge([sign]),
+          runs: [endedPlanner(exitCode: exitCode)],
+          now: minute(10),
+          settings: .withoutWorkLimits
+        ) == [.finishRun(id: "run", .finished)]
+      )
+    }
+  }
+
+  /// Also when this Mac has no finished run for the merge, such as after an unfinished run
+  /// whose sign GitHub showed late.
+  @Test func thePlannerDoesNotStartAgainAfterItsSign() {
+    let unfinished = run(planner, .judged(.unfinished))
+
+    for runs in [[], [unfinished]] {
+      #expect(
+        Dispatcher.plan(
+          snapshot: planMerge([sign]),
+          runs: runs,
+          now: minute(10),
+          settings: .withoutWorkLimits
+        )
+          == []
+      )
+    }
+  }
 }

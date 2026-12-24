@@ -64,7 +64,9 @@ public struct WorkerRequest: Codable, Equatable, Sendable {
     case (.shaper, _): "Shape idea #\(ticket) of the orchard-inbox repo. Follow AGENTS.md."
     case (.planner, _) where document == .plan:
       "File the tickets of the plan that PR #\(ticket) merged. Follow AGENTS.md."
-    case (.planner, _): "Plan the spec that PR #\(ticket) merged. Follow AGENTS.md."
+        + PlannerSign.request(pullRequest: ticket)
+    case (.planner, _):
+      "Plan the spec that PR #\(ticket) merged. Follow AGENTS.md." + PlannerSign.request(pullRequest: ticket)
     case (.designer, _): "Draw the wireframes of epic #\(ticket). Follow AGENTS.md."
     default: "Work on issue #\(ticket). Follow AGENTS.md."
     }

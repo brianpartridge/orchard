@@ -708,6 +708,7 @@ private struct Executor {
 
   /// Starts the shaper, the planner or the designer. They make their own branches, so the
   /// worktree starts at `main`, and nothing claims an issue: the records on this Mac say what runs.
+  /// A planner that starts again on a merge learns that an earlier run ended early.
   private func startEarly(_ request: WorkerRequest) async throws {
     let startedAt = tick.now()
     let time = startedAt.formatted(Date.ISO8601FormatStyle(dateSeparator: .omitted, timeSeparator: .omitted))
@@ -717,12 +718,18 @@ private struct Executor {
     let branch = "main"
     let worktree = try await WorktreeManager(folder: tick.folder, runner: tick.runner)
       .prepare(request, branch: branch)
+    var prompt = request.prompt
+    // A planner runs again on a merge only when no earlier run left the sign, so each earlier
+    // run can have done a part of the work.
+    if request.role == .planner, plan.records.contains(where: { $0.request.isSameSubject(as: request) }) {
+      prompt += PlannerSign.retry
+    }
     let record = RunRecord(
       id: id,
       request: request,
       branch: branch,
       worktree: worktree.path,
-      prompt: request.prompt,
+      prompt: prompt,
       isHighRisk: false,
       startedAt: startedAt
     )

@@ -23,14 +23,17 @@ import Testing
     let request = planner(70, .spec)
 
     #expect(plan([merged(70, .spec)]) == [.start(request)])
-    #expect(request.prompt == "Plan the spec that PR #70 merged. Follow AGENTS.md.")
+    #expect(request.prompt.hasPrefix("Plan the spec that PR #70 merged. Follow AGENTS.md. "))
+    #expect(request.prompt.contains("post your last comment on PR #70"))
+    #expect(request.prompt.contains("with the line pear:planned on its own"))
   }
 
   @Test func aMergedPlanStartsTheFiling() {
     let request = planner(71, .plan)
 
     #expect(plan([merged(71, .plan)]) == [.start(request)])
-    #expect(request.prompt == "File the tickets of the plan that PR #71 merged. Follow AGENTS.md.")
+    #expect(request.prompt.hasPrefix("File the tickets of the plan that PR #71 merged. Follow AGENTS.md. "))
+    #expect(request.prompt.contains("post your last comment on PR #71"))
   }
 
   @Test func thePlannerRunsOncePerMerge() {
@@ -38,28 +41,34 @@ import Testing
 
     #expect(plan([merged(70, .spec)], runs: [run(request, .live)]) == [])
     #expect(plan([merged(70, .spec)], runs: [run(request, .judged(.finished))]) == [])
-    // An exit without an error is the end of its job.
-    var ended = run(request, .ended)
-    ended.exitCode = 0
-    #expect(plan([merged(70, .spec)], runs: [ended]) == [.finishRun(id: "run", .finished)])
     // A run that ended before it did its job starts once more.
+    var ended = run(request, .ended)
     ended.exitCode = 1
     #expect(
       plan([merged(70, .spec)], runs: [ended]) == [.finishRun(id: "run", .unfinished), .start(request)]
     )
   }
 
-  /// A planner that asked Brian exits without an error, and GitHub can show its `needs:brian`
-  /// some seconds late. A finished planner never runs again for that merge, so a planner that
-  /// looks finished right after its end waits for a later tick.
-  @Test func aFinishedPlannerWaitsForGitHubRightAfterItsEnd() {
+  /// GitHub can show the sign some seconds late, so a planner that looks unfinished right after
+  /// its end waits for a later tick. A sign or a label that GitHub shows already counts at once.
+  @Test func aPlannerWithoutItsSignWaitsForGitHubRightAfterItsEnd() {
     var ended = run(planner(70, .spec), .ended)
     ended.exitCode = 0
 
     ended.endedAt = minute(10).addingTimeInterval(-59)
     #expect(plan([merged(70, .spec)], runs: [ended]) == [])
     ended.endedAt = minute(9)
-    #expect(plan([merged(70, .spec)], runs: [ended]) == [.finishRun(id: "run", .finished)])
+    #expect(
+      plan([merged(70, .spec)], runs: [ended]) == [
+        .finishRun(id: "run", .unfinished), .start(planner(70, .spec)),
+      ]
+    )
+    ended.endedAt = minute(10).addingTimeInterval(-5)
+    var signed = merged(70, .spec)
+    signed.comments = [
+      Ticket.Comment(author: "pear-robot", createdAt: minute(9), body: "Done.\n\npear:planned")
+    ]
+    #expect(plan([signed], runs: [ended]) == [.finishRun(id: "run", .finished)])
     // The label is there, so the planner asked Brian at once.
     ended.endedAt = minute(10).addingTimeInterval(-5)
     #expect(
@@ -115,8 +124,7 @@ import Testing
   @Test func leavesAMergeWithCutOffLabelsAlone() {
     var document = merged(70, .spec)
     document.isCutOff = true
-    var ended = run(planner(70, .spec), .ended)
-    ended.exitCode = 0
+    let ended = run(planner(70, .spec), .ended)
 
     #expect(plan([document]) == [])
     #expect(plan([document], runs: [ended]) == [])
@@ -133,5 +141,17 @@ import Testing
   ])
   func aPRCountsWhenItsBranchAddsTheDocument(branch: String, added: [String], kind: MergedDocument.Kind?) {
     #expect(MergedDocument.kind(branch: branch, addedFiles: added) == kind)
+  }
+
+  @Test(arguments: [
+    ("Filed #1 and #2.\n\npear:planned", true),
+    ("Filed #1.\n  `pear:planned`  \n", true),
+    ("pear:planned", true),
+    ("Filed #1. pear:planned", false),
+    ("pear:planned-not", false),
+    ("Which one?", false),
+  ])
+  func aLineOfItsOwnIsTheSign(text: String, isSign: Bool) {
+    #expect(PlannerSign.isIn(text) == isSign)
   }
 }
