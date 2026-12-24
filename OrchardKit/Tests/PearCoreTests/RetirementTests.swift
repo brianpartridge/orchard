@@ -204,13 +204,14 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func keepsAWorktreeWithUnpushedCommits() async throws {
-    let work = try await mergedTicket()
+    let (work, review) = try await mergedWork()
     try await git("commit", "--quiet", "--allow-empty", "-m", "Not pushed", in: work)
     let head = try await git("rev-parse", "HEAD", in: work)
 
     try await retire()
 
     #expect(try await git("rev-parse", "HEAD", in: work) == head)
+    #expect(!exists(review))
     #expect(
       kept == [
         "Kept: the worktree 1 of closed work. \(work.path) has commits that are not in the "
