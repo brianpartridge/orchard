@@ -4,8 +4,30 @@ import Testing
 
 @testable import PearCore
 
+fileprivate extension HomeTemplate {
+  /// The worktree of ticket 1 with the pushed head of its merged PR.
+  static let mergedTicket = HomeTemplate { home in
+    let folder = PearFolder(home: home)
+    let branch = "pear/1-a-ticket"
+    let repos = try await GitRepos(home: home, clone: folder.workersClone)
+    // The worker pushed "The work" to the branch of the ticket.
+    try repos.push(repos.work, to: branch)
+    _ = try await WorktreeManager.local(folder).prepare(request(.implementer, "1"), branch: branch)
+    return ["head": repos.work]
+  }
+
+  /// Like `mergedTicket`, with the review worktree of PR 100.
+  static let mergedWork = HomeTemplate { home in
+    let commits = try await mergedTicket.copy(to: home)
+    let head = try #require(commits["head"])
+    let review = request(.critic, "critic", sha: head)
+    _ = try await WorktreeManager.local(PearFolder(home: home)).prepare(review, branch: "pear/1-a-ticket")
+    return commits
+  }
+}
+
 /// These use real `git`, with a folder on this Mac as the remote. `gh` gets fixed replies.
-@Suite(.gitTemplate) struct RetirementTests {
+@Suite(.gitTemplate, .prepared(.mergedTicket, .mergedWork)) struct RetirementTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
   private let repos: GitRepos
@@ -73,14 +95,29 @@ import Testing
     .run(open: open)
   }
 
-  /// The worktree of ticket 1 with the pushed head of its PR, and the review worktree of PR 100.
+  /// Puts the worktree of the merged ticket in the home of the test, in place of its repos.
+  private func mergedTicket() async throws -> URL {
+    let head = try #require(try await HomeTemplate.mergedTicket.copy(to: home.url)["head"])
+    mergedHead.withLock { $0 = head }
+    return folder.worktrees.appending(path: "1")
+  }
+
+  /// Like `mergedTicket`, with the review worktree of its PR.
   private func mergedWork() async throws -> (work: URL, review: URL) {
-    // The worker pushed "The work" to the branch of the ticket.
-    try repos.push(repos.work, to: branch)
-    mergedHead.withLock { $0 = repos.work }
+    let head = try #require(try await HomeTemplate.mergedWork.copy(to: home.url)["head"])
+    mergedHead.withLock { $0 = head }
+    return (folder.worktrees.appending(path: "1"), folder.worktrees.appending(path: "review-100"))
+  }
+
+  /// The worktree of ticket 1 at the merged head of its PR, which has `notes.txt`. The worker
+  /// changed the file after that.
+  private func mergedWorkWithAChangedFile() async throws -> (work: URL, file: URL) {
+    let head = try await repos.commit(writing: ["notes.txt": "first"], onto: branch)
+    mergedHead.withLock { $0 = head }
     let work = try await manager.prepare(request(.implementer, "1"), branch: branch)
-    let review = try await manager.prepare(request(.critic, "critic", sha: repos.work), branch: branch)
-    return (work, review)
+    let file = work.appending(path: "notes.txt")
+    try Data("changed".utf8).write(to: file)
+    return (work, file)
   }
 
   private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
@@ -93,26 +130,30 @@ import Testing
   }
 
   @Test func removesACleanMergedWorktree() async throws {
-    let (work, review) = try await mergedWork()
+    let work = try await mergedTicket()
 
     try await retire()
 
     #expect(!exists(work))
-    #expect(!exists(review))
     #expect(try await git("worktree", "list", "--porcelain").contains(work.path) == false)
     // The branch stays.
     #expect(try await git("rev-parse", "refs/heads/\(branch)") == mergedHead.withLock { $0 })
-    #expect(
-      printed.withLock { $0 } == [
-        "Done: Remove the worktree 1, because its PR merged",
-        "Done: Remove the worktree review-100, because its PR merged",
-      ]
-    )
+    #expect(printed.withLock { $0 } == ["Done: Remove the worktree 1, because its PR merged"])
+    #expect(kept == [])
+  }
+
+  @Test func removesTheReviewWorktreeOfAMergedPR() async throws {
+    let (_, review) = try await mergedWork()
+
+    try await retire(open: [1])
+
+    #expect(!exists(review))
+    #expect(printed.withLock { $0 } == ["Done: Remove the worktree review-100, because its PR merged"])
     #expect(kept == [])
   }
 
   @Test func keepsAWorktreeWithUntrackedFiles() async throws {
-    let (work, _) = try await mergedWork()
+    let work = try await mergedTicket()
     let file = work.appending(path: "notes.txt")
     try Data("notes".utf8).write(to: file)
 
@@ -128,15 +169,7 @@ import Testing
   }
 
   @Test func keepsAWorktreeWithAChangedFile() async throws {
-    let work = try await manager.prepare(request(.implementer, "1"), branch: branch)
-    let file = work.appending(path: "notes.txt")
-    try Data("first".utf8).write(to: file)
-    try await git("add", "notes.txt", in: work)
-    try await git("commit", "--quiet", "-m", "Notes", in: work)
-    try await git("push", "--quiet", "origin", "HEAD:refs/heads/\(branch)", in: work)
-    let head = try await git("rev-parse", "HEAD", in: work)
-    mergedHead.withLock { $0 = head }
-    try Data("changed".utf8).write(to: file)
+    let (_, file) = try await mergedWorkWithAChangedFile()
 
     try await retire()
 
@@ -144,18 +177,19 @@ import Testing
     #expect(kept.count == 1)
   }
 
-  /// A worker can set these bits in the index of its worktree. git status then hides the change.
-  @Test(arguments: ["--skip-worktree", "--assume-unchanged"])
-  func keepsAWorktreeWithAHiddenChange(bit: String) async throws {
-    let work = try await manager.prepare(request(.implementer, "1"), branch: branch)
-    let file = work.appending(path: "notes.txt")
-    try Data("first".utf8).write(to: file)
-    try await git("add", "notes.txt", in: work)
-    try await git("commit", "--quiet", "-m", "Notes", in: work)
-    try await git("push", "--quiet", "origin", "HEAD:refs/heads/\(branch)", in: work)
-    let head = try await git("rev-parse", "HEAD", in: work)
-    mergedHead.withLock { $0 = head }
-    try Data("changed".utf8).write(to: file)
+  // A worker can set these bits in the index of its worktree. git status then hides the change.
+  // Two tests, not one with two arguments: the results give one time for all the cases of a test.
+
+  @Test func keepsAWorktreeWithAChangeThatSkipWorktreeHides() async throws {
+    try await keepsAWorktreeWithAHiddenChange(bit: "--skip-worktree")
+  }
+
+  @Test func keepsAWorktreeWithAChangeThatAssumeUnchangedHides() async throws {
+    try await keepsAWorktreeWithAHiddenChange(bit: "--assume-unchanged")
+  }
+
+  private func keepsAWorktreeWithAHiddenChange(bit: String) async throws {
+    let (work, file) = try await mergedWorkWithAChangedFile()
     try await git("update-index", bit, "notes.txt", in: work)
 
     try await retire()
@@ -187,14 +221,13 @@ import Testing
   }
 
   @Test func graftsDoNotHideUnpushedCommits() async throws {
-    let (work, _) = try await mergedWork()
+    let work = try await mergedTicket()
     let merged = mergedHead.withLock { $0 }
-    let first = try await git("rev-parse", "HEAD~1", in: work)
     try await git("commit", "--quiet", "--allow-empty", "-m", "Not pushed", in: work)
     let unpushed = try await git("rev-parse", "HEAD", in: work)
     // A worker can write this file. It makes the unpushed commit a parent of the merged one.
     let grafts = folder.workersClone.appending(path: ".git/info/grafts")
-    try Data("\(merged) \(unpushed)\n\(unpushed) \(first)\n".utf8).write(to: grafts)
+    try Data("\(merged) \(unpushed)\n\(unpushed) \(repos.first)\n".utf8).write(to: grafts)
 
     try await retire()
 
@@ -208,8 +241,8 @@ import Testing
   }
 
   @Test func keepsAWorktreeWithIgnoredFilesThatNoBuildMakes() async throws {
+    let work = try await mergedTicket()
     try ignore("CLAUDE.local.md\n.build/\n")
-    let (work, _) = try await mergedWork()
     let file = work.appending(path: "CLAUDE.local.md")
     try Data("notes".utf8).write(to: file)
 
@@ -225,8 +258,8 @@ import Testing
   }
 
   @Test func keepsAWorktreeWithIgnoredFilesInANewFolder() async throws {
+    let work = try await mergedTicket()
     try ignore("CLAUDE.local.md\n.build/\n")
-    let (work, _) = try await mergedWork()
     let notes = work.appending(path: "Notes/More")
     try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
     try FileManager.default.createDirectory(
@@ -249,10 +282,10 @@ import Testing
 
   /// The ignored files of a worktree where a worker ran `make verify`.
   @Test func removesAWorktreeWithBuildProducts() async throws {
+    let work = try await mergedTicket()
     try ignore(
       "CLAUDE.local.md\n.build/\n.swiftpm/\n.DS_Store\n*.profraw\n*.xcresult\n**/.claude/.cc-writes/\n"
     )
-    let (work, _) = try await mergedWork()
     for folder in [
       ".build/debug", "OrchardKit/.build/debug", "OrchardKit/.swiftpm/configuration",
       ".claude/.cc-writes", "OrchardKit/Sources/PearCore/.claude/.cc-writes", "Test.xcresult",
@@ -344,7 +377,7 @@ import Testing
   }
 
   @Test func aGitHubFailureKeepsTheNameFromTheLastTick() async throws {
-    let (work, _) = try await mergedWork()
+    let work = try await mergedTicket()
     try Data("notes".utf8).write(to: work.appending(path: "notes.txt"))
     try await retire()
     let before = kept
@@ -366,7 +399,7 @@ import Testing
     #expect(kept.count == 1)
     #expect(kept.first?.hasPrefix("Failed: read state/kept-worktrees.json: ") == true)
 
-    let (work, _) = try await mergedWork()
+    let work = try await mergedTicket()
     try await retire()
 
     #expect(!exists(work))
@@ -445,7 +478,7 @@ import Testing
   }
 
   @Test func aRemovedWorktreeLeavesTheKeptList() async throws {
-    let (work, _) = try await mergedWork()
+    let work = try await mergedTicket()
     let file = work.appending(path: "notes.txt")
     try Data("notes".utf8).write(to: file)
     try await retire()
