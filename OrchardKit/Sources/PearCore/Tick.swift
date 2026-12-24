@@ -668,6 +668,7 @@ private struct Executor {
         tick.print("Failed: save the CI log of #\(ticket.number): \(error)")
       }
     }
+    prompt += retryNote(for: request)
     let manager = WorktreeManager(folder: tick.folder, runner: tick.runner)
     let worktree = try await manager.prepare(request, branch: branch)
     if request.role == .shepherd, pullRequest?.mergeability == .conflicting {
@@ -759,6 +760,44 @@ private struct Executor {
       withIntermediateDirectories: true
     )
     try log.write(to: file, options: .atomic)
+    return file
+  }
+
+  /// Tells the worker why the newest earlier run of the same work did not do its job, and where its
+  /// work and the end of its log are. Nothing when there was no such run, or when pear did not stop
+  /// it and it did not end unfinished. A stopped run gets the note whatever its outcome, because
+  /// its salvage branch can hold work that is nowhere else.
+  /// The implementer and the shepherd do the same work: either can go on from the other.
+  ///
+  /// It reads the record and the stop again, because this plan can have judged and salvaged that
+  /// run. A failure here costs only the note, not the start.
+  private func retryNote(for request: WorkerRequest) -> String {
+    let sameWork = ticketRecords.filter {
+      $0.request.ticket == request.ticket
+        && ($0.request.role == request.role || $0.request.role.makesWork && request.role.makesWork)
+    }
+    guard let last = sameWork.max(by: { $0.startedAt < $1.startedAt }) else { return "" }
+    do {
+      let record = try store.load(id: last.id)
+      let stop = try store.loadStop(id: last.id)
+      guard stop != nil || record.outcome == .unfinished else { return "" }
+      return RetryNote.text(
+        stop: stop?.reason,
+        salvageBranch: record.salvage?.branch,
+        log: try saveRetryLog(of: record)
+      )
+    } catch {
+      tick.print("Failed: tell the retry of #\(request.ticket) about run \(last.id): \(error)")
+      return ""
+    }
+  }
+
+  /// Writes the readable end of the log of a run where the next worker can read it. Only what the
+  /// worker said and the names of its tools, with no private parts. Nothing when the run has no log.
+  private func saveRetryLog(of record: RunRecord) throws -> URL? {
+    guard let lines = LogTail.lines(of: tick.folder.log(of: record)) else { return nil }
+    let file = tick.folder.retryLog(of: record)
+    try Data(LogTail.page(of: lines, home: tick.folder.home).utf8).write(to: file, options: .atomic)
     return file
   }
 

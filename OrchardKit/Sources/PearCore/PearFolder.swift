@@ -49,6 +49,12 @@ public struct PearFolder: Equatable, Sendable {
     root.appending(path: "logs/\(record.request.subjectName)/\(record.id).log")
   }
 
+  /// The end of the log of a run, for the worker that starts after it. A worker can read it, and
+  /// no worker can write in the logs folder.
+  func retryLog(of record: RunRecord) -> URL {
+    root.appending(path: "logs/\(record.request.subjectName)/\(record.id).tail.txt")
+  }
+
   /// The end of the log of a run, for the status page. `StatusFile` names it with this path.
   static func tailPath(of run: String) -> String { "runs/\(run).txt" }
 
