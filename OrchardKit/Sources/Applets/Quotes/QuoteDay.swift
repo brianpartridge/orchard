@@ -59,6 +59,50 @@ struct QuoteDay: Hashable, Comparable, Sendable, CustomStringConvertible {
     (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
   }
 
+  /// The day `days` after this one, or before it when `days` is negative.
+  /// `nil` when that day is outside the years 1 to 9999.
+  func adding(days: Int) -> QuoteDay? {
+    let (number, overflow) = dayNumber.addingReportingOverflow(days)
+    guard !overflow else { return nil }
+    return QuoteDay(dayNumber: number)
+  }
+
+  /// The number of days from this day to `other`. It is negative when `other`
+  /// is earlier.
+  func days(until other: QuoteDay) -> Int {
+    other.dayNumber - dayNumber
+  }
+
+  /// The number of days since 1 January 1970, counted with integers only, so
+  /// no calendar or time zone can change it. The method is Howard Hinnant's
+  /// `days_from_civil`.
+  private var dayNumber: Int {
+    let shiftedYear = month <= 2 ? year - 1 : year
+    let era = shiftedYear / 400
+    let yearOfEra = shiftedYear - era * 400
+    let shiftedMonth = month > 2 ? month - 3 : month + 9
+    let dayOfYear = (153 * shiftedMonth + 2) / 5 + day - 1
+    let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+    return era * 146_097 + dayOfEra - 719_468
+  }
+
+  /// The day `dayNumber` days after 1 January 1970, with Howard Hinnant's
+  /// `civil_from_days`. `nil` outside the years 1 to 9999.
+  private init?(dayNumber: Int) {
+    // Year 1 starts 719,162 days before 1970, and year 9999 ends 2,932,896 days after it.
+    guard (-719_162...2_932_896).contains(dayNumber) else { return nil }
+    let shifted = dayNumber + 719_468
+    let era = shifted / 146_097
+    let dayOfEra = shifted - era * 146_097
+    let yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146_096) / 365
+    let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+    let shiftedMonth = (5 * dayOfYear + 2) / 153
+    let day = dayOfYear - (153 * shiftedMonth + 2) / 5 + 1
+    let month = shiftedMonth < 10 ? shiftedMonth + 3 : shiftedMonth - 9
+    let year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0)
+    self.init(year: year, month: month, day: day)
+  }
+
   /// A number written with exactly `digits` ASCII digits.
   private static func number(_ text: some StringProtocol, digits: Int) -> Int? {
     guard text.utf8.count == digits, text.utf8.allSatisfy({ (0x30...0x39).contains($0) }) else {
@@ -77,6 +121,23 @@ struct QuoteDay: Hashable, Comparable, Sendable, CustomStringConvertible {
     default:
       return 31
     }
+  }
+}
+
+extension QuoteDay: Codable {
+  /// Stored as its text form, such as `"2026-12-11"`.
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    let text = try container.decode(String.self)
+    guard let day = QuoteDay(text) else {
+      throw DecodingError.dataCorruptedError(in: container, debugDescription: "\(text) is not a day")
+    }
+    self = day
+  }
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(description)
   }
 }
 
