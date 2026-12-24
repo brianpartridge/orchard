@@ -8,10 +8,12 @@ import Testing
     _ role: Role,
     _ pullRequest: PullRequest?,
     ticket: Ticket = claimedTicket(1),
-    hitUsageLimit: Bool = false
+    hitUsageLimit: Bool = false,
+    verdict: VerdictCheck? = nil
   ) -> Run.Outcome? {
     var ended = run(request(role, "1", sha: "aaa"), .ended)
     ended.hitUsageLimit = hitUsageLimit
+    ended.verdict = verdict
     let outcomes = plan([ticket], pullRequest.map { [$0] } ?? [], runs: [ended]).compactMap { action in
       if case .finishRun("run", let outcome) = action { outcome } else { nil }
     }
@@ -35,29 +37,44 @@ import Testing
     #expect(outcome(.implementer, reviewedPullRequest(), hitUsageLimit: true) == .finished)
   }
 
-  @Test func aCriticSetsItsStatus() {
-    func reviewed(_ status: PullRequest.CommitStatus?) -> PullRequest {
-      reviewedPullRequest { $0.statuses["pear/pr-review"] = status }
-    }
+  @Test func aCriticEndsWithAVerdictThatPearAccepts() {
+    let unreviewed = unreviewedPullRequest()
 
-    #expect(outcome(.critic, reviewed(status(.failure))) == .finished)
-    #expect(outcome(.critic, reviewed(status(.pending))) == .unfinished)
-    #expect(outcome(.critic, reviewed(status(.failure, at: minute(0)))) == .unfinished)
-    #expect(outcome(.critic, reviewed(nil)) == .unfinished)
+    #expect(outcome(.critic, unreviewed, verdict: .accepted(passingVerdict())) == .finished)
+    #expect(outcome(.critic, unreviewed, verdict: .accepted(failingVerdict())) == .finished)
+    #expect(
+      outcome(.critic, unreviewed, verdict: .rejected(problems: ["Line 9 is not in the diff."]))
+        == .unfinished
+    )
+    #expect(outcome(.critic, unreviewed) == .unfinished)
+    #expect(outcome(.critic, unreviewed, hitUsageLimit: true) == .hitUsageLimit)
   }
 
-  @Test func aCriticThatPassedAndTurnedOnAutoMergeIsFinished() {
+  /// pear sets `pear/pr-review`, so a status that a critic set itself proves nothing.
+  @Test func aStatusFromTheCriticDoesNotCount() {
+    #expect(outcome(.critic, reviewedPullRequest()) == .unfinished)
+    #expect(
+      outcome(.critic, reviewedPullRequest { $0.statuses["pear/pr-review"] = status(.failure) })
+        == .unfinished
+    )
+  }
+
+  /// The tick reads the diff again, so the run waits.
+  @Test func aCriticWhoseDiffPearCouldNotReadWaits() {
+    #expect(outcome(.critic, unreviewedPullRequest(), verdict: .unread) == nil)
+    #expect(outcome(.critic, unreviewedPullRequest { $0.headSHA = "bbb" }, verdict: .unread) == .finished)
+  }
+
+  /// pear turns on auto-merge after a pass, so the critic need not.
+  @Test func autoMergeDoesNotJudgeACritic() {
     let merging = reviewedPullRequest { $0.autoMergeIsOn = true }
-    var running = merging
-    running.checks["test"] = .pending
 
-    #expect(outcome(.critic, merging) == .finished)
-    #expect(outcome(.critic, running) == .finished)
+    #expect(outcome(.critic, merging) == .unfinished)
+    #expect(outcome(.critic, merging, verdict: .accepted(passingVerdict())) == .finished)
   }
 
-  /// pear turns on auto-merge in the next tick, so a new critic would not help.
-  @Test func aCriticThatPassedWithoutAutoMergeIsFinished() {
-    #expect(outcome(.critic, reviewedPullRequest()) == .finished)
+  @Test func aPushFinishesACritic() {
+    #expect(outcome(.critic, unreviewedPullRequest { $0.headSHA = "bbb" }) == .finished)
   }
 
   @Test func aShepherdPushesOrAnswers() {

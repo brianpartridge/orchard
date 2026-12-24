@@ -28,6 +28,17 @@ extension Delivery {
     Delivery.where { $0.date.lte(today) }.order { $0.date.desc() }
   }
 
+  /// Notes that the user opened the quote of `date` at `now`, if it has no
+  /// opened time yet. Returns `false` when the date has no row. Call it inside
+  /// one write transaction.
+  static func markOpened(date: String, at now: Date, in db: Database) throws -> Bool {
+    guard let delivery = try Delivery.where({ $0.date.eq(date) }).fetchOne(db) else { return false }
+    if delivery.openedAt == nil {
+      try Delivery.find(delivery.id).update { $0.openedAt = #bind(now) }.execute(db)
+    }
+    return true
+  }
+
   /// Saves the delivery of `date` and returns its row. Call it inside one
   /// write transaction, so the look-up and the write cannot interleave with
   /// another save.

@@ -5,7 +5,7 @@ description: How the PR reviewer (the Claude critic or GitHub Copilot) and the s
 
 # The review loop
 
-The author gets an early review from the `reviewer` agent before each push. When the PR leaves draft, and after each push, `pear` runs the PR reviewer on the head commit. The repo variable `PEAR_PR_REVIEWER` picks it: the Claude critic (`claude`, the default) or GitHub Copilot (`copilot`). Either one posts inline comments. The critic sets `pear/pr-review` itself; for Copilot, `pear` sets it. The shepherd answers every thread. Each push goes back to the PR reviewer, until nothing is left. Nobody in this loop approves; the merge rules (required checks plus resolved conversations) do the blocking.
+The author gets an early review from the `reviewer` agent before each push. When the PR leaves draft, and after each push, `pear` runs the PR reviewer on the head commit. The repo variable `PEAR_PR_REVIEWER` picks it: the Claude critic (`claude`, the default) or GitHub Copilot (`copilot`). Copilot posts inline comments itself. The critic posts nothing: it ends with a verdict, and `pear` checks it and posts its findings as inline comments by `pear-robot`. Only `pear` sets `pear/pr-review`, for either one. The shepherd answers every thread. Each push goes back to the PR reviewer, until nothing is left. Nobody in this loop approves; the merge rules (required checks plus resolved conversations) do the blocking.
 
 ## Triage every thread
 

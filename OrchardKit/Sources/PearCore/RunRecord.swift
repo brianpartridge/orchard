@@ -30,6 +30,11 @@ public struct RunRecord: Codable, Equatable, Sendable {
   /// What pear did with the work after it stopped the worker. pear writes this only after the
   /// supervisor ended.
   public var salvage: Salvage?
+  /// The verdict that a critic ended with, before pear checked it. Nothing for the other roles,
+  /// and when the critic ended without one that pear can read.
+  public var verdict: CriticVerdict?
+  /// When pear posted the findings of the verdict on the PR. It posts them once.
+  public var reviewPostedAt: Date?
 
   public init(
     id: String,

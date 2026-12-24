@@ -169,22 +169,20 @@ class AllowsEverydayWork(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(run_guard(command), 0, command)
 
-    def test_only_the_critic_posts_its_status(self) -> None:
-        command = "gh api repos/o/r/statuses/abc -f state=success -f context=pear/pr-review"
-        self.assertEqual(run_guard(command, env={"PEAR_ROLE": "critic"}), 0)
-        for role in ("implementer", "reviewer", "shepherd"):
-            with self.subTest(role=role):
-                self.assertEqual(run_guard(command, env={"PEAR_ROLE": role}), 2)
-
-    def test_the_critic_posts_no_other_status(self) -> None:
-        for context in ("lint", "pear/self-review", "pear/pr-review-2"):
-            with self.subTest(context=context):
-                command = f"gh api repos/o/r/statuses/abc -f state=success -f context={context}"
-                self.assertEqual(run_guard(command, env={"PEAR_ROLE": "critic"}), 2)
-        for rest in ("", " -f context=", " -f context=pear/pr-review -f context=lint", " --input status.json"):
-            with self.subTest(rest=rest):
-                command = "gh api repos/o/r/statuses/abc -f state=success" + rest
-                self.assertEqual(run_guard(command, env={"PEAR_ROLE": "critic"}), 2)
+    def test_no_role_posts_a_status(self) -> None:
+        commands = [
+            "gh api repos/o/r/statuses/abc -f state=success -f context=pear/pr-review",
+            "gh api -X POST repos/o/r/statuses/abc -f state=failure -f context=pear/pr-review",
+            "gh api repos/o/r/statuses/abc --input status.json",
+            "gh api repos/o/r/statuses/abc -f state=success -f context=lint",
+        ]
+        roles = ("critic", "implementer", "reviewer", "shepherd", "shaper", "planner", "designer")
+        for command in commands:
+            for role in roles:
+                with self.subTest(command=command, role=role):
+                    self.assertEqual(run_guard(command, env={"PEAR_ROLE": role}), 2)
+            with self.subTest(command=command, role=None):
+                self.assertEqual(run_guard(command), 2)
 
 
 class RedirectsNeverClobberFiles(unittest.TestCase):

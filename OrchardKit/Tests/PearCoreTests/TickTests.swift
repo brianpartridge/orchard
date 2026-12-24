@@ -4,9 +4,41 @@ import Testing
 
 @testable import PearCore
 
+fileprivate extension HomeTemplate {
+  /// The worktree of ticket 1, whose branch is on the remote.
+  static let workOfTicket1 = HomeTemplate { home in
+    let folder = PearFolder(home: home)
+    let branch = "pear/1-a-ticket"
+    _ = try await GitRepos(home: home, clone: folder.workersClone, branches: [branch])
+    _ = try await WorktreeManager.local(folder).prepare(request(.implementer, "1"), branch: branch)
+    // As an earlier tick did, so that the tick of the test has less to fetch.
+    try await GitRepos.git(["-C", folder.workersClone.path, "fetch", "--quiet", "origin"])
+    return [:]
+  }
+
+  /// The review worktree of PR 100, at the first commit.
+  static let reviewOfPR100 = HomeTemplate { home in
+    let folder = PearFolder(home: home)
+    let branch = "pear/1-a-ticket"
+    let repos = try await GitRepos(home: home, clone: folder.workersClone, branches: [branch])
+    let review = request(.critic, "critic", sha: repos.first)
+    _ = try await WorktreeManager.local(folder).prepare(review, branch: branch)
+    return [:]
+  }
+
+  /// The main clone, and no clone for the workers. `main` on GitHub is newer than in the clone,
+  /// so that a fetch into it would change its refs.
+  static let mainCloneOnly = HomeTemplate { home in
+    let repos = try await GitRepos(home: home, clone: PearFolder(home: home).mainClone)
+    let newer = try await repos.commit("Newer", after: repos.first)
+    try repos.push(newer, to: "main")
+    return ["newer": newer]
+  }
+}
+
 /// These use real `git`, with a folder on this Mac as the remote. Every other command
 /// gets a fixed reply.
-@Suite(.gitTemplate) struct TickTests {
+@Suite(.gitTemplate, .prepared(.workOfTicket1, .reviewOfPR100, .mainCloneOnly)) struct TickTests {
   private let home: TemporaryFolder
   private let folder: PearFolder
   private let calls = Calls()
@@ -43,12 +75,7 @@ import Testing
 
   /// Makes worktrees with real `git`, like the tick does.
   private var manager: WorktreeManager {
-    WorktreeManager(
-      folder: folder,
-      runner: CommandRunner { command in
-        command.executable == "tmutil" ? CommandResult() : try await CommandRunner.local.run(command)
-      }
-    )
+    .local(folder)
   }
 
   /// - Parameters:
@@ -289,21 +316,8 @@ import Testing
   /// The tick also fetches and starts a worker, and the main clone stays as it was.
   @Test func theFirstTickMakesTheWorkersClone() async throws {
     try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
-    let mainClone = folder.mainClone.path
-    try await GitRepos.git(["clone", "--quiet", remote.path, mainClone])
-    // A newer `main` on GitHub, so that a fetch into the main clone would change its refs.
-    let newer = try await GitRepos.git([
-      "-C", remote.path, "commit-tree", "-p", "main", "-m", "Newer", "main^{tree}",
-    ])
-    try await GitRepos.git(["-C", remote.path, "update-ref", "refs/heads/main", newer])
-    func mainCloneState() async throws -> [String] {
-      try await [
-        GitRepos.git(["-C", mainClone, "for-each-ref"]),
-        GitRepos.git(["-C", mainClone, "worktree", "list", "--porcelain"]),
-        GitRepos.git(["-C", mainClone, "status", "--porcelain"]),
-      ]
-    }
-    let before = try await mainCloneState()
+    let newer = try await HomeTemplate.mainCloneOnly.copy(to: home.url)["newer"]
+    let before = try contents(of: folder.mainClone)
 
     try await tick([readyTicket(1)]).run()
 
@@ -313,7 +327,17 @@ import Testing
       "-C", folder.workersClone.path, "rev-parse", "refs/remotes/origin/main",
     ])
     #expect(cloned == newer)
-    #expect(try await mainCloneState() == before)
+    #expect(try contents(of: folder.mainClone) == before)
+  }
+
+  /// Every path in a folder, with the data of each file.
+  private func contents(of folder: URL) throws -> [String: Data?] {
+    let paths = try FileManager.default.subpathsOfDirectory(atPath: folder.path)
+    return Dictionary(
+      uniqueKeysWithValues: paths.map { path in
+        (path, FileManager.default.contents(atPath: folder.appending(path: path).path))
+      }
+    )
   }
 
   @Test func aFailedCloneIsReportedAndTheTickGoesOn() async throws {
@@ -410,14 +434,26 @@ import Testing
     )
   }
 
-  @Test(
-    arguments: [
-      (end: 9, newerRun: false, ignores: false),
-      (end: 20, newerRun: true, ignores: false),
-      (end: 20, newerRun: false, ignores: true),
-    ]
-  )
-  func startsAgainAfterTheUsageLimit(end: Int, newerRun: Bool, ignores: Bool) async throws {
+  // Three tests, not one with three arguments: the results give one time for all the cases of a
+  // test, and each case makes a worktree.
+
+  @Test func startsAgainWhenTheUsageLimitEnds() async throws {
+    try await startsAgainAfterTheUsageLimit(end: 9)
+  }
+
+  @Test func startsAgainWhenANewerRunWentOn() async throws {
+    try await startsAgainAfterTheUsageLimit(end: 20, newerRun: true)
+  }
+
+  @Test func startsAgainAtTheUsageLimitWhenToldTo() async throws {
+    try await startsAgainAfterTheUsageLimit(end: 20, ignores: true)
+  }
+
+  private func startsAgainAfterTheUsageLimit(
+    end: Int,
+    newerRun: Bool = false,
+    ignores: Bool = false
+  ) async throws {
     try save(request(.implementer, "1"), id: "1") { $0.usageLimitEndsAt = minute(end) }
     if newerRun { try save(request(.critic, "critic", ticket: 2), id: "2") { $0.startedAt = minute(2) } }
 
@@ -454,14 +490,25 @@ import Testing
     )
   }
 
-  @Test(
-    arguments: [
-      (utilization: 0.89, resetsAt: 30, ignores: false),
-      (utilization: 0.95, resetsAt: 9, ignores: false),
-      (utilization: 0.95, resetsAt: 30, ignores: true),
-    ]
-  )
-  func startsWhenTheReserveIsFree(utilization: Double, resetsAt: Int, ignores: Bool) async throws {
+  // Three tests, for the same reason as above.
+
+  @Test func startsBelowTheReserve() async throws {
+    try await startsWhenTheReserveIsFree(utilization: 0.89, resetsAt: 30)
+  }
+
+  @Test func startsWhenTheWindowOfTheReserveEnded() async throws {
+    try await startsWhenTheReserveIsFree(utilization: 0.95, resetsAt: 9)
+  }
+
+  @Test func startsInTheReserveWhenToldTo() async throws {
+    try await startsWhenTheReserveIsFree(utilization: 0.95, resetsAt: 30, ignores: true)
+  }
+
+  private func startsWhenTheReserveIsFree(
+    utilization: Double,
+    resetsAt: Int,
+    ignores: Bool = false
+  ) async throws {
     try save(request(.critic, "critic", ticket: 2), id: "2") {
       $0.usage = used(utilization, resetsAt: resetsAt)
       $0.endedAt = minute(3)
@@ -1121,8 +1168,9 @@ import Testing
     #expect(record.prompt == record.request.prompt)
   }
 
+  /// The critic reviewed an older commit, so it did its job without a verdict.
   @Test func addsTheFallbackLabel() async throws {
-    try save(request(.critic, "critic", sha: head)) { $0.usedFallbackModel = true }
+    try save(request(.critic, "critic", sha: "bbb")) { $0.usedFallbackModel = true }
     let reviewed = reviewedPullRequest {
       $0.headSHA = head
       $0.autoMergeIsOn = true
@@ -1139,7 +1187,7 @@ import Testing
   }
 
   @Test func aRunIsJudgedAgainWhenItsLabelFails() async throws {
-    try save(request(.critic, "critic", sha: head)) { $0.usedFallbackModel = true }
+    try save(request(.critic, "critic", sha: "bbb")) { $0.usedFallbackModel = true }
     let reviewed = reviewedPullRequest {
       $0.headSHA = head
       $0.autoMergeIsOn = true
@@ -1149,6 +1197,108 @@ import Testing
 
     #expect(try store.load(id: "old").outcome == nil)
     #expect(calls.printed.last == "Skipped: Run old did its job")
+  }
+
+  // MARK: The critic's verdict
+
+  private var compare: String { "api repos/brianpartridge/orchard/compare/main...\(head)" }
+  private var reviewPost: String {
+    "api --silent -X POST repos/brianpartridge/orchard/pulls/100/reviews --input -"
+  }
+  private var statusPost: String {
+    "gh api --silent -X POST repos/brianpartridge/orchard/statuses/\(head) -f state=failure "
+      + "-f context=pear/pr-review -f description=The critic found 1 problem"
+  }
+  /// Lines 1 to 5 of `a.swift`, where `failingVerdict` has its findings.
+  private static let comparison =
+    #"{"files": [{"filename": "a.swift", "patch": "@@ -1,2 +1,5 @@\n a\n+b\n+c\n+d\n e"}]}"#
+
+  /// A critic of the head commit that ended with `failingVerdict`, and ticket 1 in review on PR 100.
+  private func criticTick(
+    comparison: String = Self.comparison,
+    fails: String? = nil,
+    reviewIsPosted: Bool = false
+  ) throws -> Tick {
+    try save(request(.critic, "critic", sha: head)) {
+      $0.endedAt = minute(5)
+      $0.exitCode = 0
+      $0.verdict = failingVerdict()
+      if reviewIsPosted { $0.reviewPostedAt = minute(6) }
+    }
+    return tick(
+      [claimedTicket(1) { $0.status = .inReview }],
+      [unreviewedPullRequest { $0.headSHA = head }],
+      fails: fails,
+      replies: [compare: comparison]
+    )
+  }
+
+  /// One review with every finding first, so that the shepherd finds them, then the status.
+  @Test func postsTheVerdictOfTheCriticThenSetsTheStatus() async throws {
+    try await criticTick().run()
+
+    #expect(calls.lines.prefix(3) == ["gh \(compare)", "gh \(reviewPost)", statusPost])
+    #expect(calls.lines.last == "start 1-shepherd-19700101T000900Z")
+    let review = try #require(calls.commands.first { $0.arguments.contains("--input") })
+    #expect(review.input == String(decoding: try failingVerdict().review(sha: head), as: UTF8.self))
+    #expect(calls.commands.allSatisfy { $0.environment == ["GH_TOKEN": "token"] })
+    let record = try store.load(id: "old")
+    #expect(record.reviewPostedAt == minute(9))
+    #expect(record.outcome == .finished)
+  }
+
+  /// The record says that the review is on GitHub, so the next tick only sets the status.
+  @Test func aFailedStatusDoesNotPostTheReviewAgain() async throws {
+    try await criticTick(fails: "statuses").run()
+
+    #expect(calls.lines == ["gh \(compare)", "gh \(reviewPost)", statusPost])
+    let record = try store.load(id: "old")
+    #expect(record.reviewPostedAt == minute(9))
+    #expect(record.outcome == nil)
+  }
+
+  @Test func aPostedReviewIsNotPostedAgain() async throws {
+    try await criticTick(reviewIsPosted: true).run()
+
+    #expect(calls.lines.prefix(2) == ["gh \(compare)", statusPost])
+    #expect(!calls.lines.contains("gh \(reviewPost)"))
+    #expect(try store.load(id: "old").outcome == .finished)
+  }
+
+  @Test func aVerdictOutsideTheDiffPostsNothingAndTheCriticRunsAgain() async throws {
+    let elsewhere = #"{"files": [{"filename": "a.swift", "patch": "@@ -10,1 +10,2 @@\n a\n+b"}]}"#
+
+    try await criticTick(comparison: elsewhere).run()
+
+    #expect(calls.lines == ["gh \(compare)", "start 1-critic-19700101T000900Z"])
+    #expect(
+      calls.printed.contains(
+        "The verdict of run old does not count: Line 3 of a.swift is not in the diff of commit \(head). "
+          + "Line 4 of a.swift is not in the diff of commit \(head)."
+      )
+    )
+    #expect(try store.load(id: "old").outcome == .unfinished)
+  }
+
+  @Test func aDiffThatPearCannotReadWaitsForTheNextTick() async throws {
+    try await criticTick(fails: "compare").run()
+
+    #expect(calls.lines == ["gh \(compare)"])
+    #expect(
+      calls.printed.contains("Failed: read the diff of commit \(head) for run old: gh failed with code 1: no")
+    )
+    #expect(try store.load(id: "old").outcome == nil)
+  }
+
+  /// In mode `pause`, the work on GitHub waits, and so does the verdict.
+  @Test func pausePostsNoVerdict() async throws {
+    let tick = try criticTick()
+    try saveSettings { $0.mode = .pause }
+
+    try await tick.run()
+
+    #expect(calls.lines == [])
+    #expect(try store.load(id: "old").outcome == nil)
   }
 
   @Test func oneFailedActionDoesNotStopTheOthers() async throws {
@@ -1269,7 +1419,8 @@ import Testing
 
   /// A worktree of ticket 1 with a file that nobody committed, and a run that pear stopped.
   private func stoppedWorker() async throws -> URL {
-    let worktree = try await manager.prepare(request(.implementer, "1"), branch: "pear/1-a-ticket")
+    _ = try await HomeTemplate.workOfTicket1.copy(to: home.url)
+    let worktree = folder.worktrees.appending(path: "1")
     try Data("work".utf8).write(to: worktree.appending(path: "work.txt"))
     try save(request(.implementer, "1")) {
       $0.worktree = worktree.path
@@ -1346,7 +1497,8 @@ import Testing
   }
 
   @Test func retiresAMergedWorktreeAfterTheActions() async throws {
-    let review = try await manager.prepare(request(.critic, "critic", sha: head), branch: "pear/1-a-ticket")
+    _ = try await HomeTemplate.reviewOfPR100.copy(to: home.url)
+    let review = folder.worktrees.appending(path: "review-100")
     let pullRequest = "pr view 100 -R brianpartridge/orchard --json state,headRefOid"
     var tick = tick(
       [readyTicket(2)],
@@ -1359,6 +1511,8 @@ import Testing
       calls.add("start \(record.id)", nil)
     }
     defer { locks.unlockAll() }
+
+    try #require(FileManager.default.fileExists(atPath: review.path))
 
     try await tick.run()
 

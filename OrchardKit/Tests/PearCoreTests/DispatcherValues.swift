@@ -86,6 +86,31 @@ func run(_ request: WorkerRequest, _ state: Run.State, id: String = "run", start
   Run(id: id, request: request, startedAt: startedAt, state: state, logTail: "The last line.")
 }
 
+/// A critic's verdict on `aaa`: a pass with no finding.
+func passingVerdict() -> CriticVerdict {
+  CriticVerdict(state: .success, summary: "Nothing to fix.", findings: [])
+}
+
+/// A critic's verdict on `aaa`: a failure with a bug and a style finding.
+func failingVerdict() -> CriticVerdict {
+  CriticVerdict(
+    state: .failure,
+    summary: "One bug.",
+    findings: [
+      CriticVerdict.Finding(path: "a.swift", line: 3, tag: .bug, text: "It crashes."),
+      CriticVerdict.Finding(path: "a.swift", line: 4, tag: .style, text: "A long line."),
+    ]
+  )
+}
+
+/// A critic of `aaa` that ended, with pear's check of its verdict.
+func endedCritic(_ verdict: VerdictCheck?, reviewIsPosted: Bool = false) -> Run {
+  var critic = run(request(.critic, "critic", sha: "aaa"), .ended)
+  critic.verdict = verdict
+  critic.reviewIsPosted = reviewIsPosted
+  return critic
+}
+
 func plan(
   _ tickets: [Ticket],
   _ pullRequests: [PullRequest] = [],

@@ -55,14 +55,10 @@ public struct WorkerRequest: Codable, Equatable, Sendable {
   public var prompt: String {
     switch (role, pullRequest) {
     case (.critic, let number?):
-      "Review PR #\(number)."
-        + (headSHA.map {
-          " After you set pear/pr-review to success on commit \($0), and only when no review thread "
-            + "of the PR is open, also none of your [style] comments, turn on auto-merge as the last step: "
-            + "`gh pr merge \(number) --auto --squash --match-head-commit \($0)`. Do not turn it on after "
-            + "a failure or while a thread is open: pear turns it on once the last thread is resolved. "
-            + "GitHub still waits for the checks, the resolved threads and the owner."
-        } ?? "")
+      "Review PR #\(number)\(headSHA.map { " at commit \($0)" } ?? "")."
+        + " Post nothing on GitHub: no comment, no review, no status and no auto-merge."
+        + " End your last message with the block `pear-verdict` that your agent file describes."
+        + " pear checks it, posts your findings and sets pear/pr-review."
     case (.reviewer, let number?): "Review PR #\(number)."
     case (.shepherd, let number?): "Work on PR #\(number) for issue #\(ticket). Follow AGENTS.md."
     case (.shaper, _): "Shape idea #\(ticket) of the orchard-inbox repo. Follow AGENTS.md."
@@ -132,6 +128,10 @@ public struct Run: Equatable, Sendable {
   public var salvage: Salvage?
   /// The exit code of `claude`. Nothing while it runs, or when it did not start.
   public var exitCode: Int32?
+  /// pear's check of the verdict of a critic. Nothing when the run has none.
+  public var verdict: VerdictCheck?
+  /// pear posted the findings of the verdict on the PR already.
+  public var reviewIsPosted = false
 }
 
 /// Why pear stopped a worker.
