@@ -35,6 +35,17 @@ extension Delivery {
   /// A date that has a row keeps its id, its quote, its favourite and its
   /// opened time. Only `scheduledAt` changes. `quoteID` is called only for a
   /// new date.
+  /// Notes that the user opened the quote of `date` at `now`, if it has no
+  /// opened time yet. Returns `false` when the date has no row. Call it inside
+  /// one write transaction.
+  static func markOpened(date: String, at now: Date, in db: Database) throws -> Bool {
+    guard let delivery = try Delivery.where({ $0.date.eq(date) }).fetchOne(db) else { return false }
+    if delivery.openedAt == nil {
+      try Delivery.find(delivery.id).update { $0.openedAt = #bind(now) }.execute(db)
+    }
+    return true
+  }
+
   static func save(
     date: String,
     scheduledAt: Date,

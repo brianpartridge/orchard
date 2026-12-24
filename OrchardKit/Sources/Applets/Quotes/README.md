@@ -2,7 +2,7 @@
 
 Quote of the Day: one quote each day, delivered as a local notification each morning, with a history of past quotes. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#quote-of-the-day-quotes).
 
-So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), the root link and its database. The quotes, the notifications, the background refresh, the screens and the other links come in later tickets of epic #7.
+So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), its links and its database. The quotes, the notifications, the background refresh and the screens come in later tickets of epic #7.
 
 | | |
 | --- | --- |
@@ -18,9 +18,16 @@ So far it has the tile, the capabilities, a root with three empty tabs (Today, H
 
 | Link | Route | Opens |
 | --- | --- | --- |
-| `orchard://quotes` | `QuotesRoute.root` | The Today tab |
+| `orchard://quotes` | `QuotesRoute.root` | The Today tab, on today |
+| `orchard://quotes/day/2026-12-11` | `QuotesRoute.day(QuoteDay)` | The Today tab, on that day |
+| `orchard://quotes/history` | `QuotesRoute.history` | The History tab |
+| `orchard://quotes/settings` | `QuotesRoute.settings` | The Settings tab |
 
-Any other path is not recognised, so the shell shows the "Link not recognised" banner.
+Any other path is not recognised, so the shell shows the "Link not recognised" banner. So is a day that does not exist, such as `day/2026-02-30`, or a day in another form, such as `day/2026-2-3`.
+
+`QuoteDay` is a day of the Gregorian calendar, in the user's time zone. Its text form, such as `2026-12-11`, is the same in links and in the `date` column.
+
+A day link selects its day only when the day was delivered: it is today or earlier, and it has a row in `deliveries`. A later day has no quote yet, even when the 14-day window already has its row. A day with no quote opens Today on today, with the banner. A delivered day gets its `openedAt` the first time a link opens it. No link changes anything else.
 
 ## Data kept
 
