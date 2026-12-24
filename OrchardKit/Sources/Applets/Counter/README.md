@@ -36,9 +36,9 @@ So far it has the tile, its database and its links. Until the list screen comes 
 
 `counter.sqlite` in Counter's sandbox directory, a SQLiteData database in WAL mode. The code is in `Persistence/`, and the migrations are in `CounterMigrations.swift`.
 
-| Version | Migration | Fixture |
+| Version | Migration | Shipped schema |
 | --- | --- | --- |
-| 1 | `v1: create counters` | `OrchardKit/Tests/Fixtures/counter/v1/` |
+| 1 | `v1: create counters` | `OrchardKit/Tests/CounterAppletTests/ShippedSchemas/CounterV1.swift` |
 
 The `counters` table follows CloudKit's rules (`applet-persistence` skill):
 

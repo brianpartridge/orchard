@@ -19,7 +19,7 @@ Closes #
 - [ ] `make verify` is green
 - [ ] New behaviour has `TestStore` tests
 - [ ] New routes have round-trip tests
-- [ ] Schema changes have a migration test, a new fixture and a passing CloudKit schema test
+- [ ] Schema changes have a migration test, a new `ShippedSchemas` file and a passing CloudKit schema test
 - [ ] Builds for iOS and Mac Catalyst (`make build build-mac`)
 
 ## Early review

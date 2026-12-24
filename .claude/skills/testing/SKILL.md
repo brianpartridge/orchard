@@ -11,7 +11,7 @@ description: How Orchard tests are written and kept fast - Swift Testing, exhaus
 - **Exhaustive `TestStore`** for reducers. Turning exhaustivity off needs a comment saying why.
 - **Nothing real from outside:** override `date`, `uuid`, `calendar`, `timeZone`, `locale`, clocks, storage and notifications. Unimplemented test values fail loudly if a test touches something it did not declare.
 - **No waiting:** no `sleep`, `Task.sleep`, expectations with timeouts, or polling. Advance a `TestClock`; use `ImmediateClock` where time does not matter; `await store.receive` and `await store.finish()` for effects.
-- **Databases:** reducer tests use an in-memory database with the applet's migrations applied. Migration tests copy the `vN/` fixture snapshots to a temporary directory and migrate them (see `applet-persistence`). Every applet with a database has a schema test that checks CloudKit's rules against `sqlite_master`.
+- **Databases:** reducer tests use an in-memory database with the applet's migrations applied. Migration tests make each shipped version from its SQL text in `ShippedSchemas`, in a temporary folder, and migrate it (see `applet-persistence`). Every applet with a database has a schema test that checks CloudKit's rules against `sqlite_master`, and one that checks that each migration still makes its shipped schema.
 - **Flaky means broken.** A test that sometimes fails is fixed or removed in the same PR. Never retry until green.
 
 ## Where tests run

@@ -13,6 +13,17 @@ import Testing
     #expect(try database.read { try schemaViolations(in: $0) } == [])
   }
 
+  /// A new migration needs its own file in `ShippedSchemas`, and a merged one never changes.
+  @Test func everyMigrationMakesItsShippedSchema() throws {
+    let problems = try shippedSchemaProblems(
+      [.quotesV1],
+      migrator: QuotesMigrations.migrator,
+      configuration: QuotesDatabase.configuration
+    )
+
+    #expect(problems == [])
+  }
+
   @Test func hasTheColumnsOfTheSpec() throws {
     let database = try migratedDatabase()
 

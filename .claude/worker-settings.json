@@ -15,7 +15,6 @@
       "Write(mise.toml)",
       "Edit(mise.lock)",
       "Write(mise.lock)",
-      "Edit(OrchardKit/Tests/Fixtures/**)",
       "Bash(gh pr review --approve:*)",
       "Edit(~/Development/pear/state/**)",
       "Edit(~/Development/pear/logs/**)",

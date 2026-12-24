@@ -148,7 +148,7 @@ Each applet applies these itself, in its own module. Reviewers check them. The s
 7. **Never replace a damaged database.** If the file will not open, the applet leaves it in place and says so. It starts empty only after Brian moves the data aside.
 8. **User deletes are soft.** Deleting an item sets `deletedAt`; a "Recently Deleted" list restores it.
 9. **Everything that matters is in Application Support,** which iOS includes in device backups. Only regenerable data goes in Caches.
-10. **Every build opens every earlier database.** Each shipped schema version leaves a snapshot of its sandbox directory in `Tests/Fixtures/<id>/v<N>/`. The applet's tests migrate each fixture to the current schema and check that the rows survive.
+10. **Every build opens every earlier database.** Each shipped schema version stays in the applet's tests as fixed SQL text, in `Tests/<Name>AppletTests/ShippedSchemas/`, with its tables, some rows and its migration records. The tests make a database from each text, migrate it to the current schema and check that the rows survive. They also check that the migrations still make each shipped schema.
 
 ### CloudKit sync, ready from day one
 
@@ -260,7 +260,7 @@ A list of named counters, each with a decrement button, its value and an increme
 - **Screens:** the list (empty state with an Add button); an add-or-rename sheet; Recently Deleted with Restore.
 - **Behaviour:** add, rename, reorder by drag, increment, decrement, delete (soft), restore. Counts may go negative. The buttons disable at `Int.max` and `Int.min` rather than overflowing.
 - **Deep links:** `orchard://counter`, `orchard://counter/new?title=Coffee`, `orchard://counter/<id>`, `orchard://counter/<id>/increment`, `orchard://counter/<id>/decrement`. An unknown id opens the list with the banner.
-- **Done when:** reducer tests cover every action; the migration test opens the v1 fixture; every route round-trips; data survives an app relaunch on device.
+- **Done when:** reducer tests cover every action; the migration test opens the database of version 1; every route round-trips; data survives an app relaunch on device.
 
 ### Quote of the Day (`quotes`)
 
@@ -450,7 +450,7 @@ What it shows:
 1. **Brian's own macOS account runs everything for now:** Claude Desktop, the launchd agent and every worker, with Claude Desktop allowed into `~/Development` only. A separate `pear` user would be a stronger wall; moving to one later changes no paths.
 2. **Workers run inside Claude Code's sandbox,** turned on in `.claude/worker-settings.json` with `failIfUnavailable` so it never quietly runs without it. macOS Seatbelt lets their commands write only to their worktree, the `quarantine` and `builds` folders of pear, the repo's `.git` without its `config` and `hooks`, and the temporary folders. It blocks reading personal folders such as Documents, Desktop, Mail, `~/.ssh` and `~/.config/gh`. Permission rules limit the Read, Edit and Write tools, which the sandbox does not cover. Builds run sandboxed, and no command is exempt.
 3. **Workers act on GitHub only as `pear-robot`.** `pear` reads pear-robot's token from Brian's keychain and starts workers with `GH_TOKEN`, a pear-robot git config in `GIT_CONFIG_GLOBAL`, and `GIT_CONFIG_NOSYSTEM=1`. So `gh` and `git push` never pick up Brian's own login, which is an admin on the repo. The guard hook also blocks `security find-*` and `security dump-keychain`.
-4. **Workers run in `dontAsk` permission mode** with an allowlist: unlisted tools are refused without a prompt. `.claude/worker-settings.json` also stops them editing their own rules or the migration fixtures, and turns off `bypassPermissions`.
+4. **Workers run in `dontAsk` permission mode** with an allowlist: unlisted tools are refused without a prompt. `.claude/worker-settings.json` also stops them editing their own rules, and turns off `bypassPermissions`.
 5. **A PreToolUse hook** (`.claude/hooks/guard-bash.py`, with its own tests) blocks destructive commands whatever the permission mode: `rm`, `git reset --hard`, `git clean`, `git restore` and `git checkout --` of uncommitted work, every force push, branch and tag deletion, `git stash drop` and `clear`, forced worktree removal, `simctl erase` and `delete`, `defaults delete`, `security delete-*`, `tmutil delete`, `diskutil erase*`, SQL `DROP`, `TRUNCATE` and `DELETE FROM`, `mv` or `cp` without `-n`, and `>` redirects onto files git cannot restore. It also stops agents adding `approved:*` labels or approving PRs.
 6. **`Scripts/pear-trash <path>`** is the only way to remove a file. It moves it to `~/Development/pear/quarantine/<timestamp>/` and records where it came from.
 7. **Agents cannot loosen their own rules.** `.claude/`, `.github/`, `AGENTS.md` and `Scripts/` are code-owned by Brian.
@@ -494,13 +494,13 @@ Instructions are split three ways. `AGENTS.md` holds what is always true. Agent 
 | --- | --- |
 | `AGENTS.md` | Repo map, commands, non-negotiables (data safety, sandbox, concurrency, tests), workflow and definition of done. Claude Code reads it automatically when no `CLAUDE.md` exists, so there is none. |
 | `.claude/settings.json` | Permission allowlist and denylist and the hook wiring, for every session |
-| `.claude/worker-settings.json` | Extra rules for headless workers: no edits to agent rules or fixtures, no bypass mode; the sandbox and its path limits |
+| `.claude/worker-settings.json` | Extra rules for headless workers: no edits to agent rules, no bypass mode; the sandbox and its path limits |
 | `.claude/hooks/guard-bash.py` | Destructive-command guard, tested by `Scripts/tests/test_guard.py` |
 | `.claude/agents/` | `shaper`, `planner`, `designer`, `implementer`, `reviewer`, `critic`, `shepherd` |
 | `.claude/scheduled/` | Prompts for the watchdog and digest Desktop scheduled tasks |
 | `.claude/skills/orchard-architecture` | Workspace and package layout, module rules, the applet contract, TCA 1 conventions |
 | `.claude/skills/new-applet` | Every step to add an applet, from module to registry to tests |
-| `.claude/skills/applet-persistence` | Sandbox clients, and the principles each applet follows for its own database, migrations, backups and fixtures |
+| `.claude/skills/applet-persistence` | Sandbox clients, and the principles each applet follows for its own database, migrations, backups and shipped schemas |
 | `.claude/skills/deep-links` | Route design, parse and print, the no-destructive-links rule |
 | `.claude/skills/notifications` | Budgets, identifier prefixes, rolling windows, permission UX |
 | `.claude/skills/testing` | Swift Testing and TestStore patterns, clocks, speed budget |
@@ -682,7 +682,7 @@ The original brief left 15 gaps that would have caused data loss, surprise cost 
 | iOS allows 64 pending local notifications per app | Applets starve each other | Per-applet budgets in manifests |
 | Background task identifiers are fixed at build time | Registration fails at runtime | Capabilities in the manifest, checked in CI |
 | Deep links can change data | A crafted link wipes data | Links never delete, reset or overwrite |
-| TestFlight updates run migrations on real data | Data lost on update | Each applet keeps a fixture per shipped schema and backs up before migrating |
+| TestFlight updates run migrations on real data | Data lost on update | Each applet keeps every shipped schema as SQL text in its tests, and backs up before migrating |
 | Desktop scheduled tasks skip overlapping runs | The worker pool stalls | launchd plus CLI workers; Desktop only for alerts |
 | Headless Fable runs bill without a prompt | Surprise spend | Usage-credit cap; Opus fallback |
 | Parallel tickets edit `Package.swift` and the registry | Merge conflicts | Dispatcher avoids module overlap; one ticket at a time |
