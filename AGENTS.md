@@ -63,7 +63,7 @@ Read this whole file before starting any task. Load the skills listed under *Ski
 | `make lint` | Sandbox lint, one manifest and one lockfile, module rules, unchanged shipped schemas, privacy manifest, guard and Makefile tests |
 | `Scripts/pear-trash <path>…` | The only way to remove files |
 
-The Xcode MCP server (`xcode`) gives you build diagnostics and test navigation. Use `make` for anything CI must reproduce. Workers that `pear` starts have no MCP servers, so they use `make` for everything.
+The Xcode MCP server (`xcode`) gives you build diagnostics and test navigation. Use `make` for anything CI must reproduce. Workers that `pear` starts have no MCP servers, so they use `make` for everything. Only the designer gets one: Figma.
 
 ## Workflow
 

@@ -27,7 +27,7 @@ Read calls count against a daily limit on the Professional plan (about 200 a day
 
 ## Hand-off
 
-1. Export a screenshot of each frame.
-2. Comment on the epic: the Figma page link, the screenshots in flow order, and at most five questions.
+1. Look at each frame with `get_screenshot`, and fix what is wrong. You have no tool that puts a picture on GitHub, so post links.
+2. Comment on the epic: the Figma page link, a link to each frame in flow order, and at most five questions.
 3. Set status to Design review and add `needs:brian`.
-4. Brian replies in Figma comments or on the issue. Revise, reply to each comment, and post fresh screenshots. Brian approves by adding `approved:design`.
+4. Brian replies in Figma comments or on the issue. Revise, then answer each comment in one comment on the epic, with the links to the changed frames. Brian approves by adding `approved:design`.

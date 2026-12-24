@@ -388,12 +388,31 @@ import Testing
     #expect(denied.contains(#""Bash(gh project delete:*)""#))
   }
 
+  /// `startsClaudeWithOnlyTheRulesOfMain` checks that another worker gets no server.
+  @Test func theDesignerGetsFigmaAndNoOtherServer() async throws {
+    _ = try save(.designer)
+    var main = Self.main()
+    main[".claude/agents/designer.md"] = "an agent"
+
+    try await supervisor(main: main).run(id: "run")
+
+    let call = try #require(try arguments().first)
+    #expect(
+      call.contains(
+        #"--mcp-config {"mcpServers":{"figma":{"type":"http","url":"https://mcp.figma.com/mcp"}}} "#
+          + "--strict-mcp-config --permission-mode dontAsk"
+      )
+    )
+  }
+
   /// No command that writes a file or starts another command, and of `gh`, only the ones for the
   /// epic.
   @Test func theDesignerIsAllowedOnlyToReadAndToWriteItsEpic() {
     #expect(
       WorkerRules.allowedToTheDesigner == [
-        "Read", "Glob", "Grep", "WebFetch(domain:github.com)", "Bash(gh issue view:*)",
+        "Read", "Glob", "Grep", "WebFetch(domain:github.com)", "mcp__figma__whoami",
+        "mcp__figma__create_session", "mcp__figma__use_figma", "mcp__figma__get_metadata",
+        "mcp__figma__get_screenshot", "mcp__figma__get_comments", "Bash(gh issue view:*)",
         "Bash(gh issue list:*)", "Bash(gh issue comment:*)",
         "Bash(gh issue edit:*)", "Bash(gh project view:*)", "Bash(gh project item-list:*)",
         "Bash(gh project field-list:*)", "Bash(gh project item-edit:*)", "Bash(ls:*)", "Bash(jq:*)",

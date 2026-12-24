@@ -88,22 +88,29 @@ struct WorkerRules {
       "--settings", settings.json,
       "--plugin-dir", folder.appending(path: Self.plugin).path,
       "--append-system-prompt-file", folder.appending(path: Self.text).path,
-      // MCP servers also run outside the sandbox. A worker gets none.
-      "--strict-mcp-config",
     ]
+      + (role == .designer ? ["--mcp-config", Self.figma] : [])
+      // MCP servers also run outside the sandbox. A worker gets no other one.
+      + ["--strict-mcp-config"]
   }
 
   // MARK: Parts
 
+  /// Figma's own server. `claude` uses the sign-in that Brian made for the server with this name
+  /// and address, so both must stay the same as in his `claude mcp add`.
+  static let figma = #"{"mcpServers":{"figma":{"type":"http","url":"https://mcp.figma.com/mcp"}}}"#
+
   /// The designer gets no write access to the repo. Its folder is not a checkout, and a worker
   /// runs only the commands that its settings allow. So the designer gets these in place of the
   /// allow list on `main`: tools and commands that read, `WebFetch` of GitHub for the spec and the
-  /// plan, and of the ones that write to GitHub, only what its agent needs for the epic. No
-  /// command here writes a file or starts another command: not `make`, which runs any command
-  /// with `--eval`, and not `sort`, which writes a file with `-o`. The `:*` form is the one of
-  /// the settings on `main`.
+  /// plan, the tools of Figma that draw and read wireframes, and of the ones that write to GitHub,
+  /// only what its agent needs for the epic. No command here writes a file or starts another
+  /// command: not `make`, which runs any command with `--eval`, and not `sort`, which writes a
+  /// file with `-o`. The `:*` form is the one of the settings on `main`.
   static let allowedToTheDesigner =
     ["Read", "Glob", "Grep", "WebFetch(domain:github.com)"]
+    + ["whoami", "create_session", "use_figma", "get_metadata", "get_screenshot", "get_comments"]
+    .map { "mcp__figma__\($0)" }
     + [
       "gh issue view", "gh issue list", "gh issue comment", "gh issue edit", "gh project view",
       "gh project item-list", "gh project field-list", "gh project item-edit", "ls", "jq", "head", "tail",
