@@ -544,40 +544,40 @@ fileprivate extension HomeTemplate {
   private let restartLine =
     "Start the CI job test of run 7001 again, for commit aaa of PR #100, because GitHub had no runner"
 
-  @Test func restartsAJobThatGotNoRunner() async throws {
+  @Test func restartsAJobEachTimeItGotNoRunner() async throws {
     let tickets = [claimedTicket(1) { $0.status = .inReview }]
 
     try await tick(tickets, [jobWithoutRunner]).run()
     try await tick(tickets, [jobWithoutRunner]).run()
 
-    #expect(calls.lines == ["gh run rerun 7001 --failed -R brianpartridge/orchard"])
+    let rerun = "gh run rerun 7001 --failed -R brianpartridge/orchard"
+    #expect(calls.lines == [rerun, rerun])
     #expect(
       calls.printed == [
         "1970-01-01T00:09:00Z Mode run: 0 ready, 1 running, 1 PRs, 0 workers, 1 actions",
         "Done: \(restartLine)",
-        "1970-01-01T00:09:00Z Mode run: 0 ready, 1 running, 1 PRs, 0 workers, 0 actions",
-        "PR #100 waits for you: GitHub cancelled the CI job test. Start it again.",
+        "1970-01-01T00:09:00Z Mode run: 0 ready, 1 running, 1 PRs, 0 workers, 1 actions",
+        "Done: \(restartLine)",
       ]
     )
-    #expect(
-      try CIRestartStore(file: folder.ciRestarts).restarts() == [
-        CIRestart(pullRequest: 100, sha: "aaa", run: 7001, jobs: ["test"], at: minute(9))
-      ]
-    )
+    let restart = CIRestart(pullRequest: 100, sha: "aaa", run: 7001, jobs: ["test"], at: minute(9))
+    #expect(try CIRestartStore(file: folder.ciRestarts).restarts() == [restart, restart])
     let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
-    #expect(status.ciRestarts?.map(\.run) == [7001])
+    #expect(status.ciRestarts?.map(\.run) == [7001, 7001])
   }
 
-  /// pear wrote the restart down first, so it does not try again.
-  @Test func aFailedRestartWaitsForTheOwner() async throws {
+  /// The history has only the restart that GitHub took.
+  @Test func aFailedRestartIsTriedAgain() async throws {
     let tickets = [claimedTicket(1) { $0.status = .inReview }]
 
     try await tick(tickets, [jobWithoutRunner], fails: "run rerun").run()
     try await tick(tickets, [jobWithoutRunner]).run()
 
-    #expect(calls.lines == ["gh run rerun 7001 --failed -R brianpartridge/orchard"])
+    let rerun = "gh run rerun 7001 --failed -R brianpartridge/orchard"
+    #expect(calls.lines == [rerun, rerun])
     #expect(calls.printed.contains { $0.hasPrefix("Failed: \(restartLine): ") })
-    #expect(calls.printed.last == "PR #100 waits for you: GitHub cancelled the CI job test. Start it again.")
+    #expect(calls.printed.last == "Done: \(restartLine)")
+    #expect(try CIRestartStore(file: folder.ciRestarts).restarts().count == 1)
   }
 
   @Test func aDryRunPlansTheRestartAndSendsNothing() async throws {

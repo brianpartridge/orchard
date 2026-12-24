@@ -227,15 +227,11 @@ import Testing
     .restartCIJobs(pullRequest: 100, sha: sha, run: run, jobs: jobs)
   }
 
-  private func restarted(_ jobs: [String], sha: String = "aaa") -> CIRestart {
-    CIRestart(pullRequest: 100, sha: sha, run: 7001, jobs: jobs, at: minute(5))
-  }
-
   @Test func restartsAJobThatGotNoRunner() {
     #expect(plan([ticket], [noRunner()]) == [restart(["test"])])
   }
 
-  @Test func restartsEachRunOnce() {
+  @Test func restartsEachRunOnceInATick() {
     let sameRun = noRunner {
       $0.checks["lint"] = .cancelled
       $0.jobsWithoutRunner = ["lint": 7001, "test": 7001]
@@ -249,15 +245,15 @@ import Testing
     #expect(plan([ticket], [twoRuns]) == [restart(["test"]), restart(["lint"], run: 7002)])
   }
 
-  @Test func restartsEachJobOnlyOncePerCommit() {
-    let both = noRunner {
-      $0.checks["lint"] = .cancelled
-      $0.jobsWithoutRunner = ["lint": 7001, "test": 7001]
-    }
+  /// A missing runner says nothing about the change, so it does not depend on the ticket.
+  @Test func restartsForAPRThatPearDoesNotWorkOn() {
+    #expect(plan([], [noRunner { $0.isDraft = true }]) == [restart(["test"])])
+    #expect(plan([], [noRunner { $0.author = "brianpartridge" }]) == [restart(["test"])])
+  }
 
-    #expect(plan([ticket], [noRunner()], ciRestarts: [restarted(["test"])]) == [])
-    // `--failed` would start `lint` a second time.
-    #expect(plan([ticket], [both], ciRestarts: [restarted(["lint"])]) == [])
+  @Test func restartsNothingOfAnUntrustedAuthor() {
+    #expect(plan([], [noRunner { $0.author = "someone" }]) == [])
+    #expect(plan([], [noRunner { $0.author = nil }]) == [])
   }
 
   @Test func aJobCancelledAfterItStartedWaitsForTheOwner() {
@@ -278,20 +274,10 @@ import Testing
     // pear starts it again when the run ends, so nobody has to.
     let snapshot = Snapshot(tickets: [ticket], pullRequests: [running, unreported], truncated: [])
     #expect(snapshot.cancelledJobs(apartFrom: []) == [])
-    // So the PR waits for CI and keeps its place, unless pear started the job again already.
+    // So the PR waits for CI and keeps its place.
     var settings = PearSettings.withoutWorkLimits
     settings.workerCount = 1
     #expect(plan([ticket, readyTicket(2)], [running], settings: settings) == [])
-    #expect(
-      plan([ticket, readyTicket(2)], [running], ciRestarts: [restarted(["test"])], settings: settings)
-        == claim(2, worker: "1")
-    )
-  }
-
-  @Test func aNewCommitCanRestartAgain() {
-    #expect(
-      plan([ticket], [noRunner()], ciRestarts: [restarted(["test"], sha: "zzz")]) == [restart(["test"])]
-    )
   }
 
   /// The shepherd repairs `lint` and pushes, and the push starts CI again.
@@ -311,11 +297,11 @@ import Testing
   }
 
   @Test(arguments: ["needs:brian", "pear:stuck"])
-  func restartsNothingWhileTheTicketWaits(label: String) {
+  func restartsWhileTheTicketWaits(label: String) {
     var waiting = ticket
     waiting.labels.insert(label)
 
-    #expect(plan([waiting], [noRunner()]) == [])
+    #expect(plan([waiting], [noRunner()]) == [restart(["test"])])
   }
 
   /// Without auto-merge, the PR gives its place away to wait for a cancelled job. The restart

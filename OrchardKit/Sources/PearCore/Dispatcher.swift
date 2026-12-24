@@ -7,7 +7,6 @@ public enum Dispatcher {
   /// - Parameters:
   ///   - runs: Every run on this Mac, also the ones that ended.
   ///   - copilotRequests: What pear asked of Copilot, from `state/pr-reviews.jsonl`.
-  ///   - ciRestarts: The CI jobs that pear started again, from `state/ci-restarts.jsonl`.
   ///   - prBuilds: The PR Builds that pear started, from `state/pr-builds.jsonl`, with their
   ///     builds on TestFlight.
   ///   - now: The time of the tick, for the limits of a live worker and the wait for Copilot.
@@ -18,7 +17,6 @@ public enum Dispatcher {
     snapshot: Snapshot,
     runs: [Run],
     copilotRequests: [CopilotRequest] = [],
-    ciRestarts: [CIRestart] = [],
     prBuilds: [PRBuild] = [],
     now: Date,
     canStart: Bool = true,
@@ -29,7 +27,6 @@ public enum Dispatcher {
       snapshot: snapshot,
       runs: runs,
       copilotRequests: copilotRequests,
-      ciRestarts: ciRestarts,
       prBuilds: prBuilds,
       now: now,
       canStart: canStart,
@@ -43,6 +40,7 @@ public enum Dispatcher {
     // In `pause` and `stop`, pear takes no ticket and starts no worker, and the work on GitHub
     // waits. It only looks after the runs on this Mac.
     guard let settings, settings.mode == .run else { return planner.actions }
+    planner.restartJobsWithoutRunner()
     planner.continueRunningTickets(settings)
     planner.startReadyTickets(settings)
     planner.freeDesignedTickets()
@@ -56,7 +54,6 @@ private struct Planner {
   /// A verdict that this plan posts changes its PR here, so that the later steps see it.
   var snapshot: Snapshot
   let copilotRequests: [CopilotRequest]
-  let ciRestarts: [CIRestart]
   let prBuilds: [PRBuild]
   let now: Date
   let canStart: Bool
@@ -90,7 +87,6 @@ private struct Planner {
     snapshot: Snapshot,
     runs: [Run],
     copilotRequests: [CopilotRequest],
-    ciRestarts: [CIRestart],
     prBuilds: [PRBuild],
     now: Date,
     canStart: Bool,
@@ -99,7 +95,6 @@ private struct Planner {
   ) {
     self.snapshot = snapshot
     self.copilotRequests = copilotRequests
-    self.ciRestarts = ciRestarts
     self.prBuilds = prBuilds
     self.now = now
     self.canStart = canStart
@@ -267,9 +262,6 @@ private struct Planner {
       let pullRequest = pullRequest(for: ticket)
       guard isComplete(ticket, pullRequest), pullRequest != nil || showsEveryItem else { continue }
       updateStatus(ticket, pullRequest)
-      // Also while a worker runs: CI does not need the worktree.
-      if let pullRequest { restartJobsWithoutRunner(ticket, pullRequest) }
-
       if isBusy(ticket, pullRequest) || blocked.contains(ticket.number) { continue }
       // A run that pear could not judge yet can still have done the work.
       if hasUnjudgedRun(ticket, pullRequest) { continue }
@@ -437,54 +429,43 @@ private struct Planner {
   }
 
   /// Starts the CI jobs again that GitHub cancelled before their first step, because it had no
-  /// runner. pear does it once for each job and head commit. After that, the PR waits for the owner.
+  /// runner. That is a problem of GitHub and says nothing about the change. So pear does it each
+  /// time, for every open PR of a trusted author, also when it does not work on the ticket.
   ///
   /// `--failed` starts every failed and cancelled job of the run, and GitHub refuses it while the
   /// run goes on. So pear waits until `lint` and `test` both ended, and restarts only when none
-  /// failed and each cancelled one is a job without a runner that pear did not restart for this
-  /// commit. After a failure, the shepherd pushes a repair, and the push starts CI again.
-  mutating func restartJobsWithoutRunner(_ ticket: Ticket, _ pullRequest: PullRequest) {
-    let ci = ["lint", "test"].map { pullRequest.checks[$0] }
-    guard restarting[pullRequest.number] == nil,
-      ci.allSatisfy({ $0 == .success || $0 == .cancelled }), ci.contains(.cancelled),
-      !blocked.contains(ticket.number), !has(Label.needsBrian, ticket, pullRequest),
-      !has(Label.stuck, ticket, pullRequest)
-    else { return }
-    let earlier = restartedJobs(pullRequest)
-    let cancelled = ["lint", "test"].filter { pullRequest.checks[$0] == .cancelled }
-    guard cancelled.allSatisfy({ pullRequest.jobsWithoutRunner[$0] != nil && !earlier.contains($0) })
-    else { return }
-    let jobs = pullRequest.jobsWithoutRunner.filter { name, _ in cancelled.contains(name) }
-    restarting[pullRequest.number] = Set(jobs.keys)
-    for (run, jobs) in Dictionary(grouping: jobs, by: \.value).sorted(by: { $0.key < $1.key }) {
-      actions.append(
-        .restartCIJobs(
-          pullRequest: pullRequest.number,
-          sha: pullRequest.headSHA,
-          run: run,
-          jobs: jobs.map(\.key).sorted()
+  /// failed and each cancelled one is a job without a runner. After a failure, the shepherd pushes
+  /// a repair, and the push starts CI again.
+  mutating func restartJobsWithoutRunner() {
+    for pullRequest in snapshot.pullRequests {
+      let cancelled = ["lint", "test"].filter { pullRequest.checks[$0] == .cancelled }
+      guard let author = pullRequest.author, config.trustedLogins.contains(author),
+        !incomplete.contains(pullRequest.number), !pullRequest.ciRuns, !cancelled.isEmpty,
+        !["lint", "test"].contains(where: { pullRequest.checks[$0] == .failure }),
+        cancelled.allSatisfy({ pullRequest.jobsWithoutRunner[$0] != nil })
+      else { continue }
+      let jobs = pullRequest.jobsWithoutRunner.filter { name, _ in cancelled.contains(name) }
+      restarting[pullRequest.number] = Set(jobs.keys)
+      for (run, jobs) in Dictionary(grouping: jobs, by: \.value).sorted(by: { $0.key < $1.key }) {
+        actions.append(
+          .restartCIJobs(
+            pullRequest: pullRequest.number,
+            sha: pullRequest.headSHA,
+            run: run,
+            jobs: jobs.map(\.key).sorted()
+          )
         )
-      )
+      }
     }
-  }
-
-  /// The jobs that pear started again for the head commit of the PR.
-  func restartedJobs(_ pullRequest: PullRequest) -> Set<String> {
-    Set(
-      ciRestarts.filter { $0.pullRequest == pullRequest.number && $0.sha == pullRequest.headSHA }
-        .flatMap(\.jobs)
-    )
   }
 
   /// The jobs without a runner that pear starts again when the other job ended. Until then, the
   /// PR waits for CI, not for the owner.
   func jobsToRestartLater(_ pullRequest: PullRequest) -> Set<String> {
     guard pullRequest.ciRuns else { return [] }
-    let earlier = restartedJobs(pullRequest)
     return Set(
       ["lint", "test"].filter {
         pullRequest.checks[$0] == .cancelled && pullRequest.jobsWithoutRunner[$0] != nil
-          && !earlier.contains($0)
       }
     )
   }

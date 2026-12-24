@@ -174,12 +174,10 @@ public struct Tick: Sendable {
     // Only `run` reads the requests and the disk. In the other modes a failure there must not
     // keep the tick from stopping the workers and writing the status.
     var copilotRequests: [CopilotRequest] = []
-    var ciRestarts: [CIRestart] = []
     var prBuilds: [PRBuild] = []
     var space: Int?
     if let running {
       copilotRequests = try CopilotRequestStore(file: folder.copilotRequests).requests()
-      ciRestarts = try CIRestartStore(file: folder.ciRestarts).restarts()
       prBuilds = try PRBuildStore(file: folder.prBuilds).builds()
       await readTestFlightBuilds(into: &prBuilds, open: Set(snapshot.pullRequests.map(\.number)))
       await readCopilotReviews(
@@ -201,7 +199,6 @@ public struct Tick: Sendable {
       snapshot: snapshot,
       runs: runs,
       copilotRequests: copilotRequests,
-      ciRestarts: ciRestarts,
       prBuilds: prBuilds,
       now: now(),
       canStart: canStart,
@@ -505,11 +502,11 @@ private struct Executor {
     case .turnOnAutoMerge(let number, let sha):
       try await github.turnOnAutoMerge(pullRequest: number, sha: sha)
     case .restartCIJobs(let number, let sha, let run, let jobs):
-      // First, so that pear never starts a job twice for one commit, also when GitHub fails.
+      // The record is only for the history, so it has the restarts that GitHub took.
+      try await github.rerunFailedJobs(run: run)
       try CIRestartStore(file: tick.folder.ciRestarts).add(
         CIRestart(pullRequest: number, sha: sha, run: run, jobs: jobs, at: tick.now())
       )
-      try await github.rerunFailedJobs(run: run)
     case .startPRBuild(let number, let sha):
       try await startPRBuild(number, sha: sha)
     case .commentOnPRBuild(let text, let number, let sha, let builtSHA):
