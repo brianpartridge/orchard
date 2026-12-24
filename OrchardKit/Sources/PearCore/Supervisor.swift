@@ -133,6 +133,7 @@ public struct Supervisor: Sendable {
       record.exitCode = exitCode
       let output = Data(try Data(contentsOf: folder.log(of: record)).dropFirst(Int(start)))
       record.usage = UsageLimit.windows(output: output) ?? record.usage
+      record.cost = RunCost.sum(record.cost, RunCost.read(output: output))
       let fallsBack = exitCode != 0 && index + 1 < attempts.count && ModelPolicy.isRefusal(output: output)
       if record.request.role == .critic, !fallsBack { try readVerdict(&record, output, file) }
 

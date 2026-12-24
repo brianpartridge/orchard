@@ -17,6 +17,9 @@ public struct HistoryEntry: Codable, Equatable, Sendable {
   public var model: String?
   /// Why pear stopped the run. Nothing when pear did not stop it.
   public var stopped: StopReason?
+  /// What the run used. Nothing when it is not known: `claude` reported nothing, or pear wrote
+  /// the line before it kept the cost.
+  public var cost: RunCost?
 
   public init(
     run: String,
@@ -28,7 +31,8 @@ public struct HistoryEntry: Codable, Equatable, Sendable {
     endedAt: Date?,
     outcome: Run.Outcome,
     model: String?,
-    stopped: StopReason?
+    stopped: StopReason?,
+    cost: RunCost?
   ) {
     self.run = run
     self.role = role
@@ -41,6 +45,7 @@ public struct HistoryEntry: Codable, Equatable, Sendable {
     self.outcome = outcome
     self.model = model
     self.stopped = stopped
+    self.cost = cost
   }
 }
 

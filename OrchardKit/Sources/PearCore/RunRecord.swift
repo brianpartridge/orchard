@@ -22,6 +22,8 @@ public struct RunRecord: Codable, Equatable, Sendable {
   public var usageLimitEndsAt: Date?
   /// The newest use of the Claude plan that the worker saw. Nothing when it saw none.
   public var usage: [UsageWindow]?
+  /// What the run used, with every try of `claude`. Nothing when no try reported it.
+  public var cost: RunCost?
   /// What pear decided about the run after it ended.
   public var outcome: Run.Outcome?
   /// The process id of the supervisor, which is also the id of its session. Nothing when the

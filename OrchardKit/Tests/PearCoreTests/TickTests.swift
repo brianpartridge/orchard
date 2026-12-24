@@ -1554,7 +1554,19 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func writesTheStatusTheTailsAndTheHistory() async throws {
-    try save(request(.implementer, "1")) { $0.endedAt = minute(5) }
+    let cost = RunCost(
+      costUSD: 0.5,
+      turns: 3,
+      inputTokens: 1,
+      outputTokens: 2,
+      cacheReadInputTokens: 3,
+      cacheCreationInputTokens: 4,
+      attempts: 1
+    )
+    try save(request(.implementer, "1")) {
+      $0.endedAt = minute(5)
+      $0.cost = cost
+    }
     try save(request(.implementer, "2", ticket: 2), id: "live", branch: "pear/2-a-ticket")
     let log = folder.log(of: try store.load(id: "live"))
     try FileManager.default.createDirectory(
@@ -1585,6 +1597,7 @@ fileprivate extension HomeTemplate {
     #expect(status.now.workers.first?.lastLine == "I work in ~.")
     #expect(status.history.map(\.run) == ["old"])
     #expect(status.history.first?.outcome == .finished)
+    #expect(status.history.first?.cost == cost)
     #expect(try String(contentsOf: www.appending(path: "runs/live.txt"), encoding: .utf8) == "I work in ~.\n")
     #expect(try String(contentsOf: www.appending(path: "index.html"), encoding: .utf8) == "<p>Page</p>\n")
     // The end of a run that just ended, once more.

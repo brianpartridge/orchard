@@ -205,7 +205,16 @@ import Testing
         endedAt: noon(minus: 25),
         outcome: .finished,
         model: "claude-opus-4-5",
-        stopped: nil
+        stopped: nil,
+        cost: RunCost(
+          costUSD: 2.5,
+          turns: 77,
+          inputTokens: 29_992,
+          outputTokens: 54_530,
+          cacheReadInputTokens: 3_571_160,
+          cacheCreationInputTokens: 123_580,
+          attempts: 1
+        )
       ),
       HistoryEntry(
         run: "21-implementer-20261214T090000Z",
@@ -217,7 +226,8 @@ import Testing
         endedAt: nil,
         outcome: .unfinished,
         model: nil,
-        stopped: .silent
+        stopped: .silent,
+        cost: nil
       ),
     ]
 
