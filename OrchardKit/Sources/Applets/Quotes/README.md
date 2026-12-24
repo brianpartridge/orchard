@@ -51,7 +51,7 @@ A new quote needs a new id and a check against its source page. A quote site is 
 
 - A **round** is one pass through every quote in a shuffled order, one quote a day, from its first day. The next round starts the day after.
 - At **first use**, Quotes picks a seed with `\.withRandomNumberGenerator`, starts the first round on today, and saves `shuffle.v1` in its key-value suite: the seed and the list of rounds, each with its first day and its ids. A day before the first round has no quote.
-- A day after the last round makes the **new rounds** up to it, from the current list. Only a day at most 366 days after today gets a new quote, so a clock set years ahead cannot save thousands of rounds. Round `n` is shuffled with the seed plus `n`, by `SeededGenerator` (SplitMix64) and a Fisher–Yates shuffle of the sorted ids. Never change either method. When a round would start with the quote that ended the round before, that quote moves to the end of the round.
+- A day after the last round makes the **new rounds** up to it, from the current list. Only a day at most 366 days after today gets a new quote, so a request for a far day cannot save thousands of rounds. A clock set years ahead still can, because today moves with it. Round `n` is shuffled with the seed plus `n`, by `SeededGenerator` (SplitMix64) and a Fisher–Yates shuffle of the sorted ids. Never change either method. When a round would start with the quote that ended the round before, that quote moves to the end of the round.
 - Every round is saved once it is made. So a day keeps its quote after a relaunch and after a later build adds quotes. New quotes join the next round.
 
 A day with a row in `deliveries` keeps that row's quote. Ask for a quote only for a new day.

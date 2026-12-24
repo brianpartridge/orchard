@@ -9,8 +9,9 @@ enum QuoteSelection {
   static let key = "shuffle.v1"
 
   /// How far after today a day can get a new quote. The notifications look
-  /// 14 days ahead. The limit stops a far day, or a clock set years ahead,
-  /// from saving thousands of rounds.
+  /// 14 days ahead. The limit stops a request for a far day from saving
+  /// thousands of rounds. It does not stop a clock set years ahead, because
+  /// today moves with the clock.
   static let maximumDaysAhead = 366
 
   /// One choice at a time. Two first uses at once would each pick a seed, and
