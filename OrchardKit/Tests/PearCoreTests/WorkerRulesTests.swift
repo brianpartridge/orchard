@@ -41,7 +41,12 @@ import Testing
       default: throw CocoaError(.executableNotLoadable)
       }
     }
-    return try await WorkerRules.onMain(config: PearConfig(), folder: folder, token: "a token", runner: runner)
+    return try await WorkerRules.onMain(
+      config: PearConfig(),
+      folder: folder,
+      token: "a token",
+      runner: runner
+    )
   }
 
   /// The check of 2026-12-24 in *The checks* of `docs/pear/README.md`: with no setting source,
