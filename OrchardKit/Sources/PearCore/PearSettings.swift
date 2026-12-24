@@ -22,7 +22,7 @@ public struct PearSettings: Codable, Equatable, Sendable, CustomStringConvertibl
   }
 
   public var mode: Mode
-  /// Tickets that pear works on at the same time. One that waits for the owner does not count.
+  /// Workers on tickets that run at the same time. A ticket that only waits does not count.
   public var workerCount: Int
   /// pear takes no new ticket while this many are open, also when each one waits for the owner.
   public var openTickets: Int

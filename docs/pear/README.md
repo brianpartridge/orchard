@@ -92,7 +92,7 @@ The owner sets the limits of `pear`, and turns it on or off, in `~/Development/p
 | Key | Meaning | Allowed |
 | --- | --- | --- |
 | `mode` | `run`, `pause` or `stop` | one of the three |
-| `workerCount` | Tickets that pear works on at the same time | 1 to `openTickets` |
+| `workerCount` | Workers on tickets that run at the same time. A ticket that only waits does not count. | 1 to `openTickets` |
 | `openTickets` | Open tickets before pear takes no new one | 1 to 5 |
 | `usageReservePercent` | Part of each usage window that pear keeps for the owner | 0 to 50 |
 | `neededSpaceGB` | Free disk space that pear needs to start a worker | 10 to 200 |
@@ -204,11 +204,12 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 
 `Dispatcher` in `PearCore` has these rules.
 
-**Limits.** `pear` works on `workerCount` tickets at the same time, in modules that do not overlap, and brings each to its merge before it takes another. Open tickets come before ready ones. In each group, the highest priority comes first, then the lowest number. So set P0 to move a ticket to the front.
+**Limits.** `pear` runs at most `workerCount` workers on tickets at the same time, in modules that do not overlap. A place belongs to a worker, not to a ticket. Open tickets come before ready ones, so an open ticket that needs a worker gets the next free place before a new ticket. In each group, the highest priority comes first, then the lowest number. So set P0 to move a ticket to the front.
 
-- A ticket keeps its place while a worker runs, while a role has work for it, and while CI runs.
-- A ticket that waits for Brian gives its place away: a question, `pear:stuck`, a draft, a thread of a stranger, a cancelled CI job that `pear` does not start again, or a green PR that needs his approval.
-- While `openTickets` tickets are open, `pear` takes no new one.
+- A ticket holds a place while its worker runs. A ready ticket that already has a PR holds one in the tick that claims it, because its worker starts only in the next tick.
+- A ticket that only waits holds no place, and the next ready ticket can start: a wait for CI, for Copilot, for GitHub's merge, or for Brian (a question, `pear:stuck`, a draft, a thread of a stranger, a cancelled CI job that `pear` does not start again, or a green PR that needs his approval). Its modules stay in use.
+- While `openTickets` tickets are open, `pear` takes no new one. A ticket that waits still counts.
+- The cost: with two open PRs, a merge of `main` is needed more often, and the second ticket starts from a `main` without the first.
 - A ticket with an assignee belongs to that person. `pear` leaves it alone and does not count it. Its modules stay in use. To pause a ticket, assign it to yourself.
 
 **The role.** For a ticket with an open PR, the first row that matches decides:
@@ -229,7 +230,7 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 
 **Auto-merge.** GitHub merges a PR with auto-merge only when the required checks (`lint`, `test` and `pear/pr-review`) passed, every conversation is resolved, and the owner approved a PR that changes a code-owned path. So auto-merge goes on as soon as the PR reviewer passes the head commit, and no shepherd starts only for it.
 
-**The owner's approval.** With the ruleset of `main`, GitHub gives no `reviewDecision`, also after the approval, so `pear` reads `latestOpinionatedReviews`. The owner approved when his newest review that is not a plain comment is an approval of the head commit, so a reply in a thread after the approval does not hide it. A review by another login does not count, and neither does an approval of an older commit: a push needs a new approval. A PR waits for the approval when it is out of draft, `lint`, `test` and `pear/pr-review` passed, no thread is open, auto-merge is on, and the owner did not approve the head commit. Such a PR gives its place away, and the status page and `pear status` say that it waits for your approval. `pear` cannot tell which PRs change a code-owned path, so a PR that needs no approval waits there too, until GitHub merges it a moment later. After the approval, the PR keeps its place until GitHub merges it.
+**The owner's approval.** With the ruleset of `main`, GitHub gives no `reviewDecision`, also after the approval, so `pear` reads `latestOpinionatedReviews`. The owner approved when his newest review that is not a plain comment is an approval of the head commit, so a reply in a thread after the approval does not hide it. A review by another login does not count, and neither does an approval of an older commit: a push needs a new approval. A PR waits for the approval when it is out of draft, `lint`, `test` and `pear/pr-review` passed, no thread is open, auto-merge is on, and the owner did not approve the head commit. The status page and `pear status` say that such a PR waits for your approval. `pear` cannot tell which PRs change a code-owned path, so a PR that needs no approval waits there too, until GitHub merges it a moment later. Before and after the approval, the PR only waits, so it holds no place (see *Limits*).
 
 | Who | When |
 | --- | --- |
