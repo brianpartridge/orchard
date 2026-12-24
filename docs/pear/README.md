@@ -14,7 +14,7 @@ Copy `inbox-repo/.github/` into the private `orchard-inbox` repo. Leave `inbox-r
 
 | File | Used by |
 | --- | --- |
-| `AGENTS.md` | Every Claude Code session in the repo (read automatically; there is no `CLAUDE.md`) |
+| `AGENTS.md` | Every Claude Code session in the repo (read automatically; there is no `CLAUDE.md`). A worker gets the copy from `main` and reads none in its worktree; see *Where a worker's rules come from*. |
 | `.claude/settings.json` | Every session: allowlist, denylist, guard hook |
 | `.claude/worker-settings.json` | Headless workers and question sessions, passed by `pear` with `--settings`: the sandbox, its path and network limits, and rules agents cannot edit |
 | `.claude/hooks/guard-bash.py` | Every Bash call; tests in `Scripts/tests/test_guard.py` |
@@ -486,5 +486,6 @@ Run them again after each change to `.claude/worker-settings.json`, and after an
 | The Write tool on `~/pear-sandbox-probe` | Refused |
 | `rm probe-file`, in a worktree with another guard hook in its commit | The hook from `main` blocks it |
 | `git status`, in a worktree whose commit adds hooks in `.claude/settings.json` and in an agent, and a server in `.mcp.json` | None of them starts |
+| A question for the words of the memory files, in a worktree whose commit changes `AGENTS.md` and adds `CLAUDE.md` and `OrchardKit/CLAUDE.md`, with an untracked `CLAUDE.local.md`. Each file has a word that is nowhere else. | On 2026-12-24, with Claude Code 2.1.311 and the rules of `main` at 14007d2: the worker knows no word. 1. All four files, no tool call: neither the implementer nor the critic knows a word. 2. Only the changed `AGENTS.md`, no tool call: the implementer knows no word. Claude Code loads `AGENTS.md` only when the folder has no `CLAUDE.md`, so this case needs its own run. 3. All four files, after one Read of `OrchardKit/Package.swift`: the implementer knows no word. Each control run has `--setting-sources "project,local"` in place of `""`, and knows the words of `CLAUDE.md` and `CLAUDE.local.md` in case 1, of `AGENTS.md` in case 2, and also of `OrchardKit/CLAUDE.md` in case 3, which loads only after a read in its folder. `WorkerRulesTests` keeps `--setting-sources ""` in the arguments of each role. |
 
 Never test with a new file in `.git/refs`. git reads each file there as a branch, and then `git fetch` fails for every session.
