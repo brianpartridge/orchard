@@ -788,6 +788,19 @@ fileprivate extension HomeTemplate {
     #expect(try store.load(id: "ended").outcome == .unfinished)
   }
 
+  /// The supervisor starts a tick seconds after the end. GitHub may not show the last push yet.
+  @Test func judgesAnUnfinishedRunOnlyAMinuteAfterItsEnd() async throws {
+    try saveSettings { $0.mode = .pause }
+    try save(request(.implementer, "1", ticket: 2), id: "ended") { $0.endedAt = minute(9) - 30 }
+
+    try await tick([claimedTicket(2)]).run()
+
+    #expect(try store.load(id: "ended").outcome == nil)
+    #expect(
+      calls.printed == ["1970-01-01T00:09:00Z Mode pause: 0 ready, 1 running, 0 PRs, 0 workers, 0 actions"]
+    )
+  }
+
   @Test func pauseLetsARunningWorkerFinish() async throws {
     try saveSettings { $0.mode = .pause }
     let lock = try liveWorker()

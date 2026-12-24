@@ -36,6 +36,12 @@ public struct PearConfig: Equatable, Sendable {
   public var copilotWait: TimeInterval = 30 * 60
   /// How far the clock of this Mac can be ahead of GitHub's.
   public var clockSkew: TimeInterval = 60
+  /// How long GitHub can take to show the last push or label of a worker. A run that looks
+  /// unfinished this soon after its end waits for a later tick.
+  public var gitHubDelay: TimeInterval = 60
+  /// The launchd job of `pear tick`, in `Tools/pear/launchd`. A supervisor starts it when its
+  /// worker ends.
+  public var tickJob = "net.brianpartridge.pear.tick"
 
   public init() {}
 }

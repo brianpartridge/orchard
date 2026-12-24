@@ -48,11 +48,13 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 
 `pear` is an executable in `OrchardKit`. Its code is in `PearCore`, which the app never imports. `pear` finds `gh` in `PATH`, and uses the account that `gh` is signed in with, or the one in `GH_TOKEN`. That account needs the `read:project` scope.
 
+The programs that `pear` starts are `gh`, `git`, `claude`, `security`, `/usr/bin/python3`, `/usr/bin/tar`, `asc`, `pkill`, `tmutil`, `/bin/launchctl` and `pear run-worker` itself.
+
 | Command | Use |
 | --- | --- |
 | `pear status` | Shows every value of the settings, or why pear cannot use them, and the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing, each PR that waits for your approval (see *Auto-merge*), each worktree of merged work that the last tick kept, and each worktree in `worktrees` that belongs to the main clone (see *The workers' clone*). It changes nothing. |
 | `pear status --json` | Prints the data of `www/status.json`, with the tickets and PRs of now. It changes nothing and takes no lock, so the workers are the ones of the last tick, and the history is the one on the disk. |
-| `pear tick` | Takes the next steps once, and exits. launchd runs it every 5 minutes. |
+| `pear tick` | Takes the next steps once, and exits. launchd runs it every 5 minutes, and when a worker ends (see *How pear starts a worker*). |
 | `pear tick --dry-run` | Shows every value of the settings, or why pear cannot use them, then the steps, and changes nothing. |
 | `pear tick --ignore-usage-limit` | Starts workers in this one tick also at the usage limit of Claude, or when the reserve for the owner is used. |
 | `pear settings` | Shows every value of the settings, or why pear cannot use them. It exits with an error for a bad file. |
@@ -273,6 +275,11 @@ No worker turns it on. `pear` uses `gh pr merge <PR> --auto --squash --match-hea
 2. **The record.** `state/runs/<run>.json` says what runs, when it ended, the exit code, and if Opus did the work of Fable.
 3. **The supervisor.** `pear run-worker <run>` runs in its own session, so it goes on when `pear tick` ends. It holds a lock on `state/runs/<run>.lock` while it lives. A run with no lock and no end time is dead.
 4. **The log.** `logs/<issue>/<run>.log` gets each event as one line while the worker runs. It also says why a worker did not start.
+5. **The end.** The supervisor saves the end time in the record and lets its lock go. Then it runs `launchctl kickstart gui/<uid>/net.brianpartridge.pear.tick`, so the next step starts seconds later, not at the next timed tick. When that fails, the log of the run gets a line `pear: launchctl did not start a tick: …`, and the timed tick comes as before. When a tick runs already, launchd starts no second one. Each tick reads the runs before GitHub, so that tick or the next one sees the end.
+
+**GitHub can be late.** A tick that starts seconds after a worker ends can read GitHub before it shows the last push or label of the worker. That only makes a run look unfinished, never finished. So `pear` judges a run as unfinished only when it ended `gitHubDelay` (60 seconds) or more before the tick. Until then the run counts as not judged, and nothing starts for its ticket.
+
+**Snapshots in an hour.** One snapshot costs about 89 of the 5,000 GraphQL points of an hour (see `SnapshotQuery.swift`), and the workers use the same limit. launchd starts 12 timed ticks in an hour, and one more for each run that ends: a run ends once, and a tick that starts while another runs is not started. So the highest number in an hour is 12 plus the runs that ended in it. A ticket has about four runs in an hour (implementer, critic, shepherd, critic), so with the two implementers at work that is about 20 snapshots, or 1,780 points. A run that fails at once also adds a tick, but after two such runs for one commit the ticket is stuck.
 
 ### The workers' clone
 

@@ -115,6 +115,8 @@ public struct Run: Equatable, Sendable {
   /// Read this before the snapshot. If not, a worker can end between the two, and
   /// the snapshot then does not show its work.
   public var state: State
+  /// When the supervisor saved its end. Nothing while it runs, or when the supervisor died.
+  public var endedAt: Date?
   /// The end of its log. pear shows this in a public comment.
   public var logTail: String
   /// Fable refused the run, so Opus did it.

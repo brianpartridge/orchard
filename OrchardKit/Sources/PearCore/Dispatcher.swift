@@ -170,7 +170,7 @@ private struct Planner {
 
   mutating func judgeEndedRuns() {
     for index in runs.indices where runs[index].state == .ended {
-      guard let outcome = outcome(of: runs[index]) else { continue }
+      guard let outcome = outcome(of: runs[index]), !mayBeLate(outcome, runs[index]) else { continue }
       runs[index].state = .judged(outcome)
       // Before `finishRun`, as the label below.
       if outcome == .finished { publishVerdict(of: runs[index]) }
@@ -184,6 +184,14 @@ private struct Planner {
       }
       actions.append(.finishRun(id: runs[index].id, outcome))
     }
+  }
+
+  /// A tick can start seconds after a worker ends, and GitHub can show its last push or label
+  /// later. Then a run that did its job looks unfinished, so a later tick judges it before it
+  /// counts against a limit. A late write never makes an unfinished run look finished.
+  func mayBeLate(_ outcome: Run.Outcome, _ run: Run) -> Bool {
+    guard outcome == .unfinished, let endedAt = run.endedAt else { return false }
+    return now.timeIntervalSince(endedAt) < config.gitHubDelay
   }
 
   /// Nothing when the snapshot does not show enough to judge the run.
