@@ -5,13 +5,11 @@ public struct Supervisor: Sendable {
   public enum Problem: Error, Equatable, CustomStringConvertible {
     case alreadyRuns(String)
     case alreadyEnded(String)
-    case tickNotStarted(String)
 
     public var description: String {
       switch self {
       case .alreadyRuns(let id): "Run \(id) has a supervisor already."
       case .alreadyEnded(let id): "Run \(id) ended already."
-      case .tickNotStarted(let message): "launchctl did not start a tick: \(message)"
       }
     }
   }
@@ -102,14 +100,18 @@ public struct Supervisor: Sendable {
   /// because a tick reads the runs first. A failure only goes to the log, and the timed tick
   /// comes as before.
   private func startTick(log record: RunRecord) async {
+    let problem: String
     do {
       let target = "gui/\(getuid())/\(config.tickJob)"
       let result = try await runner.run(Command("/bin/launchctl", ["kickstart", target]))
-      guard result.exitCode == 0 else { throw Problem.tickNotStarted(result.message) }
+      guard result.exitCode != 0 else { return }
+      problem = result.message
     } catch {
-      let message = (error as? Problem).map(\.description) ?? "launchctl did not start a tick: \(error)"
-      try? openLog(of: record).write(contentsOf: Data("pear: \(message)\n".utf8))
+      problem = "\(error)"
     }
+    try? openLog(of: record).write(
+      contentsOf: Data("pear: launchctl did not start a tick: \(problem)\n".utf8)
+    )
   }
 
   private func runWorker(_ record: inout RunRecord, _ file: FileHandle) async throws {

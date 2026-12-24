@@ -1,7 +1,8 @@
 import Foundation
 
 /// One pass of pear: read the runs and GitHub, plan, then act. launchd starts it every
-/// 5 minutes, and when a supervisor asks after its worker ended. It stops between two steps without harm, because the next tick plans again.
+/// 5 minutes, and when a supervisor asks after its worker ended. It stops between two steps
+/// without harm, because the next tick plans again.
 public struct Tick: Sendable {
   var folder: PearFolder
   var config: PearConfig
