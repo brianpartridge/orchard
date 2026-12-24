@@ -2,7 +2,7 @@
 
 Quote of the Day: one quote each day, delivered as a local notification each morning, with a history of past quotes. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#quote-of-the-day-quotes).
 
-So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), its links, its database and its list of quotes. The choice of the quote for a date, the notifications, the background refresh and the screens come in later tickets of epic #7.
+So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), its links, its database, its list of quotes and the choice of the quote for a date. The notifications, the background refresh and the screens come in later tickets of epic #7.
 
 | | |
 | --- | --- |
@@ -41,7 +41,20 @@ A day link selects its day only when the day was delivered: it is today or earli
 | `year` | When the work, or its first part, was first published, always before 1931. For a translation, the year of the translation. |
 | `source` | The full text on Project Gutenberg |
 
-A new quote needs a new id and a check against its source page. A quote site is not a source.
+A new quote needs a new id and a check against its source page. A quote site is not a source. Never remove a quote or change its id: a stored round or a row of `deliveries` can name it.
+
+`QuoteProvider` (`Clients/QuoteProvider.swift`) gives the list. Its live value reads the bundled file, so it needs no network. A network source can replace it later. `QuoteFileTests` check that every entry is complete and that the ids are unique.
+
+## The quote of a date
+
+`QuoteSelection.quoteID(for:)` gives a day its quote. The code is in `Selection/`.
+
+- A **round** is one pass through every quote in a shuffled order, one quote a day, from its first day. The next round starts the day after.
+- At **first use**, Quotes picks a seed with `\.withRandomNumberGenerator`, starts the first round on today, and saves `shuffle.v1` in its key-value suite: the seed and the list of rounds, each with its first day and its ids. A day before the first round has no quote.
+- A day after the last round makes the **new rounds** up to it, from the current list. Round `n` is shuffled with the seed plus `n`, by `SeededGenerator` (SplitMix64) and a Fisher–Yates shuffle of the sorted ids. Never change either method. When a round would start with the quote that ended the round before, that quote moves to the end of the round.
+- Every round is saved once it is made. So a day keeps its quote after a relaunch and after a later build adds quotes. New quotes join the next round.
+
+A day with a row in `deliveries` keeps that row's quote. Ask for a quote only for a new day.
 
 ## Data kept
 
