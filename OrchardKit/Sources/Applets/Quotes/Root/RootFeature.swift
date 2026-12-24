@@ -9,6 +9,8 @@ import ComposableArchitecture
   }
 
   @ObservableState struct State: Equatable {
+    /// Whether Quotes' database opened. When it did not, the screen says that the data is safe.
+    var databaseStatus: QuotesDatabaseStatus
     var tab: Tab = .today
   }
 

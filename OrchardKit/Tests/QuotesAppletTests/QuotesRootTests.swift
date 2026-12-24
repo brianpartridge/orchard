@@ -9,7 +9,7 @@ import URLRouting
 struct QuotesRootTests {
   @Test
   func opensOnToday() async {
-    let store = TestStore(initialState: RootFeature.State()) {
+    let store = TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
       RootFeature()
     }
 
@@ -19,7 +19,7 @@ struct QuotesRootTests {
 
   @Test
   func theRootLinkShowsToday() async {
-    let store = TestStore(initialState: RootFeature.State(tab: .settings)) {
+    let store = TestStore(initialState: RootFeature.State(databaseStatus: .open, tab: .settings)) {
       RootFeature()
     }
 
@@ -30,13 +30,24 @@ struct QuotesRootTests {
 
   @Test
   func selectingATabShowsIt() async {
-    let store = TestStore(initialState: RootFeature.State()) {
+    let store = TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
       RootFeature()
     }
 
     await store.send(.view(.tabSelected(.history))) {
       $0.tab = .history
     }
+  }
+
+  @Test(arguments: [QuotesDatabaseStatus.open, .unavailable])
+  func theScreenKnowsWhetherTheDataOpened(status: QuotesDatabaseStatus) {
+    let state = withDependencies {
+      $0.quotesDatabaseStatus = status
+    } operation: {
+      QuotesApplet.initialState()
+    }
+
+    #expect(state == RootFeature.State(databaseStatus: status))
   }
 
   @Test
