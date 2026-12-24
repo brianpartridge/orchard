@@ -40,7 +40,7 @@ struct QuoteShuffle: Codable, Equatable, Sendable {
   ///
   /// `nil` for a day before the first round, and when there is no quote.
   mutating func quoteID(for day: QuoteDay, from ids: [String]) -> String? {
-    if let id = rounds.lazy.compactMap({ $0.id(for: day) }).first { return id }
+    if let id = storedQuoteID(for: day) { return id }
     guard !ids.isEmpty else { return nil }
     while let last = rounds.last, let next = last.firstDay.adding(days: last.ids.count), next <= day {
       let round = Self.round(rounds.count, seed: seed, firstDay: next, ids: ids, after: last.ids.last)
@@ -48,6 +48,11 @@ struct QuoteShuffle: Codable, Equatable, Sendable {
       if let id = round.id(for: day) { return id }
     }
     return nil
+  }
+
+  /// The quote of `day` in the rounds made so far, or `nil` when none covers it.
+  func storedQuoteID(for day: QuoteDay) -> String? {
+    rounds.lazy.compactMap { $0.id(for: day) }.first
   }
 
   /// Round `number`: every id, shuffled with `seed + number`. When it would

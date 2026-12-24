@@ -33,11 +33,6 @@ extension QuoteProvider: DependencyKey {
 
   static let testValue = QuoteProvider()
 
-  /// A provider with the given quotes.
-  static func fixed(_ quotes: [Quote]) -> QuoteProvider {
-    QuoteProvider(quotes: { quotes })
-  }
-
   /// Reads `Resources/quotes.json` from the module's bundle.
   static func bundled() throws -> [Quote] {
     guard let url = Bundle.module.url(forResource: "quotes", withExtension: "json") else {
@@ -47,7 +42,7 @@ extension QuoteProvider: DependencyKey {
   }
 }
 
-enum QuoteProviderError: Error, Equatable {
+enum QuoteProviderError: Error {
   /// The app has no `quotes.json`.
   case noBundledList
 }

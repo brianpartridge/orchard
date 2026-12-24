@@ -52,7 +52,9 @@ struct QuoteSelectionTests {
     let quotes = ["a", "b"]
 
     // Three rounds of two days. Each round must start with the quote that
-    // did not end the round before, so the two quotes take turns.
+    // did not end the round before, so the two quotes take turns. With the
+    // seed 0, a round would repeat the last quote without that rule, so this
+    // test fails without it.
     let chosen = [
       try choose("2026-12-11", from: quotes),
       try choose("2026-12-12", from: quotes),
@@ -105,6 +107,30 @@ struct QuoteSelectionTests {
   }
 
   @Test
+  func aNewDayTooFarAheadHasNoQuote() throws {
+    // 2027-12-12 is 366 days after 2026-12-11, and 2027-12-13 is one more.
+    #expect(try choose("2027-12-13", from: ["a", "b", "c"], today: "2026-12-11") == nil)
+    #expect(try choose("2027-12-12", from: ["a", "b", "c"], today: "2026-12-11") != nil)
+  }
+
+  @Test
+  func aStoredDayNeedsNoList() throws {
+    let first = try choose("2026-12-12", from: ["a", "b", "c"])
+
+    let again = try withDependencies {
+      $0.quoteProvider = QuoteProvider(quotes: { throw QuoteProviderError.noBundledList })
+      $0.keyValueStore = store
+      $0.date.now = try Date.utc("2026-12-11T12:00:00.000")
+      $0.timeZone = TimeZone(identifier: "UTC")!
+    } operation: {
+      try QuoteSelection.quoteID(for: #require(QuoteDay("2026-12-12")))
+    }
+
+    #expect(first != nil)
+    #expect(again == first)
+  }
+
+  @Test
   func theFirstUseSavesTheShuffle() throws {
     var random = SeededGenerator(seed: 42)
     let today = try #require(QuoteDay("2026-12-11"))
@@ -126,7 +152,7 @@ struct QuoteSelectionTests {
     randomSeed: UInt64 = 0
   ) throws -> String? {
     try withDependencies {
-      $0.quoteProvider = .fixed(quotes.map(Quote.testQuote(id:)))
+      $0.quoteProvider = .fixed(quotes)
       $0.keyValueStore = store
       $0.date.now = try Date.utc("\(today)T12:00:00.000")
       $0.timeZone = TimeZone(identifier: "UTC")!
@@ -189,16 +215,19 @@ struct SeededGeneratorTests {
   }
 }
 
-extension Quote {
-  /// A quote with the id `id` and made-up fields.
-  static func testQuote(id: String) -> Quote {
-    Quote(
-      id: id,
-      text: "Text of \(id).",
-      author: "Author",
-      work: "Work",
-      year: 1900,
-      source: "https://www.gutenberg.org/ebooks/1"
-    )
+extension QuoteProvider {
+  /// A provider with one made-up quote for each of `ids`.
+  static func fixed(_ ids: [String]) -> QuoteProvider {
+    let quotes = ids.map { id in
+      Quote(
+        id: id,
+        text: "Text of \(id).",
+        author: "Author",
+        work: "Work",
+        year: 1900,
+        source: "https://www.gutenberg.org/ebooks/1"
+      )
+    }
+    return QuoteProvider(quotes: { quotes })
   }
 }
