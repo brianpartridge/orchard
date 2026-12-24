@@ -340,9 +340,16 @@ function renderRun(entry) {
       chip(OUTCOME_NAMES[entry.outcome] || String(entry.outcome), OUTCOME_TONES[entry.outcome]),
       entry.stopped ? chip(STOP_NAMES[entry.stopped] || "stopped", "bad") : null,
       chip(entry.durationSeconds === undefined ? "duration unknown" : duration(entry.durationSeconds)),
-      chip(entry.model || "model unknown")),
+      chip(entry.model || "model unknown"),
+      chip(cost(entry.cost))),
     el("div", { class: "muted" }, "Ended " + (entry.endedAt ? time(entry.endedAt) : "unknown") + ", started " + time(entry.startedAt)),
   ];
+}
+
+// The estimate of Claude Code, and the turns. A line from before pear kept them has none.
+function cost(value) {
+  if (!value || typeof value.costUSD !== "number") return "cost unknown";
+  return "$" + value.costUSD.toFixed(2) + " · " + value.turns + " turns";
 }
 
 // pear started CI jobs again that GitHub cancelled before their first step.

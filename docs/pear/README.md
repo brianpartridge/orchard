@@ -190,6 +190,21 @@ Last in each tick, `StatusReport` writes the files that the status page reads. A
 
 The tail and the status file go to a temporary name first, then replace the old file, so the page never reads half a file. Each text in them, also the titles from GitHub, has `~` for the home folder, `[email]` for an email address and `[token]` for a GitHub token. The model is the one that `claude` names when it starts, so a run that fell back from Fable shows Opus.
 
+#### The cost of a run
+
+The supervisor reads what the run used from the `result` events in the output of `claude`, and keeps it as `cost` in the run record. The history line and `pear status --json` show it, and the page shows the dollars and the turns. A line without `cost` means "unknown", and the page says `cost unknown`: the run had no `result` event with a cost (pear stopped it, or `claude` did not start), or pear wrote the line before it kept the cost. `cost` has these fields:
+
+| Field | From |
+| --- | --- |
+| `costUSD` | `total_cost_usd`. Claude Code's estimate at list prices. On a subscription it is not a bill; the token counts are the facts. |
+| `turns` | `num_turns` |
+| `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens` | The sum of the same fields of each model in `modelUsage`. Thinking tokens are part of `outputTokens`. |
+| `attempts` | The runs of `claude` that reported numbers: two when Opus took over after Fable refused, and each counts. |
+
+The numbers include every agent that the worker started, such as the `reviewer` of the early review, and the small model that Claude Code uses on its own. The top-level `usage` of a `result` event counts only the worker's own session, so pear does not use it. A log of a real run shows this: `total_cost_usd` is the sum of `costUSD` in `modelUsage`, and the tokens in `modelUsage` are those of the worker's messages plus those of the reviewer's.
+
+One run of `claude` can end more than one turn, for example when it goes on after an agent in the background ended. Each turn ends with a `result` event. `total_cost_usd` and `modelUsage` count from the start of the run, and `num_turns` counts only since the event before. So for each run of `claude`, pear takes the cost and the tokens of the last event, and adds up the turns. A run that pear stopped after one of these events keeps the numbers up to that event.
+
 ### The status page
 
 `Tools/pear/www/index.html` is one file with no library and no build step. After the status file, each tick reads the page of `main` from GitHub and writes it to `www/index.html` when it changed, through a temporary name. It reads GitHub and not a clone, because a worker can change the refs of the workers' clone. When GitHub fails, the old page stays, and the tick says `Failed: install the status page`. A dry run installs nothing.
