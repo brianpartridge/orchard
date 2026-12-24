@@ -57,6 +57,13 @@ struct QuotesRootTests {
     #expect(session.open(URLRequestData()))
   }
 
+  @Test(arguments: ["history", "settings"])
+  func theSessionOpensATabLink(path: String) {
+    let session = QuotesApplet.makeSession()
+
+    #expect(session.open(URLRequestData(path: path)))
+  }
+
   @Test
   func theSessionDoesNotRecogniseAnUnknownLink() {
     let session = QuotesApplet.makeSession()
