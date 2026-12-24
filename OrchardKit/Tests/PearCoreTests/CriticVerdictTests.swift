@@ -103,12 +103,32 @@ import Testing
     #"{"verdict":"pending","summary":"Good.","findings":[]}"#,
     #"{"verdict":"success","summary":"Good.","findings":[{"path":"a","line":1,"tag":"nit","text":"t"}]}"#,
     #"{"verdict":"success","findings":[]}"#,
+    #"{"verdict":"success","summary":"Good.","findings":"none"}"#,
+    #"{"verdict":"success","summary":"Good.","findings":null}"#,
     "not JSON",
   ])
   func aBlockThatPearCannotReadIsNoVerdict(json: String) throws {
     let problem = Self.problem(try Self.output("Done.\n```pear-verdict\n\(json)\n```"))
 
     #expect(problem?.hasPrefix("pear cannot read the block `pear-verdict` of the critic:") == true)
+  }
+
+  /// A critic that finds nothing can leave out the key.
+  @Test func aSuccessWithoutTheFindingsKeyIsAPass() throws {
+    let block = "```pear-verdict\n{\"verdict\":\"success\",\"summary\":\"Good.\"}\n```"
+
+    let verdict = try CriticVerdict.read(output: Self.output(block))
+
+    #expect(verdict == CriticVerdict(state: .success, summary: "Good.", findings: []))
+    #expect(verdict.problems(in: try Self.diff()) == [])
+  }
+
+  @Test func aFailureWithoutTheFindingsKeyIsRejected() throws {
+    let block = "```pear-verdict\n{\"verdict\":\"failure\",\"summary\":\"Bad.\"}\n```"
+
+    let verdict = try CriticVerdict.read(output: Self.output(block))
+
+    #expect(verdict.problems(in: try Self.diff()) == ["A failure needs a finding that is not [style]."])
   }
 
   // MARK: The diff

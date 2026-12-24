@@ -67,6 +67,15 @@ public struct CriticVerdict: Codable, Equatable, Sendable {
     case summary, findings
   }
 
+  /// A critic that finds nothing can leave out `findings`. A failure without it still does not
+  /// pass `problems(in:)`, and a `findings` with a wrong form is still an error.
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    state = try container.decode(State.self, forKey: .state)
+    summary = try container.decode(String.self, forKey: .summary)
+    findings = container.contains(.findings) ? try container.decode([Finding].self, forKey: .findings) : []
+  }
+
   /// Why the output of a run has no verdict that pear can read.
   public struct Problem: Error, Equatable, CustomStringConvertible {
     public var description: String
