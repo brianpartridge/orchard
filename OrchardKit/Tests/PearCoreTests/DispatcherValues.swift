@@ -116,14 +116,12 @@ func plan(
   _ pullRequests: [PullRequest] = [],
   runs: [Run] = [],
   truncated: [Snapshot.Truncation] = [],
-  ciRestarts: [CIRestart] = [],
   now: Date = minute(10),
   settings: PearSettings? = .withoutWorkLimits
 ) -> [Action] {
   Dispatcher.plan(
     snapshot: Snapshot(tickets: tickets, pullRequests: pullRequests, truncated: truncated),
     runs: runs,
-    ciRestarts: ciRestarts,
     now: now,
     settings: settings
   )
