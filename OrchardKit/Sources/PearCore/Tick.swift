@@ -371,7 +371,6 @@ public struct Tick: Sendable {
           lastActivity: isLive ? await lastActivity(of: record) : nil,
           stoppedAt: try store.loadStop(id: id)?.at,
           salvage: record.salvage,
-          exitCode: record.exitCode,
           // `checkVerdicts` checks it in mode `run`.
           verdict: record.verdict == nil ? nil : .unread,
           reviewIsPosted: record.reviewPostedAt != nil
@@ -708,7 +707,6 @@ private struct Executor {
 
   /// Starts the shaper, the planner or the designer. They make their own branches, so the
   /// worktree starts at `main`, and nothing claims an issue: the records on this Mac say what runs.
-  /// A planner that starts again on a merge learns that an earlier run ended early.
   private func startEarly(_ request: WorkerRequest) async throws {
     let startedAt = tick.now()
     let time = startedAt.formatted(Date.ISO8601FormatStyle(dateSeparator: .omitted, timeSeparator: .omitted))

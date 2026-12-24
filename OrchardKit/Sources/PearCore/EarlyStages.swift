@@ -80,11 +80,14 @@ enum PlannerSign {
     comments.contains { $0.author == robot && isIn($0.body) }
   }
 
-  /// A line of the text is the sign, also in backticks.
+  /// The last line of the text that is not empty is the sign, also in backticks. A sign in the
+  /// middle does not count: pear's own stuck comment quotes the end of the log of the planner,
+  /// which can hold the line.
   static func isIn(_ text: String) -> Bool {
-    text.split(whereSeparator: \.isNewline).contains {
-      $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "`")) == line
-    }
+    let last = text.split(whereSeparator: \.isNewline)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .last { !$0.isEmpty }
+    return last?.trimmingCharacters(in: CharacterSet(charactersIn: "`")) == line
   }
 
   /// The end of the prompt of each planner.

@@ -42,8 +42,7 @@ import Testing
     #expect(plan([merged(70, .spec)], runs: [run(request, .live)]) == [])
     #expect(plan([merged(70, .spec)], runs: [run(request, .judged(.finished))]) == [])
     // A run that ended before it did its job starts once more.
-    var ended = run(request, .ended)
-    ended.exitCode = 1
+    let ended = run(request, .ended)
     #expect(
       plan([merged(70, .spec)], runs: [ended]) == [.finishRun(id: "run", .unfinished), .start(request)]
     )
@@ -53,7 +52,6 @@ import Testing
   /// its end waits for a later tick. A sign or a label that GitHub shows already counts at once.
   @Test func aPlannerWithoutItsSignWaitsForGitHubRightAfterItsEnd() {
     var ended = run(planner(70, .spec), .ended)
-    ended.exitCode = 0
 
     ended.endedAt = minute(10).addingTimeInterval(-59)
     #expect(plan([merged(70, .spec)], runs: [ended]) == [])
@@ -70,7 +68,6 @@ import Testing
     ]
     #expect(plan([signed], runs: [ended]) == [.finishRun(id: "run", .finished)])
     // The label is there, so the planner asked Brian at once.
-    ended.endedAt = minute(10).addingTimeInterval(-5)
     #expect(
       plan([merged(70, .spec, labels: ["needs:brian"])], runs: [ended]) == [
         .finishRun(id: "run", .askedBrian)
@@ -148,6 +145,8 @@ import Testing
     ("Filed #1.\n  `pear:planned`  \n", true),
     ("pear:planned", true),
     ("Filed #1. pear:planned", false),
+    // pear's stuck comment, with the end of the log of a planner that did not post its sign.
+    ("The planner ended two times.\n\n~~~~~~\nMy last comment:\npear:planned\n~~~~~~", false),
     ("pear:planned-not", false),
     ("Which one?", false),
   ])

@@ -724,9 +724,10 @@ import Testing
     return snapshot
   }
 
-  private func endedPlanner(exitCode: Int32) -> Run {
+  /// pear does not read the exit code of `claude`: an exit without an error can come after half
+  /// of the work, and an error can come after the sign.
+  private var endedPlanner: Run {
     var ended = run(planner, .ended)
-    ended.exitCode = exitCode
     ended.endedAt = minute(5)
     return ended
   }
@@ -746,7 +747,7 @@ import Testing
       #expect(
         Dispatcher.plan(
           snapshot: planMerge(comments),
-          runs: [endedPlanner(exitCode: 0)],
+          runs: [endedPlanner],
           now: minute(10),
           settings: .withoutWorkLimits
         ) == [.finishRun(id: "run", .unfinished), .start(planner)]
@@ -755,16 +756,14 @@ import Testing
   }
 
   @Test func aPlannerRunWithItsSignIsFinished() {
-    for exitCode: Int32 in [0, 1] {
-      #expect(
-        Dispatcher.plan(
-          snapshot: planMerge([sign]),
-          runs: [endedPlanner(exitCode: exitCode)],
-          now: minute(10),
-          settings: .withoutWorkLimits
-        ) == [.finishRun(id: "run", .finished)]
-      )
-    }
+    #expect(
+      Dispatcher.plan(
+        snapshot: planMerge([sign]),
+        runs: [endedPlanner],
+        now: minute(10),
+        settings: .withoutWorkLimits
+      ) == [.finishRun(id: "run", .finished)]
+    )
   }
 
   /// Also when this Mac has no finished run for the merge, such as after an unfinished run
