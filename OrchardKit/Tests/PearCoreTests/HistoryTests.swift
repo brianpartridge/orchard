@@ -27,7 +27,8 @@ import Testing
       endedAt: end,
       outcome: .finished,
       model: "claude-opus-4-5",
-      stopped: nil
+      stopped: nil,
+      cost: nil
     )
   }
 
@@ -55,6 +56,44 @@ import Testing
 
         """
     )
+  }
+
+  @Test func keepsTheCost() throws {
+    var run = entry("a", endedDaysAgo: 0)
+    run.cost = RunCost(
+      costUSD: 2.5722706,
+      turns: 78,
+      inputTokens: 29_992,
+      outputTokens: 54_530,
+      cacheReadInputTokens: 3_571_160,
+      cacheCreationInputTokens: 123_580,
+      attempts: 2
+    )
+
+    try append([run], now: noon)
+
+    let line = try String(contentsOf: history.folder.appending(path: "2026-12-15.jsonl"), encoding: .utf8)
+    #expect(
+      line.hasPrefix(
+        #"{"cost":{"attempts":2,"cacheCreationInputTokens":123580,"cacheReadInputTokens":3571160,"#
+          + #""costUSD":2.5722706,"inputTokens":29992,"outputTokens":54530,"turns":78},"#
+      )
+    )
+    #expect(history.lastSevenDays(now: noon) == [run])
+  }
+
+  /// A line from before pear kept the cost.
+  @Test func readsALineWithoutTheCost() throws {
+    let file = history.folder.appending(path: "2026-12-15.jsonl")
+    try FileManager.default.createDirectory(at: history.folder, withIntermediateDirectories: true)
+    let line = """
+      {"durationSeconds":600,"endedAt":"2026-12-15T12:00:00Z","model":"claude-opus-4-5","outcome":"finished",\
+      "role":"implementer","run":"a","startedAt":"2026-12-15T11:50:00Z","ticket":19,"worker":"1"}
+
+      """
+    try Data(line.utf8).write(to: file)
+
+    #expect(history.lastSevenDays(now: noon) == [entry("a", endedDaysAgo: 0)])
   }
 
   /// A crash can leave half a line. It stays, and the next line starts on a line of its own.

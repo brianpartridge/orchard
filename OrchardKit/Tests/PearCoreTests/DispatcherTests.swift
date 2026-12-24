@@ -1,11 +1,12 @@
+import Foundation
 import Testing
 
 @testable import PearCore
 
 /// pear turns on auto-merge as soon as the PR reviewer passed the head commit and no thread is
 /// open. GitHub then waits for the required checks, the resolved conversations and the owner.
-/// Until the owner approves the head commit, a green PR gives its place away. It also counts an
-/// answer of the owner on the PR.
+/// A PR that only waits, for CI, for Copilot or for the owner, holds no place. pear also counts
+/// an answer of the owner on the PR.
 @Suite struct DispatcherTests {
   private let ticket = claimedTicket(1) { $0.status = .inReview }
 
@@ -274,10 +275,10 @@ import Testing
     // pear starts it again when the run ends, so nobody has to.
     let snapshot = Snapshot(tickets: [ticket], pullRequests: [running, unreported], truncated: [])
     #expect(snapshot.cancelledJobs(apartFrom: []) == [])
-    // So the PR waits for CI and keeps its place.
+    // So the PR waits for CI. A wait holds no place, so ticket 2 starts.
     var settings = PearSettings.withoutWorkLimits
     settings.workerCount = 1
-    #expect(plan([ticket, readyTicket(2)], [running], settings: settings) == [])
+    #expect(plan([ticket, readyTicket(2)], [running], settings: settings) == claim(2, worker: "1"))
   }
 
   /// The shepherd repairs `lint` and pushes, and the push starts CI again.
@@ -304,25 +305,15 @@ import Testing
     #expect(plan([waiting], [noRunner()]) == [restart(["test"])])
   }
 
-  /// Without auto-merge, the PR gives its place away to wait for a cancelled job. The restart
-  /// keeps it, because CI runs again.
-  @Test func aRestartedJobKeepsThePlace() {
+  /// While CI runs again, the PR only waits, so it holds no place and ticket 2 starts.
+  @Test func aRestartedJobHoldsNoPlace() {
     var settings = PearSettings.withoutWorkLimits
     settings.workerCount = 1
     let restartable = noRunner { $0.autoMergeIsOn = false }
-    let waiting = noRunner {
-      $0.autoMergeIsOn = false
-      $0.jobsWithoutRunner = [:]
-    }
 
     #expect(
-      plan([ticket, readyTicket(2)], [restartable], settings: settings) == [
-        restart(["test"]), .turnOnAutoMerge(pullRequest: 100, sha: "aaa"),
-      ]
-    )
-    #expect(
-      plan([ticket, readyTicket(2)], [waiting], settings: settings)
-        == [.turnOnAutoMerge(pullRequest: 100, sha: "aaa")] + claim(2, worker: "1")
+      plan([ticket, readyTicket(2)], [restartable], settings: settings)
+        == [restart(["test"]), .turnOnAutoMerge(pullRequest: 100, sha: "aaa")] + claim(2, worker: "1")
     )
   }
 
@@ -358,12 +349,13 @@ import Testing
     #expect(snapshot.summary().hasSuffix("PR #100 waits for your approval"))
   }
 
-  /// GitHub merges it now, so it keeps its place, and `pear status` says nothing about it.
-  @Test func keepsThePlaceAfterTheApprovalOfTheOwner() {
+  /// GitHub merges it now, so `pear status` says nothing about it. It needs no worker, so it
+  /// holds no place.
+  @Test func holdsNoPlaceAfterTheApprovalOfTheOwner() {
     let approved = green { $0.latestReviews = [review(by: "copilot-pull-request-reviewer[bot]"), review()] }
     let snapshot = Snapshot(tickets: [ticket], pullRequests: [approved], truncated: [])
 
-    #expect(planWithOnePlace(approved) == [])
+    #expect(planWithOnePlace(approved) == claim(2, worker: "1"))
     #expect(!snapshot.summary().contains("approval"))
   }
 
@@ -390,6 +382,137 @@ import Testing
   )
   func onlyAnApprovalCounts(state: PullRequest.LatestReview.State?) {
     #expect(planWithOnePlace(green { $0.latestReviews = [review(state)] }) == claim(2, worker: "1"))
+  }
+
+  // MARK: A PR that only waits
+
+  /// One worker, three open tickets, and Copilot as the PR reviewer.
+  private func planWithOneWorker(
+    _ tickets: [Ticket],
+    _ pullRequests: [PullRequest],
+    runs: [Run] = [],
+    requests: [CopilotRequest] = [],
+    now: Date = minute(10)
+  ) -> [Action] {
+    var settings = PearSettings.running
+    settings.prReviewer = .copilot
+    return Dispatcher.plan(
+      snapshot: Snapshot(tickets: tickets, pullRequests: pullRequests, truncated: []),
+      runs: runs,
+      copilotRequests: requests,
+      now: now,
+      settings: settings
+    )
+  }
+
+  /// The PR reviewer passed it and auto-merge is on, so only CI is left.
+  private func waitingForCI(_ change: (inout PullRequest) -> Void = { _ in }) -> PullRequest {
+    reviewedPullRequest {
+      $0.autoMergeIsOn = true
+      $0.checks["test"] = .pending
+      change(&$0)
+    }
+  }
+
+  /// pear asked Copilot to review `aaa` at minute 1, and Copilot did not review it yet.
+  private func waitingForCopilot() -> PullRequest {
+    unreviewedPullRequest { $0.copilotReviews = [] }
+  }
+
+  /// Ticket 2, started while PR 100 waited, has its own PR, which waits for CI too.
+  private let secondTicket = claimedTicket(2) { $0.status = .inReview }
+  private let secondPullRequest = reviewedPullRequest {
+    $0.number = 102
+    $0.closingIssues = [2]
+    $0.headBranch = "pear/2-a-ticket"
+    $0.autoMergeIsOn = true
+    $0.checks["test"] = .pending
+  }
+
+  /// The implementer of ticket 2 runs.
+  private let secondImplementer = run(request(.implementer, "1", ticket: 2), .live)
+
+  @Test func aReadyTicketStartsWhileAPRWaitsForCI() {
+    #expect(planWithOneWorker([ticket, readyTicket(2)], [waitingForCI()]) == claim(2, worker: "1"))
+  }
+
+  /// pear starts no critic while Copilot has the commit, so the PR needs no worker.
+  @Test func aReadyTicketStartsWhileAPRWaitsForCopilot() {
+    #expect(
+      planWithOneWorker([ticket, readyTicket(2)], [waitingForCopilot()], requests: [copilotRequest()])
+        == claim(2, worker: "1")
+    )
+  }
+
+  /// Ticket 3 has the highest priority, but it is new. The PR of ticket 1 waited, and now needs a
+  /// worker: first while the implementer of ticket 2 runs, then after it ended.
+  @Test func aWaitingPRGetsTheNextFreePlaceBeforeANewTicket() {
+    let urgent = readyTicket(3) { $0.priority = .p0 }
+    let failed = waitingForCI { $0.checks["test"] = .failure }
+    let copilotIsLate = minute(40)
+    let critic = [
+      Action.explainCopilotFallback(
+        "Copilot did not review commit aaa within 30 minutes. The Claude critic reviews it instead.",
+        pullRequest: 100,
+        sha: "aaa"
+      ),
+      .start(request(.critic, "critic", sha: "aaa")),
+    ]
+
+    #expect(
+      planWithOneWorker([ticket, claimedTicket(2), urgent], [failed], runs: [secondImplementer]) == []
+    )
+    #expect(
+      planWithOneWorker([ticket, secondTicket, urgent], [failed, secondPullRequest]) == [
+        .start(request(.shepherd, "shepherd", sha: "aaa"))
+      ]
+    )
+    #expect(
+      planWithOneWorker(
+        [ticket, secondTicket, urgent],
+        [waitingForCopilot(), secondPullRequest],
+        requests: [copilotRequest()],
+        now: copilotIsLate
+      ) == critic
+    )
+  }
+
+  @Test func noSecondWorkerStartsWhileOneRuns() {
+    let tickets = [ticket, claimedTicket(2), readyTicket(3)]
+
+    #expect(planWithOneWorker(tickets, [waitingForCI()], runs: [secondImplementer]) == [])
+    #expect(
+      planWithOneWorker(
+        tickets,
+        [waitingForCopilot()],
+        runs: [secondImplementer],
+        requests: [copilotRequest()]
+      )
+        == []
+    )
+    // Asking Copilot needs no worker, so it does not wait for a place.
+    #expect(
+      planWithOneWorker(tickets, [unreviewedPullRequest()], runs: [secondImplementer]) == [
+        .requestCopilotReview(pullRequest: 100, sha: "aaa")
+      ]
+    )
+    #expect(
+      planWithOneWorker([ticket, readyTicket(2), readyTicket(3)], [waitingForCI()]) == claim(2, worker: "1")
+    )
+  }
+
+  /// The waiting ticket 1 still uses its module, so only ticket 3 can start.
+  @Test func aTicketWithASharedModuleStillWaits() {
+    let waiting = claimedTicket(1) {
+      $0.status = .inReview
+      $0.body.sections[.modules] = "Shell"
+    }
+    let sameModule = readyTicket(2) { $0.body.sections[.modules] = "shell" }
+
+    #expect(planWithOneWorker([waiting, sameModule], [waitingForCI()]) == [])
+    #expect(
+      planWithOneWorker([waiting, sameModule, readyTicket(3)], [waitingForCI()]) == claim(3, worker: "1")
+    )
   }
 
   // MARK: An answer on the PR

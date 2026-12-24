@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import PearCore
@@ -65,13 +66,15 @@ import Testing
   private func supervisor(
     claude: String = "echo started",
     main: [String: String] = main(),
-    token: CommandResult = CommandResult(output: Data("secret-123\n".utf8))
+    token: CommandResult = CommandResult(output: Data("secret-123\n".utf8)),
+    tick: @escaping @Sendable (Command) throws -> CommandResult = { _ in CommandResult() }
   ) throws -> Supervisor {
     Supervisor(
       folder: folder,
       runner: CommandRunner { command in
         switch command.executable {
         case "security": token
+        case "/bin/launchctl": try tick(command)
         case "gh" where command.environment == ["GH_TOKEN": "secret-123"]:
           switch command.arguments.joined(separator: " ") {
           case "api repos/brianpartridge/orchard/git/ref/heads/main --jq .object.sha":
@@ -123,6 +126,76 @@ import Testing
     record.endedAt = minute(9)
     #expect(try store.load(id: "run") == record)
     #expect(try log(record) == "started\nproblem\n")
+  }
+
+  /// The tick then sees the run as ended, with its record, and judges it.
+  @Test func startsATickAfterTheEndIsSaved() async throws {
+    _ = try save()
+    let store = store
+    let calls = Mutex<[Command]>([])
+
+    try await supervisor(
+      tick: { command in
+        let endedAt = try store.load(id: "run").endedAt
+        let isLive = try store.isLive(id: "run")
+        #expect(endedAt == minute(9))
+        #expect(!isLive)
+        calls.withLock { $0.append(command) }
+        return CommandResult()
+      }
+    ).run(id: "run")
+
+    #expect(
+      calls.withLock { $0 } == [
+        Command("/bin/launchctl", ["kickstart", "gui/\(getuid())/net.brianpartridge.pear.tick"])
+      ]
+    )
+  }
+
+  /// The timed tick still comes.
+  @Test(
+    arguments: [
+      (
+        CommandResult(exitCode: 113, errorOutput: Data("Could not find service\n".utf8)),
+        "Could not find service"
+      ),
+      (nil, "CocoaError"),
+    ] as [(CommandResult?, String)]
+  )
+  func aTickThatDoesNotStartChangesNothingElse(reply: CommandResult?, message: String) async throws {
+    var record = try save()
+
+    try await supervisor(
+      claude: "echo started",
+      tick: { _ in
+        guard let reply else { throw CocoaError(.executableNotLoadable) }
+        return reply
+      }
+    ).run(id: "run")
+
+    record.exitCode = 0
+    record.endedAt = minute(9)
+    #expect(try store.load(id: "run") == record)
+    let lines = try log(record).split(separator: "\n")
+    #expect(lines.first == "started")
+    #expect(lines.count == 2)
+    #expect(lines.last?.hasPrefix("pear: launchctl did not start a tick: ") == true)
+    #expect(lines.last?.contains(message) == true)
+  }
+
+  @Test func startsNoTickForARunThatEndedAlready() async throws {
+    _ = try save()
+    try await supervisor().run(id: "run")
+    let calls = Mutex(0)
+
+    await #expect(throws: Supervisor.Problem.alreadyEnded("run")) {
+      try await supervisor(tick: { _ in
+        calls.withLock { $0 += 1 }
+        return CommandResult()
+      }).run(id: "run")
+    }
+
+    #expect(calls.withLock { $0 } == 0)
   }
 
   @Test func startsClaudeWithOnlyTheRulesOfMain() async throws {
@@ -412,6 +485,70 @@ import Testing
         UsageWindow(name: "five_hour", utilization: 0.5, resetsAt: minute(20))
       ]
     )
+  }
+
+  /// The recorded log has two `result` events of one `claude`: it went on when the reviewer ended.
+  /// The cost and the tokens of the second count from the start, and the turns do not.
+  @Test func recordsTheCostOfTheRun() async throws {
+    _ = try save(.implementer)
+
+    try await supervisor(claude: "cat \"\(try Self.fixture("run-cost").path)\"").run(id: "run")
+
+    #expect(
+      try store.load(id: "run").cost
+        == RunCost(
+          costUSD: 2.5722706000000002,
+          turns: 77,
+          inputTokens: 29_992,
+          outputTokens: 54_530,
+          cacheReadInputTokens: 3_571_160,
+          cacheCreationInputTokens: 123_580,
+          attempts: 1
+        )
+    )
+  }
+
+  /// Fable refused, so Opus did the work. Both tries count.
+  @Test func addsTheCostOfEachTry() async throws {
+    _ = try save(.critic, isHighRisk: true)
+
+    try await supervisor(
+      claude: """
+        case "$*" in *"--model fable"*) cat "\(try Self.fixture("fable-refusal").path)"; exit 1 ;; esac
+        cat "\(try Self.fixture("run-cost").path)"
+        """
+    ).run(id: "run")
+
+    let ended = try store.load(id: "run")
+    #expect(ended.usedFallbackModel)
+    #expect(
+      ended.cost
+        == RunCost(
+          costUSD: 2.5722706000000002,
+          turns: 78,
+          inputTokens: 29_992,
+          outputTokens: 54_530,
+          cacheReadInputTokens: 3_571_160,
+          cacheCreationInputTokens: 123_580,
+          attempts: 2
+        )
+    )
+  }
+
+  /// As when pear stopped the worker before it ended.
+  @Test func aRunWithoutAResultHasNoCost() async throws {
+    _ = try save(.implementer)
+
+    try await supervisor(
+      claude: """
+        echo '{"type":"assistant","message":{"content":[{"type":"tool_use"}]}}'
+        kill -TERM $$
+        """
+    ).run(id: "run")
+
+    let ended = try store.load(id: "run")
+    #expect(ended.exitCode == 128 + SIGTERM)
+    #expect(ended.cost == nil)
   }
 
   @Test func releasesItsLockOnExit() async throws {

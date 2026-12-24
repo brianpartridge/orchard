@@ -788,6 +788,37 @@ fileprivate extension HomeTemplate {
     #expect(try store.load(id: "ended").outcome == .unfinished)
   }
 
+  /// The supervisor starts a tick seconds after the end. GitHub may not show the last push yet.
+  @Test func judgesAnUnfinishedRunOnlyAMinuteAfterItsEnd() async throws {
+    try saveSettings { $0.mode = .pause }
+    try save(request(.implementer, "1", ticket: 2), id: "ended") { $0.endedAt = minute(9) - 30 }
+
+    try await tick([claimedTicket(2)]).run()
+
+    #expect(try store.load(id: "ended").outcome == nil)
+    #expect(
+      calls.printed == ["1970-01-01T00:09:00Z Mode pause: 0 ready, 1 running, 0 PRs, 0 workers, 0 actions"]
+    )
+  }
+
+  /// The steps after the snapshot can take a long time. The wait counts from the read of GitHub.
+  @Test func waitsForGitHubFromTheTimeItWasRead() async throws {
+    try saveSettings { $0.mode = .pause }
+    try save(request(.implementer, "1", ticket: 2), id: "ended") { $0.endedAt = minute(9) - 30 }
+    let clock = Mutex(minute(9))
+    var tick = tick([claimedTicket(2)])
+    let snapshot = tick.snapshot
+    tick.snapshot = { token in
+      defer { clock.withLock { $0 = minute(10) } }
+      return try await snapshot(token)
+    }
+    tick.now = { clock.withLock { $0 } }
+
+    try await tick.run()
+
+    #expect(try store.load(id: "ended").outcome == nil)
+  }
+
   @Test func pauseLetsARunningWorkerFinish() async throws {
     try saveSettings { $0.mode = .pause }
     let lock = try liveWorker()
@@ -1523,7 +1554,19 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func writesTheStatusTheTailsAndTheHistory() async throws {
-    try save(request(.implementer, "1")) { $0.endedAt = minute(5) }
+    let cost = RunCost(
+      costUSD: 0.5,
+      turns: 3,
+      inputTokens: 1,
+      outputTokens: 2,
+      cacheReadInputTokens: 3,
+      cacheCreationInputTokens: 4,
+      attempts: 1
+    )
+    try save(request(.implementer, "1")) {
+      $0.endedAt = minute(5)
+      $0.cost = cost
+    }
     try save(request(.implementer, "2", ticket: 2), id: "live", branch: "pear/2-a-ticket")
     let log = folder.log(of: try store.load(id: "live"))
     try FileManager.default.createDirectory(
@@ -1554,6 +1597,7 @@ fileprivate extension HomeTemplate {
     #expect(status.now.workers.first?.lastLine == "I work in ~.")
     #expect(status.history.map(\.run) == ["old"])
     #expect(status.history.first?.outcome == .finished)
+    #expect(status.history.first?.cost == cost)
     #expect(try String(contentsOf: www.appending(path: "runs/live.txt"), encoding: .utf8) == "I work in ~.\n")
     #expect(try String(contentsOf: www.appending(path: "index.html"), encoding: .utf8) == "<p>Page</p>\n")
     // The end of a run that just ended, once more.

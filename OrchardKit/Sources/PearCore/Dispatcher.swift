@@ -66,14 +66,13 @@ private struct Planner {
   /// The workers that live now, and the ones that this plan starts.
   var live: [WorkerRequest]
   var actions: [Action] = []
-  /// The tickets that pear works on now, each by the number of its PR if it has one.
+  /// The tickets that hold a place: a live worker, a worker that this plan starts, or a ready
+  /// ticket that this plan claims, each by the number of its PR if it has one.
   var working: Set<Int>
   /// The ready tickets that this plan claims.
   var claimed: Set<Int> = []
   /// The PRs that this plan has looked at. One PR can close two tickets.
   var handled: Set<Int> = []
-  /// The CI jobs that this plan starts again, by the number of their PR.
-  var restarting: [Int: Set<String>] = [:]
 
   /// Highest priority first, then oldest.
   let tickets: [Ticket]
@@ -165,7 +164,7 @@ private struct Planner {
 
   mutating func judgeEndedRuns() {
     for index in runs.indices where runs[index].state == .ended {
-      guard let outcome = outcome(of: runs[index]) else { continue }
+      guard let outcome = outcome(of: runs[index]), !mayBeLate(outcome, runs[index]) else { continue }
       runs[index].state = .judged(outcome)
       // Before `finishRun`, as the label below.
       if outcome == .finished { publishVerdict(of: runs[index]) }
@@ -179,6 +178,17 @@ private struct Planner {
       }
       actions.append(.finishRun(id: runs[index].id, outcome))
     }
+  }
+
+  /// A tick can start seconds after a worker ends, and GitHub can show its last push or label
+  /// later. Then a run that did its job looks unfinished, so a later tick judges it before it
+  /// counts against a limit. A planner that asked Brian looks finished until GitHub shows its
+  /// `needs:brian`, and a finished planner never runs again for that merge, so it waits too. The
+  /// wait counts from the time the tick read GitHub, not from the plan, which can be much later.
+  func mayBeLate(_ outcome: Run.Outcome, _ run: Run) -> Bool {
+    let dependsOnLateWrite = outcome == .unfinished || (outcome == .finished && run.request.role == .planner)
+    guard dependsOnLateWrite, let endedAt = run.endedAt else { return false }
+    return (snapshot.readAt ?? now).timeIntervalSince(endedAt) < config.gitHubDelay
   }
 
   /// Nothing when the snapshot does not show enough to judge the run.
@@ -285,29 +295,26 @@ private struct Planner {
       }
       guard handled.insert(pullRequest.number).inserted else { continue }
       if askForHelp(ticket, pullRequest) { continue }
-      let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest)
-      // It needs no worker. With auto-merge on, a green PR without the owner's approval of the
-      // head commit waits only for him, so it gives its place away in this tick, as it would in
-      // the next one.
-      var expected = pullRequest
-      let restarts = (restarting[pullRequest.number] ?? []).union(jobsToRestartLater(pullRequest))
-      for job in restarts { expected.checks[job] = .pending }
-      if role == nil, canTurnOnAutoMerge(pullRequest) {
-        actions.append(turnOnAutoMerge(pullRequest))
-        expected.autoMergeIsOn = true
-      }
-      if role == nil, waitsForOwner(expected) { continue }
-      // A PR that waits for CI keeps its place, so that pear brings it to its merge first.
-      guard takePlace(pullRequest.number, settings), let role else { continue }
-      guard role == .critic else {
-        start(role, ticket, pullRequest)
+      // A PR without a role waits: for CI, for the owner, or for GitHub's merge. It needs no
+      // worker, so it takes no place, and a ready ticket can start in the meantime. Auto-merge
+      // needs no worker either.
+      guard let role = nextRole(for: pullRequest) ?? interruptedRole(ticket, pullRequest) else {
+        if canTurnOnAutoMerge(pullRequest) { actions.append(turnOnAutoMerge(pullRequest)) }
         continue
       }
-      // A PR that waits for Copilot keeps its place too.
+      // The running tickets come before the ready ones, so a PR whose wait ended gets the next
+      // free place before a new ticket.
+      guard role == .critic else {
+        if takePlace(pullRequest.number, settings) { start(role, ticket, pullRequest) }
+        continue
+      }
       switch prReview(of: pullRequest, reviewer: settings.prReviewer) {
       case .critic(let explanation):
+        // The explanation waits for the place too, because it comes only with the critic.
+        guard takePlace(pullRequest.number, settings) else { continue }
         start(.critic, ticket, pullRequest, first: explanation.map { [$0] } ?? [])
       case .copilot(let steps):
+        // A PR that waits for Copilot needs no worker, so it takes no place.
         actions += steps
       }
     }
@@ -420,7 +427,8 @@ private struct Planner {
     return false
   }
 
-  /// False when pear works on enough tickets already.
+  /// False when enough workers run already. A place belongs to a worker that runs or starts in
+  /// this plan, or to a ready ticket that this plan claims. A ticket that only waits holds none.
   mutating func takePlace(_ number: Int, _ settings: PearSettings) -> Bool {
     if working.contains(number) { return true }
     guard working.count < settings.workerCount else { return false }
@@ -445,7 +453,6 @@ private struct Planner {
         cancelled.allSatisfy({ pullRequest.jobsWithoutRunner[$0] != nil })
       else { continue }
       let jobs = pullRequest.jobsWithoutRunner.filter { name, _ in cancelled.contains(name) }
-      restarting[pullRequest.number] = Set(jobs.keys)
       for (run, jobs) in Dictionary(grouping: jobs, by: \.value).sorted(by: { $0.key < $1.key }) {
         actions.append(
           .restartCIJobs(
@@ -457,27 +464,6 @@ private struct Planner {
         )
       }
     }
-  }
-
-  /// The jobs without a runner that pear starts again when the other job ended. Until then, the
-  /// PR waits for CI, not for the owner.
-  func jobsToRestartLater(_ pullRequest: PullRequest) -> Set<String> {
-    guard pullRequest.ciRuns else { return [] }
-    return Set(
-      ["lint", "test"].filter {
-        pullRequest.checks[$0] == .cancelled && pullRequest.jobsWithoutRunner[$0] != nil
-      }
-    )
-  }
-
-  /// Only the owner can bring this PR forward. Ask this when no role has work.
-  ///
-  /// After his approval of the head commit, a green PR with auto-merge keeps its place until
-  /// GitHub merges it.
-  func waitsForOwner(_ pullRequest: PullRequest) -> Bool {
-    let ci = [pullRequest.checks["lint"], pullRequest.checks["test"]]
-    return pullRequest.isDraft || pullRequest.untrustedThreadCount > 0 || ci.contains(.cancelled)
-      || pullRequest.waitsForApproval(of: config.gateLogin)
   }
 
   mutating func updateStatus(_ ticket: Ticket, _ pullRequest: PullRequest?) {

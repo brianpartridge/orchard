@@ -13,6 +13,15 @@
   "generatedAt" : "2026-12-15T12:00:00Z",
   "history" : [
     {
+      "cost" : {
+        "attempts" : 1,
+        "cacheCreationInputTokens" : 123580,
+        "cacheReadInputTokens" : 3571160,
+        "costUSD" : 2.5,
+        "inputTokens" : 29992,
+        "outputTokens" : 54530,
+        "turns" : 77
+      },
       "durationSeconds" : 3300,
       "endedAt" : "2026-12-15T11:35:00Z",
       "model" : "claude-opus-4-5",

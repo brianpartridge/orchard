@@ -48,11 +48,13 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 
 `pear` is an executable in `OrchardKit`. Its code is in `PearCore`, which the app never imports. `pear` finds `gh` in `PATH`, and uses the account that `gh` is signed in with, or the one in `GH_TOKEN`. That account needs the `read:project` scope.
 
+The programs that `pear` starts are `gh`, `git`, `claude`, `security`, `/usr/bin/python3`, `/usr/bin/tar`, `asc`, `pkill`, `tmutil`, `/bin/launchctl` and `pear run-worker` itself.
+
 | Command | Use |
 | --- | --- |
 | `pear status` | Shows every value of the settings, or why pear cannot use them, and the number of ready tickets, running tickets and open PRs. It also names each ticket that has a part missing, each PR that waits for your approval (see *Auto-merge*), each worktree of merged work that the last tick kept, and each worktree in `worktrees` that belongs to the main clone (see *The workers' clone*). It changes nothing. |
 | `pear status --json` | Prints the data of `www/status.json`, with the tickets and PRs of now. It changes nothing and takes no lock, so the workers are the ones of the last tick, and the history is the one on the disk. |
-| `pear tick` | Takes the next steps once, and exits. launchd runs it every 5 minutes. |
+| `pear tick` | Takes the next steps once, and exits. launchd runs it every 5 minutes, and when a worker ends (see *How pear starts a worker*). |
 | `pear tick --dry-run` | Shows every value of the settings, or why pear cannot use them, then the steps, and changes nothing. |
 | `pear tick --ignore-usage-limit` | Starts workers in this one tick also at the usage limit of Claude, or when the reserve for the owner is used. |
 | `pear settings` | Shows every value of the settings, or why pear cannot use them. It exits with an error for a bad file. |
@@ -90,7 +92,7 @@ The owner sets the limits of `pear`, and turns it on or off, in `~/Development/p
 | Key | Meaning | Allowed |
 | --- | --- | --- |
 | `mode` | `run`, `pause` or `stop` | one of the three |
-| `workerCount` | Tickets that pear works on at the same time | 1 to `openTickets` |
+| `workerCount` | Workers on tickets that run at the same time. A ticket that only waits does not count. | 1 to `openTickets` |
 | `openTickets` | Open tickets before pear takes no new one | 1 to 5 |
 | `usageReservePercent` | Part of each usage window that pear keeps for the owner | 0 to 50 |
 | `neededSpaceGB` | Free disk space that pear needs to start a worker | 10 to 200 |
@@ -188,6 +190,21 @@ Last in each tick, `StatusReport` writes the files that the status page reads. A
 
 The tail and the status file go to a temporary name first, then replace the old file, so the page never reads half a file. Each text in them, also the titles from GitHub, has `~` for the home folder, `[email]` for an email address and `[token]` for a GitHub token. The model is the one that `claude` names when it starts, so a run that fell back from Fable shows Opus.
 
+#### The cost of a run
+
+The supervisor reads what the run used from the `result` events in the output of `claude`, and keeps it as `cost` in the run record. The history line and `pear status --json` show it, and the page shows the dollars and the turns. A line without `cost` means "unknown", and the page says `cost unknown`: the run had no `result` event with a cost (pear stopped it, or `claude` did not start), or pear wrote the line before it kept the cost. `cost` has these fields:
+
+| Field | From |
+| --- | --- |
+| `costUSD` | `total_cost_usd`. Claude Code's estimate at list prices. On a subscription it is not a bill; the token counts are the facts. |
+| `turns` | `num_turns` |
+| `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens` | The sum of the same fields of each model in `modelUsage`. Thinking tokens are part of `outputTokens`. |
+| `attempts` | The runs of `claude` that reported numbers: two when Opus took over after Fable refused, and each counts. |
+
+The numbers include every agent that the worker started, such as the `reviewer` of the early review, and the small model that Claude Code uses on its own. The top-level `usage` of a `result` event counts only the worker's own session, so pear does not use it. A log of a real run shows this: `total_cost_usd` is the sum of `costUSD` in `modelUsage`, and the tokens in `modelUsage` are those of the worker's messages plus those of the reviewer's.
+
+One run of `claude` can end more than one turn, for example when it goes on after an agent in the background ended. Each turn ends with a `result` event. `total_cost_usd` and `modelUsage` count from the start of the run, and `num_turns` counts only since the event before. So for each run of `claude`, pear takes the cost and the tokens of the last event, and adds up the turns. A run that pear stopped after one of these events keeps the numbers up to that event.
+
 ### The status page
 
 `Tools/pear/www/index.html` is one file with no library and no build step. After the status file, each tick reads the page of `main` from GitHub and writes it to `www/index.html` when it changed, through a temporary name. It reads GitHub and not a clone, because a worker can change the refs of the workers' clone. When GitHub fails, the old page stays, and the tick says `Failed: install the status page`. A dry run installs nothing.
@@ -202,11 +219,12 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 
 `Dispatcher` in `PearCore` has these rules.
 
-**Limits.** `pear` works on `workerCount` tickets at the same time, in modules that do not overlap, and brings each to its merge before it takes another. Open tickets come before ready ones. In each group, the highest priority comes first, then the lowest number. So set P0 to move a ticket to the front.
+**Limits.** `pear` runs at most `workerCount` workers on tickets at the same time, in modules that do not overlap. A place belongs to a worker, not to a ticket. Open tickets come before ready ones, so an open ticket that needs a worker gets the next free place before a new ticket. In each group, the highest priority comes first, then the lowest number. So set P0 to move a ticket to the front.
 
-- A ticket keeps its place while a worker runs, while a role has work for it, and while CI runs.
-- A ticket that waits for Brian gives its place away: a question, `pear:stuck`, a draft, a thread of a stranger, a cancelled CI job that `pear` does not start again, or a green PR that needs his approval.
-- While `openTickets` tickets are open, `pear` takes no new one.
+- A ticket holds a place while its worker runs. A ready ticket that already has a PR holds one in the tick that claims it, because its worker starts only in the next tick.
+- A ticket that only waits holds no place, and the next ready ticket can start: a wait for CI, for Copilot, for GitHub's merge, or for Brian (a question, `pear:stuck`, a draft, a thread of a stranger, a cancelled CI job that `pear` does not start again, or a green PR that needs his approval). Its modules stay in use.
+- While `openTickets` tickets are open, `pear` takes no new one. A ticket that waits still counts.
+- The cost: with two open PRs, a merge of `main` is needed more often, and the second ticket starts from a `main` without the first.
 - A ticket with an assignee belongs to that person. `pear` leaves it alone and does not count it. Its modules stay in use. To pause a ticket, assign it to yourself.
 
 **The role.** For a ticket with an open PR, the first row that matches decides:
@@ -227,7 +245,7 @@ Text from GitHub reaches the screen only as text: the script builds every elemen
 
 **Auto-merge.** GitHub merges a PR with auto-merge only when the required checks (`lint`, `test` and `pear/pr-review`) passed, every conversation is resolved, and the owner approved a PR that changes a code-owned path. So auto-merge goes on as soon as the PR reviewer passes the head commit, and no shepherd starts only for it.
 
-**The owner's approval.** With the ruleset of `main`, GitHub gives no `reviewDecision`, also after the approval, so `pear` reads `latestOpinionatedReviews`. The owner approved when his newest review that is not a plain comment is an approval of the head commit, so a reply in a thread after the approval does not hide it. A review by another login does not count, and neither does an approval of an older commit: a push needs a new approval. A PR waits for the approval when it is out of draft, `lint`, `test` and `pear/pr-review` passed, no thread is open, auto-merge is on, and the owner did not approve the head commit. Such a PR gives its place away, and the status page and `pear status` say that it waits for your approval. `pear` cannot tell which PRs change a code-owned path, so a PR that needs no approval waits there too, until GitHub merges it a moment later. After the approval, the PR keeps its place until GitHub merges it.
+**The owner's approval.** With the ruleset of `main`, GitHub gives no `reviewDecision`, also after the approval, so `pear` reads `latestOpinionatedReviews`. The owner approved when his newest review that is not a plain comment is an approval of the head commit, so a reply in a thread after the approval does not hide it. A review by another login does not count, and neither does an approval of an older commit: a push needs a new approval. A PR waits for the approval when it is out of draft, `lint`, `test` and `pear/pr-review` passed, no thread is open, auto-merge is on, and the owner did not approve the head commit. The status page and `pear status` say that such a PR waits for your approval. `pear` cannot tell which PRs change a code-owned path, so a PR that needs no approval waits there too, until GitHub merges it a moment later. Before and after the approval, the PR only waits, so it holds no place (see *Limits*).
 
 | Who | When |
 | --- | --- |
@@ -273,6 +291,11 @@ No worker turns it on. `pear` uses `gh pr merge <PR> --auto --squash --match-hea
 2. **The record.** `state/runs/<run>.json` says what runs, when it ended, the exit code, and if Opus did the work of Fable.
 3. **The supervisor.** `pear run-worker <run>` runs in its own session, so it goes on when `pear tick` ends. It holds a lock on `state/runs/<run>.lock` while it lives. A run with no lock and no end time is dead.
 4. **The log.** `logs/<issue>/<run>.log` gets each event as one line while the worker runs. It also says why a worker did not start.
+5. **The end.** The supervisor saves the end time in the record and lets its lock go. Then it runs `launchctl kickstart gui/<uid>/net.brianpartridge.pear.tick`, so the next step starts seconds later, not at the next timed tick. When that fails, the log of the run gets a line `pear: launchctl did not start a tick: …`, and the timed tick comes as before. When a tick runs already, launchd starts no second one. Each tick reads the runs before GitHub, so that tick or the next one sees the end.
+
+**GitHub can be late.** A tick that starts seconds after a worker ends can read GitHub before it shows the last push or label of the worker. Then a run that did its job can look unfinished. A planner that asked Brian can look finished, because it exits without an error and GitHub does not show its `needs:brian` yet, and a finished planner never runs again for that merge. So `pear` judges a run as unfinished, or a planner as finished, only when it ended `gitHubDelay` (60 seconds) or more before the tick started to read GitHub. Until then the run counts as not judged, and nothing starts for its ticket or merge.
+
+**Snapshots in an hour.** One snapshot costs about 89 of the 5,000 GraphQL points of an hour (see `SnapshotQuery.swift`), and the workers use the same limit. launchd starts 12 timed ticks in an hour, and one more for each run that ends: a run ends once, and launchd starts no tick while another one runs. So the highest number in an hour is 12 plus the runs that ended in it. A ticket has about four runs in an hour (implementer, critic, shepherd, critic), so with the two implementers at work that is about 20 snapshots, or 1,780 points. A run that fails at once also adds a tick, but after two such runs for one commit the ticket is stuck.
 
 ### The workers' clone
 

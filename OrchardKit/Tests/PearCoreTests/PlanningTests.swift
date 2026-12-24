@@ -49,6 +49,26 @@ import Testing
     )
   }
 
+  /// A planner that asked Brian exits without an error, and GitHub can show its `needs:brian`
+  /// some seconds late. A finished planner never runs again for that merge, so a planner that
+  /// looks finished right after its end waits for a later tick.
+  @Test func aFinishedPlannerWaitsForGitHubRightAfterItsEnd() {
+    var ended = run(planner(70, .spec), .ended)
+    ended.exitCode = 0
+
+    ended.endedAt = minute(10).addingTimeInterval(-59)
+    #expect(plan([merged(70, .spec)], runs: [ended]) == [])
+    ended.endedAt = minute(9)
+    #expect(plan([merged(70, .spec)], runs: [ended]) == [.finishRun(id: "run", .finished)])
+    // The label is there, so the planner asked Brian at once.
+    ended.endedAt = minute(10).addingTimeInterval(-5)
+    #expect(
+      plan([merged(70, .spec, labels: ["needs:brian"])], runs: [ended]) == [
+        .finishRun(id: "run", .askedBrian)
+      ]
+    )
+  }
+
   /// One shaper or planner at a time, so the second merge waits for the next tick.
   @Test func startsOnePlannerAtATime() {
     #expect(plan([merged(70, .spec), merged(71, .plan)]) == [.start(planner(70, .spec))])
