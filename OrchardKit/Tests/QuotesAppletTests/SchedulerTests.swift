@@ -330,6 +330,43 @@ struct SchedulerTests {
   }
 
   @Test
+  func offThenALaterTimeStillDeliversToday() async throws {
+    // 07:00 in New York, before the delivery at 08:00.
+    try turnOn(at: 8, 0)
+    try await fill(at: try .utc("2026-12-11T12:00:00.000"))
+
+    // At 07:30 the user turns it off, so today is cancelled before it fires.
+    try turnOff()
+    try await fill(at: try .utc("2026-12-11T12:30:00.000"))
+
+    // At 08:30 the user turns it on at 09:00, still ahead today.
+    try turnOn(at: 9, 0)
+    try await fill(at: try .utc("2026-12-11T13:30:00.000"))
+
+    #expect(center.pending.contains(try request("2026-12-11", hour: 9)))
+    #expect(center.pending.count == 14)
+  }
+
+  @Test
+  func anEarlierThenLaterTimeStillDeliversToday() async throws {
+    // 07:00 in New York, before the delivery at 08:00.
+    try turnOn(at: 8, 0)
+    try await fill(at: try .utc("2026-12-11T12:00:00.000"))
+
+    // The user picks 06:30, which has passed, so today leaves the window.
+    try turnOn(at: 6, 30)
+    try await fill(at: try .utc("2026-12-11T12:00:00.000"))
+    #expect(!center.pending.map(\.identifier).contains("quotes.daily.2026-12-11"))
+
+    // At 08:30 the user picks 09:00, still ahead today.
+    try turnOn(at: 9, 0)
+    try await fill(at: try .utc("2026-12-11T13:30:00.000"))
+
+    #expect(center.pending.contains(try request("2026-12-11", hour: 9)))
+    #expect(center.pending.count == 14)
+  }
+
+  @Test
   func eachNotificationLinksToItsDay() async throws {
     try turnOn()
 

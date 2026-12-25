@@ -26,7 +26,8 @@ enum DeliveryScheduler {
   /// left the window, so the budget is never passed. Then, for each day, it
   /// saves the day's `deliveries` row and schedules its notification. A
   /// pending notification that is already right stays as it is. A day whose
-  /// row was already due keeps its row and gets no new notification.
+  /// notification the system still shows as delivered keeps its row and gets
+  /// no new notification. If the user cleared it, the day can get a second.
   ///
   /// It schedules nothing when Quotes' database is not open, because each
   /// notification needs its row first, or for a day that has no quote.
@@ -65,8 +66,12 @@ enum DeliveryScheduler {
       try quoteProvider.quotes().map { ($0.id, $0) },
       uniquingKeysWith: { first, _ in first }
     )
-    for planned in window {
-      guard let delivery = try await save(planned, now: now) else { continue }
+    // The window can bring back a day whose notification the system already
+    // delivered, when the time moves later that day or the device moves west.
+    // That day keeps its row and gets no second notification.
+    let delivered = Set(try await notifications.delivered().map(\.id).filter { $0.hasPrefix(idPrefix) })
+    for planned in window where !delivered.contains(notificationID(for: planned.day)) {
+      guard let delivery = try await save(planned) else { continue }
       guard let quote = quotes[delivery.quoteID] else {
         logger.error(
           "Scheduled no quote for \(delivery.date, privacy: .public): its quote is not in the list"
@@ -80,25 +85,16 @@ enum DeliveryScheduler {
   }
 
   /// Saves the row of the planned day, in one transaction, and returns it.
-  /// `nil` when the day is new and has no quote, or when its row was already
-  /// due at `now`.
-  ///
-  /// A row that was due has had its notification. The window can bring its
-  /// day back, when the time moves later that day or the device moves west.
-  /// That row and that day's notification then stay as they are, so the day
-  /// does not get a second notification.
-  private static func save(_ planned: PlannedDelivery, now: Date) async throws -> Delivery? {
+  /// `nil` when the day is new and has no quote.
+  private static func save(_ planned: PlannedDelivery) async throws -> Delivery? {
     @Dependency(\.defaultDatabase) var database
-    let date = planned.day.description
     do {
       // The quote and the id of a new row come from dependencies, and the
       // write runs on the database's own queue.
       return try await withEscapedDependencies { dependencies in
         try await database.write { db in
-          let existing = try Delivery.where { $0.date.eq(date) }.fetchOne(db)
-          if let existing, existing.scheduledAt <= now { return nil }
-          return try dependencies.yield {
-            try Delivery.save(date: date, scheduledAt: planned.scheduledAt, in: db) {
+          try dependencies.yield {
+            try Delivery.save(date: planned.day.description, scheduledAt: planned.scheduledAt, in: db) {
               guard let id = try QuoteSelection.quoteID(for: planned.day) else { throw NoQuote() }
               return id
             }
