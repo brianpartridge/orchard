@@ -78,9 +78,11 @@ struct SchedulerTests {
   func fill(
     at now: Date,
     quotes: [Quote]? = nil,
-    databaseStatus: QuotesDatabaseStatus = .open
+    databaseStatus: QuotesDatabaseStatus = .open,
+    timeZone: TimeZone? = nil
   ) async throws {
     let quotes = quotes ?? [persuasion]
+    let timeZone = timeZone ?? newYork
     try await withDependencies {
       $0.keyValueStore = store
       $0.notifications = quotesNotifications
@@ -88,7 +90,7 @@ struct SchedulerTests {
       $0.quotesDatabaseStatus = databaseStatus
       $0.date.now = now
       $0.calendar = Calendar(identifier: .gregorian)
-      $0.timeZone = newYork
+      $0.timeZone = timeZone
       $0.uuid = uuid
       $0.quoteProvider.quotes = { quotes }
       $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededGenerator(seed: 0))
@@ -285,6 +287,46 @@ struct SchedulerTests {
       ]
     )
     #expect(center.delivered.map(\.identifier) == ["quotes.daily.2026-12-11"])
+  }
+
+  @Test
+  func aLaterTimeTheSameDayKeepsTheDeliveredDay() async throws {
+    // 07:00 in New York, before the delivery at 08:00: the window is 11 to 24 December.
+    try turnOn(at: 8, 0)
+    try await fill(at: try .utc("2026-12-11T12:00:00.000"))
+    center.deliver("quotes.daily.2026-12-11")
+
+    // At 09:00 the user picks 10:00, which is still ahead today.
+    try turnOn(at: 10, 0)
+    try await fill(at: try .utc("2026-12-11T14:00:00.000"))
+
+    #expect(!center.pending.map(\.identifier).contains("quotes.daily.2026-12-11"))
+    #expect(center.pending.first == (try request("2026-12-12", hour: 10)))
+    #expect(center.pending.last == (try request("2026-12-24", hour: 10)))
+    #expect(center.pending.count == 13)
+    #expect(center.delivered.map(\.identifier) == ["quotes.daily.2026-12-11"])
+    // The delivered day keeps its row and the time it was due.
+    let today = try #require(try rows().first { $0.date == "2026-12-11" })
+    #expect(today.scheduledAt == (try .utc("2026-12-11T13:00:00.000")))
+  }
+
+  @Test
+  func aMoveWestKeepsTheDeliveredDay() async throws {
+    // 07:00 in New York, before the delivery at 08:00.
+    try turnOn(at: 8, 0)
+    try await fill(at: try .utc("2026-12-11T12:00:00.000"))
+    center.deliver("quotes.daily.2026-12-11")
+
+    // At 08:30 in New York the device moves to Chicago, where it is 07:30,
+    // so 08:00 today is ahead again.
+    let chicago = try #require(TimeZone(identifier: "America/Chicago"))
+    try await fill(at: try .utc("2026-12-11T13:30:00.000"), timeZone: chicago)
+
+    #expect(!center.pending.map(\.identifier).contains("quotes.daily.2026-12-11"))
+    #expect(center.pending.first == (try request("2026-12-12")))
+    #expect(center.pending.count == 13)
+    let today = try #require(try rows().first { $0.date == "2026-12-11" })
+    #expect(today.scheduledAt == (try .utc("2026-12-11T13:00:00.000")))
   }
 
   @Test

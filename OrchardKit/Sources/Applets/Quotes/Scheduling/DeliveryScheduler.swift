@@ -25,7 +25,8 @@ enum DeliveryScheduler {
   /// `\.timeZone`. It first cancels the pending notifications of days that
   /// left the window, so the budget is never passed. Then, for each day, it
   /// saves the day's `deliveries` row and schedules its notification. A
-  /// pending notification that is already right stays as it is.
+  /// pending notification that is already right stays as it is. A day whose
+  /// row was already due keeps its row and gets no new notification.
   ///
   /// It schedules nothing when Quotes' database is not open, because each
   /// notification needs its row first, or for a day that has no quote.
@@ -65,7 +66,7 @@ enum DeliveryScheduler {
       uniquingKeysWith: { first, _ in first }
     )
     for planned in window {
-      guard let delivery = try await save(planned) else { continue }
+      guard let delivery = try await save(planned, now: now) else { continue }
       guard let quote = quotes[delivery.quoteID] else {
         logger.error(
           "Scheduled no quote for \(delivery.date, privacy: .public): its quote is not in the list"
@@ -79,16 +80,26 @@ enum DeliveryScheduler {
   }
 
   /// Saves the row of the planned day, in one transaction, and returns it.
-  /// `nil` when the day is new and has no quote.
-  private static func save(_ planned: PlannedDelivery) async throws -> Delivery? {
+  /// `nil` when the day is new and has no quote, or when its row was already
+  /// due at `now`.
+  ///
+  /// A row that was due has had its notification. The window can bring its
+  /// day back, when the time moves later that day or the device moves west.
+  /// That row and that day's notification then stay as they are, so the day
+  /// does not get a second notification.
+  private static func save(_ planned: PlannedDelivery, now: Date) async throws -> Delivery? {
     @Dependency(\.defaultDatabase) var database
+    let date = planned.day.description
     do {
       // The quote and the id of a new row come from dependencies, and the
       // write runs on the database's own queue.
       return try await withEscapedDependencies { dependencies in
         try await database.write { db in
-          try dependencies.yield {
-            try Delivery.save(date: planned.day.description, scheduledAt: planned.scheduledAt, in: db) {
+          if let existing = try Delivery.where({ $0.date.eq(date) }).fetchOne(db), existing.scheduledAt <= now {
+            return nil
+          }
+          return try dependencies.yield {
+            try Delivery.save(date: date, scheduledAt: planned.scheduledAt, in: db) {
               guard let id = try QuoteSelection.quoteID(for: planned.day) else { throw NoQuote() }
               return id
             }
