@@ -64,7 +64,9 @@ public struct WorkerRequest: Codable, Equatable, Sendable {
     case (.shaper, _): "Shape idea #\(ticket) of the orchard-inbox repo. Follow AGENTS.md."
     case (.planner, _) where document == .plan:
       "File the tickets of the plan that PR #\(ticket) merged. Follow AGENTS.md."
-    case (.planner, _): "Plan the spec that PR #\(ticket) merged. Follow AGENTS.md."
+        + PlannerSign.request(pullRequest: ticket)
+    case (.planner, _):
+      "Plan the spec that PR #\(ticket) merged. Follow AGENTS.md." + PlannerSign.request(pullRequest: ticket)
     case (.designer, _): "Draw the wireframes of epic #\(ticket). Follow AGENTS.md."
     default: "Work on issue #\(ticket). Follow AGENTS.md."
     }
@@ -128,8 +130,6 @@ public struct Run: Equatable, Sendable {
   public var stoppedAt: Date?
   /// What happened to the work of a stopped worker. Nothing until pear saved it.
   public var salvage: Salvage?
-  /// The exit code of `claude`. Nothing while it runs, or when it did not start.
-  public var exitCode: Int32?
   /// pear's check of the verdict of a critic. Nothing when the run has none.
   public var verdict: VerdictCheck?
   /// pear posted the findings of the verdict on the PR already.

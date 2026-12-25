@@ -86,6 +86,7 @@ fileprivate extension HomeTemplate {
     _ tickets: [Ticket],
     _ pullRequests: [PullRequest] = [],
     ideas: [Idea] = [],
+    mergedDocuments: [MergedDocument] = [],
     newestPearCommit: String? = nil,
     freeSpace: Int = 50_000_000_000,
     fails: String? = nil,
@@ -126,13 +127,15 @@ fileprivate extension HomeTemplate {
         }
       },
       snapshot: { _ in
-        Snapshot(
+        var snapshot = Snapshot(
           tickets: tickets,
           pullRequests: pullRequests,
           truncated: [],
           newestPearCommit: newestPearCommit,
           ideas: ideas
         )
+        snapshot.mergedDocuments = mergedDocuments
+        return snapshot
       },
       startSupervisor: { [calls, store] record in
         // The record has to be there before the supervisor looks for it.
@@ -223,6 +226,31 @@ fileprivate extension HomeTemplate {
     #expect(record.prompt == "Shape idea #5 of the orchard-inbox repo. Follow AGENTS.md.")
     #expect(folder.log(of: record).path.hasSuffix("logs/idea-5/idea-5-shaper-19700101T000900Z.log"))
     #expect(calls.printed.last == "Done: Start shaper plan for idea #5")
+  }
+
+  private let planner = WorkerRequest(role: .planner, worker: "plan", ticket: 70, document: .plan)
+  private let planMerge = MergedDocument(number: 70, kind: .plan, labels: [], comments: [])
+
+  @Test func thePromptOfTheFirstPlannerRunAsksForTheSign() async throws {
+    try await tick([], mergedDocuments: [planMerge]).run()
+
+    let record = try store.load(id: "70-planner-19700101T000900Z")
+    #expect(record.prompt == planner.prompt)
+    #expect(record.prompt.contains("pear:planned"))
+  }
+
+  /// An earlier run on the merge left no sign, and can have filed a part of the tickets.
+  @Test func thePromptOfASecondPlannerRunSaysSo() async throws {
+    try save(planner, branch: "main") { $0.outcome = .unfinished }
+
+    try await tick([], mergedDocuments: [planMerge]).run()
+
+    #expect(calls.lines == ["start 70-planner-19700101T000900Z"])
+    let record = try store.load(id: "70-planner-19700101T000900Z")
+    #expect(record.prompt.hasPrefix(planner.prompt))
+    #expect(record.prompt.contains("An earlier run of this work ended before it left that line"))
+    #expect(record.prompt.contains("Before you create anything, list what exists"))
+    #expect(record.prompt.contains("the sub-issues of the epic. Create only what is missing"))
   }
 
   /// Idea 1 is in the inbox repo, so a failure on ticket 1 does not stop it.

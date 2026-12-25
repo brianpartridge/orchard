@@ -67,6 +67,45 @@ public struct MergedDocument: Equatable, Sendable {
   }
 }
 
+/// The sign that the planner leaves on the merged PR as its last step, so that pear knows from
+/// GitHub that it did all of its work. An exit without an error can come after half of it.
+enum PlannerSign {
+  /// A line of its own. It has no `<`, because the guard hook cannot read a command with one.
+  static let line = "pear:planned"
+
+  /// The planner finished its work on the merged PR of these comments: a comment of `robot` has
+  /// the sign. The snapshot reads the last 10 comments, and the sign is the last write of the
+  /// planner, so it stays in view until people write more.
+  static func isLeft(in comments: [Ticket.Comment], by robot: String) -> Bool {
+    comments.contains { $0.author == robot && isIn($0.body) }
+  }
+
+  /// The last line of the text that is not empty is the sign, also in backticks. A sign in the
+  /// middle does not count: pear's own stuck comment quotes the end of the log of the planner,
+  /// which can hold the line.
+  static func isIn(_ text: String) -> Bool {
+    let last = text.split(whereSeparator: \.isNewline)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .last { !$0.isEmpty }
+    return last?.trimmingCharacters(in: CharacterSet(charactersIn: "`")) == line
+  }
+
+  /// The end of the prompt of each planner.
+  static func request(pullRequest: Int) -> String {
+    " When all of your work is done, and only then, post your last comment on PR #\(pullRequest):"
+      + " say what you made, and end the comment with the line \(line) on its own."
+      + " pear reads that line as the sign that you finished."
+      + " Leave it out when you ask Brian a question or cannot finish."
+  }
+
+  /// The end of the prompt of a planner when an earlier run on the same merge left no sign.
+  static let retry =
+    " An earlier run of this work ended before it left that line, so a part of its work can be on"
+    + " GitHub already. Before you create anything, list what exists: the open PRs and branches"
+    + " named pear/plan-, the epic, and the sub-issues of the epic. Create only what is missing,"
+    + " and never a second copy."
+}
+
 extension Ticket.Comment {
   /// The time of the newest comment by this login.
   static func newest(in comments: [Ticket.Comment], by login: String) -> Date? {

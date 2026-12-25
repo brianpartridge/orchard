@@ -182,12 +182,10 @@ private struct Planner {
 
   /// A tick can start seconds after a worker ends, and GitHub can show its last push or label
   /// later. Then a run that did its job looks unfinished, so a later tick judges it before it
-  /// counts against a limit. A planner that asked Brian looks finished until GitHub shows its
-  /// `needs:brian`, and a finished planner never runs again for that merge, so it waits too. The
-  /// wait counts from the time the tick read GitHub, not from the plan, which can be much later.
+  /// counts against a limit. The wait counts from the time the tick read GitHub, not from the
+  /// plan, which can be much later.
   func mayBeLate(_ outcome: Run.Outcome, _ run: Run) -> Bool {
-    let dependsOnLateWrite = outcome == .unfinished || (outcome == .finished && run.request.role == .planner)
-    guard dependsOnLateWrite, let endedAt = run.endedAt else { return false }
+    guard outcome == .unfinished, let endedAt = run.endedAt else { return false }
     return (snapshot.readAt ?? now).timeIntervalSince(endedAt) < config.gitHubDelay
   }
 
@@ -756,9 +754,12 @@ private struct Planner {
       return
     }
     if subject.labels.contains(Label.stuck) { return }
-    // The planner works on each merge once. A question to Brian does not count, so his answer
-    // lets the planner go on.
-    if subject.request.role == .planner, earlier.contains(where: { $0.state == .judged(.finished) }) {
+    // The planner works on each merge once: its sign is on GitHub, or this Mac judged a run
+    // finished. A question to Brian does not count, so his answer lets the planner go on.
+    if subject.request.role == .planner,
+      earlier.contains(where: { $0.state == .judged(.finished) })
+        || PlannerSign.isLeft(in: subject.comments, by: config.robotLogin)
+    {
       return
     }
 
@@ -798,8 +799,8 @@ private struct Planner {
   /// Nothing when the snapshot does not show enough to judge the run.
   ///
   /// The shaper and the designer did their job when their idea or epic left its stage. The
-  /// planner leaves no sign that pear can read, so it did its job when `claude` ended without
-  /// an error.
+  /// planner did its job when pear-robot's comment on the merged PR has the line of
+  /// `PlannerSign`, whatever the exit code of `claude`. Without the sign, the run is unfinished.
   func earlyOutcome(of run: Run) -> Run.Outcome? {
     let number = run.request.ticket
     switch run.request.role {
@@ -822,7 +823,7 @@ private struct Planner {
       let document = snapshot.mergedDocuments.first { $0.number == number }
       if document?.isCutOff ?? false { return nil }
       if document?.labels.contains(Label.needsBrian) ?? false { return .askedBrian }
-      if run.exitCode == 0 { return .finished }
+      if let document, PlannerSign.isLeft(in: document.comments, by: config.robotLogin) { return .finished }
     case .implementer, .reviewer, .critic, .shepherd:
       return nil
     }

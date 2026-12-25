@@ -368,7 +368,6 @@ public struct Tick: Sendable {
           lastActivity: isLive ? await lastActivity(of: record) : nil,
           stoppedAt: try store.loadStop(id: id)?.at,
           salvage: record.salvage,
-          exitCode: record.exitCode,
           // `checkVerdicts` checks it in mode `run`.
           verdict: record.verdict == nil ? nil : .unread,
           reviewIsPosted: record.reviewPostedAt != nil
@@ -714,12 +713,18 @@ private struct Executor {
     let branch = "main"
     let worktree = try await WorktreeManager(folder: tick.folder, runner: tick.runner)
       .prepare(request, branch: branch)
+    var prompt = request.prompt
+    // A planner runs again on a merge only when no earlier run left the sign, so each earlier
+    // run can have done a part of the work.
+    if request.role == .planner, plan.records.contains(where: { $0.request.isSameSubject(as: request) }) {
+      prompt += PlannerSign.retry
+    }
     let record = RunRecord(
       id: id,
       request: request,
       branch: branch,
       worktree: worktree.path,
-      prompt: request.prompt,
+      prompt: prompt,
       isHighRisk: false,
       startedAt: startedAt
     )
