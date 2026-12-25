@@ -21,24 +21,29 @@ struct GitRepos {
   /// The empty commit "The work" after "First". Only the remote has it, on no branch.
   let work: String
 
-  /// Makes `remote.git` in `home`, and a clone of it at `clone`. The remote has "First" on
-  /// each of `branches` too.
+  /// Makes `remote.git` in `home`, a clone of it at `clone`, and pear's mirror of it in the
+  /// state of `home`, as the first tick makes it. The remote has "First" on each of `branches`
+  /// too.
   init(home: URL, clone: URL, branches: [String] = []) async throws {
     let template = try await Template.shared.repos()
     remote = home.appending(path: "remote.git")
     self.clone = clone
     first = template.first
     work = template.work
+    let mirror = PearFolder(home: home).mirror
     try FileManager.default.copyItem(at: template.remote, to: remote)
-    try FileManager.default.createDirectory(
-      at: clone.deletingLastPathComponent(),
-      withIntermediateDirectories: true
-    )
-    try FileManager.default.copyItem(at: template.clone, to: clone)
-    // The copy of the clone still names the remote of the template.
-    let config = clone.appending(path: ".git/config")
-    let text = try String(contentsOf: config, encoding: .utf8)
-    try Data(text.replacing(template.remote.path, with: remote.path).utf8).write(to: config)
+    for (from, to) in [(template.clone, clone), (template.mirror, mirror)] {
+      try FileManager.default.createDirectory(
+        at: to.deletingLastPathComponent(),
+        withIntermediateDirectories: true
+      )
+      try FileManager.default.copyItem(at: from, to: to)
+    }
+    // The copies still name the remote of the template.
+    for config in [clone.appending(path: ".git/config"), mirror.appending(path: "config")] {
+      let text = try String(contentsOf: config, encoding: .utf8)
+      try Data(text.replacing(template.remote.path, with: remote.path).utf8).write(to: config)
+    }
     for branch in branches { try push(first, to: branch) }
   }
 
@@ -94,6 +99,28 @@ struct GitRepos {
     let result = try await CommandRunner.local.run(Command("git", identity + arguments))
     try #require(result.exitCode == 0, "\(result.message)")
     return result.text
+  }
+
+  /// Writes an object with false content under the id `id` in a git folder, as a worker can in
+  /// the workers' clone. git does not check the hash of an object when it reads it.
+  static func plant(_ type: String, _ content: String, as id: String, in git: URL) async throws {
+    let arguments = ["--git-dir=\(git.path)", "hash-object", "-w", "-t", type, "--stdin"]
+    let result = try await CommandRunner.local.run(Command("git", arguments, input: content))
+    try #require(result.exitCode == 0, "\(result.message)")
+    func file(_ id: String) -> URL { git.appending(path: "objects/\(id.prefix(2))/\(id.dropFirst(2))") }
+    let planted = file(id)
+    try #require(!FileManager.default.fileExists(atPath: planted.path))
+    try FileManager.default.createDirectory(
+      at: planted.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try FileManager.default.copyItem(at: file(result.text), to: planted)
+  }
+
+  /// A commit object with these parents and the empty tree.
+  static func commitObject(_ message: String, parents: [String]) -> String {
+    "tree \(emptyTree)\n" + parents.map { "parent \($0)\n" }.joined()
+      + "author T <t@example.com> 0 +0000\ncommitter T <t@example.com> 0 +0000\n\n\(message)\n"
   }
 
   /// git knows the empty tree without having it.
@@ -174,11 +201,14 @@ actor HomeTemplate {
     func folders(_ home: URL) -> [URL] {
       let folder = PearFolder(home: home)
       return [
-        home.appending(path: "remote.git"), folder.mainClone, folder.workersClone, folder.worktrees,
-        folder.quarantine,
+        home.appending(path: "remote.git"), folder.mainClone, folder.workersClone, folder.mirror,
+        folder.worktrees, folder.quarantine,
       ]
     }
-    try files.createDirectory(at: PearFolder(home: home).root, withIntermediateDirectories: true)
+    try files.createDirectory(
+      at: PearFolder(home: home).mirror.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
     for (from, to) in zip(folders(template.home), folders(home)) where files.fileExists(atPath: from.path) {
       if files.fileExists(atPath: to.path) { try files.removeItem(at: to) }
       try files.copyItem(at: from, to: to)
@@ -192,8 +222,10 @@ actor HomeTemplate {
       try Data(text.utf8).write(to: file)
       return text.trimmingCharacters(in: .newlines)
     }
-    for clone in [PearFolder(home: home).mainClone, PearFolder(home: home).workersClone] {
-      let git = clone.appending(path: ".git")
+    let target = PearFolder(home: home)
+    for git in [
+      target.mainClone.appending(path: ".git"), target.workersClone.appending(path: ".git"), target.mirror,
+    ] {
       guard files.fileExists(atPath: git.path) else { continue }
       try correct(git.appending(path: "config"))
       let worktrees = git.appending(path: "worktrees")
@@ -247,6 +279,7 @@ private actor Template {
   struct Repos {
     var remote: URL
     var clone: URL
+    var mirror: URL
     var first: String
     var work: String
   }
@@ -303,9 +336,12 @@ private actor Template {
       at: clone.appending(path: ".git/info"),
       withIntermediateDirectories: true
     )
-    // After the clone, which copies every object of a remote on this Mac.
+    let mirror = folder.appending(path: "mirror.git")
+    try await GitRepos.git(["clone", "--quiet", "--bare", "--template=", remote.path, mirror.path])
+    try append("[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n", to: mirror.appending(path: "config"))
+    // After the clones, which copy every object of a remote on this Mac.
     let work = try await GitRepos.commit("The work", after: first, in: remote.path)
-    return Repos(remote: remote, clone: clone, first: first, work: work)
+    return Repos(remote: remote, clone: clone, mirror: mirror, first: first, work: work)
   }
 
   private static func append(_ text: String, to file: URL) throws {

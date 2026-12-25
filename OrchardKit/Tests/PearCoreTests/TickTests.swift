@@ -322,8 +322,12 @@ fileprivate extension HomeTemplate {
   }
 
   @Test func dryRunSendsNoCommand() async throws {
-    // A dry run does not make the workers' clone either.
+    // A dry run does not make the workers' clone or the mirror either.
     try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
+    try FileManager.default.moveItem(
+      at: folder.mirror.deletingLastPathComponent(),
+      to: home.url.appending(path: "moved-state")
+    )
 
     try await tick([readyTicket(1)]).run(isDryRun: true)
 
@@ -342,14 +346,18 @@ fileprivate extension HomeTemplate {
 
   /// No worker can write in the main clone, so the worktrees belong to a clone of pear's own.
   /// The tick also fetches and starts a worker, and the main clone stays as it was.
-  @Test func theFirstTickMakesTheWorkersClone() async throws {
+  @Test func theFirstTickMakesTheWorkersCloneAndTheMirror() async throws {
     try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
     let newer = try await HomeTemplate.mainCloneOnly.copy(to: home.url)["newer"]
+    try FileManager.default.moveItem(at: folder.mirror, to: home.url.appending(path: "moved-mirror"))
     let before = try contents(of: folder.mainClone)
 
     try await tick([readyTicket(1)]).run()
 
     #expect(calls.printed.contains("Done: make the workers' clone from \(Self.github)"))
+    #expect(calls.printed.contains("Done: make pear's mirror from \(Self.github)"))
+    let mirrored = try await GitRepos.git(["--git-dir=\(folder.mirror.path)", "rev-parse", "refs/heads/main"])
+    #expect(mirrored == newer)
     #expect(calls.printed.last == "Done: Start implementer 1 for #1")
     let cloned = try await GitRepos.git([
       "-C", folder.workersClone.path, "rev-parse", "refs/remotes/origin/main",
@@ -370,11 +378,14 @@ fileprivate extension HomeTemplate {
 
   @Test func aFailedCloneIsReportedAndTheTickGoesOn() async throws {
     try FileManager.default.moveItem(at: folder.workersClone, to: home.url.appending(path: "moved"))
+    try FileManager.default.moveItem(at: folder.mirror, to: home.url.appending(path: "moved-mirror"))
 
     try await tick([readyTicket(1)], cloneFails: true).run()
 
     let printed = calls.printed
     #expect(printed.contains { $0.hasPrefix("Failed: make the workers' clone: git failed: ") })
+    #expect(printed.contains { $0.hasPrefix("Failed: make pear's mirror: git failed: ") })
+    #expect(!FileManager.default.fileExists(atPath: folder.mirror.path))
     #expect(printed.contains("Done: Add pear:claimed to #1"))
     #expect(printed.contains { $0.hasPrefix("Failed: Start implementer 1 for #1: ") })
     #expect(!FileManager.default.fileExists(atPath: folder.workersClone.path))

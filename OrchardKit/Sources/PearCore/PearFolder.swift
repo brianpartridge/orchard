@@ -15,6 +15,9 @@ public struct PearFolder: Equatable, Sendable {
   /// The clone whose worktrees the workers use. A worker can write in its `.git`, so pear trusts
   /// nothing in it.
   public var workersClone: URL { root.appending(path: "clone") }
+  /// A bare clone that only pear fetches into, from GitHub. No worker can write in `state`, so
+  /// pear decides from its history, and the critic's `review-<pr>` is a worktree of it.
+  public var mirror: URL { root.appending(path: "state/mirror.git") }
   public var worktrees: URL { root.appending(path: "worktrees") }
   /// The build products of each worktree. The sandbox of a worker allows no new git
   /// repository in the worktree, and Swift packages are git repositories.

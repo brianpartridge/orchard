@@ -6,6 +6,7 @@ public struct WorktreeManager: Sendable {
   public enum Problem: Error, Equatable, CustomStringConvertible {
     case git(String)
     case notAWorktree(String)
+    case notAReviewWorktree(String)
     case notAFolder(String)
     case otherBranch(String, expected: String)
     case hasChanges(String)
@@ -20,12 +21,15 @@ public struct WorktreeManager: Sendable {
     case noPullRequest
     case noMain
     case notMoved(path: String, pushedTo: String, reason: String)
+    case notInTheMirror(String, reason: String)
 
     public var description: String {
       switch self {
       case .git(let message): "git failed: \(message)"
       case .notAWorktree(let path):
         "\(path) exists, but it is not a worktree of the workers' clone, so pear leaves it alone."
+      case .notAReviewWorktree(let path):
+        "\(path) exists, but it is not a worktree of pear's mirror, so pear leaves it alone."
       case .notAFolder(let path): "\(path) is not a folder, or a link is in its path."
       case .otherBranch(let path, let expected): "\(path) is not on the branch \(expected)."
       case .hasChanges(let path): "\(path) has work that is nowhere else, so pear leaves it alone."
@@ -46,6 +50,8 @@ public struct WorktreeManager: Sendable {
       case .noMain: "The remote has no branch main."
       case .notMoved(let path, let branch, let message):
         "pear pushed the work of \(path) to \(branch), but could not move the worktree: \(message)"
+      case .notInTheMirror(let commit, let message):
+        "pear could not fetch \(commit) from GitHub into its mirror, so it decides nothing: \(message)"
       }
     }
   }
@@ -87,12 +93,42 @@ public struct WorktreeManager: Sendable {
     return true
   }
 
+  /// Makes pear's mirror when nothing is at its path: a bare clone in `state`, where no worker can
+  /// write. It leaves anything that is there as it is, and it reads and writes nothing in the
+  /// main clone or in the workers' clone.
+  ///
+  /// - Parameter remote: The URL of the repo on GitHub.
+  /// - Returns: Whether it made the mirror.
+  @discardableResult
+  public func makeMirror(from remote: String) async throws -> Bool {
+    guard try !isFolder(folder.mirror) else { return false }
+    let parent = folder.mirror.deletingLastPathComponent()
+    if try !isFolder(parent) {
+      try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+    }
+    // git refuses a path that something took in the meantime, and removes a half-made clone.
+    let arguments = ["clone", "--quiet", "--bare", "--", remote, folder.mirror.path]
+    try await git(arguments, in: parent, environment: commitEnvironment)
+    return true
+  }
+
   /// The names of the folders in `worktrees` that are worktrees of the main clone, from before
   /// the workers' clone. pear starts no worker in them, and never removes or moves them. It
   /// reads only the `.git` file of each folder, and starts no `git` in the main clone.
   public func mainCloneWorktrees() throws -> [String] {
+    try worktreeNames(of: folder.mainClone.appending(path: ".git"))
+  }
+
+  /// The names of the review worktrees of the workers' clone, from before the mirror. pear starts
+  /// no critic in them, and never removes or moves them. It reads only the `.git` file of each.
+  public func oldReviewWorktrees() throws -> [String] {
+    try worktreeNames(of: folder.workersClone.appending(path: ".git")).filter(Self.isReview)
+  }
+
+  /// The folders in `worktrees` whose `.git` file names a worktree of the git folder `git`.
+  private func worktreeNames(of git: URL) throws -> [String] {
     guard try isFolder(folder.worktrees) else { return [] }
-    let prefix = "gitdir: " + folder.mainClone.appending(path: ".git/worktrees").path + "/"
+    let prefix = "gitdir: " + git.appending(path: "worktrees").path + "/"
     return try FileManager.default.contentsOfDirectory(atPath: folder.worktrees.path).sorted().filter {
       name in
       let file = folder.worktrees.appending(path: "\(name)/.git")
@@ -104,14 +140,21 @@ public struct WorktreeManager: Sendable {
     }
   }
 
-  /// The lines of `pear status`: each worktree of the main clone in `worktrees`. One line says so
-  /// when pear cannot read the folder, so that the rest of the status still shows.
+  /// The lines of `pear status`: each worktree of the main clone in `worktrees`, and each review
+  /// worktree of the workers' clone. One line says so when pear cannot read the folder, so that
+  /// the rest of the status still shows.
   public static func statusLines(folder: PearFolder) -> [String] {
     do {
-      return try WorktreeManager(folder: folder).mainCloneWorktrees().map { name in
+      let manager = WorktreeManager(folder: folder)
+      let main = try manager.mainCloneWorktrees().map { name in
         "Left alone: the worktree \(name) belongs to the main clone, from before the workers' clone. "
           + "pear starts no worker in it, and never removes or moves it."
       }
+      let reviews = try manager.oldReviewWorktrees().map { name in
+        "Left alone: the worktree \(name) belongs to the workers' clone, from before pear's mirror. "
+          + "pear starts no critic in it, and never removes or moves it."
+      }
+      return main + reviews
     } catch {
       return ["Failed: read the worktrees: \(error)"]
     }
@@ -127,12 +170,12 @@ public struct WorktreeManager: Sendable {
     case .reviewer, .critic:
       guard let number = request.pullRequest, let sha = request.headSHA else { throw Problem.noPullRequest }
       worktree = folder.worktrees.appending(path: "review-\(number)")
-      try await prepareReview(worktree, sha)
+      try await prepareReview(worktree, sha, pullRequest: number)
     case .shaper, .planner:
       // They make their own branch. A branch of an earlier run keeps its commits.
       let name = request.role == .shaper ? "idea-\(request.ticket)" : "plan-\(request.ticket)"
       worktree = folder.worktrees.appending(path: name)
-      try await prepareReview(worktree, try await fetchStart(of: "main"))
+      try await prepareDetached(worktree, try await fetchStart(of: "main"))
     case .designer:
       // Not a worktree: the designer works in Figma and on GitHub, and gets no checkout to commit.
       worktree = folder.worktrees.appending(path: "design-\(request.ticket)")
@@ -154,10 +197,15 @@ public struct WorktreeManager: Sendable {
     let start = try await fetchStart(of: branch)
     let local = "refs/heads/\(branch)"
     // The commits of a local branch can be work that nobody pushed, or come from another worker.
-    // After a salvage, a branch of the salvage on GitHub has them.
-    if try await succeeds(["show-ref", "--verify", "--quiet", local]) {
-      let isOnRemote = try await succeeds(["merge-base", "--is-ancestor", local, start])
-      let isSaved = try await isOnRemote ? true : isSalvaged(local, ticket: ticket)
+    // After a salvage, a branch of the salvage on GitHub has them. Only the id of the branch comes
+    // from the workers' clone: the mirror has the history.
+    let ref = try await run(["show-ref", "--verify", local])
+    if ref.exitCode == 0 {
+      let tip = String(ref.text.prefix { $0 != " " })
+      guard Self.isCommitID(tip) else { throw Problem.unknownCommits(branch) }
+      try await fetchIntoMirror(start)
+      let isOnRemote = try await mirrorHas(tip, in: start)
+      let isSaved = try await isOnRemote ? true : isSalvaged(tip, ticket: ticket)
       guard isSaved else { throw Problem.unknownCommits(branch) }
     }
     // `-B` also moves a branch that exists. `start` has all of its commits.
@@ -178,28 +226,66 @@ public struct WorktreeManager: Sendable {
     return start
   }
 
-  /// Whether a salvage branch of the ticket on the remote has every commit of a local branch.
-  private func isSalvaged(_ local: String, ticket: Int) async throws -> Bool {
+  /// Whether a salvage branch of the ticket on the remote has the commit `tip` of a local branch.
+  private func isSalvaged(_ tip: String, ticket: Int) async throws -> Bool {
     let pattern = "refs/heads/\(Self.salvagePrefix)\(ticket)-*"
-    for line in try await git(["ls-remote", "origin", pattern]).split(separator: "\n") {
+    for line in try await mirrorGit(["ls-remote", "origin", pattern]).split(separator: "\n") {
       let fields = line.split(separator: "\t").map(String.init)
-      guard fields.count == 2 else { continue }
-      try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", fields[0]])
-      if try await succeeds(["merge-base", "--is-ancestor", local, fields[0]]) { return true }
+      guard fields.count == 2, Self.isCommitID(fields[0]) else { continue }
+      try await fetchIntoMirror(fields[0])
+      if try await mirrorHas(tip, in: fields[0]) { return true }
     }
     return false
   }
 
-  private func prepareReview(_ worktree: URL, _ sha: String) async throws {
+  /// A worktree of the mirror, so that each file and each git object that the critic reads came
+  /// from GitHub. The ref `refs/pear/reviews/<pr>` in the mirror holds the commit, so that pear
+  /// can tell a commit that someone made in the worktree.
+  private func prepareReview(_ worktree: URL, _ sha: String, pullRequest: Int) async throws {
+    let ref = "refs/pear/reviews/\(pullRequest)"
+    guard try await exists(worktree) else {
+      try await fetchIntoMirror(sha, to: ref)
+      try await mirrorGit(["worktree", "add", "--detach", worktree.path, sha])
+      return
+    }
+    try await requireNoChangeOrLostCommit(worktree)
+    try await fetchIntoMirror(sha, to: ref)
+    try await git(["switch", "--no-overwrite-ignore", "--detach", sha], in: worktree)
+  }
+
+  /// A worktree of the workers' clone with no branch, at a commit from GitHub.
+  private func prepareDetached(_ worktree: URL, _ sha: String) async throws {
     guard try await exists(worktree) else {
       try await git(["worktree", "add", "--detach", worktree.path, sha])
       return
     }
+    try await requireNoChangeOrLostCommit(worktree)
+    try await git(["switch", "--no-overwrite-ignore", "--detach", sha], in: worktree)
+  }
+
+  /// Throws `hasChanges` when a switch of a detached worktree would lose a change, or a commit
+  /// that no branch has.
+  private func requireNoChangeOrLostCommit(_ worktree: URL) async throws {
     let changes = try await git(["status", "--porcelain"], in: worktree)
-    // A commit that no branch has would be lost.
     let branches = try await git(["for-each-ref", "--count=1", "--contains", "HEAD"], in: worktree)
     guard changes.isEmpty, !branches.isEmpty else { throw Problem.hasChanges(worktree.path) }
-    try await git(["switch", "--no-overwrite-ignore", "--detach", sha], in: worktree)
+  }
+
+  /// Fetches a commit from GitHub into the mirror. A failure throws `notInTheMirror`, so that pear
+  /// decides nothing from the mirror.
+  ///
+  /// - Parameter ref: A ref of the mirror that gets the commit.
+  private func fetchIntoMirror(_ commit: String, to ref: String? = nil) async throws {
+    let refspec = ref.map { "+\(commit):\($0)" } ?? commit
+    let arguments = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", refspec]
+    let result = try await runInMirror(arguments)
+    guard result.exitCode == 0 else { throw Problem.notInTheMirror(commit, reason: result.message) }
+  }
+
+  /// Whether `head` has the commit `commit` in the history of the mirror. A commit that the
+  /// mirror does not have is not on GitHub.
+  private func mirrorHas(_ commit: String, in head: String) async throws -> Bool {
+    try await runInMirror(["merge-base", "--is-ancestor", commit, head]).exitCode == 0
   }
 
   /// The branch of a worktree. Nothing when it has none, or is not there.
@@ -240,13 +326,18 @@ public struct WorktreeManager: Sendable {
     if let first = leaves.first(where: { !Self.isBuildProduct($0) }) {
       throw Problem.ignoredFiles(worktree.path, first: first)
     }
-    // From GitHub, because a worker can change each object and ref in the clone.
-    try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", mergedHead])
+    // The history comes from the mirror, because a worker can change each object and ref in the
+    // workers' clone. Only the id of `HEAD` comes from the worktree.
+    try await fetchIntoMirror(mergedHead)
     let head = try await git(["rev-parse", "--verify", "HEAD"], in: worktree)
-    guard try await succeeds(["merge-base", "--is-ancestor", head, mergedHead]) else {
+    guard Self.isCommitID(head), try await mirrorHas(head, in: mergedHead) else {
       throw Problem.notInThePullRequest(worktree.path)
     }
-    try await git(["worktree", "remove", worktree.path])
+    if Self.isReview(worktree.lastPathComponent) {
+      try await mirrorGit(["worktree", "remove", worktree.path])
+    } else {
+      try await git(["worktree", "remove", worktree.path])
+    }
   }
 
   /// Throws `hasChanges` when the worktree has a changed or untracked file, or one that the index
@@ -308,15 +399,32 @@ public struct WorktreeManager: Sendable {
     return isBuildFolder || isBuildFile
   }
 
+  /// Whether pear made the worktree: a review worktree in the mirror, any other one in the
+  /// workers' clone. It throws when something else is at the path.
   func exists(_ worktree: URL) async throws -> Bool {
     guard try isFolder(worktree) else { return false }
-    let commonFolder = ["--path-format=absolute", "--git-common-dir"]
-    let clone = try await git(["rev-parse"] + commonFolder)
+    let isReview = Self.isReview(worktree.lastPathComponent)
+    let commonFolder = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
+    let repository = try await isReview ? mirrorGit(commonFolder) : git(commonFolder)
     // git looks in the parent folders too. `--show-cdup` is empty only at the top.
-    let result = try await run(["rev-parse", "--show-cdup"] + commonFolder, in: worktree)
-    guard result.exitCode == 0, result.text == clone else { throw Problem.notAWorktree(worktree.path) }
+    let result = try await run(
+      ["rev-parse", "--show-cdup", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir"],
+      in: worktree
+    )
+    let lines = result.text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    let isOwn =
+      result.exitCode == 0 && lines.count == 2 && lines[0] == repository
+      // The `.git` file is in the worktree, where a worker can write. HEAD and the index of a
+      // review worktree are in the mirror.
+      && (!isReview || lines[1].hasPrefix(repository + "/worktrees/"))
+    guard isOwn else {
+      throw isReview ? Problem.notAReviewWorktree(worktree.path) : Problem.notAWorktree(worktree.path)
+    }
     return true
   }
+
+  /// pear names each review worktree `review-<pr>`, and makes it in the mirror.
+  static func isReview(_ name: String) -> Bool { name.hasPrefix("review-") }
 
   /// False when nothing is there. A link anywhere in the path is an error, because it
   /// can lead to the main clone or out of pear's folder.
@@ -332,10 +440,6 @@ public struct WorktreeManager: Sendable {
     case .ELOOP, .ENOTDIR: throw Problem.notAFolder(url.path)
     default: throw error
     }
-  }
-
-  private func succeeds(_ arguments: [String]) async throws -> Bool {
-    try await run(arguments).exitCode == 0
   }
 
   /// Time Machine skips the build products. `tmutil` needs a folder that exists.
@@ -373,6 +477,19 @@ public struct WorktreeManager: Sendable {
     ]
   }
 
+  @discardableResult
+  private func mirrorGit(_ arguments: [String]) async throws -> String {
+    let result = try await runInMirror(arguments)
+    guard result.exitCode == 0 else { throw Problem.git(result.message) }
+    return result.text
+  }
+
+  /// A `git` command in the mirror. `--git-dir`, not `-C`: git then never looks for a repository
+  /// in the parent folders when the mirror is missing.
+  private func runInMirror(_ arguments: [String]) async throws -> CommandResult {
+    try await run(arguments, options: ["--git-dir=\(folder.mirror.path)"])
+  }
+
   /// Every `git` command of the worktree manager goes through this, in the workers' clone unless
   /// it names another folder. A worker can write `refs/replace`, `info/grafts` and
   /// `objects/info/commit-graph` in that clone, and git then shows other content or other
@@ -382,8 +499,19 @@ public struct WorktreeManager: Sendable {
     in directory: URL? = nil,
     environment: [String: String] = [:]
   ) async throws -> CommandResult {
-    let path = (directory ?? folder.workersClone).path
-    let options = ["--no-replace-objects", "-c", "core.commitGraph=false", "-C", path]
+    try await run(
+      arguments,
+      options: ["-C", (directory ?? folder.workersClone).path],
+      environment: environment
+    )
+  }
+
+  private func run(
+    _ arguments: [String],
+    options place: [String],
+    environment: [String: String] = [:]
+  ) async throws -> CommandResult {
+    let options = ["--no-replace-objects", "-c", "core.commitGraph=false"] + place
     return try await runner.run(
       Command(
         "git",

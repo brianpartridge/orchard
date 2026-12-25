@@ -48,6 +48,19 @@ import Testing
     #expect(!editRules.contains("Edit(~/Development/orchard/.git/hooks/**)"))
   }
 
+  /// pear decides from the mirror, and the critic reads its worktree of it. A rule for a folder
+  /// above the mirror would allow a write in it too.
+  @Test func noWorkerCanWriteTheMirror() throws {
+    let writable = try paths("allowWrite")
+
+    #expect(
+      writable.filter {
+        isAt($0, orBelow: folder.mirror) || isAt(folder.mirror.path, orBelow: URL(filePath: $0))
+      } == []
+    )
+    #expect(editRules.contains("Edit(~/Development/pear/state/**)"))
+  }
+
   /// A worker commits in its worktree, so it writes in the `.git` of the workers' clone. It must
   /// not write the config or the hooks there, because pear runs `git` in the clone outside the
   /// sandbox.

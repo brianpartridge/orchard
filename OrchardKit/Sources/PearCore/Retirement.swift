@@ -94,6 +94,15 @@ public struct Retirement: Sendable {
         try await manager.retire(worktree, mergedHead: mergedHead)
         retired.insert(name)
         print("Done: Remove the worktree \(name), because its PR merged")
+      } catch let problem as WorktreeManager.Problem {
+        guard case .notInTheMirror = problem else {
+          kept.append(Kept(name: name, reason: "\(problem)"))
+          print("Kept: the worktree \(name): \(problem)")
+          continue
+        }
+        // pear decided nothing, as when GitHub fails.
+        kept += keptBefore.filter { $0.name == name }
+        print("Failed: retire the worktree \(name): \(problem)")
       } catch {
         kept.append(Kept(name: name, reason: "\(error)"))
         print("Kept: the worktree \(name): \(error)")

@@ -413,7 +413,7 @@ private struct Executor {
   private var store: RunStore { RunStore(folder: tick.folder.runs) }
 
   mutating func runAll() async {
-    await makeWorkersClone()
+    await makeClones()
     if plan.actions.contains(where: { if case .start = $0 { true } else { false } }) {
       await fetch()
     }
@@ -433,8 +433,9 @@ private struct Executor {
     }
   }
 
-  /// Makes the workers' clone when it is missing, from GitHub. It changes nothing in the main clone.
-  private func makeWorkersClone() async {
+  /// Makes the workers' clone and pear's mirror when they are missing, from GitHub. It changes
+  /// nothing in the main clone.
+  private func makeClones() async {
     let remote = "https://github.com/\(tick.config.owner)/\(tick.config.repo).git"
     do {
       if try await WorktreeManager(folder: tick.folder, runner: tick.runner).makeWorkersClone(from: remote) {
@@ -444,10 +445,19 @@ private struct Executor {
       // Each worktree that needs the clone fails by itself, and says so.
       tick.print("Failed: make the workers' clone: \(error)")
     }
+    do {
+      if try await WorktreeManager(folder: tick.folder, runner: tick.runner).makeMirror(from: remote) {
+        tick.print("Done: make pear's mirror from \(remote)")
+      }
+    } catch {
+      // Each review and each decision that needs the mirror fails by itself, and says so.
+      tick.print("Failed: make pear's mirror: \(error)")
+    }
   }
 
-  /// Gets the commits that the reviews need into the workers' clone. It changes no branch and no
-  /// file there. It goes through the worktree manager, which turns off what a worker can plant.
+  /// Gets the new commits of GitHub into the workers' clone, for the workers. It changes no
+  /// branch and no file there. It goes through the worktree manager, which turns off what a
+  /// worker can plant.
   private func fetch() async {
     do {
       let result = try await WorktreeManager(folder: tick.folder, runner: tick.runner)
