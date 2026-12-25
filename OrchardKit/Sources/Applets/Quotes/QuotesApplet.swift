@@ -1,8 +1,10 @@
 import AppletKit
 import ComposableArchitecture
 import Foundation
+import Platform
 import SwiftUI
 import URLRouting
+import os
 
 /// Quote of the Day: one quote each day, with a morning notification and a
 /// history of past quotes.
@@ -24,7 +26,7 @@ public enum QuotesApplet: Applet {
       // The rolling window of the next 14 daily quotes.
       .localNotifications(budget: 14),
       // Keeps the window full while Orchard is not open.
-      .backgroundRefresh(task: "refresh"),
+      .backgroundRefresh(task: refreshTask),
     ]
   )
 
@@ -38,6 +40,21 @@ public enum QuotesApplet: Applet {
     @Dependency(\.quotesDatabaseStatus) var databaseStatus
     return RootFeature.State(databaseStatus: databaseStatus)
   }
+
+  /// The background refresh tops up the window, so the notifications go on
+  /// while Orchard is not open. It needs no session, and it touches only
+  /// Quotes' own notifications, rows and settings.
+  public static func refresh(task: String) async throws {
+    guard task == refreshTask else {
+      @Dependency(\.appletLogger) var logger
+      logger.error("Quotes has no background task \(task, privacy: .public)")
+      return
+    }
+    try await DeliveryScheduler.fillWindow()
+  }
+
+  /// The name of the background task in the manifest.
+  static let refreshTask = "refresh"
 
   public static func makeSession() -> AppletSession<RootView> {
     let store = Store(initialState: initialState()) {

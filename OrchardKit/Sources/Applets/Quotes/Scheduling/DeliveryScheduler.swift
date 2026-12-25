@@ -31,7 +31,18 @@ enum DeliveryScheduler {
   ///
   /// It schedules nothing when Quotes' database is not open, because each
   /// notification needs its row first, or for a day that has no quote.
+  ///
+  /// Calls run one at a time in this process, so two at once give one
+  /// window. A call that is cancelled while it waits for its turn does nothing.
   static func fillWindow() async throws {
+    try await turn.run { try await fill() }
+  }
+
+  /// The one turn of the process. Quotes has one scope at a time, and its
+  /// screens and its background refresh share it.
+  private static let turn = TopUpTurn()
+
+  private static func fill() async throws {
     @Dependency(\.keyValueStore) var keyValueStore
     @Dependency(\.notifications) var notifications
     @Dependency(\.quotesDatabaseStatus) var databaseStatus
