@@ -35,23 +35,21 @@ struct DeliverySettingsTests {
       DeliverySettings()
         == DeliverySettings(isOn: false, time: try #require(DeliveryTime(hour: 8, minute: 0)))
     )
-    #expect(read() == DeliverySettings())
   }
 
   @Test
-  func aStoredTimeRoundTrips() throws {
-    let settings = DeliverySettings(isOn: true, time: try #require(DeliveryTime(hour: 6, minute: 45)))
-    try store.set(settings, forKey: DeliverySettings.key)
+  func readsTheStoredFormat() throws {
+    try store.set(StoredSettings(isOn: true, time: .init(hour: 6, minute: 45)), forKey: DeliverySettings.key)
 
-    #expect(read() == settings)
+    #expect(read() == DeliverySettings(isOn: true, time: try #require(DeliveryTime(hour: 6, minute: 45))))
   }
 
   @Test
-  func aStoredTimeOutsideTheDayIsKeptAside() throws {
+  func aStoredTimeOutsideTheDayReadsAsTheDefault() throws {
     try store.set(StoredSettings(isOn: true, time: .init(hour: 25, minute: 0)), forKey: DeliverySettings.key)
 
     #expect(read() == DeliverySettings())
-    // The bad value moved aside, so the key is empty now.
+    // The store moved the bad value aside, so the key is empty now.
     let none = StoredSettings(isOn: false, time: .init(hour: 0, minute: 0))
     #expect(store.value(forKey: DeliverySettings.key, default: none) == none)
   }

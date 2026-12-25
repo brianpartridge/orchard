@@ -17,6 +17,8 @@ struct SchedulerTests {
   let center = InMemoryNotificationCenter()
   /// Quotes' one turn, as the shell keeps it with Quotes' scope.
   let turn = NotificationTurn()
+  /// The number of requests that Quotes gave the center, new or replacing.
+  let adds = LockIsolated(0)
   /// Quotes' key-value suite, kept for the whole test.
   let store = quotesKeyValueStore()
   let database: DatabaseQueue
@@ -39,9 +41,6 @@ struct SchedulerTests {
     database = try migratedDatabase()
     noon = try .utc("2026-12-11T17:00:00.000")
   }
-
-  /// The number of requests that Quotes gave the center, new or replacing.
-  let adds = LockIsolated(0)
 
   /// Quotes' notifications, with its budget of 14, on `center`. It counts
   /// each request in `adds`.
