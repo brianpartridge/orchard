@@ -2,7 +2,7 @@
 
 Quote of the Day: one quote each day, delivered as a local notification each morning, with a history of past quotes. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#quote-of-the-day-quotes).
 
-So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), its links, its database, its list of quotes and the choice of the quote for a date. The notifications, the background refresh and the screens come in later tickets of epic #7.
+So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), its links, its database, its list of quotes, the choice of the quote for a date and the scheduler of the 14-day window. What runs the scheduler, the background refresh and the screens come in later tickets of epic #7.
 
 | | |
 | --- | --- |
@@ -55,6 +55,15 @@ A new quote needs a new id and a check against its source page. A quote site is 
 - Every round is saved once it is made. So a day keeps its quote after a relaunch and after a later build adds quotes. New quotes join the next round.
 
 A day with a row in `deliveries` keeps that row's quote. Ask for a quote only for a new day.
+
+## The morning notifications
+
+The code is in `Scheduling/`.
+
+- **Settings.** `DeliverySettings` is `settings.v1` in Quotes' key-value suite: `isOn` (default off) and `time`, an hour and a minute (default 08:00). A stored time outside the day does not decode, so the store keeps it aside and Quotes uses the default.
+- **The window.** `DeliveryPlanner.window(at:time:calendar:timeZone:)` is pure. It gives the next 14 deliveries: from today when today's time is still ahead, otherwise from tomorrow. Each has its day, the moment it is due (`scheduledAt`), and the trigger's date components: year, month, day, hour and minute, with no time zone, so the trigger follows the device. The local time stays the same across a daylight-saving change. A time that the change skips moves forward by the gap, such as 02:30 to 03:30. A time that happens twice fires the first time.
+- **The scheduler.** `DeliveryScheduler.fillWindow()` brings the pending notifications in line with the settings, and is safe to run any number of times. Off cancels every pending `daily.` notification of Quotes, and nothing else. On cancels the days that left the window first, so the budget of 14 is never passed. Then, for each day, it saves the day's `deliveries` row, and then schedules its notification. A pending notification that is already right is left as it is. It schedules nothing when the database is not open, or for a day with no quote. A row whose day leaves the window stays. When a later time or a move west brings back a day whose notification the system still shows as delivered, that day keeps its row and gets no second notification. If the user cleared the delivered notification, the day can get a second one. A day whose notification was only cancelled, by Off or by an earlier time, is scheduled again.
+- **Each notification** has the id `daily.<date>`, which the client turns into `quotes.daily.2026-12-11`. Its title is "Quote of the day", its text is the quote and its author, and its link is `orchard://quotes/day/<date>`, printed from `QuotesRoute`, so a tap opens its day.
 
 ## Data kept
 

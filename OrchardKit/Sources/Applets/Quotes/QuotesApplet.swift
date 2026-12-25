@@ -7,8 +7,12 @@ import URLRouting
 /// Quote of the Day: one quote each day, with a morning notification and a
 /// history of past quotes.
 public enum QuotesApplet: Applet {
+  /// Quotes' id, also for code that does not run on the main actor, such as
+  /// the links of its notifications.
+  nonisolated static let id: AppletID = "quotes"
+
   public static let manifest = AppletManifest(
-    id: "quotes",
+    id: id,
     displayName: LocalizedStringResource(
       "Quotes",
       bundle: .atURL(Bundle.module.bundleURL),
