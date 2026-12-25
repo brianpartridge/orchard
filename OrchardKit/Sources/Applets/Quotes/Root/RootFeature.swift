@@ -30,9 +30,8 @@ import os
     case dayOpened(QuoteDay)
     /// The device's time zone changed.
     case timeZoneChanged
-    /// The user changed whether the morning quote comes, or its time. The
-    /// root sends itself this when a delegate action of the Settings screen
-    /// (#55) reports a saved `settings.v1`.
+    /// The user changed whether the morning quote comes, or its time. Quotes'
+    /// Settings screen (#55) will trigger it after it saves `settings.v1`.
     case deliverySettingsChanged
     case view(View)
 

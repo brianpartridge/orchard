@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct TopUpTurnTests {
   @Test
-  func aTopUpCancelledWhileItWaitsDoesNothing() async throws {
+  func aCancelledTopUpDoesNothing() async throws {
     let turn = TopUpTurn()
     let (started, startedContinuation) = AsyncStream.makeStream(of: Void.self)
     let (release, releaseContinuation) = AsyncStream.makeStream(of: Void.self)
@@ -21,7 +21,7 @@ struct TopUpTurnTests {
     }
     for await _ in started { break }
 
-    // A newer top-up replaces the second before it gets the turn.
+    // The second top-up is cancelled before it can run.
     let second = Task {
       try await turn.run { secondRan.setValue(true) }
     }

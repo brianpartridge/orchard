@@ -74,7 +74,7 @@ Notifications keep the text they had when they were scheduled, so Quotes tops up
 | Quotes opens | The root view's `task`, which `RootFeature` gets as `.view(.task)` |
 | Orchard comes back to the foreground with Quotes open | The root view sends each `scenePhase` change. Only `.active` tops up. |
 | The time zone changes | `TimeZoneChangesClient` (`Clients/`) gives the system's notices as an `AsyncStream` while the root is on screen. `\.timeZone` updates by itself, so the top-up plans in the new zone. |
-| The delivery settings change | `RootFeature.Action.deliverySettingsChanged`. The root sends itself this when a delegate action of the Settings screen (#55) reports a saved `settings.v1`. |
+| The delivery settings change | `RootFeature.Action.deliverySettingsChanged`. Quotes' Settings screen (#55) will trigger it after it saves `settings.v1`. |
 | The background refresh | `QuotesApplet.refresh(task: "refresh")`. The shell runs it in Quotes' scope with no session, so it works while Orchard is not open. It changes only Quotes' notifications, rows and shuffle. |
 
 In the root, a new top-up cancels the one before. `DeliveryScheduler.fillWindow()` also runs one call at a time in the process, through `TopUpTurn`, so a top-up of the screen and the background refresh at once give one window. A call that was cancelled while it waited does nothing. When a top-up fails, Quotes logs it, and the next moment tries again.
