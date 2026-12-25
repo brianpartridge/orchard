@@ -38,4 +38,44 @@ struct QuoteDayTests {
     #expect(QuoteDay("2026-11-30")! < QuoteDay("2026-12-01")!)
     #expect(QuoteDay("2025-12-31")! < QuoteDay("2026-01-01")!)
   }
+
+  @Test
+  func addingDaysCrossesMonthsAndYears() {
+    #expect(QuoteDay("2026-12-11")!.adding(days: 1) == QuoteDay("2026-12-12"))
+    #expect(QuoteDay("2026-12-31")!.adding(days: 1) == QuoteDay("2027-01-01"))
+    #expect(QuoteDay("2028-02-28")!.adding(days: 1) == QuoteDay("2028-02-29"))
+    #expect(QuoteDay("2026-03-01")!.adding(days: -1) == QuoteDay("2026-02-28"))
+    #expect(QuoteDay("2026-12-11")!.adding(days: 365) == QuoteDay("2027-12-11"))
+  }
+
+  @Test
+  func addingDaysPastTheLastYearGivesNoDay() {
+    #expect(QuoteDay("9999-12-31")!.adding(days: 1) == nil)
+    #expect(QuoteDay("0001-01-01")!.adding(days: -1) == nil)
+  }
+
+  @Test
+  func countsTheDaysBetweenTwoDays() {
+    #expect(QuoteDay("2026-12-11")!.days(until: QuoteDay("2026-12-11")!) == 0)
+    #expect(QuoteDay("2026-12-11")!.days(until: QuoteDay("2027-01-01")!) == 21)
+    #expect(QuoteDay("2028-01-01")!.days(until: QuoteDay("2029-01-01")!) == 366)
+    #expect(QuoteDay("2026-12-11")!.days(until: QuoteDay("2026-12-01")!) == -10)
+  }
+
+  @Test
+  func storesItsTextForm() throws {
+    let day = try #require(QuoteDay("2026-12-11"))
+
+    let data = try JSONEncoder().encode([day])
+
+    #expect(String(decoding: data, as: UTF8.self) == #"["2026-12-11"]"#)
+    #expect(try JSONDecoder().decode([QuoteDay].self, from: data) == [day])
+  }
+
+  @Test
+  func refusesToDecodeADayThatDoesNotExist() {
+    let data = Data(#"["2026-02-30"]"#.utf8)
+
+    #expect(throws: DecodingError.self) { try JSONDecoder().decode([QuoteDay].self, from: data) }
+  }
 }

@@ -1,9 +1,19 @@
 import Dependencies
 import Foundation
-import Platform
+@_spi(AppletHost) import Platform
 import SQLiteData
 
 @testable import QuotesApplet
+
+/// Quotes' own key-value store, as the shell gives it, in a new temporary suite.
+func quotesKeyValueStore() -> KeyValueStore {
+  withDependencies {
+    $0.scope(to: "quotes")
+  } operation: {
+    @Dependency(\.keyValueStore) var store
+    return store
+  }
+}
 
 /// An in-memory database with Quotes' migrations, for tests of queries.
 func migratedDatabase() throws -> DatabaseQueue {
