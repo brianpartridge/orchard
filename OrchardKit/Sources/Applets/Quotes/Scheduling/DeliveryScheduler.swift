@@ -9,10 +9,10 @@ import SQLiteData
 enum DeliveryScheduler {
   /// The start of the id of every daily notification. The client adds
   /// Quotes' prefix, so the system sees `quotes.daily.2026-12-11`.
-  static let idPrefix = "daily."
+  private static let idPrefix = "daily."
 
   /// The id of the notification of `day`, such as `daily.2026-12-11`.
-  static func notificationID(for day: QuoteDay) -> String {
+  private static func notificationID(for day: QuoteDay) -> String {
     idPrefix + day.description
   }
 
@@ -72,7 +72,7 @@ enum DeliveryScheduler {
         )
         continue
       }
-      let notification = notification(for: planned, quote: quote)
+      let notification = try notification(for: planned, quote: quote)
       guard !pending.contains(notification) else { continue }
       try await notifications.schedule(notification)
     }
@@ -104,7 +104,7 @@ enum DeliveryScheduler {
   private struct NoQuote: Error {}
 
   /// The notification of the planned day, which opens that day.
-  static func notification(for planned: PlannedDelivery, quote: Quote) -> AppletNotification {
+  private static func notification(for planned: PlannedDelivery, quote: Quote) throws -> AppletNotification {
     AppletNotification(
       id: notificationID(for: planned.day),
       title: String(
@@ -119,19 +119,17 @@ enum DeliveryScheduler {
           "Quotes: the text of the morning notification. The first value is the quote, the second its author."
       ),
       dateComponents: planned.dateComponents,
-      link: link(to: planned.day)
+      link: try link(to: planned.day)
     )
   }
 
   /// `orchard://quotes/day/2026-12-11`, printed from ``QuotesRoute``.
-  static func link(to day: QuoteDay) -> URL {
-    // Every day prints, and the applet id is valid, so the link always prints.
-    guard
-      let request = try? QuotesRoute.router.print(.day(day)),
-      let url = DeepLink.applet(QuotesApplet.id, request).url
-    else {
-      preconditionFailure("The link of \(day) did not print")
-    }
+  private static func link(to day: QuoteDay) throws -> URL {
+    let request = try QuotesRoute.router.print(.day(day))
+    guard let url = DeepLink.applet(QuotesApplet.id, request).url else { throw NoLink() }
     return url
   }
+
+  /// The link of a day did not print as a URL.
+  private struct NoLink: Error {}
 }

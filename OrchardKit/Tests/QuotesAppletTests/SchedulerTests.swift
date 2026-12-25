@@ -40,9 +40,24 @@ struct SchedulerTests {
     noon = try .utc("2026-12-11T17:00:00.000")
   }
 
-  /// Quotes' notifications, with its budget of 14.
+  /// The number of requests that Quotes gave the center, new or replacing.
+  let adds = LockIsolated(0)
+
+  /// Quotes' notifications, with its budget of 14, on `center`. It counts
+  /// each request in `adds`.
   var quotesNotifications: NotificationClient {
-    .live(for: QuotesApplet.manifest, center: center.center, turn: turn)
+    let system = center.center
+    let counting = SystemNotificationCenter(
+      add: { [adds] request in
+        adds.withValue { $0 += 1 }
+        try await system.add(request)
+      },
+      pending: system.pending,
+      delivered: system.delivered,
+      removePending: system.removePending,
+      removeDelivered: system.removeDelivered
+    )
+    return .live(for: QuotesApplet.manifest, center: counting, turn: turn)
   }
 
   /// Another applet's notifications on the same center.
@@ -144,11 +159,40 @@ struct SchedulerTests {
     try await fill(at: noon)
     let pendingBefore = center.pending
     let rowsBefore = try rows()
+    #expect(adds.value == 14)
 
     try await fill(at: noon.addingTimeInterval(60))
 
+    #expect(adds.value == 14)
     #expect(center.pending == pendingBefore)
     #expect(try rows() == rowsBefore)
+  }
+
+  @Test
+  func aDayWhoseQuoteLeftTheListGetsNoNotification() async throws {
+    let gone = Delivery(
+      id: UUID(100),
+      date: "2026-12-15",
+      quoteID: "gone-01",
+      scheduledAt: try .utc("2026-12-15T13:00:00.000")
+    )
+    try await database.write { db in
+      try Delivery.insert { gone }.execute(db)
+    }
+    try turnOn()
+
+    try await fill(at: noon)
+
+    #expect(center.pending.count == 13)
+    #expect(!center.pending.map(\.identifier).contains("quotes.daily.2026-12-15"))
+    #expect(center.pending.last == (try request("2026-12-25")))
+    // The row keeps its quote.
+    #expect(try rows().first { $0.date == "2026-12-15" }?.quoteID == "gone-01")
+  }
+
+  @Test
+  func theWindowIsTheBudget() {
+    #expect(DeliveryPlanner.windowLength == QuotesApplet.manifest.notificationBudget)
   }
 
   @Test
