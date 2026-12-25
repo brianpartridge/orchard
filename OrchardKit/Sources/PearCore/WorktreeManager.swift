@@ -22,6 +22,7 @@ public struct WorktreeManager: Sendable {
     case noMain
     case notMoved(path: String, pushedTo: String, reason: String)
     case notInTheMirror(String, reason: String)
+    case noMirror(String)
 
     public var description: String {
       switch self {
@@ -52,6 +53,15 @@ public struct WorktreeManager: Sendable {
         "pear pushed the work of \(path) to \(branch), but could not move the worktree: \(message)"
       case .notInTheMirror(let commit, let message):
         "pear could not fetch \(commit) from GitHub into its mirror, so it decides nothing: \(message)"
+      case .noMirror(let message): "pear cannot read its mirror, so it decides nothing: \(message)"
+      }
+    }
+
+    /// pear could not ask its mirror, so it decided nothing. The next tick asks again.
+    var isMirrorFailure: Bool {
+      switch self {
+      case .notInTheMirror, .noMirror: true
+      default: false
       }
     }
   }
@@ -405,7 +415,14 @@ public struct WorktreeManager: Sendable {
     guard try isFolder(worktree) else { return false }
     let isReview = Self.isReview(worktree.lastPathComponent)
     let commonFolder = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
-    let repository = try await isReview ? mirrorGit(commonFolder) : git(commonFolder)
+    let repository: String
+    if isReview {
+      let mirror = try await runInMirror(commonFolder)
+      guard mirror.exitCode == 0 else { throw Problem.noMirror(mirror.message) }
+      repository = mirror.text
+    } else {
+      repository = try await git(commonFolder)
+    }
     // git looks in the parent folders too. `--show-cdup` is empty only at the top.
     let result = try await run(
       ["rev-parse", "--show-cdup", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir"],

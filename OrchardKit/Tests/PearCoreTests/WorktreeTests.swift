@@ -233,7 +233,8 @@ import Testing
   }
 
   /// A worker writes a commit object under the id of the start commit, with its unpushed commit
-  /// as one more parent. The history comes from the mirror, so the branch stays.
+  /// as one more parent. The workers' clone then has the start commit, so a fetch of it into the
+  /// clone downloads nothing. The history comes from the mirror, so the branch stays.
   @Test func aPlantedCommitDoesNotHideUnpushedCommits() async throws {
     let local = try await commit("Local", in: folder.workersClone)
     try await git("branch", branch)
