@@ -297,7 +297,14 @@ fileprivate extension HomeTemplate {
 
   @Test func aMissingMirrorKeepsTheReviewWorktree() async throws {
     let (_, review) = try await mergedWork()
+    let notes = review.appending(path: "notes.txt")
+    try Data("notes".utf8).write(to: notes)
+    try await retire(open: [1])
+    let before = kept
+    #expect(before.count == 1)
+    try FileManager.default.moveItem(at: notes, to: home.url.appending(path: "notes.txt"))
     try FileManager.default.moveItem(at: folder.mirror, to: home.url.appending(path: "moved-mirror"))
+    printed.withLock { $0 = [] }
 
     try await retire(open: [1])
 
@@ -309,7 +316,8 @@ fileprivate extension HomeTemplate {
         "Failed: retire the worktree review-100: pear cannot read its mirror, so it decides nothing: "
       ) == true
     )
-    #expect(kept == [])
+    // As when GitHub fails: the list keeps what the last tick said.
+    #expect(kept == before)
   }
 
   /// pear made it in the workers' clone before the mirror, and it never removes it.
