@@ -4,8 +4,17 @@ import SwiftUI
 
 public struct RootView: View {
   @Bindable var store: StoreOf<RootFeature>
+  @Environment(\.scenePhase) private var scenePhase
 
   public var body: some View {
+    content
+      .task { await store.send(.view(.task)).finish() }
+      .onChange(of: scenePhase) { _, phase in
+        store.send(.view(.scenePhaseChanged(phase)))
+      }
+  }
+
+  @ViewBuilder private var content: some View {
     switch store.databaseStatus {
     case .open:
       tabs

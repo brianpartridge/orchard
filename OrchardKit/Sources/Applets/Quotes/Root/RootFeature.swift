@@ -3,6 +3,7 @@ import ComposableArchitecture
 import Foundation
 import Platform
 import SQLiteData
+import SwiftUI
 import os
 
 /// The three tabs of Quotes, and what each link does. Each tab is empty until
@@ -27,10 +28,18 @@ import os
     case open(QuotesRoute)
     /// A day link named a delivered day, and its opened time is saved.
     case dayOpened(QuoteDay)
+    /// The device's time zone changed.
+    case timeZoneChanged
+    /// The user changed whether the morning quote comes, or its time. Quotes'
+    /// Settings screen sends it after it saves `settings.v1`.
+    case deliverySettingsChanged
     case view(View)
 
     @CasePathable
     enum View {
+      /// The root appeared. Its work ends when the root goes away.
+      case task
+      case scenePhaseChanged(ScenePhase)
       case tabSelected(Tab)
     }
   }
@@ -39,6 +48,8 @@ import os
     /// The look-up of a day link. A newer link replaces it, so an older day
     /// never arrives after it.
     case dayLink
+    /// The top-up of the window. A newer one replaces it.
+    case topUp
   }
 
   @Dependency(\.appletContext) var appletContext
@@ -46,6 +57,7 @@ import os
   @Dependency(\.date.now) var now
   @Dependency(\.defaultDatabase) var database
   @Dependency(\.timeZone) var timeZone
+  @Dependency(\.timeZoneChanges) var timeZoneChanges
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
@@ -76,11 +88,41 @@ import os
         state.day = day
         return .none
 
+      case .timeZoneChanged, .deliverySettingsChanged:
+        return topUp()
+
+      case .view(.task):
+        return .merge(
+          topUp(),
+          .run { [timeZoneChanges] send in
+            for await _ in timeZoneChanges.changes() {
+              await send(.timeZoneChanged)
+            }
+          }
+        )
+
+      case .view(.scenePhaseChanged(let phase)):
+        // Orchard came back to the foreground with Quotes open.
+        guard phase == .active else { return .none }
+        return topUp()
+
       case .view(.tabSelected(let tab)):
         state.tab = tab
         return .none
       }
     }
+  }
+
+  /// Fills the window of the next 14 notifications. A newer top-up cancels
+  /// this one, and the scheduler runs one at a time, so the window stays whole.
+  private func topUp() -> Effect<Action> {
+    .run { _ in
+      try await DeliveryScheduler.fillWindow()
+    } catch: { [logger] error, _ in
+      guard !(error is CancellationError) else { return }
+      logger.error("Could not fill the window: \(String(describing: error), privacy: .public)")
+    }
+    .cancellable(id: CancelID.topUp, cancelInFlight: true)
   }
 
   /// Selects `day` when it was delivered: today or earlier, with a row. Its
