@@ -232,6 +232,49 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: folder.worktrees.appending(path: "1").path))
   }
 
+  /// A worker writes a commit object under the id of the start commit, with its unpushed commit
+  /// as one more parent. The workers' clone then has the start commit, so a fetch of it into the
+  /// clone downloads nothing. The history comes from the mirror, so the branch stays.
+  @Test func aPlantedCommitDoesNotHideUnpushedCommits() async throws {
+    let local = try await commit("Local", in: folder.workersClone)
+    try await git("branch", branch)
+    let main = try await repos.commit("New on main", after: repos.first)
+    try repos.push(main, to: "main")
+    let planted = GitRepos.commitObject("New on main", parents: [repos.first, local])
+    try await GitRepos.plant("commit", planted, as: main, in: folder.workersClone.appending(path: ".git"))
+
+    await #expect(throws: WorktreeManager.Problem.unknownCommits(branch)) {
+      try await manager.prepare(request(.implementer, "1"), branch: branch)
+    }
+
+    #expect(try await git("rev-parse", "refs/heads/\(branch)") == local)
+    #expect(!FileManager.default.fileExists(atPath: folder.worktrees.appending(path: "1").path))
+  }
+
+  /// pear decides nothing without the history of GitHub. The next tick tries again.
+  @Test func aFailedFetchIntoTheMirrorLeavesTheBranchAlone() async throws {
+    let local = try await commit("Local", in: folder.workersClone)
+    try await git("branch", branch)
+    let manager = WorktreeManager(
+      folder: folder,
+      runner: CommandRunner { [mirror = folder.mirror.path] command in
+        if command.arguments.contains("--git-dir=\(mirror)"), command.arguments.contains("fetch") {
+          return CommandResult(exitCode: 128, errorOutput: Data("Could not reach GitHub.".utf8))
+        }
+        return try await CommandRunner.local.run(command)
+      }
+    )
+
+    await #expect(
+      throws: WorktreeManager.Problem.notInTheMirror(repos.first, reason: "Could not reach GitHub.")
+    ) {
+      try await manager.prepare(request(.implementer, "1"), branch: branch)
+    }
+
+    #expect(try await git("rev-parse", "refs/heads/\(branch)") == local)
+    #expect(!FileManager.default.fileExists(atPath: folder.worktrees.appending(path: "1").path))
+  }
+
   @Test func startsFromACommitOfMainThatTheCloneDoesNotHave() async throws {
     let main = try await repos.commit("New on main", after: repos.first)
     try repos.push(main, to: "main")
@@ -253,8 +296,8 @@ import Testing
   }
 
   @Test func reviewWorktreeIsDetachedAtTheHead() async throws {
-    let first = try await git("rev-parse", "HEAD")
-    let second = try await commit("Second", in: folder.workersClone)
+    let first = repos.first
+    let second = repos.work
 
     let worktree = try await manager.prepare(review(first), branch: branch)
     #expect(worktree == folder.worktrees.appending(path: "review-100"))
@@ -265,9 +308,72 @@ import Testing
     #expect(try await git("branch", "--show-current", in: worktree) == "")
   }
 
+  /// No worker can write in the mirror, so each file and each object that the critic reads came
+  /// from GitHub. Nothing of the review is in the workers' clone.
+  @Test func aReviewWorktreeBelongsToTheMirror() async throws {
+    let worktree = try await manager.prepare(review(repos.work), branch: branch)
+
+    #expect(
+      try await git("rev-parse", "--path-format=absolute", "--git-common-dir", in: worktree)
+        == folder.mirror.path
+    )
+    #expect(try await git("worktree", "list", "--porcelain").contains(worktree.path) == false)
+    #expect(try await git("cat-file", "-t", repos.work, in: folder.mirror) == "commit")
+    let clone = try await CommandRunner.local.run(
+      Command("git", ["-C", folder.workersClone.path, "cat-file", "-e", repos.work])
+    )
+    #expect(clone.exitCode != 0)
+  }
+
+  @Test func aPlantedObjectDoesNotReachTheReviewWorktree() async throws {
+    let head = try await repos.commit(writing: ["notes.txt": "from GitHub"], onto: "main")
+    let blob = try await git("rev-parse", "\(head):notes.txt", in: repos.remote)
+    let clone = folder.workersClone.appending(path: ".git")
+    try await GitRepos.plant("blob", "false content", as: blob, in: clone)
+
+    let worktree = try await manager.prepare(review(head), branch: branch)
+
+    let file = worktree.appending(path: "notes.txt")
+    #expect(try String(contentsOf: file, encoding: .utf8) == "from GitHub")
+  }
+
+  /// pear made it in the workers' clone before the mirror. A worker can change its objects, so
+  /// no critic reads it.
+  @Test func leavesAReviewWorktreeOfTheWorkersCloneAlone() async throws {
+    let old = folder.worktrees.appending(path: "review-100")
+    try await git("worktree", "add", "--quiet", "--detach", old.path, repos.first)
+
+    await #expect(throws: WorktreeManager.Problem.notAReviewWorktree(old.path)) {
+      try await manager.prepare(review(repos.work), branch: branch)
+    }
+
+    #expect(try await git("rev-parse", "HEAD", in: old) == repos.first)
+    #expect(
+      WorktreeManager.statusLines(folder: folder) == [
+        "Left alone: the worktree review-100 belongs to the workers' clone, from before pear's "
+          + "mirror. pear starts no critic in it, and never removes or moves it."
+      ]
+    )
+  }
+
+  /// The first tick makes the mirror from GitHub. It makes it once, and changes nothing in the
+  /// main clone or in the workers' clone.
+  @Test func makesTheMirrorWhenItIsMissing() async throws {
+    let other = PearFolder(home: home.url.appending(path: "other"))
+    let manager = WorktreeManager(folder: other, runner: .local)
+
+    #expect(try await manager.makeMirror(from: repos.remote.path))
+    #expect(try await !manager.makeMirror(from: "/nowhere"))
+
+    let main = try await git("rev-parse", "refs/heads/main", in: repos.remote)
+    #expect(try await git("rev-parse", "refs/heads/main", in: other.mirror) == main)
+    #expect(try await git("rev-parse", "--is-bare-repository", in: other.mirror) == "true")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: other.root.path) == ["state"])
+  }
+
   @Test func leavesADirtyReviewWorktreeAlone() async throws {
-    let first = try await git("rev-parse", "HEAD")
-    let second = try await commit("Second", in: folder.workersClone)
+    let first = repos.first
+    let second = repos.work
     let worktree = try await manager.prepare(review(first), branch: branch)
     let file = worktree.appending(path: "notes.txt")
     try Data("notes".utf8).write(to: file)
@@ -281,7 +387,7 @@ import Testing
   }
 
   @Test func leavesACommitInAReviewWorktreeAlone() async throws {
-    let first = try await git("rev-parse", "HEAD")
+    let first = repos.first
     let worktree = try await manager.prepare(review(first), branch: branch)
     let head = try await commit("Only here", in: worktree)
 
@@ -293,11 +399,11 @@ import Testing
   }
 
   @Test func leavesAnIgnoredFileInAReviewWorktreeAlone() async throws {
-    let first = try await git("rev-parse", "HEAD")
-    try Data("theirs".utf8).write(to: folder.workersClone.appending(path: "notes.txt"))
-    try await git("add", "notes.txt")
-    let second = try await commit("Add notes", in: folder.workersClone)
-    try Data("notes.txt\n".utf8).write(to: folder.workersClone.appending(path: ".git/info/exclude"))
+    let first = repos.first
+    let second = try await repos.commit(writing: ["notes.txt": "theirs"], onto: "main")
+    let info = folder.mirror.appending(path: "info")
+    try FileManager.default.createDirectory(at: info, withIntermediateDirectories: true)
+    try Data("notes.txt\n".utf8).write(to: info.appending(path: "exclude"))
     let worktree = try await manager.prepare(review(first), branch: branch)
     let file = worktree.appending(path: "notes.txt")
     try Data("mine".utf8).write(to: file)
@@ -368,7 +474,7 @@ import Testing
     let path = folder.worktrees.appending(path: "review-100")
     try await GitRepos.git(["init", "--quiet", path.path])
 
-    await #expect(throws: WorktreeManager.Problem.notAWorktree(path.path)) {
+    await #expect(throws: WorktreeManager.Problem.notAReviewWorktree(path.path)) {
       try await manager.prepare(review("aaa"), branch: branch)
     }
   }

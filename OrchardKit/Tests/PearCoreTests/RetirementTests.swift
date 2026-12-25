@@ -38,6 +38,8 @@ fileprivate extension HomeTemplate {
   private let mergedHead = Locked("")
   /// Each `gh` command that starts with this text fails.
   private let fails = Locked<String?>(nil)
+  /// Each fetch into the mirror fails.
+  private let mirrorFetchFails = Locked(false)
 
   init() async throws {
     home = try TemporaryFolder()
@@ -51,8 +53,12 @@ fileprivate extension HomeTemplate {
   }
 
   private var runner: CommandRunner {
-    CommandRunner { [ghCalls, mergedHead, fails] command in
+    CommandRunner { [ghCalls, mergedHead, fails, mirrorFetchFails, mirror = folder.mirror.path] command in
       switch command.executable {
+      case "git"
+      where mirrorFetchFails.withLock({ $0 }) && command.arguments.contains("--git-dir=\(mirror)")
+        && command.arguments.contains("fetch"):
+        return CommandResult(exitCode: 128, errorOutput: Data("Could not reach GitHub.".utf8))
       case "git": return try await CommandRunner.local.run(command)
       case "tmutil": return CommandResult()
       default:
@@ -236,6 +242,99 @@ fileprivate extension HomeTemplate {
       kept == [
         "Kept: the worktree 1 of closed work. \(work.path) has commits that are not in the "
           + "merged PR, so pear leaves it alone."
+      ]
+    )
+  }
+
+  /// A worker writes a commit object under the id of the merged head, with its unpushed commit as
+  /// one more parent. The history comes from the mirror, so the worktree stays.
+  @Test func aPlantedCommitDoesNotRetireAWorktree() async throws {
+    let work = try await mergedTicket()
+    let pushed = mergedHead.withLock { $0 }
+    try await git("commit", "--quiet", "--allow-empty", "-m", "Not pushed", in: work)
+    let unpushed = try await git("rev-parse", "HEAD", in: work)
+    let merged = try await repos.commit("Merged", after: pushed)
+    mergedHead.withLock { $0 = merged }
+    let planted = GitRepos.commitObject("Merged", parents: [pushed, unpushed])
+    try await GitRepos.plant("commit", planted, as: merged, in: folder.workersClone.appending(path: ".git"))
+
+    try await retire()
+
+    #expect(try await git("rev-parse", "HEAD", in: work) == unpushed)
+    #expect(
+      kept == [
+        "Kept: the worktree 1 of closed work. \(work.path) has commits that are not in the "
+          + "merged PR, so pear leaves it alone."
+      ]
+    )
+  }
+
+  @Test func aFailedFetchIntoTheMirrorKeepsTheWorktree() async throws {
+    let work = try await mergedTicket()
+    try Data("notes".utf8).write(to: work.appending(path: "notes.txt"))
+    try await retire()
+    let before = kept
+    try FileManager.default.moveItem(
+      at: work.appending(path: "notes.txt"),
+      to: home.url.appending(path: "notes.txt")
+    )
+    printed.withLock { $0 = [] }
+    mirrorFetchFails.withLock { $0 = true }
+
+    try await retire()
+
+    #expect(exists(work))
+    let merged = mergedHead.withLock { $0 }
+    #expect(
+      printed.withLock { $0 } == [
+        "Failed: retire the worktree 1: pear could not fetch \(merged) from GitHub into its mirror, "
+          + "so it decides nothing: Could not reach GitHub."
+      ]
+    )
+    // As when GitHub fails: the list keeps what the last tick said.
+    #expect(kept == before)
+  }
+
+  @Test func aMissingMirrorKeepsTheReviewWorktree() async throws {
+    let (_, review) = try await mergedWork()
+    let notes = review.appending(path: "notes.txt")
+    try Data("notes".utf8).write(to: notes)
+    try await retire(open: [1])
+    let before = kept
+    #expect(before.count == 1)
+    try FileManager.default.moveItem(at: notes, to: home.url.appending(path: "notes.txt"))
+    try FileManager.default.moveItem(at: folder.mirror, to: home.url.appending(path: "moved-mirror"))
+    printed.withLock { $0 = [] }
+
+    try await retire(open: [1])
+
+    #expect(exists(review))
+    let lines = printed.withLock { $0 }
+    #expect(lines.count == 1)
+    #expect(
+      lines.first?.hasPrefix(
+        "Failed: retire the worktree review-100: pear cannot read its mirror, so it decides nothing: "
+      ) == true
+    )
+    // As when GitHub fails: the list keeps what the last tick said.
+    #expect(kept == before)
+  }
+
+  /// pear made it in the workers' clone before the mirror, and it never removes it.
+  @Test func keepsAReviewWorktreeOfTheWorkersClone() async throws {
+    try repos.push(repos.work, to: branch)
+    mergedHead.withLock { $0 = repos.work }
+    let old = folder.worktrees.appending(path: "review-100")
+    try await git("worktree", "add", "--quiet", "--detach", old.path, repos.first)
+
+    try await retire(open: [1])
+
+    #expect(exists(old))
+    #expect(try await git("worktree", "list", "--porcelain").contains(old.path))
+    #expect(
+      kept == [
+        "Kept: the worktree review-100 of closed work. \(old.path) exists, but it is not a worktree "
+          + "of pear's mirror, so pear leaves it alone."
       ]
     )
   }
