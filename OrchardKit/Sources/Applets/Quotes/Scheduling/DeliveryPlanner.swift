@@ -48,7 +48,9 @@ enum DeliveryPlanner {
   }
 
   /// The delivery at `time` on the day of `date`.
-  private static func delivery(on date: Date, at time: DeliveryTime, in calendar: Calendar) -> PlannedDelivery? {
+  private static func delivery(on date: Date, at time: DeliveryTime, in calendar: Calendar)
+    -> PlannedDelivery?
+  {
     var components = calendar.dateComponents([.era, .year, .month, .day], from: date)
     components.hour = time.hour
     components.minute = time.minute

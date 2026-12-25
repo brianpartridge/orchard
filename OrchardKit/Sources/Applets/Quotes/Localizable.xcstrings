@@ -1,8 +1,14 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ — %@" : {
+      "comment" : "Quotes: the text of the morning notification. The first value is the quote, the second its author."
+    },
     "History" : {
       "comment" : "Quotes: the tab and the title of the list of past quotes."
+    },
+    "Quote of the day" : {
+      "comment" : "Quotes: the title of the morning notification."
     },
     "Quotes" : {
       "comment" : "The name of the Quotes applet, on its tile."
