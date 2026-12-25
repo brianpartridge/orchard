@@ -2,7 +2,7 @@
 
 Quote of the Day: one quote each day, delivered as a local notification each morning, with a history of past quotes. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#quote-of-the-day-quotes).
 
-So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), its links, its database, its list of quotes, the choice of the quote for a date and the scheduler of the 14-day window. What runs the scheduler, the background refresh and the screens come in later tickets of epic #7.
+So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), its links, its database, its list of quotes, the choice of the quote for a date, the scheduler of the 14-day window, and what keeps the window full, also from the background refresh. The screens come in later tickets of epic #7.
 
 | | |
 | --- | --- |
@@ -11,7 +11,7 @@ So far it has the tile, the capabilities, a root with three empty tabs (Today, H
 | Platforms | iPhone, iPad and Mac |
 | Capabilities | `.localNotifications(budget: 14)`, `.backgroundRefresh(task: "refresh")` |
 | Notification budget | 14, the rolling window of the next 14 daily quotes |
-| Background tasks | `refresh`, with the id `net.brianpartridge.orchard.quotes.refresh`. `App/Info.plist` lists it, with the background mode `fetch`. It does nothing yet. |
+| Background tasks | `refresh`, with the id `net.brianpartridge.orchard.quotes.refresh`. `App/Info.plist` lists it, with the background mode `fetch`. It fills the window. |
 | iCloud sync | No |
 
 ## Routes
@@ -64,6 +64,20 @@ The code is in `Scheduling/`.
 - **The window.** `DeliveryPlanner.window(at:time:calendar:timeZone:)` is pure. It gives the next 14 deliveries: from today when today's time is still ahead, otherwise from tomorrow. Each has its day, the moment it is due (`scheduledAt`), and the trigger's date components: year, month, day, hour and minute, with no time zone, so the trigger follows the device. The local time stays the same across a daylight-saving change. A time that the change skips moves forward by the gap, such as 02:30 to 03:30. A time that happens twice fires the first time.
 - **The scheduler.** `DeliveryScheduler.fillWindow()` brings the pending notifications in line with the settings, and is safe to run any number of times. Off cancels every pending `daily.` notification of Quotes, and nothing else. On cancels the days that left the window first, so the budget of 14 is never passed. Then, for each day, it saves the day's `deliveries` row, and then schedules its notification. A pending notification that is already right is left as it is. It schedules nothing when the database is not open, or for a day with no quote. A row whose day leaves the window stays. When a later time or a move west brings back a day whose notification the system still shows as delivered, that day keeps its row and gets no second notification. If the user cleared the delivered notification, the day can get a second one. A day whose notification was only cancelled, by Off or by an earlier time, is scheduled again.
 - **Each notification** has the id `daily.<date>`, which the client turns into `quotes.daily.2026-12-11`. Its title is "Quote of the day", its text is the quote and its author, and its link is `orchard://quotes/day/<date>`, printed from `QuotesRoute`, so a tap opens its day.
+
+### When the window fills
+
+Notifications keep the text they had when they were scheduled, so Quotes tops up the window at each of these moments:
+
+| Moment | What sends it |
+| --- | --- |
+| Quotes opens | The root view's `task`, which `RootFeature` gets as `.view(.task)` |
+| Orchard comes back to the foreground with Quotes open | The root view sends each `scenePhase` change. Only `.active` tops up. |
+| The time zone changes | `TimeZoneChangesClient` (`Clients/`) gives the system's notices as an `AsyncStream` while the root is on screen. `\.timeZone` updates by itself, so the top-up plans in the new zone. |
+| The delivery settings change | `RootFeature.Action.deliverySettingsChanged`. Quotes' Settings screen (#55) will trigger it after it saves `settings.v1`. |
+| The background refresh | `QuotesApplet.refresh(task: "refresh")`. The shell runs it in Quotes' scope with no session, so it works while Orchard is not open. It changes only Quotes' notifications, rows and shuffle. |
+
+In the root, a new top-up cancels the one before. `DeliveryScheduler.fillWindow()` also runs one call at a time in the process, through `TopUpTurn`, so a top-up of the screen and the background refresh at once give one window. A call that was cancelled while it waited does nothing. When a top-up fails, Quotes logs it, and the next moment tries again.
 
 ## Data kept
 
