@@ -95,9 +95,8 @@ enum DeliveryScheduler {
       // write runs on the database's own queue.
       return try await withEscapedDependencies { dependencies in
         try await database.write { db in
-          if let existing = try Delivery.where({ $0.date.eq(date) }).fetchOne(db), existing.scheduledAt <= now {
-            return nil
-          }
+          let existing = try Delivery.where { $0.date.eq(date) }.fetchOne(db)
+          if let existing, existing.scheduledAt <= now { return nil }
           return try dependencies.yield {
             try Delivery.save(date: date, scheduledAt: planned.scheduledAt, in: db) {
               guard let id = try QuoteSelection.quoteID(for: planned.day) else { throw NoQuote() }
