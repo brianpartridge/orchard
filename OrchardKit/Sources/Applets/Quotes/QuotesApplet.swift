@@ -42,8 +42,8 @@ public enum QuotesApplet: Applet {
   }
 
   /// The background refresh tops up the window, so the notifications go on
-  /// while Orchard is not open. It needs no session, and it touches only
-  /// Quotes' own notifications, rows and settings.
+  /// while Orchard is not open. It needs no session, and it changes only
+  /// Quotes' own notifications, rows and shuffle.
   public static func refresh(task: String) async throws {
     guard task == refreshTask else {
       @Dependency(\.appletLogger) var logger
