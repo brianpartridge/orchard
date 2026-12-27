@@ -2,7 +2,22 @@
 
 Quote of the Day: one quote each day, delivered as a local notification each morning, with a history of past quotes. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#quote-of-the-day-quotes).
 
-So far it has the tile, the capabilities, a root with three empty tabs (Today, History and Settings), its links, its database, its list of quotes, the choice of the quote for a date, the scheduler of the 14-day window, and what keeps the window full, also from the background refresh. The screens come in later tickets of epic #7.
+So far it has the tile, the capabilities, the Today screen, its links, its database, its list of quotes, the choice of the quote for a date, the scheduler of the 14-day window, and what keeps the window full, also from the background refresh. History and Settings open from Today's toolbar, and are empty until their screens come in later tickets of epic #7.
+
+## Screens
+
+Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gearshape`) are buttons in its toolbar, not tabs, as in the approved wireframes. `RootFeature.State.destination` is the screen over Today, or `nil` for Today.
+
+### Today
+
+`Today/TodayFeature.swift` and `TodayView.swift`. It shows the quote of today, or of a past day that a link opened:
+
+- The quote, its author and its work, with Favourite and Share. Share sends the quote in quotation marks, a dash and the author. Favourite saves `isFavorite` on the day's row at once.
+- A past day has its date as the title. Today has the title "Today".
+- When the morning quote is off, a note under the quote says so, with a link to Settings. The quote shows either way.
+- When today has no row yet, such as when the morning quote is off, Today makes it, with the day's quote and its delivery time. A past day never gets a row here, because a link opens only a day that has one.
+- Today loads again at each midnight in the time zone of the device, and when Orchard comes back to the foreground. The midnight times come from `\.continuousClock`, so tests move the day with a test clock.
+- A link to today follows today, so Today moves on at midnight. A link to a past day stays on that day until another link, such as `orchard://quotes`, goes back to today.
 
 | | |
 | --- | --- |
@@ -18,10 +33,10 @@ So far it has the tile, the capabilities, a root with three empty tabs (Today, H
 
 | Link | Route | Opens |
 | --- | --- | --- |
-| `orchard://quotes` | `QuotesRoute.root` | The Today tab, on today |
-| `orchard://quotes/day/2026-12-11` | `QuotesRoute.day(QuoteDay)` | The Today tab, on that day |
-| `orchard://quotes/history` | `QuotesRoute.history` | The History tab |
-| `orchard://quotes/settings` | `QuotesRoute.settings` | The Settings tab |
+| `orchard://quotes` | `QuotesRoute.root` | Today, on today |
+| `orchard://quotes/day/2026-12-11` | `QuotesRoute.day(QuoteDay)` | Today, on that day |
+| `orchard://quotes/history` | `QuotesRoute.history` | History, over Today |
+| `orchard://quotes/settings` | `QuotesRoute.settings` | Settings, over Today |
 
 Any other path is not recognised, so the shell shows the "Link not recognised" banner. So is a day that does not exist, such as `day/2026-02-30`, or a day in another form, such as `day/2026-2-3`.
 
@@ -106,7 +121,7 @@ There is no `deletedAt`, `createdAt` or `updatedAt`. The user never adds or dele
 
 ### When the database opens
 
-Quotes opens the file in `prepareDependencies(_:)`, the first time something opens Quotes in a process, and runs the migrations there. First it checks a file that exists with a read-only connection. It leaves the file as it is, and shows "Your quotes are safe" in place of the tabs, when:
+Quotes opens the file in `prepareDependencies(_:)`, the first time something opens Quotes in a process, and runs the migrations there. First it checks a file that exists with a read-only connection. It leaves the file as it is, and shows "Your quotes are safe" in place of the screens, when:
 
 - the file is not a database, or SQLite's `quick_check` finds damage;
 - the file has a migration that this build does not know, such as one from a PR build that never merged;

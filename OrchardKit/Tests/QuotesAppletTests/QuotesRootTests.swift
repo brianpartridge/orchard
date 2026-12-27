@@ -13,29 +13,55 @@ struct QuotesRootTests {
       RootFeature()
     }
 
-    #expect(store.state.tab == .today)
+    #expect(store.state.destination == nil)
     await store.send(.open(.root))
   }
 
   @Test
   func theRootLinkShowsToday() async {
-    let store = TestStore(initialState: RootFeature.State(databaseStatus: .open, tab: .settings)) {
+    let store = TestStore(initialState: RootFeature.State(databaseStatus: .open, destination: .settings)) {
       RootFeature()
     }
 
     await store.send(.open(.root)) {
-      $0.tab = .today
+      $0.destination = nil
     }
   }
 
   @Test
-  func selectingATabShowsIt() async {
+  func theHistoryButtonOpensHistory() async {
     let store = TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
       RootFeature()
     }
 
-    await store.send(.view(.tabSelected(.history))) {
-      $0.tab = .history
+    await store.send(.view(.historyButtonTapped)) {
+      $0.destination = .history
+    }
+    await store.send(.view(.destinationChanged(nil))) {
+      $0.destination = nil
+    }
+  }
+
+  @Test
+  func theSettingsButtonOpensSettings() async {
+    let store = TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
+      RootFeature()
+    }
+
+    await store.send(.view(.settingsButtonTapped)) {
+      $0.destination = .settings
+    }
+  }
+
+  @Test
+  func theLinkOnTodayOpensSettings() async {
+    let store = TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
+      RootFeature()
+    }
+
+    await store.send(.today(.view(.settingsLinkTapped)))
+    await store.receive(\.today.delegate.settingsLinkTapped) {
+      $0.destination = .settings
     }
   }
 
@@ -58,7 +84,7 @@ struct QuotesRootTests {
   }
 
   @Test(arguments: ["history", "settings"])
-  func theSessionOpensATabLink(path: String) {
+  func theSessionOpensAScreenLink(path: String) {
     let session = QuotesApplet.makeSession()
 
     #expect(session.open(URLRequestData(path: path)))

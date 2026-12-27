@@ -6,11 +6,12 @@ import SQLiteData
 import SwiftUI
 import os
 
-/// The three tabs of Quotes, and what each link does. Each tab is empty until
-/// its screen comes.
+/// Quotes' screens, and what each link does. Today is the first screen.
+/// History and Settings open from its toolbar, and are empty until their
+/// screens come.
 @Reducer struct RootFeature {
-  enum Tab: Equatable, Sendable {
-    case today
+  /// A screen that opens over Today.
+  enum Destination: Hashable, Sendable {
     case history
     case settings
   }
@@ -18,9 +19,9 @@ import os
   @ObservableState struct State: Equatable {
     /// Whether Quotes' database opened. When it did not, the screen says that the data is safe.
     var databaseStatus: QuotesDatabaseStatus
-    var tab: Tab = .today
-    /// The day that Today shows, from a day link. `nil` is today.
-    var day: QuoteDay?
+    /// The screen over Today. `nil` shows Today.
+    var destination: Destination?
+    var today = TodayFeature.State()
   }
 
   enum Action: ViewAction {
@@ -33,14 +34,18 @@ import os
     /// The user changed whether the morning quote comes, or its time. Quotes'
     /// Settings screen (#55) will trigger it after it saves `settings.v1`.
     case deliverySettingsChanged
+    case today(TodayFeature.Action)
     case view(View)
 
     @CasePathable
     enum View {
+      /// The navigation changed the screen over Today, such as with Back.
+      case destinationChanged(Destination?)
+      case historyButtonTapped
+      case scenePhaseChanged(ScenePhase)
+      case settingsButtonTapped
       /// The root appeared. Its work ends when the root goes away.
       case task
-      case scenePhaseChanged(ScenePhase)
-      case tabSelected(Tab)
     }
   }
 
@@ -60,36 +65,62 @@ import os
   @Dependency(\.timeZoneChanges) var timeZoneChanges
 
   var body: some Reducer<State, Action> {
+    Scope(\.today, action: \.today) {
+      TodayFeature()
+    }
     Reduce { state, action in
       switch action {
       case .open(.root):
-        state.tab = .today
-        state.day = nil
-        return .cancel(id: CancelID.dayLink)
+        state.destination = nil
+        return .merge(.cancel(id: CancelID.dayLink), show(nil, in: &state))
 
       case .open(.day(let day)):
         // Today shows today until the day is known to have a quote.
-        state.tab = .today
-        state.day = nil
+        state.destination = nil
+        let today = show(nil, in: &state)
         // The screen says that the data is safe, and nothing touches the file.
         // An older look-up still stops.
-        guard state.databaseStatus == .open else { return .cancel(id: CancelID.dayLink) }
-        return open(day).cancellable(id: CancelID.dayLink, cancelInFlight: true)
+        guard state.databaseStatus == .open else { return .merge(.cancel(id: CancelID.dayLink), today) }
+        return .merge(today, open(day).cancellable(id: CancelID.dayLink, cancelInFlight: true))
 
       case .open(.history):
-        state.tab = .history
+        state.destination = .history
         return .cancel(id: CancelID.dayLink)
 
       case .open(.settings):
-        state.tab = .settings
+        state.destination = .settings
         return .cancel(id: CancelID.dayLink)
 
       case .dayOpened(let day):
-        state.day = day
-        return .none
+        // A link to today follows today, so Today moves on at midnight.
+        return show(day == QuoteDay(now, in: timeZone) ? nil : day, in: &state)
 
       case .timeZoneChanged, .deliverySettingsChanged:
         return topUp()
+
+      case .today(.delegate(.settingsLinkTapped)):
+        state.destination = .settings
+        return .none
+
+      case .today:
+        return .none
+
+      case .view(.destinationChanged(let destination)):
+        state.destination = destination
+        return .none
+
+      case .view(.historyButtonTapped):
+        state.destination = .history
+        return .none
+
+      case .view(.scenePhaseChanged(let phase)):
+        // Orchard came back to the foreground with Quotes open.
+        guard phase == .active else { return .none }
+        return topUp()
+
+      case .view(.settingsButtonTapped):
+        state.destination = .settings
+        return .none
 
       case .view(.task):
         return .merge(
@@ -100,17 +131,16 @@ import os
             }
           }
         )
-
-      case .view(.scenePhaseChanged(let phase)):
-        // Orchard came back to the foreground with Quotes open.
-        guard phase == .active else { return .none }
-        return topUp()
-
-      case .view(.tabSelected(let tab)):
-        state.tab = tab
-        return .none
       }
     }
+  }
+
+  /// Today shows `day`, or today for `nil`. The day changes at once, so a
+  /// later link always sees it. Today then loads the day it has at that time.
+  private func show(_ day: QuoteDay?, in state: inout State) -> Effect<Action> {
+    guard state.today.linkedDay != day else { return .none }
+    state.today.linkedDay = day
+    return .send(.today(.linkedDayChanged))
   }
 
   /// Fills the window of the next 14 notifications. A newer top-up cancels

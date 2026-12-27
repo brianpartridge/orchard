@@ -1,0 +1,308 @@
+import ComposableArchitecture
+import Foundation
+import Platform
+import SQLiteData
+import Testing
+
+@testable import QuotesApplet
+
+@MainActor
+@Suite
+struct TodayTests {
+  let newYork = TimeZone(identifier: "America/New_York")!
+  let database: DatabaseQueue
+  let suite = quotesKeyValueStore()
+  let clock = TestClock()
+  let uuid = UUIDGenerator.incrementing
+  /// 23:00 on 11 December in New York.
+  let lateEvening: Date
+
+  let persuasion = Quote(
+    id: "austen-persuasion-01",
+    text: "We none of us expect to be in smooth water all our days.",
+    author: "Jane Austen",
+    work: "Persuasion",
+    year: 1817,
+    source: "https://www.gutenberg.org/ebooks/105.html.images"
+  )
+  let copperfield = Quote(
+    id: "dickens-copperfield-01",
+    text: "Procrastination is the thief of time.",
+    author: "Charles Dickens",
+    work: "David Copperfield",
+    year: 1850,
+    source: "https://www.gutenberg.org/ebooks/766"
+  )
+
+  init() throws {
+    database = try migratedDatabase()
+    lateEvening = try .utc("2026-12-12T04:00:00.000")
+  }
+
+  func makeStore(
+    _ state: TodayFeature.State = TodayFeature.State(),
+    at now: Date? = nil
+  ) -> TestStoreOf<TodayFeature> {
+    TestStore(initialState: state) {
+      TodayFeature()
+    } withDependencies: {
+      $0.defaultDatabase = database
+      $0.keyValueStore = suite
+      $0.continuousClock = clock
+      $0.date.now = now ?? lateEvening
+      $0.calendar = Calendar(identifier: .gregorian)
+      $0.timeZone = newYork
+      $0.uuid = uuid
+      $0.quoteProvider.quotes = { [persuasion, copperfield] in [persuasion, copperfield] }
+      $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededGenerator(seed: 0))
+    }
+  }
+
+  func rows() throws -> [Delivery] {
+    try database.read { try Delivery.order(by: \.date).fetchAll($0) }
+  }
+
+  func day(_ text: String) -> QuoteDay {
+    QuoteDay(text)!
+  }
+
+  /// The quote that the seeded shuffle gives `day` when its first round
+  /// starts on 11 December. It uses a suite of its own, so the store's
+  /// suite still has no shuffle.
+  func quote(of day: String) throws -> Quote {
+    let id = try withDependencies {
+      $0.keyValueStore = quotesKeyValueStore()
+      $0.date.now = lateEvening
+      $0.timeZone = newYork
+      $0.quoteProvider.quotes = { [persuasion, copperfield] in [persuasion, copperfield] }
+      $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededGenerator(seed: 0))
+    } operation: {
+      try QuoteSelection.quoteID(for: self.day(day))
+    }
+    return try #require([persuasion, copperfield].first { $0.id == id })
+  }
+
+  @Test
+  func showsTheQuoteForToday() async throws {
+    let store = makeStore()
+
+    let task = await store.send(.view(.task))
+    let quote = try quote(of: "2026-12-11")
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: quote, isFavorite: false)
+      )
+    }
+    await task.cancel()
+
+    // The morning quote is off, so Today made the day's row, with that day's 08:00.
+    #expect(
+      try rows() == [
+        Delivery(
+          id: UUID(0),
+          date: "2026-12-11",
+          quoteID: quote.id,
+          scheduledAt: try .utc("2026-12-11T13:00:00.000")
+        )
+      ]
+    )
+  }
+
+  @Test
+  func todayUsesTheRowOfTheScheduler() async throws {
+    try suite.set(DeliverySettings(isOn: true), forKey: DeliverySettings.key)
+    let row = Delivery(
+      id: UUID(7),
+      date: "2026-12-11",
+      quoteID: copperfield.id,
+      scheduledAt: try .utc("2026-12-11T13:00:00.000"),
+      isFavorite: true
+    )
+    try await database.write { db in try Delivery.insert { row }.execute(db) }
+    let store = makeStore()
+
+    await store.send(.linkedDayChanged)
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: true,
+        isMorningQuoteOn: true,
+        entry: TodayFeature.Entry(deliveryID: UUID(7), quote: self.copperfield, isFavorite: true)
+      )
+    }
+
+    #expect(try rows() == [row])
+  }
+
+  @Test
+  func favouriteSaves() async throws {
+    let store = makeStore()
+    await store.send(.linkedDayChanged)
+    let quote = try quote(of: "2026-12-11")
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: quote, isFavorite: false)
+      )
+    }
+
+    await store.send(.view(.favoriteButtonTapped)) {
+      $0.page?.entry?.isFavorite = true
+    }
+    await store.finish()
+    #expect(try rows().map(\.isFavorite) == [true])
+
+    // After a relaunch, Today reads the favourite from the row.
+    let relaunched = makeStore()
+    await relaunched.send(.linkedDayChanged)
+    await relaunched.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: quote, isFavorite: true)
+      )
+    }
+
+    await relaunched.send(.view(.favoriteButtonTapped)) {
+      $0.page?.entry?.isFavorite = false
+    }
+    await relaunched.finish()
+    #expect(try rows().map(\.isFavorite) == [false])
+  }
+
+  @Test
+  func shareSendsTheQuoteAndItsAuthor() {
+    let entry = TodayFeature.Entry(deliveryID: UUID(0), quote: persuasion, isFavorite: false)
+
+    #expect(entry.shareText == "“We none of us expect to be in smooth water all our days.” — Jane Austen")
+  }
+
+  @Test
+  func theNextDayShowsTheNextQuote() async throws {
+    let store = makeStore()
+    let task = await store.send(.view(.task))
+    let first = try quote(of: "2026-12-11")
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: first, isFavorite: false)
+      )
+    }
+
+    // Midnight in New York is one hour later.
+    store.dependencies.date.now = try .utc("2026-12-12T05:00:00.000")
+    await clock.advance(by: .seconds(3_599))
+    await clock.advance(by: .seconds(1))
+    await store.receive(\.dayEnded)
+    let second = try quote(of: "2026-12-12")
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-12"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
+      )
+    }
+    await task.cancel()
+
+    // No quote repeats until every quote was used.
+    #expect(first != second)
+  }
+
+  @Test
+  func theForegroundShowsTheNewDay() async throws {
+    let store = makeStore(
+      TodayFeature.State(
+        page: TodayFeature.Page(day: day("2026-12-10"), isToday: true, isMorningQuoteOn: false, entry: nil)
+      )
+    )
+
+    await store.send(.view(.scenePhaseChanged(.background)))
+    await store.send(.view(.scenePhaseChanged(.active)))
+    let quote = try quote(of: "2026-12-11")
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: quote, isFavorite: false)
+      )
+    }
+  }
+
+  @Test
+  func aLinkedPastDayShowsItsDate() async throws {
+    let past = Delivery(
+      id: UUID(9),
+      date: "2026-12-09",
+      quoteID: copperfield.id,
+      scheduledAt: try .utc("2026-12-09T13:00:00.000")
+    )
+    try await database.write { db in try Delivery.insert { past }.execute(db) }
+    let store = makeStore(TodayFeature.State(linkedDay: day("2026-12-09")))
+
+    await store.send(.linkedDayChanged)
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-09"),
+        isToday: false,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(9), quote: self.copperfield, isFavorite: false)
+      )
+    }
+
+    #expect(store.state.page?.pastDate == (try .utc("2026-12-09T00:00:00.000")))
+    // A past day gets no row of its own, and today gets none until Today shows it.
+    #expect(try rows() == [past])
+  }
+
+  @Test
+  func todayHasNoDateInTheTitle() {
+    let page = TodayFeature.Page(day: day("2026-12-11"), isToday: true, isMorningQuoteOn: true, entry: nil)
+
+    #expect(page.pastDate == nil)
+  }
+
+  @Test
+  func theSettingsLinkAsksForSettings() async {
+    let store = makeStore()
+
+    await store.send(.view(.settingsLinkTapped))
+    await store.receive(\.delegate.settingsLinkTapped)
+  }
+
+  @Test
+  func aDayWithNoQuoteSaysSo() async throws {
+    let store = TestStore(initialState: TodayFeature.State()) {
+      TodayFeature()
+    } withDependencies: {
+      $0.defaultDatabase = database
+      $0.keyValueStore = suite
+      $0.date.now = lateEvening
+      $0.calendar = Calendar(identifier: .gregorian)
+      $0.timeZone = newYork
+      $0.quoteProvider.quotes = { [] }
+      $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededGenerator(seed: 0))
+    }
+
+    await store.send(.linkedDayChanged)
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: nil
+      )
+    }
+
+    #expect(try rows().isEmpty)
+  }
+}
