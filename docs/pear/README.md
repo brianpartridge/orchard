@@ -532,7 +532,10 @@ When an implementer or a shepherd asks with `needs:brian`, `pear` opens a Remote
 
 **Trust the worktrees once.** `claude --bg` starts nothing in a folder that nobody trusted. So run `claude` in `~/Development/pear/worktrees` once and accept the prompt (#22, option 1). `pear` changes no file of Claude Code. The cost: Claude Code counts the trust of a folder for each folder below it, so your own interactive `claude` in a worktree loads that branch's `.claude/settings.json` with no prompt, and its hooks run outside the sandbox. Use `--setting-sources ""` there, or work in the main clone. The sessions of `pear` load nothing from the worktree, because they use `--setting-sources ""`. Before you trust the folder, each question gets the @-mention.
 
-**Not tested yet:** the session gets `GH_TOKEN` in its environment, in the same way as the `PEAR_*` variables, which reached the session in #21. The test of #21 had no token.
+**Not tested yet:**
+
+- The session gets `GH_TOKEN` in its environment, in the same way as the `PEAR_*` variables, which reached the session in #21. The test of #21 had no token.
+- `claude agents --json` without `--all` lists only the sessions that run now. #21 saw only `--all`, which lists each session with its state. If the list also has ended sessions, `pear` does not see a session end by itself, and treats it as live until one of the ends above.
 
 This is the command, which works from launchd with no terminal (#21):
 
