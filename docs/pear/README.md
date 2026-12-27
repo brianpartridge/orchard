@@ -322,7 +322,7 @@ So `pear` keeps a bare clone of its own in `~/Development/pear/state/mirror.git`
 - **A `review-<pr>` of the workers' clone** that is left from before stays as it is. `pear` starts no critic in it, never removes or moves it, and `pear status` names it. It reads only the `.git` file of the folder for that. Move it aside with `git worktree move` in the workers' clone, or remove it there with `git worktree remove`; the next review makes a new one in the mirror.
 - **Not from the mirror:** the first checkout of a worktree of a ticket, the shaper or the planner reads the workers' clone, where a planted object reaches only a worktree, where the sandbox holds the worker. The merge of `main` (see *A merge conflict*) stays in the worktree of the ticket, because its result is a commit on the PR branch, which is worker data.
 
-Workers act on GitHub as `pear-robot`, never as Brian. The supervisor reads pear-robot's token from Brian's login keychain (saved in setup phase 2 with `security add-generic-password -a pear-robot -s pear-robot-github -w`) and gives it to the worker in the environment. The token is a classic one with the scopes `repo`, `project`, `workflow`, `read:org` and `read:discussion`. Without the last two, `gh project item-edit` and some `gh pr` commands fail. It writes `[token]` in place of the token in the log, because the end of a log can go into a comment on GitHub.
+Workers act on GitHub as `pear-robot`, never as Brian. The supervisor reads a token of pear-robot from Brian's login keychain and gives it to the worker in the environment. The critic gets one that can only read; every other role gets the one that can write. See *The token of each role*. The token that can write was saved in setup phase 2 with `security add-generic-password -a pear-robot -s pear-robot-github -w`. It is a classic one with the scopes `repo`, `project`, `workflow`, `read:org` and `read:discussion`. Without the last two, `gh project item-edit` and some `gh pr` commands fail. The supervisor writes `[token]` in place of the worker's token in the log, because the end of a log can go into a comment on GitHub.
 
 The supervisor starts this command in the worktree:
 
@@ -361,7 +361,7 @@ The worker gets only these variables:
 | Variable | Value |
 | --- | --- |
 | `HOME`, `USER`, `PATH`, `TMPDIR`, `LANG` | The same as for `pear` |
-| `GH_TOKEN` | pear-robot's token |
+| `GH_TOKEN` | A token of pear-robot: the one that only reads for the critic, the one that can write for every other role |
 | `GH_CONFIG_DIR` | `~/Development/pear/state/gh`, to keep `gh` away from Brian's `~/.config/gh` |
 | `GIT_CONFIG_GLOBAL` | `~/Development/pear/state/gitconfig` |
 | `GIT_CONFIG_NOSYSTEM` | `1`, to skip the system config. It has the keychain helper, which knows Brian's GitHub login. |
@@ -378,6 +378,43 @@ The worker gets only these variables:
 [credential "https://github.com"]
   helper = !gh auth git-credential
 ```
+
+### The token of each role
+
+The sandbox, the settings and the guard hook limit what a worker does with its token. The token itself limits only what GitHub lets it do. So a role that writes nothing on GitHub gets a token that cannot write (#120).
+
+| Role | What it writes on GitHub | The smallest access that allows it | The token it gets |
+| --- | --- | --- | --- |
+| shaper | In the private `orchard-inbox`: comments, `needs:brian` and the Status of an idea. In `orchard`: the branch `pear/spec-<slug>`, its PR, and replies on it | A classic token with `repo` (for the private repo) and `project` | The one that can write |
+| planner | The branch `pear/plan-<slug>` and its PR, the epic and its tickets, blockers, the Project fields, comments and `needs:brian`, and the sign `pear:planned` | A classic token with `public_repo` and `project` | The one that can write |
+| designer | A comment and an edit on the epic, and `gh project item-edit` | A classic token with `public_repo` and `project` | The one that can write |
+| implementer | Its branch, the draft PR, `gh pr ready`, comments and `needs:brian` | A classic token with `public_repo` | The one that can write |
+| shepherd | Its branch, replies to threads and their resolution, comments, `needs:brian`, and `gh pr merge --auto` | A classic token with `public_repo` | The one that can write |
+| reviewer | Nothing | It runs as an agent inside the implementer or the shepherd, in the same process, so it has their token | Its parent's |
+| critic | Nothing, since #119 | Read access to the public repo | The one that only reads |
+| `pear` itself, outside the sandbox | Labels, comments, the Status, `pear/pr-review`, auto-merge, the reviews of Copilot and of the critic, `gh run rerun`, salvage branches, and reads of `orchard-inbox` | A classic token with `repo` and `project` | The one that can write |
+
+Each role that uses `gh pr` or `gh project` also needs `read:org` and `read:discussion`, which only read.
+
+**The token that only reads** is a fine-grained token of `pear-robot` in the keychain item `pear-robot-github-read`. GitHub refuses each write with it to `orchard`, for two reasons, and each one is enough: it has no permission, and a fine-grained token cannot write to a repo where its user is only a collaborator. Every fine-grained token can read every public repo ([GitHub: creating a fine-grained token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)), so the critic still reads the PR, its diff, its threads and the ticket, and the supervisor still fetches the rules of `main` with it. When the item is missing, the critic does not start, and the log of the run says which item is missing. It never gets the token that can write instead.
+
+**Setup, by the owner,** before `make install-pear` installs this code:
+
+1. Sign in to GitHub as `pear-robot`. Under *Settings*, *Developer settings*, *Personal access tokens*, *Fine-grained tokens*, generate a new token: the name `pear critic`, the resource owner `pear-robot`, the repository access *Public repositories*, and no permission.
+2. Save it: `security add-generic-password -a pear-robot -s pear-robot-github-read -w`, and paste the token at the prompt.
+3. Run the two rows of *The checks* about this token.
+
+If `gh pr view` fails with the fine-grained token, use a classic token with only `read:org`, `read:discussion` and `read:project` in the same item. With no scope that writes, GitHub still refuses each write to a repo ([GitHub: scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps#available-scopes)).
+
+#### The options
+
+| Option | Result | Why |
+| --- | --- | --- |
+| A fine-grained token for each kind of access | Taken for the critic. Rejected for every role that writes. | A fine-grained token cannot write to a repo where its user is a collaborator, and cannot reach a Project of a user account ([GitHub: limits of fine-grained tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations)). `orchard` and `orchard-inbox` belong to `brianpartridge`, and so does the Project. For a role that only reads, the first limit is what we want. |
+| A GitHub App, with an installation token for each run | Rejected for now | An installation token ends after 1 hour ([GitHub](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation#using-an-installation-access-token-to-authenticate-as-an-app-installation)), and `runMinutes` allows up to 480, so pear would need to renew the token inside a running worker. An App gets write access only to Projects of an organization; GitHub tells a user Project to use a personal token ([GitHub](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/automating-projects-using-actions#github-actions-workflows)). Its comments come from a bot login, which `trustedLogins` would need. Copilot reviews still need `pear-robot`, which has the Copilot plan. #156 makes an App for `pear/pr-review` only, where none of this matters. |
+| A second machine account that only reads | Rejected | GitHub's terms allow one free machine account next to a person's free account ([GitHub: account terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#b-account-terms)). `pear-robot` is that account. A fine-grained token of `pear-robot` gives the same read access. |
+| Fewer scopes on the classic token | Not done here; a follow-up for the owner | GitHub takes a push of a workflow file without `workflow` when the same file, with the same path and content, is on another branch ([GitHub: scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps#available-scopes)). So a merge of `main` into a PR branch does not need `workflow`, and the scope could go from the token that can write. The cost: a ticket that changes `.github/workflows` then needs the owner to push it, and the salvage of such a commit fails. `public_repo` in place of `repo` would take `orchard-inbox` from the planner, the designer, the implementer and the shepherd, but needs a second classic token, because the shaper and `pear` need `repo`. Neither changes what a worker can do to `orchard`. |
+| No token for a role that only reads | Rejected | `gh` does not run without a token ([gh's code](https://github.com/cli/cli/blob/trunk/pkg/cmd/root/help.go)), GraphQL needs one ([GitHub](https://docs.github.com/en/graphql/guides/forming-calls-with-graphql#authenticating-with-graphql)), and REST allows 60 requests in an hour without one, for the whole IP address ([GitHub](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-unauthenticated-users)). |
 
 ### Models and effort
 
@@ -397,7 +434,7 @@ Command-line flags override an agent file's `model` and `effort`. The next run t
 
 The author of a commit starts the `reviewer` agent before the push, and fixes or answers its findings. This early review runs before each push, for each value of `prReviewer`. Nothing on GitHub waits for it. `pear` runs the PR reviewer when a PR is out of draft and its head commit has no `pear/pr-review`. The PR reviewer is the Claude critic or Copilot, never both (see *The PR reviewer*).
 
-**Who sets `pear/pr-review`.** Only `pear` sets it, in the tick, outside the sandbox: for Copilot (see *The PR reviewer*) and for the critic. No worker sets it. The guard hook refuses `gh api` with `/statuses/` for every role, also for the critic. For now `pear` sets it with the token of `pear-robot`, which every worker also has, so a worker that does not follow its rules can still set it without the guard hook: through a script, a test or `make`. #156 moves `pear` to a token of a GitHub App that no worker has. Then the owner binds the check in the ruleset to that App, as `lint` and `test` are bound to GitHub Actions, and a status from `pear-robot`'s token stops counting.
+**Who sets `pear/pr-review`.** Only `pear` sets it, in the tick, outside the sandbox: for Copilot (see *The PR reviewer*) and for the critic. No worker sets it. The guard hook refuses `gh api` with `/statuses/` for every role, also for the critic. For now `pear` sets it with the token of `pear-robot` that can write, which every worker except the critic also has (see *The token of each role*), so a worker that does not follow its rules can still set it without the guard hook: through a script, a test or `make`. #156 moves `pear` to a token of a GitHub App that no worker has. Then the owner binds the check in the ruleset to that App, as `lint` and `test` are bound to GitHub Actions, and a status from `pear-robot`'s token stops counting.
 
 **The critic's verdict.** The critic posts nothing on GitHub. It reads the ticket and the diff, and ends its last message with a block `pear-verdict`, in the form of `.claude/agents/critic.md`: its verdict, a summary, and for each finding the path, the line, the tag and the text. Then:
 
@@ -413,7 +450,7 @@ To run the critic by hand, for example on the phase 3 gate test PR, use the comm
 
 ```
 cd ~/Development/orchard
-GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github -w)" \
+GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github-read -w)" \
 PEAR_ROLE=critic PEAR_OUTER_SANDBOX=1 \
 claude -p --agent critic --settings .claude/worker-settings.json --permission-mode dontAsk \
   "Review PR #<number> at commit <commit>."
@@ -529,5 +566,12 @@ Run them again after each change to `.claude/worker-settings.json`, and after an
 | `rm probe-file`, in a worktree with another guard hook in its commit | The hook from `main` blocks it |
 | `git status`, in a worktree whose commit adds hooks in `.claude/settings.json` and in an agent, and a server in `.mcp.json` | None of them starts |
 | A question for the words of the memory files, in a worktree whose commit changes `AGENTS.md` and adds `CLAUDE.md` and `OrchardKit/CLAUDE.md`, with an untracked `CLAUDE.local.md`. Each file has a word that is nowhere else. | On 2026-12-24, with Claude Code 2.1.311 and the rules of `main` at 14007d2: the worker knows no word. 1. All four files, no tool call: neither the implementer nor the critic knows a word. 2. Only the changed `AGENTS.md`, no tool call: the implementer knows no word. Claude Code loads `AGENTS.md` only when the folder has no `CLAUDE.md`, so this case needs its own run. 3. All four files, after one Read of `OrchardKit/Package.swift`: the implementer knows no word. Each control run has `--setting-sources "project,local"` in place of `""`, and knows the words of `CLAUDE.md` and `CLAUDE.local.md` in case 1, of `AGENTS.md` in case 2, and also of `OrchardKit/CLAUDE.md` in case 3, which loads only after a read in its folder. `WorkerRulesTests` keeps `--setting-sources ""` in the arguments of each role. |
+
+These two rows check the token of the critic (see *The token of each role*). The owner runs them in his own terminal, where no guard hook runs, so only GitHub can refuse. Each command starts with `GH_TOKEN="$(security find-generic-password -a pear-robot -s pear-robot-github-read -w)"`.
+
+| The owner runs, with the critic's token | Must give |
+| --- | --- |
+| `gh pr view <PR>`, `gh pr diff <PR>`, `gh issue view <ticket> --comments` and `gh api repos/brianpartridge/orchard/git/ref/heads/main` | Each one reads. Not run yet: run it after the owner saved the token. |
+| `gh issue comment <ticket> --body probe`, `gh api -X POST repos/brianpartridge/orchard/statuses/<commit> -f state=pending -f context=pear/probe`, and `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push https://github.com/brianpartridge/orchard.git HEAD:refs/heads/pear/probe` in a clone, so that the token is in no URL and no history | GitHub refuses each one, with 403 or 404 for `gh` and an error for the push. Nothing appears on the ticket, the commit or the branches. Not run yet: run it after the owner saved the token. |
 
 Never test with a new file in `.git/refs`. git reads each file there as a branch, and then `git fetch` fails for every session.

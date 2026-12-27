@@ -66,24 +66,30 @@ import Testing
   private func supervisor(
     claude: String = "echo started",
     main: [String: String] = main(),
-    token: CommandResult = CommandResult(output: Data("secret-123\n".utf8)),
+    keychain: [String: CommandResult] = [
+      "pear-robot-github": CommandResult(output: Data("secret-123\n".utf8)),
+      "pear-robot-github-read": CommandResult(output: Data("read-789\n".utf8)),
+    ],
     tick: @escaping @Sendable (Command) throws -> CommandResult = { _ in CommandResult() }
   ) throws -> Supervisor {
     Supervisor(
       folder: folder,
       runner: CommandRunner { command in
         switch command.executable {
-        case "security": token
-        case "/bin/launchctl": try tick(command)
-        case "gh" where command.environment == ["GH_TOKEN": "secret-123"]:
-          switch command.arguments.joined(separator: " ") {
+        case "security":
+          #expect(command.arguments.prefix(3) == ["find-generic-password", "-a", "pear-robot"])
+          return keychain[command.arguments[4]]
+            ?? CommandResult(exitCode: 44, errorOutput: Data("not found\n".utf8))
+        case "/bin/launchctl": return try tick(command)
+        case "gh" where [["GH_TOKEN": "secret-123"], ["GH_TOKEN": "read-789"]].contains(command.environment):
+          return switch command.arguments.joined(separator: " ") {
           case "api repos/brianpartridge/orchard/git/ref/heads/main --jq .object.sha":
             CommandResult(output: Data("\(Self.sha)\n".utf8))
           case "api repos/brianpartridge/orchard/tarball/\(Self.sha)": try await Self.archive(main)
           default: throw CocoaError(.featureUnsupported)
           }
-        case "/usr/bin/tar": try await CommandRunner.live.run(command)
-        case "/usr/bin/python3": try Self.python(command)
+        case "/usr/bin/tar": return try await CommandRunner.live.run(command)
+        case "/usr/bin/python3": return try Self.python(command)
         default: throw CocoaError(.executableNotLoadable)
         }
       },
@@ -609,13 +615,39 @@ import Testing
 
   @Test func saysWhyThereIsNoToken() async throws {
     let record = try save()
-    let denied = CommandResult(exitCode: 44, errorOutput: Data("not found\n".utf8))
 
-    try await supervisor(token: denied).run(id: "run")
+    try await supervisor(keychain: [:]).run(id: "run")
 
     #expect(throws: CocoaError.self) { try arguments() }
     #expect(
-      try log(record) == "pear: The token of pear-robot is not in the keychain: not found\n"
+      try log(record)
+        == "pear: The token of pear-robot is not in the keychain item pear-robot-github: not found\n"
+    )
+  }
+
+  /// The critic writes nothing on GitHub, so it gets a token that cannot write. `RobotToken`
+  /// picks the token that can write for every other role.
+  @Test(arguments: [(Role.critic, "read-789"), (.implementer, "secret-123")])
+  func eachRoleGetsTheTokenOfItsAccess(role: Role, token: String) async throws {
+    _ = try save(role)
+
+    try await supervisor(claude: "printf '%s' \"$GH_TOKEN\" > \"$here/token\"").run(id: "run")
+
+    #expect(try String(contentsOf: home.url.appending(path: "token"), encoding: .utf8) == token)
+  }
+
+  /// A missing read-only token never falls back to the token that can write.
+  @Test func aCriticWithoutTheReadOnlyTokenDoesNotStart() async throws {
+    let record = try save(.critic)
+
+    try await supervisor(
+      keychain: ["pear-robot-github": CommandResult(output: Data("secret-123\n".utf8))]
+    ).run(id: "run")
+
+    #expect(throws: CocoaError.self) { try arguments() }
+    #expect(
+      try log(record)
+        == "pear: The token of pear-robot is not in the keychain item pear-robot-github-read: not found\n"
     )
   }
 
