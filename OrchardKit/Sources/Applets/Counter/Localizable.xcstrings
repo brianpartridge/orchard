@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A counter that you delete waits here until you restore it." : {
+      "comment" : "Counter: the message in Recently Deleted when no counter is deleted."
+    },
     "Add 1" : {
       "comment" : "Counter: the button that adds 1 to a count."
     },
@@ -19,17 +22,29 @@
     "Counter could not open its data, so it left the data unchanged. In Settings, Data, you can export it, or move the data aside and start empty." : {
       "comment" : "Counter: the message when Counter cannot open its data. Settings is Orchard's Settings screen."
     },
+    "Delete" : {
+      "comment" : "Counter: moves a counter to Recently Deleted, where it can be restored."
+    },
     "New Counter" : {
       "comment" : "Counter: the title of the sheet that adds a counter."
     },
     "No counters yet" : {
       "comment" : "Counter: the list when it has no counters."
     },
+    "No deleted counters" : {
+      "comment" : "Counter: Recently Deleted when no counter is deleted."
+    },
+    "Recently Deleted" : {
+      "comment" : "Counter: the title of the screen with the deleted counters, and the label of its toolbar button."
+    },
     "Rename" : {
       "comment" : "Counter: the VoiceOver action that renames a counter."
     },
     "Rename Counter" : {
       "comment" : "Counter: the title of the sheet that renames a counter."
+    },
+    "Restore" : {
+      "comment" : "Counter: puts a deleted counter back in the list."
     },
     "Save" : {
       "comment" : "Counter: saves the counter's title and closes the sheet."
