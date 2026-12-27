@@ -114,19 +114,16 @@ extension Action: CustomStringConvertible {
       return "Ask Brian on #\(ticket), because no question session opened for run \(run)"
     case .noteQuestionAnswered(let run, let ticket):
       return "Note that the question of run \(run) on #\(ticket) has an answer"
-    case .endQuestionSession(let run, let ticket, .ended):
-      return "Note that the question session of run \(run) on #\(ticket) ended"
     case .endQuestionSession(let run, let ticket, let end):
-      let reason =
-        switch end {
-        case .answeredOnGitHub: "Brian answered on GitHub"
-        case .didItsJob: "it did its job"
-        case .ranTooLong: "it ran for too long after the answer"
-        case .stopMode: "pear is in mode stop"
-        // The case above has it.
-        case .ended: "it ended"
-        case .ticketClosed: "the ticket closed"
-        }
+      let reason: String
+      switch end {
+      case .ended: return "Note that the question session of run \(run) on #\(ticket) ended"
+      case .answeredOnGitHub: reason = "Brian answered on GitHub"
+      case .didItsJob: reason = "it did its job"
+      case .ranTooLong: reason = "it ran for too long after the answer"
+      case .stopMode: reason = "pear is in mode stop"
+      case .ticketClosed: reason = "the ticket closed"
+      }
       return "Stop the question session of run \(run) on #\(ticket), because \(reason)"
     }
   }

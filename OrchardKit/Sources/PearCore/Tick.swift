@@ -305,10 +305,16 @@ public struct Tick: Sendable {
     // A dry run asks `claude` nothing either.
     guard let token, sessions.contains(where: \.isOpen) else { return sessions }
     do {
-      let live = try await QuestionSessionClient(folder: folder, config: config, runner: runner, token: token)
-        .liveSessions()
+      let ids = Set(sessions.filter(\.isOpen).compactMap(\.id))
+      let liveness = try await QuestionSessionClient(
+        folder: folder,
+        config: config,
+        runner: runner,
+        token: token
+      )
+      .liveness(of: ids)
       for index in sessions.indices where sessions[index].isOpen {
-        sessions[index].isLive = sessions[index].id.map(live.contains)
+        sessions[index].isLive = sessions[index].id.flatMap { liveness[$0] }
       }
     } catch {
       print("Failed: list the question sessions: \(error)")

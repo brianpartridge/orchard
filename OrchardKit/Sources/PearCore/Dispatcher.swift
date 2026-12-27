@@ -83,6 +83,10 @@ private struct Planner {
   var claimed: Set<Int> = []
   /// The PRs that this plan has looked at. One PR can close two tickets.
   var handled: Set<Int> = []
+  /// The runs whose question this plan looked at, because each ticket of a PR sees the same run.
+  var askedRuns: Set<String> = []
+  /// Whether each session that this plan looked at is over, by the run that asked.
+  var sessionEnds: [String: Bool] = [:]
 
   /// Highest priority first, then oldest.
   let tickets: [Ticket]
@@ -712,7 +716,7 @@ private struct Planner {
           || (pullRequest != nil && $0.request.pullRequest == pullRequest?.number))
     }
     guard let asking = asked.max(by: { $0.startedAt < $1.startedAt }), asking.state == .judged(.askedBrian),
-      asking.request.role.makesWork
+      asking.request.role.makesWork, askedRuns.insert(asking.id).inserted
     else { return }
     if let session = questionSessions.last(where: { $0.run == asking.id }) {
       if session.needsMention { actions.append(.mentionBrian(run: asking.id, ticket: session.ticket)) }
@@ -741,13 +745,28 @@ private struct Planner {
     _ pullRequest: PullRequest?,
     _ settings: PearSettings
   ) -> Bool {
-    // Nobody knows if it still works in the worktree.
-    guard let isLive = session.isLive else { return false }
-    guard isLive else { return end(session, .ended) }
+    // Each ticket of a PR sees the session. It ends once.
+    if let ends = sessionEnds[session.run] { return ends }
+    let ends = judgeSession(session, ticket, pullRequest, settings)
+    sessionEnds[session.run] = ends
+    return ends
+  }
+
+  private mutating func judgeSession(
+    _ session: QuestionSession,
+    _ ticket: Ticket,
+    _ pullRequest: PullRequest?,
+    _ settings: PearSettings
+  ) -> Bool {
+    if session.isLive == false { return end(session, .ended) }
     if has(Label.needsBrian, ticket, pullRequest) {
       guard hasAnswer(ticket, pullRequest) else { return false }
+      // Also when nobody knows if it runs, because nobody needs it now.
       return end(session, .answeredOnGitHub)
     }
+    // Only a live session removes the label. When nobody knows if it still works in the worktree,
+    // no worker starts there.
+    guard session.isLive == true else { return false }
     guard let answeredAt = session.answeredAt else {
       actions.append(.noteQuestionAnswered(run: session.run, ticket: session.ticket))
       return false
@@ -762,11 +781,10 @@ private struct Planner {
     return end(session, .ranTooLong)
   }
 
-  /// Each session that still runs stops, in mode `stop`.
+  /// Each session that can still run stops, in mode `stop`.
   mutating func endQuestionSessions() {
     for session in questionSessions where session.isOpen {
-      guard let isLive = session.isLive else { continue }
-      _ = end(session, isLive ? .stopMode : .ended)
+      _ = end(session, session.isLive == false ? .ended : .stopMode)
     }
   }
 
@@ -775,8 +793,7 @@ private struct Planner {
     guard showsEveryItem else { return }
     let open = Set(snapshot.tickets.map(\.number))
     for session in questionSessions where session.isOpen && !open.contains(session.ticket) {
-      guard let isLive = session.isLive else { continue }
-      _ = end(session, isLive ? .ticketClosed : .ended)
+      _ = end(session, session.isLive == false ? .ended : .ticketClosed)
     }
   }
 

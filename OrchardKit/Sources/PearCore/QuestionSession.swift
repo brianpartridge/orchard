@@ -81,8 +81,11 @@ public struct QuestionSessionRequest: Equatable, Sendable {
 
   /// The agent's rules say what a question session does, with `PEAR_SESSION=question`.
   var prompt: String {
-    request.prompt
-      + " This is a question session: your last run asked Brian on issue #\(request.ticket)"
+    // A shepherd asks on the PR.
+    let place =
+      request.pullRequest.map { "issue #\(request.ticket) or PR #\($0)" } ?? "issue #\(request.ticket)"
+    return request.prompt
+      + " This is a question session: your last run asked Brian on \(place)"
       + " and added needs:brian. Read the question there, and ask it with AskUserQuestion."
   }
 }
@@ -207,17 +210,37 @@ struct QuestionSessionClient: Sendable {
     return id
   }
 
-  /// The ids of the sessions that run now. `claude agents --json` lists only those, so pear needs
-  /// no field but the id. It finds the id in any field, so a new field name does not hide a session.
-  func liveSessions() async throws -> Set<String> {
-    let result = try await runner.run(Command("claude", ["agents", "--json"]))
+  /// Whether each of the sessions runs now, from `claude agents --json --all`, which #21 saw list
+  /// each session with its state. Nobody wrote down its fields, so pear looks for the id in any
+  /// field of an entry. A session ended only when its entry has a value that names an end, such as
+  /// "stopped". A session that the list does not show is left out: then nobody knows, and its
+  /// ticket waits, because a worker must not start in a worktree that a session can still use.
+  func liveness(of ids: Set<String>) async throws -> [String: Bool] {
+    let result = try await runner.run(Command("claude", ["agents", "--json", "--all"]))
     guard result.exitCode == 0 else { throw Problem(description: result.message) }
-    guard let entries = try JSONSerialization.jsonObject(with: result.output) as? [Any] else {
-      throw Problem(description: "claude agents --json printed no list.")
+    let list = try JSONSerialization.jsonObject(with: result.output)
+    var liveness: [String: Bool] = [:]
+    for entry in Self.entries(of: list) {
+      var strings: Set<String> = []
+      Self.collectStrings(entry, into: &strings)
+      let hasEnded = strings.contains { Self.endStates.contains($0.lowercased()) }
+      for id in ids.intersection(strings) where liveness[id] != false { liveness[id] = !hasEnded }
     }
-    var ids: Set<String> = []
-    for entry in entries { Self.collectStrings(entry, into: &ids) }
-    return ids
+    return liveness
+  }
+
+  /// The values of a state that say that a session no longer runs.
+  static let endStates: Set<String> = [
+    "stopped", "ended", "exited", "finished", "completed", "complete", "done", "failed", "killed",
+    "terminated", "cancelled", "canceled", "crashed", "dead",
+  ]
+
+  /// The list itself, or the lists in an object around it, such as `{"agents": [...]}`.
+  private static func entries(of value: Any) -> [Any] {
+    if let list = value as? [Any] { return list }
+    guard let object = value as? [String: Any] else { return [] }
+    let lists = object.values.compactMap { $0 as? [Any] }
+    return lists.isEmpty ? [object] : lists.flatMap(\.self)
   }
 
   /// Its conversation stays, so `claude attach` can open it again.
@@ -247,8 +270,8 @@ extension QuestionSession {
   /// What pear writes on the issue when no session opened.
   static func mention(config: PearConfig) -> String {
     """
-    @\(config.gateLogin) pear could not open a session in the Claude app for the question above, \
-    so please answer it here.
+    @\(config.gateLogin) pear could not open a session in the Claude app for the question with \
+    needs:brian on this ticket or its PR, so please answer it on GitHub.
     """
   }
 }

@@ -108,6 +108,46 @@ import Testing
   }
 
   /// pear asks with `needs:brian` too, when work does not help. No worker has a question then.
+  /// Both tickets of the PR see the question of its shepherd.
+  @Test func aPRWithTwoTicketsGetsOneSession() {
+    let shepherd = run(request(.shepherd, "shepherd", sha: "aaa"), .judged(.askedBrian), id: "asked")
+    let first = claimedTicket(1) { $0.status = .inReview }
+    let second = claimedTicket(2) { $0.status = .inReview }
+    let asking = reviewedPullRequest {
+      $0.closingIssues = [1, 2]
+      $0.labels = ["needs:brian"]
+      $0.labelEvents = [
+        PullRequest.LabelEvent(kind: .added, label: "needs:brian", actor: "pear-robot", createdAt: minute(2))
+      ]
+    }
+    var answered = asking
+    answered.comments = [
+      Ticket.Comment(author: "brianpartridge", createdAt: minute(3), body: "This one.")
+    ]
+
+    #expect(
+      plan([first, second], [asking], runs: [shepherd]) == [
+        .openQuestionSession(
+          QuestionSessionRequest(
+            run: "asked",
+            request: request(.shepherd, "shepherd", sha: "aaa"),
+            title: "A ticket"
+          )
+        )
+      ]
+    )
+    #expect(
+      plan([first, second], [asking], runs: [shepherd], sessions: [session { $0.id = nil }]) == [
+        .mentionBrian(run: "asked", ticket: 1)
+      ]
+    )
+    #expect(
+      plan([first, second], [answered], runs: [shepherd], sessions: [session()]).filter {
+        if case .endQuestionSession = $0 { true } else { false }
+      } == [.endQuestionSession(run: "asked", ticket: 1, .answeredOnGitHub)]
+    )
+  }
+
   @Test func opensNoSessionForAQuestionOfPear() {
     #expect(plan([asking()], runs: [run(request(.implementer, "1"), .judged(.finished))]) == [])
     #expect(plan([asking()], runs: []) == [])
@@ -167,8 +207,19 @@ import Testing
 
   /// It can still work in the worktree.
   @Test func waitsWhileNobodyKnowsIfTheSessionRuns() {
-    #expect(plan([answeredOnGitHub()], sessions: [session { $0.isLive = nil }]) == [])
+    #expect(plan([asking()], sessions: [session { $0.isLive = nil }]) == [])
     #expect(plan([answeredInTheApp()], sessions: [session { $0.isLive = nil }]) == [])
+  }
+
+  /// Nobody needs it after an answer on GitHub, so pear stops it, also when the list failed.
+  @Test func stopsASessionThatNobodyKnowsAboutAfterAGitHubAnswer() {
+    #expect(
+      plan([answeredOnGitHub()], sessions: [session { $0.isLive = nil }]) == [
+        .endQuestionSession(run: "asked", ticket: 1, .answeredOnGitHub),
+        .removeLabel("needs:brian", from: 1),
+        .start(request(.implementer, "1")),
+      ]
+    )
   }
 
   /// After the answer in the app, the session goes on with the work, and no worker starts.
@@ -222,11 +273,21 @@ import Testing
         .endQuestionSession(run: "asked", ticket: 1, .stopMode)
       ]
     )
+    #expect(
+      plan([asking()], sessions: [session { $0.isLive = nil }], settings: stop) == [
+        .endQuestionSession(run: "asked", ticket: 1, .stopMode)
+      ]
+    )
     #expect(plan([asking()], sessions: [session()], settings: pause) == [])
   }
 
   @Test func endsTheSessionOfAClosedTicket() {
     #expect(plan([], sessions: [session()]) == [.endQuestionSession(run: "asked", ticket: 1, .ticketClosed)])
+    #expect(
+      plan([], sessions: [session { $0.isLive = nil }]) == [
+        .endQuestionSession(run: "asked", ticket: 1, .ticketClosed)
+      ]
+    )
     #expect(
       plan([], sessions: [session { $0.isLive = false }]) == [
         .endQuestionSession(run: "asked", ticket: 1, .ended)
@@ -442,10 +503,77 @@ import Testing
 
     #expect(
       commands.withLock { $0 }.filter { $0.executable == "claude" }.map(\.arguments) == [
-        ["agents", "--json"], ["stop", "ab12cd"],
+        ["agents", "--json", "--all"], ["stop", "ab12cd"],
       ]
     )
     #expect(try store.sessions().first?.endedAt == minute(9))
+  }
+
+  /// The session copied the answer and removed the label.
+  private let answeredInTheApp = claimedTicket(1) {
+    $0.comments = [
+      Ticket.Comment(author: "pear-robot", createdAt: minute(2), body: "Which one?"),
+      Ticket.Comment(author: "pear-robot", createdAt: minute(4), body: "Brian said: this one."),
+    ]
+  }
+
+  private func claudeCalls() -> [[String]] {
+    commands.withLock { $0 }.filter { $0.executable == "claude" }.map(\.arguments)
+  }
+
+  @Test func writesDownASessionThatEndedWithoutStoppingIt() async throws {
+    try store.add(
+      QuestionSessionEvent(run: "asked", ticket: 1, at: minute(3), event: .opened, session: "ab12cd")
+    )
+    let list = #"{"agents": [{"id": "ab12cd", "state": "Stopped"}]}"#
+
+    try await tick([answeredInTheApp], claude: ["agents": CommandResult(output: Data(list.utf8))]).run()
+
+    #expect(claudeCalls() == [["agents", "--json", "--all"]])
+    #expect(try store.sessions().first?.endedAt == minute(9))
+  }
+
+  /// Nobody knows if it still works in the worktree, so nothing ends and no worker starts there.
+  @Test func aSessionThatTheListDoesNotShowKeepsItsTicket() async throws {
+    try store.add(
+      QuestionSessionEvent(run: "asked", ticket: 1, at: minute(3), event: .opened, session: "ab12cd")
+    )
+    let list = #"[{"id": "zz99", "state": "running"}]"#
+
+    try await tick([answeredInTheApp], claude: ["agents": CommandResult(output: Data(list.utf8))]).run()
+
+    #expect(claudeCalls() == [["agents", "--json", "--all"]])
+    #expect(
+      try store.sessions() == [QuestionSession(run: "asked", ticket: 1, requestedAt: minute(3), id: "ab12cd")]
+    )
+    // No worker started.
+    #expect(try RunStore(folder: folder.runs).ids() == ["asked"])
+  }
+
+  /// pear stopped after it wrote the request and before `claude` answered.
+  @Test func mentionsBrianWhenNobodyKnowsIfASessionOpened() async throws {
+    try store.add(QuestionSessionEvent(run: "asked", ticket: 1, at: minute(3), event: .requested))
+
+    try await tick([asking], claude: [:]).run()
+
+    #expect(claudeCalls().isEmpty)
+    let comment = try #require(commands.withLock { $0 }.last)
+    #expect(comment.input.hasPrefix("@brianpartridge pear could not open a session"))
+    #expect(try store.sessions().first?.isMentioned == true)
+  }
+
+  /// In mode `stop`, a file that pear cannot read must not keep the tick from its other work.
+  @Test func modeStopGoesOnWhenTheFileCannotBeRead() async throws {
+    var stop = PearSettings.running
+    stop.mode = .stop
+    try folder.save(stop)
+    // A folder where the file should be.
+    try FileManager.default.createDirectory(at: folder.questionSessions, withIntermediateDirectories: true)
+
+    try await tick([asking], claude: [:]).run()
+
+    #expect(printed.withLock { $0 }.contains { $0.hasPrefix("Failed: read the question sessions") })
+    #expect(claudeCalls().isEmpty)
   }
 
   @Test func asksClaudeNothingWithoutAnOpenSession() async throws {
