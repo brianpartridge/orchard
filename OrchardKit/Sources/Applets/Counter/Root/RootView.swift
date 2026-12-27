@@ -60,6 +60,23 @@ public struct RootView: View {
         if store.databaseStatus == .open {
           ToolbarItem(placement: .primaryToolbarItem) {
             Button {
+              send(.recentlyDeletedButtonTapped)
+            } label: {
+              Label {
+                Text(
+                  "Recently Deleted",
+                  bundle: .module,
+                  comment:
+                    "Counter: the title of the screen with the deleted counters, and the label of its toolbar button."
+                )
+              } icon: {
+                Image(systemName: "trash")
+              }
+            }
+            .pointerHover()
+          }
+          ToolbarItem(placement: .primaryToolbarItem) {
+            Button {
               send(.addButtonTapped)
             } label: {
               Label {
@@ -76,6 +93,9 @@ public struct RootView: View {
             .keyboardShortcut("n", modifiers: .command)
           }
         }
+      }
+      .navigationDestination(item: $store.scope(\.recentlyDeleted, action: \.recentlyDeleted)) { store in
+        RecentlyDeletedView(store: store)
       }
     }
     .sheet(item: $store.scope(\.edit, action: \.edit)) { store in
@@ -94,6 +114,25 @@ public struct RootView: View {
             increment: { send(.incrementButtonTapped(counter.id)) }
           )
           .id(counter.id)
+          .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+              send(.deleteButtonTapped(counter.id))
+            } label: {
+              Label {
+                Text(
+                  "Delete",
+                  bundle: .module,
+                  comment: "Counter: moves a counter to Recently Deleted, where it can be restored."
+                )
+              } icon: {
+                Image(systemName: "trash")
+              }
+            }
+          }
+        }
+        // A long press on a row picks it up, with no Edit button.
+        .reorderable { offsets, destination in
+          send(.moved(offsets, to: destination))
         }
       }
       .onChange(of: store.scrollTarget, initial: true) { _, target in
