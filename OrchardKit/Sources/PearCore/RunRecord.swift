@@ -18,6 +18,11 @@ public struct RunRecord: Codable, Equatable, Sendable {
   public var exitCode: Int32?
   /// Fable refused the run, so Opus did it.
   public var usedFallbackModel = false
+  /// The model that the supervisor asked `claude` for in the last try, such as `opus`: its flag,
+  /// or the one of the agent file. Nothing before the first try, and when neither names one.
+  public var requestedModel: String?
+  /// The effort level of the last try: its flag, the one of the agent file, or `default`.
+  public var effort: String?
   /// When the usage limit of Claude ends. Nothing when the limit did not stop the run.
   public var usageLimitEndsAt: Date?
   /// The newest use of the Claude plan that the worker saw. Nothing when it saw none.

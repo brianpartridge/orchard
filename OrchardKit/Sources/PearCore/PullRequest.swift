@@ -112,6 +112,10 @@ public struct PullRequest: Equatable, Sendable {
   /// step, because it had no runner. By name, with the id of their CI run. A job that GitHub
   /// cancelled after it started, such as at the time limit, is not here.
   public var jobsWithoutRunner: [String: Int] = [:]
+  /// The CI runs of GitHub Actions on `headSHA` whose every job ended, by id, with the newest
+  /// start of their jobs. Nothing for a run whose jobs never started. Only the runs of the jobs
+  /// named `lint` and `test`.
+  public var finishedCIRuns: [Int: Date?] = [:]
   /// The comments on the PR that are not in a review thread. The last 50, oldest first.
   public var comments: [Ticket.Comment] = []
   /// The newest reviews of the owner, oldest first. The snapshot reads no other reviews.

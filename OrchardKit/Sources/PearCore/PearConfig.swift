@@ -33,6 +33,8 @@ public struct PearConfig: Equatable, Sendable {
   public var releaseMacWorkflowName = "Release Mac"
   /// The name of `prBuildWorkflowID` in the status file.
   public var prBuildWorkflowName = "PR Build"
+  /// The file of the GitHub Actions workflow whose runs are pear's CI, in `.github/workflows`.
+  public var ciWorkflowFile = "ci.yml"
   /// pear asks GitHub and Xcode Cloud about shipped builds at most this often.
   public var shippingInterval: TimeInterval = 15 * 60
 

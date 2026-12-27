@@ -13,6 +13,19 @@ enum ModelPolicy {
     }
   }
 
+  /// What the supervisor asks `claude` for in one try: the flags of the try over the agent file.
+  /// An effort that neither names is the default of the model.
+  static func choice(arguments: [String], agent: ModelChoice) -> ModelChoice {
+    func flag(_ name: String) -> String? {
+      guard let index = arguments.firstIndex(of: name), index + 1 < arguments.endIndex else { return nil }
+      return arguments[index + 1]
+    }
+    return ModelChoice(
+      model: flag("--model") ?? agent.model,
+      effort: flag("--effort") ?? agent.effort ?? ModelChoice.defaultEffort
+    )
+  }
+
   /// A refusal is an error result before any tool use. Then no work is lost.
   static func isRefusal(output: Data) -> Bool {
     struct Event: Decodable {
@@ -38,5 +51,37 @@ enum ModelPolicy {
       if event.type == "result" { isError = event.isError ?? false }
     }
     return isError
+  }
+}
+
+/// A model and an effort level, as an agent file or the flags of `claude` name them.
+struct ModelChoice: Equatable, Sendable {
+  /// The effort when neither the agent file nor a flag names one.
+  static let defaultEffort = "default"
+
+  /// Such as `opus` or `fable`. Nothing when nobody named one.
+  var model: String?
+  var effort: String?
+
+  init(model: String?, effort: String?) {
+    self.model = model
+    self.effort = effort
+  }
+
+  /// The keys `model` and `effort` of the front matter of an agent file: the lines between the
+  /// first two lines `---`. Nothing for a key that it does not have.
+  init(frontMatter text: String) {
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+    var values: [String: String] = [:]
+    if lines.first == "---" {
+      for line in lines.dropFirst() {
+        if line == "---" { break }
+        guard let colon = line.firstIndex(of: ":") else { continue }
+        let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        if !value.isEmpty { values[String(line[..<colon])] = value }
+      }
+    }
+    self.init(model: values["model"], effort: values["effort"])
   }
 }

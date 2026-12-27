@@ -96,6 +96,7 @@ public struct Tick: Sendable {
     var executor = Executor(tick: self, plan: plan, token: token)
     await executor.runAll()
     await retire(plan.snapshot, token: token)
+    await recordMetrics(plan, settings: settings, token: token)
     if (try? settings.get())?.mode == .run { await recordShippedBuilds(token: token) }
     writeStatus(plan.snapshot, settings: settings)
     await installPage(token: token)
@@ -136,6 +137,28 @@ public struct Tick: Sendable {
       try await StatusPage(folder: folder, github: github).install()
     } catch {
       print("Failed: install the status page: \(error)")
+    }
+  }
+
+  /// In every mode, because a ticket also waits and merges while pear pauses. Before the status
+  /// file, so that the metrics show what this tick saw.
+  private func recordMetrics(
+    _ plan: Plan,
+    settings: Result<PearSettings, PearSettings.Problem>,
+    token: String
+  ) async {
+    do {
+      try await MetricsCheck(
+        folder: folder,
+        config: config,
+        runner: runner,
+        token: token,
+        now: now,
+        print: print
+      )
+      .run(snapshot: plan.snapshot, records: plan.records, reviewer: (try? settings.get())?.prReviewer)
+    } catch {
+      print("Failed: record the metrics: \(error)")
     }
   }
 

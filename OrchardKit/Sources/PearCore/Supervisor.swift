@@ -127,7 +127,11 @@ public struct Supervisor: Sendable {
     )
 
     let attempts = ModelPolicy.attempts(for: record.request.role, isHighRisk: record.isHighRisk)
+    let agent = rules.agentModel(for: record.request.role)
     for (index, model) in attempts.enumerated() {
+      let choice = ModelPolicy.choice(arguments: model, agent: agent)
+      record.requestedModel = choice.model
+      record.effort = choice.effort
       let start = try file.seekToEnd()
       var log = WorkerLog(file: file, secret: token)
       let exitCode = try runClaude(record, model, rules, environment, &log)

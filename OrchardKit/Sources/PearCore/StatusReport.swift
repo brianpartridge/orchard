@@ -84,6 +84,21 @@ public struct StatusReport: Sendable {
       home: folder.home
     )
     try save(try StatusFile.encoder.encode(status), to: folder.statusFile)
+    try save(try MetricsFile.encoder.encode(metrics(now: now)), to: folder.metricsFile)
+  }
+
+  /// The metrics of the last 30 days, from the history and the files of the metrics. A file that
+  /// pear cannot read counts as empty, so that the page still shows the rest.
+  func metrics(now: Date) -> MetricsFile {
+    MetricsFile(
+      tickets: (try? TrackedTicketStore(file: folder.trackedTickets).load()) ?? [],
+      ciRuns: (try? CIRunStore(file: folder.ciRuns).runs()) ?? [],
+      history: history.lastDays(MetricsFile.days, now: now),
+      since: history.startOfLastDays(MetricsFile.days, now: now),
+      generatedAt: now,
+      config: config,
+      home: folder.home
+    )
   }
 
   /// The restarts of CI jobs on the days of the history, newest first.
@@ -128,7 +143,10 @@ public struct StatusReport: Sendable {
       outcome: outcome,
       model: LogTail.model(in: folder.log(of: record)),
       stopped: try store.loadStop(id: record.id)?.reason,
-      cost: record.cost
+      cost: record.cost,
+      requestedModel: record.requestedModel,
+      effort: record.effort,
+      usedFallbackModel: record.usedFallbackModel
     )
   }
 

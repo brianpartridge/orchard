@@ -126,6 +126,57 @@ import Testing
     #expect(pullRequest.jobsWithoutRunner == ["lint": 7001])
   }
 
+  /// pear reads the times of a CI run once each of its jobs ended.
+  @Test func readsTheCIRunsThatEnded() throws {
+    let pullRequest = try cancelledJobs(lintSteps: 0, testSteps: 4)
+
+    #expect(pullRequest.finishedCIRuns == [7001: try Date("2026-12-12T20:45:11Z", strategy: .iso8601)])
+    // The recorded jobs say nothing of their CI run.
+    #expect(try recordedSnapshot().pullRequests.map(\.finishedCIRuns) == [[:], [:]])
+  }
+
+  /// pear does not read a CI run while one of its jobs still runs, because it reads each run once.
+  @Test func aCIRunWithAJobThatStillRunsHasNotEnded() throws {
+    let recorded = """
+      "nodes":[{"type":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:45:11Z"},{"type":"CheckRun","name":"test","status":"COMPLETED",\
+      "conclusion":"SUCCESS","startedAt":"2026-12-12T20:45:10Z"}
+      """
+    let running = """
+      "nodes":[{"type":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:45:11Z","steps":{"totalCount":3},\
+      "checkSuite":{"workflowRun":{"databaseId":7001}}},{"type":"CheckRun","name":"test",\
+      "status":"IN_PROGRESS","startedAt":"2026-12-12T20:45:10Z",\
+      "steps":{"totalCount":2},"checkSuite":{"workflowRun":{"databaseId":7001}}}
+      """
+    let pullRequest = try #require(recordedSnapshot(replacing: recorded, with: running).pullRequests.first)
+
+    #expect(pullRequest.checks["test"] == .pending)
+    #expect(pullRequest.finishedCIRuns == [:])
+  }
+
+  /// Only the runs of pear's CI count, not a run of another workflow on the commit.
+  @Test func aRunOfAnotherWorkflowIsNotACIRun() throws {
+    let recorded = """
+      "nodes":[{"type":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:45:11Z"},{"type":"CheckRun","name":"test","status":"COMPLETED",\
+      "conclusion":"SUCCESS","startedAt":"2026-12-12T20:45:10Z"}
+      """
+    let other = """
+      "nodes":[{"type":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:45:11Z","steps":{"totalCount":3},\
+      "checkSuite":{"workflowRun":{"databaseId":7001}}},{"type":"CheckRun","name":"test",\
+      "status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-12T20:45:10Z",\
+      "steps":{"totalCount":2},"checkSuite":{"workflowRun":{"databaseId":7001}}},\
+      {"type":"CheckRun","name":"Agent","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:50:00Z","steps":{"totalCount":5},\
+      "checkSuite":{"workflowRun":{"databaseId":7002}}}
+      """
+    let pullRequest = try #require(recordedSnapshot(replacing: recorded, with: other).pullRequests.first)
+
+    #expect(pullRequest.finishedCIRuns == [7001: try Date("2026-12-12T20:45:11Z", strategy: .iso8601)])
+  }
+
   /// The recorded jobs passed, and their reply has no steps.
   @Test func aJobThatPassedGotARunner() throws {
     #expect(try recordedSnapshot().pullRequests.map(\.jobsWithoutRunner) == [[:], [:]])
