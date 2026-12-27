@@ -1,9 +1,70 @@
-import Dependencies
+import ComposableArchitecture
 import Foundation
 import Platform
 import SQLiteData
 
 @testable import CounterApplet
+
+/// A suite that tests Counter's screens on an in-memory database. It gets
+/// rows to seed, a root store and a way to read every row back.
+protocol CounterScreenTests {
+  /// When the seeded counters were made.
+  var created: Date { get }
+  /// The time that the store sees.
+  var now: Date { get }
+  /// A database with Counter's migrations, from `migratedDatabase()`.
+  var database: DatabaseQueue { get }
+  /// How many times a link was not recognised.
+  var reports: LockIsolated<Int> { get }
+}
+
+extension CounterScreenTests {
+  func seed(_ counters: Counter...) throws {
+    try database.write { db in
+      try Counter.insert { counters }.execute(db)
+    }
+  }
+
+  func counter(
+    _ id: Int,
+    _ title: String,
+    count: Int = 0,
+    position: Double,
+    deletedAt: Date? = nil
+  ) -> Counter {
+    Counter(
+      id: UUID(id),
+      title: title,
+      count: count,
+      position: position,
+      createdAt: created,
+      updatedAt: created,
+      deletedAt: deletedAt
+    )
+  }
+
+  /// A root store on ``database``, with incrementing ids and the time ``now``.
+  @MainActor
+  func makeStore(databaseStatus: CounterDatabaseStatus = .open) -> TestStoreOf<RootFeature> {
+    withDependencies {
+      $0.defaultDatabase = database
+    } operation: {
+      TestStore(initialState: RootFeature.State(databaseStatus: databaseStatus)) {
+        RootFeature()
+      } withDependencies: { [database, reports, now] in
+        $0.defaultDatabase = database
+        $0.uuid = .incrementing
+        $0.date.now = now
+        $0.appletContext.reportUnrecognizedLink = { reports.withValue { $0 += 1 } }
+      }
+    }
+  }
+
+  /// Every row, deleted ones too, in position order.
+  func all() throws -> [Counter] {
+    try database.read { try Counter.order(by: \.position).fetchAll($0) }
+  }
+}
 
 /// An in-memory database with Counter's migrations, for tests of queries.
 func migratedDatabase() throws -> DatabaseQueue {

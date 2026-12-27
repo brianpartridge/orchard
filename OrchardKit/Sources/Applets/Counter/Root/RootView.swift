@@ -124,24 +124,25 @@ private struct CounterRow: View {
       HStack(spacing: Spacing.medium) {
         title
         Spacer(minLength: Spacing.small)
-        controls
+        controls(isStacked: false)
       }
       VStack(alignment: .leading, spacing: Spacing.small) {
         title
         HStack {
           Spacer(minLength: 0)
-          controls
+          controls(isStacked: true)
         }
       }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(counter.title))
     .accessibilityValue(Text(counter.count, format: .number))
+    // At the largest or the smallest number, the step changes nothing.
     .accessibilityAdjustableAction { direction in
       switch direction {
-      case .increment where counter.canIncrement: increment()
-      case .decrement where counter.canDecrement: decrement()
-      default: break
+      case .increment: increment()
+      case .decrement: decrement()
+      @unknown default: break
       }
     }
     .accessibilityAction(
@@ -160,7 +161,10 @@ private struct CounterRow: View {
     .buttonStyle(.plain)
   }
 
-  private var controls: some View {
+  /// The buttons and the value. On one line with the title, the value keeps
+  /// its whole width, so `ViewThatFits` measures it. Under the title, the row
+  /// has its whole width, and a value that is still too wide gets smaller.
+  private func controls(isStacked: Bool) -> some View {
     HStack(spacing: Spacing.small) {
       Button(action: decrement) {
         Label {
@@ -175,7 +179,8 @@ private struct CounterRow: View {
       Text(counter.count, format: .number)
         .font(.title3.monospacedDigit())
         .lineLimit(1)
-        .fixedSize()
+        .minimumScaleFactor(isStacked ? 0.5 : 1)
+        .fixedSize(horizontal: !isStacked, vertical: false)
 
       Button(action: increment) {
         Label {

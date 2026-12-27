@@ -7,48 +7,14 @@ import Testing
 
 @MainActor
 @Suite
-struct CounterEditTests {
+struct CounterEditTests: CounterScreenTests {
   let created = Date(timeIntervalSince1970: 1_796_000_000)
   let now = Date(timeIntervalSince1970: 1_796_200_000)
   let database: DatabaseQueue
+  let reports = LockIsolated(0)
 
   init() throws {
     database = try migratedDatabase()
-  }
-
-  func seed(_ counters: Counter...) throws {
-    try database.write { db in
-      try Counter.insert { counters }.execute(db)
-    }
-  }
-
-  func counter(_ id: Int, _ title: String, count: Int = 0, position: Double) -> Counter {
-    Counter(
-      id: UUID(id),
-      title: title,
-      count: count,
-      position: position,
-      createdAt: created,
-      updatedAt: created
-    )
-  }
-
-  func makeStore() -> TestStoreOf<RootFeature> {
-    withDependencies {
-      $0.defaultDatabase = database
-    } operation: {
-      TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
-        RootFeature()
-      } withDependencies: { [database, now] in
-        $0.defaultDatabase = database
-        $0.uuid = .incrementing
-        $0.date.now = now
-      }
-    }
-  }
-
-  func all() throws -> [Counter] {
-    try database.read { try Counter.order(by: \.position).fetchAll($0) }
   }
 
   @Test
@@ -62,7 +28,9 @@ struct CounterEditTests {
     await store.send(.edit(.presented(.view(.titleChanged("Coffee"))))) {
       $0.edit?.title = "Coffee"
     }
-    await store.send(.edit(.presented(.view(.saveButtonTapped))))
+    await store.send(.edit(.presented(.view(.saveButtonTapped)))) {
+      $0.edit?.isSaving = true
+    }
     await store.receive(\.edit.dismiss) {
       $0.edit = nil
     }
@@ -90,7 +58,9 @@ struct CounterEditTests {
     await store.send(.edit(.presented(.view(.titleChanged("Espresso"))))) {
       $0.edit?.title = "Espresso"
     }
-    await store.send(.edit(.presented(.view(.saveButtonTapped))))
+    await store.send(.edit(.presented(.view(.saveButtonTapped)))) {
+      $0.edit?.isSaving = true
+    }
     await store.receive(\.edit.dismiss) {
       $0.edit = nil
     }
@@ -129,12 +99,77 @@ struct CounterEditTests {
       $0.edit?.title = "  Coffee  "
     }
     #expect(store.state.edit?.canSave == true)
+    await store.send(.edit(.presented(.view(.saveButtonTapped)))) {
+      $0.edit?.isSaving = true
+    }
+    await store.receive(\.edit.dismiss) {
+      $0.edit = nil
+    }
+
+    #expect(try all() == [Counter(id: UUID(0), title: "Coffee", position: 1, createdAt: now, updatedAt: now)])
+  }
+
+  @Test
+  func aSecondTapOnSaveAddsNothing() async throws {
+    let store = makeStore()
+
+    await store.send(.view(.addButtonTapped)) {
+      $0.edit = EditFeature.State()
+    }
+    await store.send(.edit(.presented(.view(.titleChanged("Coffee"))))) {
+      $0.edit?.title = "Coffee"
+    }
+    await store.send(.edit(.presented(.view(.saveButtonTapped)))) {
+      $0.edit?.isSaving = true
+    }
+    #expect(store.state.edit?.canSave == false)
     await store.send(.edit(.presented(.view(.saveButtonTapped))))
     await store.receive(\.edit.dismiss) {
       $0.edit = nil
     }
 
     #expect(try all() == [Counter(id: UUID(0), title: "Coffee", position: 1, createdAt: now, updatedAt: now)])
+  }
+
+  @Test
+  func aFailedSaveKeepsTheSheetOpen() async throws {
+    let url = try temporaryFolder().appending(component: CounterDatabase.path)
+    let writable = try DatabaseQueue(
+      path: url.path(percentEncoded: false),
+      configuration: CounterDatabase.configuration
+    )
+    try CounterMigrations.migrator.migrate(writable)
+    try writable.close()
+    var readOnly = CounterDatabase.configuration
+    readOnly.readonly = true
+    let file = try DatabaseQueue(path: url.path(percentEncoded: false), configuration: readOnly)
+    let store = withDependencies {
+      $0.defaultDatabase = file
+    } operation: {
+      TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
+        RootFeature()
+      } withDependencies: { [file, now] in
+        $0.defaultDatabase = file
+        $0.uuid = .incrementing
+        $0.date.now = now
+      }
+    }
+
+    await store.send(.view(.addButtonTapped)) {
+      $0.edit = EditFeature.State()
+    }
+    await store.send(.edit(.presented(.view(.titleChanged("Coffee"))))) {
+      $0.edit?.title = "Coffee"
+    }
+    await store.send(.edit(.presented(.view(.saveButtonTapped)))) {
+      $0.edit?.isSaving = true
+    }
+    await store.receive(\.edit.presented.saveFailed) {
+      $0.edit?.isSaving = false
+    }
+
+    #expect(store.state.edit?.canSave == true)
+    #expect(try await file.read { try Counter.fetchAll($0) } == [])
   }
 
   @Test

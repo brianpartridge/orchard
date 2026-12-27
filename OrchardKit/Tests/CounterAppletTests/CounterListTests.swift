@@ -7,47 +7,14 @@ import Testing
 
 @MainActor
 @Suite
-struct CounterListTests {
+struct CounterListTests: CounterScreenTests {
   let created = Date(timeIntervalSince1970: 1_796_000_000)
   let now = Date(timeIntervalSince1970: 1_796_200_000)
   let database: DatabaseQueue
+  let reports = LockIsolated(0)
 
   init() throws {
     database = try migratedDatabase()
-  }
-
-  func seed(_ counters: Counter...) throws {
-    try database.write { db in
-      try Counter.insert { counters }.execute(db)
-    }
-  }
-
-  func counter(_ id: Int, _ title: String, count: Int = 0, position: Double) -> Counter {
-    Counter(
-      id: UUID(id),
-      title: title,
-      count: count,
-      position: position,
-      createdAt: created,
-      updatedAt: created
-    )
-  }
-
-  func makeStore() -> TestStoreOf<RootFeature> {
-    withDependencies {
-      $0.defaultDatabase = database
-    } operation: {
-      TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
-        RootFeature()
-      } withDependencies: { [database, now] in
-        $0.defaultDatabase = database
-        $0.date.now = now
-      }
-    }
-  }
-
-  func all() throws -> [Counter] {
-    try database.read { try Counter.order(by: \.position).fetchAll($0) }
   }
 
   @Test

@@ -126,28 +126,30 @@ import os
       }
 
     case .increment(let id):
-      return reportingAnUnlistedCounter(stepping: id, by: 1)
+      return step(id, by: 1, reportingUnlisted: true)
 
     case .decrement(let id):
-      return reportingAnUnlistedCounter(stepping: id, by: -1)
+      return step(id, by: -1, reportingUnlisted: true)
     }
   }
 
   /// Changes the count of the counter `id` by `step` in one transaction. At the
   /// largest or the smallest number, nothing changes.
-  private func step(_ id: Counter.ID, by step: Int) -> Effect<Action> {
+  ///
+  /// - Parameter reportingUnlisted: Whether the shell shows "Link not
+  ///   recognised" when the counter is not in the list. A link sets it. A
+  ///   button does not, because its counter was in the list a moment ago.
+  private func step(_ id: Counter.ID, by step: Int, reportingUnlisted: Bool = false) -> Effect<Action> {
     let now = now
-    return .run { [database] _ in
-      _ = try await database.write { db in try Counter.stepIfListed(id, by: step, now: now, in: db) }
+    return .run { [appletContext, database] _ in
+      let isListed = try await database.write { db in
+        try Counter.stepIfListed(id, by: step, now: now, in: db)
+      }
+      if reportingUnlisted, !isListed {
+        appletContext.reportUnrecognizedLink()
+      }
     } catch: { [logger] error, _ in
       logger.error("Could not change a count: \(String(describing: error), privacy: .public)")
-    }
-  }
-
-  private func reportingAnUnlistedCounter(stepping id: Counter.ID, by step: Int) -> Effect<Action> {
-    let now = now
-    return reportingAnUnlistedCounter { [database] in
-      try await database.write { db in try Counter.stepIfListed(id, by: step, now: now, in: db) }
     }
   }
 
