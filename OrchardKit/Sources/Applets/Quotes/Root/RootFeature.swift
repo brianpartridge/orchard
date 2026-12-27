@@ -7,8 +7,8 @@ import SwiftUI
 import os
 
 /// Quotes' screens, and what each link does. Today is the first screen.
-/// History and Settings open from its toolbar, and are empty until their
-/// screens come.
+/// History and Settings open from its toolbar. Settings is empty until its
+/// screen comes.
 @Reducer struct RootFeature {
   /// A screen that opens over Today.
   enum Destination: Hashable, Sendable {
@@ -21,6 +21,8 @@ import os
     var databaseStatus: QuotesDatabaseStatus
     /// The screen over Today. `nil` shows Today.
     var destination: Destination?
+    /// History keeps its filter while it is closed. It loads each time it appears.
+    var history = HistoryFeature.State()
     var today = TodayFeature.State()
   }
 
@@ -34,6 +36,7 @@ import os
     /// The user changed whether the morning quote comes, or its time. Quotes'
     /// Settings screen (#55) will trigger it after it saves `settings.v1`.
     case deliverySettingsChanged
+    case history(HistoryFeature.Action)
     case today(TodayFeature.Action)
     case view(View)
 
@@ -65,6 +68,9 @@ import os
   @Dependency(\.timeZoneChanges) var timeZoneChanges
 
   var body: some Reducer<State, Action> {
+    Scope(\.history, action: \.history) {
+      HistoryFeature()
+    }
     Scope(\.today, action: \.today) {
       TodayFeature()
     }
@@ -92,11 +98,19 @@ import os
         return .cancel(id: CancelID.dayLink)
 
       case .dayOpened(let day):
-        // A link to today follows today, so Today moves on at midnight.
-        return show(day == QuoteDay(now, in: timeZone) ? nil : day, in: &state)
+        return show(dayToShow(for: day), in: &state)
 
       case .timeZoneChanged, .deliverySettingsChanged:
         return topUp()
+
+      case .history(.delegate(.dayTapped(let day))):
+        // History lists only delivered days, so the day needs no look-up. An
+        // older day link stops, so it cannot replace this day.
+        state.destination = nil
+        return .merge(.cancel(id: CancelID.dayLink), show(dayToShow(for: day), in: &state))
+
+      case .history:
+        return .none
 
       case .today(.delegate(.settingsLinkTapped)):
         state.destination = .settings
@@ -133,6 +147,12 @@ import os
         )
       }
     }
+  }
+
+  /// What Today shows for a delivered `day`: `nil` for today, so Today moves
+  /// on at midnight, and the day itself for a past day.
+  private func dayToShow(for day: QuoteDay) -> QuoteDay? {
+    day == QuoteDay(now, in: timeZone) ? nil : day
   }
 
   /// Today shows `day`, or today for `nil`. The day changes at once, so a

@@ -7,8 +7,17 @@
     "%@ — %@" : {
       "comment" : "Quotes: the text of the morning notification. The first value is the quote, the second its author."
     },
+    "All" : {
+      "comment" : "Quotes: the History filter that shows every past day."
+    },
+    "Each day’s quote appears here." : {
+      "comment" : "Quotes: the message on History when no day has a quote."
+    },
     "Favourite" : {
-      "comment" : "Quotes: the button that keeps a quote as a favourite."
+      "comment" : "Quotes: the button on Today that keeps a quote as a favourite, and what VoiceOver says for the heart on a favourite day in History."
+    },
+    "Favourites" : {
+      "comment" : "Quotes: the History filter that shows only favourites."
     },
     "Go to Settings" : {
       "comment" : "Quotes: the link on Today to Quotes' Settings, where the morning notification turns on."
@@ -19,8 +28,14 @@
     "Morning quote is off" : {
       "comment" : "Quotes: the note on Today when the morning notification is off."
     },
+    "No favourites yet" : {
+      "comment" : "Quotes: the title on History when the favourites filter is on and no day is a favourite."
+    },
     "No quote for this day" : {
       "comment" : "Quotes: the title on Today when the day has no quote."
+    },
+    "No quotes yet" : {
+      "comment" : "Quotes: the title on History when no day has a quote."
     },
     "Quote of the day" : {
       "comment" : "Quotes: the title of the morning notification."
@@ -36,6 +51,12 @@
     },
     "Share" : {
       "comment" : "Quotes: the button that shares the quote and its author."
+    },
+    "Show" : {
+      "comment" : "Quotes: the label of the filter of the History list."
+    },
+    "Tap Favourite on a quote to keep it here." : {
+      "comment" : "Quotes: the message on History when the favourites filter is on and no day is a favourite. Favourite is the button on Today."
     },
     "Today" : {
       "comment" : "Quotes: the title of the quote of the day."

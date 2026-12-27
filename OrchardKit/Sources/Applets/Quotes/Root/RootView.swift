@@ -50,7 +50,7 @@ public struct RootView: View {
               store.send(.view(.historyButtonTapped))
             } label: {
               Label {
-                history
+                HistoryView.title
               } icon: {
                 Image(systemName: "clock.arrow.circlepath")
               }
@@ -69,20 +69,12 @@ public struct RootView: View {
         .navigationDestination(item: $store.destination.sending(\.view.destinationChanged)) { destination in
           switch destination {
           case .history:
-            Color.clear.navigationTitle(history)
+            HistoryView(store: store.scope(\.history, action: \.history))
           case .settings:
             Color.clear.navigationTitle(settings)
           }
         }
     }
-  }
-
-  private var history: Text {
-    Text(
-      "History",
-      bundle: .module,
-      comment: "Quotes: the toolbar button on Today and the title of the list of past quotes."
-    )
   }
 
   private var settings: Text {
