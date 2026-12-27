@@ -14,8 +14,6 @@ protocol CounterScreenTests {
   var now: Date { get }
   /// A database with Counter's migrations, from `migratedDatabase()`.
   var database: DatabaseQueue { get }
-  /// How many times a link was not recognised.
-  var reports: LockIsolated<Int> { get }
 }
 
 extension CounterScreenTests {
@@ -43,19 +41,32 @@ extension CounterScreenTests {
     )
   }
 
-  /// A root store on ``database``, with incrementing ids and the time ``now``.
+  /// A root store with incrementing ids and the time ``now``.
+  ///
+  /// - Parameters:
+  ///   - database: The database of the store. By default, ``database``.
+  ///   - edit: The sheet that is open at the start.
+  ///   - reportUnrecognizedLink: Runs each time the shell would show "Link not recognised".
   @MainActor
-  func makeStore(databaseStatus: CounterDatabaseStatus = .open) -> TestStoreOf<RootFeature> {
-    withDependencies {
+  func makeStore(
+    databaseStatus: CounterDatabaseStatus = .open,
+    database: (any DatabaseWriter)? = nil,
+    edit: EditFeature.State? = nil,
+    reportUnrecognizedLink: @escaping @Sendable () -> Void = {}
+  ) -> TestStoreOf<RootFeature> {
+    let database = database ?? self.database
+    return withDependencies {
       $0.defaultDatabase = database
     } operation: {
-      TestStore(initialState: RootFeature.State(databaseStatus: databaseStatus)) {
+      var state = RootFeature.State(databaseStatus: databaseStatus)
+      state.edit = edit
+      return TestStore(initialState: state) {
         RootFeature()
-      } withDependencies: { [database, reports, now] in
+      } withDependencies: { [now] in
         $0.defaultDatabase = database
         $0.uuid = .incrementing
         $0.date.now = now
-        $0.appletContext.reportUnrecognizedLink = { reports.withValue { $0 += 1 } }
+        $0.appletContext.reportUnrecognizedLink = reportUnrecognizedLink
       }
     }
   }

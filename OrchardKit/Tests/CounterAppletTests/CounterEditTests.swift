@@ -11,7 +11,6 @@ struct CounterEditTests: CounterScreenTests {
   let created = Date(timeIntervalSince1970: 1_796_000_000)
   let now = Date(timeIntervalSince1970: 1_796_200_000)
   let database: DatabaseQueue
-  let reports = LockIsolated(0)
 
   init() throws {
     database = try migratedDatabase()
@@ -110,25 +109,16 @@ struct CounterEditTests: CounterScreenTests {
   }
 
   @Test
-  func aSecondTapOnSaveAddsNothing() async throws {
-    let store = makeStore()
+  func aTapOnSaveWhileSavingDoesNothing() async throws {
+    var saving = EditFeature.State()
+    saving.title = "Coffee"
+    saving.isSaving = true
+    #expect(!saving.canSave)
+    let store = makeStore(edit: saving)
 
-    await store.send(.view(.addButtonTapped)) {
-      $0.edit = EditFeature.State()
-    }
-    await store.send(.edit(.presented(.view(.titleChanged("Coffee"))))) {
-      $0.edit?.title = "Coffee"
-    }
-    await store.send(.edit(.presented(.view(.saveButtonTapped)))) {
-      $0.edit?.isSaving = true
-    }
-    #expect(store.state.edit?.canSave == false)
     await store.send(.edit(.presented(.view(.saveButtonTapped))))
-    await store.receive(\.edit.dismiss) {
-      $0.edit = nil
-    }
 
-    #expect(try all() == [Counter(id: UUID(0), title: "Coffee", position: 1, createdAt: now, updatedAt: now)])
+    #expect(try all() == [])
   }
 
   @Test
@@ -143,17 +133,7 @@ struct CounterEditTests: CounterScreenTests {
     var readOnly = CounterDatabase.configuration
     readOnly.readonly = true
     let file = try DatabaseQueue(path: url.path(percentEncoded: false), configuration: readOnly)
-    let store = withDependencies {
-      $0.defaultDatabase = file
-    } operation: {
-      TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
-        RootFeature()
-      } withDependencies: { [file, now] in
-        $0.defaultDatabase = file
-        $0.uuid = .incrementing
-        $0.date.now = now
-      }
-    }
+    let store = makeStore(database: file)
 
     await store.send(.view(.addButtonTapped)) {
       $0.edit = EditFeature.State()

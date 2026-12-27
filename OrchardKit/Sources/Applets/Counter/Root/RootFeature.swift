@@ -107,11 +107,12 @@ import os
     case .new(let title?):
       let id = uuid()
       let now = now
-      return reportingAnUnlistedCounter { [database] in
+      return .run { [database] _ in
         try await database.write { db in
           try Counter.add(id: id, title: title, now: now, in: db)
         }
-        return true
+      } catch: { [logger] error, _ in
+        logger.error("Could not follow a link: \(String(describing: error), privacy: .public)")
       }
 
     case .counter(let id):
@@ -150,20 +151,6 @@ import os
       }
     } catch: { [logger] error, _ in
       logger.error("Could not change a count: \(String(describing: error), privacy: .public)")
-    }
-  }
-
-  /// Runs `link`, which returns `true` when the counter that it names is in
-  /// the list. When it is not, the shell shows "Link not recognised".
-  private func reportingAnUnlistedCounter(
-    _ link: @escaping @Sendable () async throws -> Bool
-  ) -> Effect<Action> {
-    .run { [appletContext] _ in
-      if try await !link() {
-        appletContext.reportUnrecognizedLink()
-      }
-    } catch: { [logger] error, _ in
-      logger.error("Could not follow a link: \(String(describing: error), privacy: .public)")
     }
   }
 }

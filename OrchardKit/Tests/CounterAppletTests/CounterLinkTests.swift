@@ -18,10 +18,15 @@ struct CounterLinkTests: CounterScreenTests {
     database = try migratedDatabase()
   }
 
+  /// A root store that counts in ``reports`` each link that is not recognised.
+  func makeLinkStore(databaseStatus: CounterDatabaseStatus = .open) -> TestStoreOf<RootFeature> {
+    makeStore(databaseStatus: databaseStatus) { [reports] in reports.withValue { $0 += 1 } }
+  }
+
   @Test
   func newAddsACounter() async throws {
     try seed(counter(-1, "Tea", count: 3, position: 1))
-    let store = makeStore()
+    let store = makeLinkStore()
 
     await store.send(.open(.new(title: "Coffee")))
     await store.finish()
@@ -37,7 +42,7 @@ struct CounterLinkTests: CounterScreenTests {
 
   @Test
   func newWithNoTitleOpensTheSheet() async throws {
-    let store = makeStore()
+    let store = makeLinkStore()
 
     await store.send(.open(.new(title: nil))) {
       $0.edit = EditFeature.State()
@@ -54,7 +59,7 @@ struct CounterLinkTests: CounterScreenTests {
       counter(-1, "Coffee", count: 4, position: 1),
       counter(-2, "Tea", count: 7, position: 2)
     )
-    let store = makeStore()
+    let store = makeLinkStore()
 
     await store.send(.open(.increment(UUID(-1))))
     await store.finish()
@@ -71,7 +76,7 @@ struct CounterLinkTests: CounterScreenTests {
       counter(-1, "Coffee", count: 0, position: 1),
       counter(-2, "Tea", count: 7, position: 2)
     )
-    let store = makeStore()
+    let store = makeLinkStore()
 
     await store.send(.open(.decrement(UUID(-1))))
     await store.finish()
@@ -85,7 +90,7 @@ struct CounterLinkTests: CounterScreenTests {
   @Test
   func aKnownIDScrollsToItsCounter() async throws {
     try seed(counter(-1, "Coffee", count: 4, position: 1))
-    let store = makeStore()
+    let store = makeLinkStore()
 
     await store.send(.open(.counter(UUID(-1))))
     await store.receive(\.linkedCounterFound) {
@@ -103,7 +108,7 @@ struct CounterLinkTests: CounterScreenTests {
   ])
   func anUnknownIDShowsTheBanner(route: CounterRoute) async throws {
     try seed(counter(-1, "Coffee", count: 4, position: 1))
-    let store = makeStore()
+    let store = makeLinkStore()
 
     await store.send(.open(route))
     await store.finish()
@@ -119,7 +124,7 @@ struct CounterLinkTests: CounterScreenTests {
   ])
   func aDeletedIDShowsTheBanner(route: CounterRoute) async throws {
     try seed(counter(-1, "Old", count: 4, position: 1, deletedAt: created))
-    let store = makeStore()
+    let store = makeLinkStore()
 
     await store.send(.open(route))
     await store.finish()
@@ -131,7 +136,7 @@ struct CounterLinkTests: CounterScreenTests {
   @Test
   func incrementStopsAtTheLargestNumber() async throws {
     try seed(counter(-1, "Steps", count: .max, position: 1))
-    let store = makeStore()
+    let store = makeLinkStore()
 
     await store.send(.open(.increment(UUID(-1))))
     await store.finish()
@@ -143,7 +148,7 @@ struct CounterLinkTests: CounterScreenTests {
   @Test
   func decrementStopsAtTheSmallestNumber() async throws {
     try seed(counter(-1, "Debt", count: .min, position: 1))
-    let store = makeStore()
+    let store = makeLinkStore()
 
     await store.send(.open(.decrement(UUID(-1))))
     await store.finish()
@@ -161,7 +166,7 @@ struct CounterLinkTests: CounterScreenTests {
   ])
   func aLinkChangesNothingWhenTheDataIsUnavailable(route: CounterRoute) async throws {
     try seed(counter(-1, "Coffee", count: 4, position: 1))
-    let store = makeStore(databaseStatus: .unavailable)
+    let store = makeLinkStore(databaseStatus: .unavailable)
 
     await store.send(.open(route))
     await store.finish()
@@ -176,7 +181,7 @@ struct CounterLinkTests: CounterScreenTests {
       counter(-1, "Coffee", position: 1),
       counter(-2, "Old", position: 2, deletedAt: created)
     )
-    let store = makeStore()
+    let store = makeLinkStore()
     try await store.state.$counters.load()
     #expect(store.state.counters == [counter(-1, "Coffee", position: 1)])
 

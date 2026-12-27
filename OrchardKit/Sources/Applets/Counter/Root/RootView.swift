@@ -119,6 +119,11 @@ private struct CounterRow: View {
   let decrement: () -> Void
   let increment: () -> Void
 
+  /// How small a value under the title may get. At half size, a count with
+  /// all 19 digits still reads at the largest text size. A smaller one would
+  /// be too small to read, so the row cuts it off instead.
+  private static let smallestValueScale: CGFloat = 0.5
+
   var body: some View {
     ViewThatFits(in: .horizontal) {
       HStack(spacing: Spacing.medium) {
@@ -179,7 +184,7 @@ private struct CounterRow: View {
       Text(counter.count, format: .number)
         .font(.title3.monospacedDigit())
         .lineLimit(1)
-        .minimumScaleFactor(isStacked ? 0.5 : 1)
+        .minimumScaleFactor(isStacked ? Self.smallestValueScale : 1)
         .fixedSize(horizontal: !isStacked, vertical: false)
 
       Button(action: increment) {

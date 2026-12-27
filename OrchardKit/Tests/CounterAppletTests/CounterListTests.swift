@@ -11,7 +11,6 @@ struct CounterListTests: CounterScreenTests {
   let created = Date(timeIntervalSince1970: 1_796_000_000)
   let now = Date(timeIntervalSince1970: 1_796_200_000)
   let database: DatabaseQueue
-  let reports = LockIsolated(0)
 
   init() throws {
     database = try migratedDatabase()
@@ -117,16 +116,7 @@ struct CounterListTests: CounterScreenTests {
     try await file.write { db in
       try Counter.insert { seeded }.execute(db)
     }
-    let store = withDependencies {
-      $0.defaultDatabase = file
-    } operation: {
-      TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
-        RootFeature()
-      } withDependencies: { [file, now] in
-        $0.defaultDatabase = file
-        $0.date.now = now
-      }
-    }
+    let store = makeStore(database: file)
 
     await store.send(.view(.incrementButtonTapped(UUID(-1))))
     await store.finish()
