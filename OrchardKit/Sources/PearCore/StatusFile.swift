@@ -365,7 +365,11 @@ private struct Links {
           commit: last.build.commit,
           startedAt: last.build.startedAt,
           tickets: last.tickets.map {
-            StatusFile.Shipping.ShippedTicket(number: $0.number, title: clean($0.title), url: issue($0.number))
+            StatusFile.Shipping.ShippedTicket(
+              number: $0.number,
+              title: clean($0.title),
+              url: issue($0.number)
+            )
           }
         )
       },

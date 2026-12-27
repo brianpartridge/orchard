@@ -195,7 +195,8 @@ struct ShippingStore: Sendable {
 extension ShippingSnapshot {
   /// The closed tickets of the Project that are not Shipped, and its open epics. The Project's own
   /// filter does the work, so shipped tickets do not fill the list.
-  static func read(config: PearConfig, runner: CommandRunner, token: String) async throws -> ShippingSnapshot {
+  static func read(config: PearConfig, runner: CommandRunner, token: String) async throws -> ShippingSnapshot
+  {
     let result = try await runner.run(
       Command(
         "gh",
@@ -216,7 +217,8 @@ extension ShippingSnapshot {
     let project = try JSONDecoder().decode(ShippingReply.self, from: data).data.user.projectV2
     let repo = "\(config.owner)/\(config.repo)"
     func counts(_ issue: ShippingReply.Issue) -> Bool {
-      issue.repository?.nameWithOwner == repo && issue.author.map { config.trustedLogins.contains($0.login) } ?? false
+      issue.repository?.nameWithOwner == repo
+        && issue.author.map { config.trustedLogins.contains($0.login) } ?? false
     }
     unshipped = project.unshipped.nodes.compactMap(\.content).filter(counts).compactMap { issue in
       guard let number = issue.number, let title = issue.title else { return nil }
@@ -236,7 +238,9 @@ extension ShippingSnapshot {
       guard let number = issue.number, let subIssues = issue.subIssues else { return nil }
       return OpenEpic(
         number: number,
-        subIssues: subIssues.nodes.map { OpenEpic.SubIssue(number: $0.number, isClosed: $0.state == "CLOSED") },
+        subIssues: subIssues.nodes.map {
+          OpenEpic.SubIssue(number: $0.number, isClosed: $0.state == "CLOSED")
+        },
         subIssuesAreTruncated: subIssues.pageInfo.hasNextPage
       )
     }
@@ -323,7 +327,8 @@ private struct ShippingReply: Decodable {
 
     init(from decoder: any Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
-      pageInfo = try container.decodeIfPresent(PageInfo.self, forKey: .pageInfo) ?? PageInfo(hasNextPage: false)
+      pageInfo =
+        try container.decodeIfPresent(PageInfo.self, forKey: .pageInfo) ?? PageInfo(hasNextPage: false)
       nodes = try container.decode([Item].self, forKey: .nodes)
     }
   }

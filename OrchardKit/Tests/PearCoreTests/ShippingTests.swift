@@ -10,7 +10,11 @@ import Testing
   /// Build 42 of commit `bbb`.
   private let build = ShippedBuild(number: "42", run: "run-43", commit: "bbb", startedAt: minute(1))
 
-  private func ticket(_ number: Int, merged commit: String?, _ change: (inout ClosedTicket) -> Void = { _ in })
+  private func ticket(
+    _ number: Int,
+    merged commit: String?,
+    _ change: (inout ClosedTicket) -> Void = { _ in }
+  )
     -> ClosedTicket
   {
     var ticket = ClosedTicket(number: number, title: "Ticket \(number)", mergeCommit: commit)
@@ -145,7 +149,9 @@ import Testing
     record.record(build, tickets: [ShippingRecord.Ticket(number: 8, title: "Eight")])
     record.record(
       build,
-      tickets: [ShippingRecord.Ticket(number: 8, title: "Eight"), ShippingRecord.Ticket(number: 9, title: "Nine")]
+      tickets: [
+        ShippingRecord.Ticket(number: 8, title: "Eight"), ShippingRecord.Ticket(number: 9, title: "Nine"),
+      ]
     )
 
     #expect(record.lastBuild?.tickets.map(\.number) == [8, 9])
@@ -158,7 +164,10 @@ import Testing
 
   @Test func theStatusFileShowsTheLastBuild() {
     var record = ShippingRecord(checkedAt: minute(2))
-    record.record(build, tickets: [ShippingRecord.Ticket(number: 8, title: "Token ghp_abcdefghijklmnopqrstuvwxyz0123456789")])
+    record.record(
+      build,
+      tickets: [ShippingRecord.Ticket(number: 8, title: "Token ghp_abcdefghijklmnopqrstuvwxyz0123456789")]
+    )
 
     #expect(
       statusFile(record, now: minute(3), timeZone: .gmt).shipping.lastBuild
@@ -197,7 +206,10 @@ import Testing
   /// Trimmed from the live reply on issue 24, with a stranger's ticket, an idea of the other repo,
   /// a duplicate and a ticket closed with no PR.
   @Test func readsTheProject() throws {
-    let snapshot = try ShippingSnapshot(graphQLResponse: fixture("shipping", in: "Fixtures"), config: PearConfig())
+    let snapshot = try ShippingSnapshot(
+      graphQLResponse: fixture("shipping", in: "Fixtures"),
+      config: PearConfig()
+    )
 
     #expect(
       snapshot.unshipped == [
@@ -221,7 +233,11 @@ import Testing
     #expect(
       snapshot.epics == [
         epic(7, [(8, true), (9, true), (24, false)]),
-        OpenEpic(number: 58, subIssues: [OpenEpic.SubIssue(number: 59, isClosed: true)], subIssuesAreTruncated: true),
+        OpenEpic(
+          number: 58,
+          subIssues: [OpenEpic.SubIssue(number: 59, isClosed: true)],
+          subIssuesAreTruncated: true
+        ),
       ]
     )
   }
@@ -397,7 +413,10 @@ import Testing
     try await check(home: home.url, at: minute(1), project: Self.shipped, lines: lines).run()
 
     #expect(lines.all == ["gh api graphql -F query=@- -f owner=brianpartridge -F project=3"])
-    #expect(try ShippingStore(file: PearFolder(home: home.url).shipping).load() == ShippingRecord(checkedAt: minute(1)))
+    #expect(
+      try ShippingStore(file: PearFolder(home: home.url).shipping).load()
+        == ShippingRecord(checkedAt: minute(1))
+    )
   }
 }
 

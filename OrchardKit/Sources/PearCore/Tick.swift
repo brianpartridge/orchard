@@ -142,8 +142,15 @@ public struct Tick: Sendable {
   /// Before the status file, so that it shows what this check found.
   private func recordShippedBuilds(token: String) async {
     do {
-      try await ShippingCheck(folder: folder, config: config, runner: runner, token: token, now: now, print: print)
-        .run()
+      try await ShippingCheck(
+        folder: folder,
+        config: config,
+        runner: runner,
+        token: token,
+        now: now,
+        print: print
+      )
+      .run()
     } catch {
       print("Failed: record the shipped builds: \(error)")
     }

@@ -75,7 +75,8 @@ struct ShippingCheck: Sendable {
     for ticket in snapshot.unshipped {
       guard let commit = ticket.mergeCommit else { continue }
       do {
-        if try await buildContains(commit, build: build.commit, config: config, runner: runner, token: token) {
+        if try await buildContains(commit, build: build.commit, config: config, runner: runner, token: token)
+        {
           commits.insert(commit)
         }
       } catch {
