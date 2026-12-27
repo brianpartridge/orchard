@@ -29,6 +29,9 @@ import Testing
       ".claude/hooks/guard-bash.py": "import sys\nsys.exit(2)",
       ".claude/agents/implementer.md": "an agent",
       ".claude/agents/critic.md": "an agent",
+      "docs/plans/0000-a-plan.md": "the plan",
+      "docs/specs/0000-a-spec.md": "the spec",
+      "docs/pear/README.md": "not for a worker",
     ]
   }
 
@@ -231,7 +234,7 @@ import Testing
   @Test(
     arguments: [
       "AGENTS.md", ".claude/settings.json", ".claude/worker-settings.json", ".claude/hooks/guard-bash.py",
-      ".claude/agents/implementer.md",
+      ".claude/agents/implementer.md", "docs/plans/0000-a-plan.md", "docs/specs/0000-a-spec.md",
     ]
   )
   func startsNoWorkerWithoutARuleOfMain(file: String) async throws {
@@ -408,6 +411,27 @@ import Testing
         #"--mcp-config {"mcpServers":{"figma":{"type":"http","url":"https://mcp.figma.com/mcp"}}} "#
           + "--strict-mcp-config --permission-mode dontAsk"
       )
+    )
+  }
+
+  /// Its folder has no checkout, so it finds the plan and the spec next to its rules.
+  @Test func theDesignerCanReadThePlansAndSpecsOfMain() async throws {
+    _ = try save(.designer)
+    var main = Self.main()
+    main[".claude/agents/designer.md"] = "an agent"
+
+    try await supervisor(main: main).run(id: "run")
+
+    let rules = folder.rules.appending(path: Self.sha)
+    let docs = rules.appending(path: "docs")
+    let text = try String(contentsOf: rules.appending(path: "rules.md"), encoding: .utf8)
+    #expect(text.contains("read the plans and specs of `main` in `\(docs.path)/`"))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: docs.path).sorted() == ["plans", "specs"])
+    #expect(
+      try String(contentsOf: docs.appending(path: "plans/0000-a-plan.md"), encoding: .utf8) == "the plan"
+    )
+    #expect(
+      try String(contentsOf: docs.appending(path: "specs/0000-a-spec.md"), encoding: .utf8) == "the spec"
     )
   }
 
