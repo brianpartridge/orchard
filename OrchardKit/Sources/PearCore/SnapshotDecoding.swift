@@ -215,7 +215,7 @@ extension PullRequest {
     jobsWithoutRunner = newestChecks.filter { name, check in
       ["lint", "test"].contains(name) && check.checkState == .cancelled && check.stepCount == 0
     }.compactMapValues(\.runID)
-    // Only the jobs of pear's CI, not those of another workflow on the commit.
+    // Only the jobs of pear's CI, by their names.
     let ciJobs = newestChecks.filter { name, check in ["lint", "test"].contains(name) && check.runID != nil }
     let jobsOfRuns = Dictionary(grouping: ciJobs.values) { $0.runID ?? 0 }
     finishedCIRuns = jobsOfRuns.filter { _, jobs in jobs.allSatisfy { $0.checkState != .pending } }
