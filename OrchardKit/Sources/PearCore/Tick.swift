@@ -95,7 +95,7 @@ public struct Tick: Sendable {
     let plan = try await plan(token: token, settings: settings)
     var executor = Executor(tick: self, plan: plan, token: token)
     await executor.runAll()
-    await retire(plan.snapshot, token: token)
+    await retire(plan, token: token)
     await recordMetrics(plan, settings: settings, token: token)
     if (try? settings.get())?.mode == .run { await recordShippedBuilds(token: token) }
     writeStatus(plan.snapshot, settings: settings)
@@ -180,13 +180,16 @@ public struct Tick: Sendable {
   }
 
   /// After the actions, so that it sees the runs that this tick started.
-  private func retire(_ snapshot: Snapshot, token: String) async {
+  private func retire(_ plan: Plan, token: String) async {
+    let snapshot = plan.snapshot
     let open = Set(
       snapshot.tickets.map(\.number) + snapshot.untrustedTickets + snapshot.pullRequests.map(\.number)
     )
+    // A session that nobody saw end can still work in its worktree, also in mode `pause`.
+    let sessionRuns = Set(plan.questionSessions.filter { $0.isOpen && $0.isLive != false }.map(\.run))
     do {
       try await Retirement(folder: folder, config: config, runner: runner, token: token, print: print)
-        .run(open: open)
+        .run(open: open, sessionRuns: sessionRuns)
     } catch {
       print("Failed: retire the merged worktrees: \(error)")
     }
@@ -198,6 +201,8 @@ public struct Tick: Sendable {
     var snapshot: Snapshot
     var records: [RunRecord]
     var actions: [Action]
+    /// With whether each open one runs now.
+    var questionSessions: [QuestionSession] = []
   }
 
   private func plan(token: String?, settings: Result<PearSettings, PearSettings.Problem>) async throws -> Plan
@@ -285,7 +290,7 @@ public struct Tick: Sendable {
     if let newest = snapshot.newestPearCommit, newest != builtFrom {
       print("This pear is older than commit \(newest.prefix(7)) on main. Run `make install-pear`.")
     }
-    return Plan(snapshot: snapshot, records: records, actions: actions)
+    return Plan(snapshot: snapshot, records: records, actions: actions, questionSessions: questionSessions)
   }
 
   /// The question sessions, with whether each open one runs now. In mode `run`, a file that pear

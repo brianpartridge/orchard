@@ -47,7 +47,7 @@ public enum Action: Equatable, Sendable {
   /// @-mention Brian on the ticket, because no session opened for the question of the run, or
   /// nobody knows if one did. Then write that down.
   case mentionBrian(run: String, ticket: Int)
-  /// Write down that the question of the run was answered while its session lived.
+  /// Write down that the question of the run was answered while its session was open.
   case noteQuestionAnswered(run: String, ticket: Int)
   /// Stop the question session of the run, unless it ended already, then write that down.
   case endQuestionSession(run: String, ticket: Int, QuestionSession.End)

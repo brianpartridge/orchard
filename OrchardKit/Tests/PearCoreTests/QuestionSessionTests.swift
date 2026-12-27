@@ -185,10 +185,15 @@ import Testing
 
   // MARK: While it runs
 
+  /// The work goes on in the next tick, because `claude stop` may not wait for the session to exit.
   @Test func closesTheSessionAfterAGitHubAnswer() {
     #expect(
       plan([answeredOnGitHub()], sessions: [session()]) == [
-        .endQuestionSession(run: "asked", ticket: 1, .answeredOnGitHub),
+        .endQuestionSession(run: "asked", ticket: 1, .answeredOnGitHub)
+      ]
+    )
+    #expect(
+      plan([answeredOnGitHub()], sessions: [session { $0.endedAt = minute(10) }]) == [
         .removeLabel("needs:brian", from: 1),
         .start(request(.implementer, "1")),
       ]
@@ -208,16 +213,28 @@ import Testing
   /// It can still work in the worktree.
   @Test func waitsWhileNobodyKnowsIfTheSessionRuns() {
     #expect(plan([asking()], sessions: [session { $0.isLive = nil }]) == [])
-    #expect(plan([answeredInTheApp()], sessions: [session { $0.isLive = nil }]) == [])
+    #expect(
+      plan([answeredInTheApp()], sessions: [session { $0.isLive = nil }]) == [
+        .noteQuestionAnswered(run: "asked", ticket: 1)
+      ]
+    )
+    #expect(
+      plan(
+        [answeredInTheApp()],
+        sessions: [
+          session {
+            $0.isLive = nil; $0.answeredAt = minute(5)
+          }
+        ]
+      ) == []
+    )
   }
 
   /// Nobody needs it after an answer on GitHub, so pear stops it, also when the list failed.
   @Test func stopsASessionThatNobodyKnowsAboutAfterAGitHubAnswer() {
     #expect(
       plan([answeredOnGitHub()], sessions: [session { $0.isLive = nil }]) == [
-        .endQuestionSession(run: "asked", ticket: 1, .answeredOnGitHub),
-        .removeLabel("needs:brian", from: 1),
-        .start(request(.implementer, "1")),
+        .endQuestionSession(run: "asked", ticket: 1, .answeredOnGitHub)
       ]
     )
   }
@@ -239,9 +256,19 @@ import Testing
 
     #expect(
       plan([inReview], [unreviewedPullRequest()], sessions: [session { $0.answeredAt = minute(5) }]) == [
-        .endQuestionSession(run: "asked", ticket: 1, .didItsJob),
-        .start(request(.critic, "critic", sha: "aaa")),
+        .endQuestionSession(run: "asked", ticket: 1, .didItsJob)
       ]
+    )
+    #expect(
+      plan(
+        [inReview],
+        [unreviewedPullRequest()],
+        sessions: [
+          session {
+            $0.answeredAt = minute(5); $0.endedAt = minute(10)
+          }
+        ]
+      ) == [.start(request(.critic, "critic", sha: "aaa"))]
     )
   }
 
@@ -251,8 +278,21 @@ import Testing
     #expect(plan([answeredInTheApp()], sessions: [answered], now: minute(124)) == [])
     #expect(
       plan([answeredInTheApp()], sessions: [answered], now: minute(125)) == [
-        .endQuestionSession(run: "asked", ticket: 1, .ranTooLong),
-        .start(request(.implementer, "1")),
+        .endQuestionSession(run: "asked", ticket: 1, .ranTooLong)
+      ]
+    )
+  }
+
+  /// The list failed, or no longer shows it. Its ticket must not wait forever.
+  @Test func endsTheSessionThatNobodyKnowsAboutAfterTheTimeLimit() {
+    let unknown = session {
+      $0.answeredAt = minute(5); $0.isLive = nil
+    }
+
+    #expect(plan([answeredInTheApp()], sessions: [unknown], now: minute(124)) == [])
+    #expect(
+      plan([answeredInTheApp()], sessions: [unknown], now: minute(125)) == [
+        .endQuestionSession(run: "asked", ticket: 1, .ranTooLong)
       ]
     )
   }
@@ -585,8 +625,11 @@ import Testing
     try await tick([answeredInTheApp], claude: ["agents": CommandResult(output: Data(list.utf8))]).run()
 
     #expect(claudeCalls() == [["agents", "--json", "--all"]])
+    // The time limit counts from now.
     #expect(
-      try store.sessions() == [QuestionSession(run: "asked", ticket: 1, requestedAt: minute(3), id: "ab12cd")]
+      try store.sessions() == [
+        QuestionSession(run: "asked", ticket: 1, requestedAt: minute(3), id: "ab12cd", answeredAt: minute(9))
+      ]
     )
     // No worker started.
     #expect(try RunStore(folder: folder.runs).ids() == ["asked"])

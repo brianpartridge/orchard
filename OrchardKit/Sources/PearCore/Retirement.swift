@@ -58,13 +58,20 @@ public struct Retirement: Sendable {
   /// Removes each worktree of merged work that is safe to remove, and writes down the others.
   /// Then deletes the build products of merged work whose worktree is gone.
   ///
-  /// - Parameter open: The open issues and PRs that pear knows of. pear does not ask GitHub
-  ///   about them, only about the other worktrees.
-  func run(open: Set<Int>) async throws {
+  /// - Parameters:
+  ///   - open: The open issues and PRs that pear knows of. pear does not ask GitHub about them,
+  ///     only about the other worktrees.
+  ///   - sessionRuns: The runs whose question session the plan saw open and did not see end, also
+  ///     the sessions that this tick stopped, because `claude stop` may not wait for the exit.
+  func run(open: Set<Int>, sessionRuns: Set<String> = []) async throws {
     let manager = WorktreeManager(folder: folder, runner: runner)
     let records = try RunStore(folder: folder.runs).records()
+    // A question session works in the worktree of the run that asked, also one that this tick
+    // opened. When pear cannot read the file, it retires nothing.
+    let sessions = try QuestionSessionStore(file: folder.questionSessions).sessions()
+    let busy = sessionRuns.union(sessions.filter(\.isOpen).map(\.run))
     // The worktrees of the runs that live now, also of the runs that this tick started.
-    let live = Set(records.filter(\.isLive).map(\.record.worktree))
+    let live = Set(records.filter { $0.isLive || busy.contains($0.record.id) }.map(\.record.worktree))
     // An unreadable list only loses the names of a tick, and this tick writes them again.
     let keptBefore = (try? Self.load(folder)) ?? []
     var kept: [Kept] = []

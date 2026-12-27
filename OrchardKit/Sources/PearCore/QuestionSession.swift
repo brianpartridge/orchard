@@ -31,7 +31,8 @@ public struct QuestionSession: Equatable, Sendable {
   public var id: String?
   /// pear asked Brian on GitHub instead.
   public var isMentioned = false
-  /// When a tick first saw the question answered in the app while the session lived.
+  /// When a tick first saw the question answered in the app while the session was open. The time
+  /// limit of the session counts from it.
   public var answeredAt: Date?
   /// When pear ended the session, or saw that it had ended.
   public var endedAt: Date?
@@ -101,7 +102,7 @@ struct QuestionSessionEvent: Codable, Equatable, Sendable {
     case failed
     /// pear asked Brian on GitHub.
     case mentioned
-    /// A tick saw the question answered while the session lived.
+    /// A tick saw the question answered while the session was open.
     case answered
     /// The session ended, for `end`.
     case ended

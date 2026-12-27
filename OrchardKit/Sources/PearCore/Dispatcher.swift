@@ -738,7 +738,9 @@ private struct Planner {
 
   /// Ends the session when nobody needs it. While Brian has not answered, the session waits for
   /// him. After his answer in the app, it goes on with the work, in the worktree of the ticket.
-  /// - Returns: True when the session is over after this plan, so that the work goes on.
+  /// - Returns: True when the session is over, so that the work goes on in this plan. After pear
+  ///   stops a session, its ticket waits a tick, as after a stopped worker, because nobody knows
+  ///   whether `claude stop` waits for the session to exit.
   mutating func endsSession(
     _ session: QuestionSession,
     _ ticket: Ticket,
@@ -764,9 +766,8 @@ private struct Planner {
       // Also when nobody knows if it runs, because nobody needs it now.
       return end(session, .answeredOnGitHub)
     }
-    // Only a live session removes the label. When nobody knows if it still works in the worktree,
-    // no worker starts there.
-    guard session.isLive == true else { return false }
+    // Brian answered in the app. The time limit counts from the first tick that saw it, also when
+    // nobody knows if the session still runs, so that its ticket does not wait forever.
     guard let answeredAt = session.answeredAt else {
       actions.append(.noteQuestionAnswered(run: session.run, ticket: session.ticket))
       return false
@@ -797,10 +798,11 @@ private struct Planner {
     }
   }
 
-  /// - Returns: True, for `endsSession`.
+  /// - Returns: For `endsSession`: true only when the session ended by itself, and pear stops
+  ///   nothing.
   mutating func end(_ session: QuestionSession, _ reason: QuestionSession.End) -> Bool {
     actions.append(.endQuestionSession(run: session.run, ticket: session.ticket, reason))
-    return true
+    return reason == .ended
   }
 
   // MARK: Ideas, specs, plans and epics
