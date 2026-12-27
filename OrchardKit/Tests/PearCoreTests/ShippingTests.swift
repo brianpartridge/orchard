@@ -22,8 +22,30 @@ import Testing
     return ticket
   }
 
-  private func epic(_ number: Int, _ subIssues: [(Int, Bool)]) -> OpenEpic {
-    OpenEpic(number: number, subIssues: subIssues.map { OpenEpic.SubIssue(number: $0.0, isClosed: $0.1) })
+  /// What the Project says about a sub-issue.
+  private enum Sub {
+    case open
+    /// Closed, and its Status is not Shipped.
+    case closed
+    case shipped
+    case notPlanned
+    /// Closed and Shipped, in another repo.
+    case elsewhere
+  }
+
+  private func epic(_ number: Int, _ subIssues: [(Int, Sub)]) -> OpenEpic {
+    OpenEpic(
+      number: number,
+      subIssues: subIssues.map { number, sub in
+        OpenEpic.SubIssue(
+          number: number,
+          isClosed: sub != .open,
+          isNotPlanned: sub == .notPlanned,
+          isShipped: sub == .shipped || sub == .elsewhere,
+          isInRepo: sub != .elsewhere
+        )
+      }
+    )
   }
 
   /// `aaa` merged before build 42, so the build has it. `ddd` merged after it.
@@ -87,16 +109,13 @@ import Testing
 
   @Test func closesAFinishedEpic() {
     let snapshot = ShippingSnapshot(
-      unshipped: [
-        ticket(9, merged: "ddd"),
-        ticket(12, merged: nil) { $0.isNotPlanned = true },
-      ],
+      unshipped: [ticket(9, merged: "ddd")],
       epics: [
         // 8 shipped, and 12 never ships.
-        epic(7, [(8, true), (12, true)]),
+        epic(7, [(8, .shipped), (12, .notPlanned)]),
         // 9 merged, and did not ship.
-        epic(30, [(8, true), (9, true)]),
-        epic(31, [(8, true), (10, false)]),
+        epic(30, [(8, .shipped), (9, .closed)]),
+        epic(31, [(8, .shipped), (10, .open)]),
         epic(32, []),
       ]
     )
@@ -106,14 +125,26 @@ import Testing
     #expect(Shipping.epicsToClose(snapshot, shippedNow: [9]) == [7, 30])
   }
 
-  /// A list that GitHub cut off can hide an unshipped ticket.
-  @Test func aCutOffListClosesNoEpic() {
-    var snapshot = ShippingSnapshot(unshipped: [], epics: [epic(7, [(8, true)])])
-    snapshot.unshippedIsTruncated = true
-    var cutOff = epic(7, [(8, true)])
-    cutOff.subIssuesAreTruncated = true
+  /// A closed sub-issue that is not in the list of unshipped tickets, such as one without the
+  /// label `ticket` or outside the Project, did not ship. Nor can pear know that a sub-issue of
+  /// another repo shipped.
+  @Test func aClosedSubIssueOutsideTheListKeepsItsEpicOpen() {
+    let snapshot = ShippingSnapshot(
+      unshipped: [],
+      epics: [
+        epic(7, [(8, .shipped), (13, .closed)]),
+        epic(30, [(8, .shipped), (14, .elsewhere)]),
+      ]
+    )
 
     #expect(Shipping.epicsToClose(snapshot, shippedNow: []) == [])
+  }
+
+  /// A list of sub-issues that GitHub cut off can hide one that did not ship.
+  @Test func aCutOffListClosesNoEpic() {
+    var cutOff = epic(7, [(8, .shipped)])
+    cutOff.subIssuesAreTruncated = true
+
     #expect(Shipping.epicsToClose(ShippingSnapshot(unshipped: [], epics: [cutOff]), shippedNow: []) == [])
   }
 
@@ -232,10 +263,13 @@ import Testing
         ClosedTicket(number: 56, title: "A duplicate", mergeCommit: nil, isNotPlanned: true),
       ]
     )
-    #expect(!snapshot.unshippedIsTruncated)
     #expect(
       snapshot.epics == [
-        epic(7, [(8, true), (9, true), (24, false)]),
+        // 57 is Shipped only in another Project, and 3 is an idea of the other repo.
+        epic(
+          7,
+          [(8, .closed), (10, .shipped), (24, .open), (56, .notPlanned), (57, .closed), (3, .elsewhere)]
+        ),
         OpenEpic(
           number: 58,
           subIssues: [OpenEpic.SubIssue(number: 59, isClosed: true)],
@@ -310,7 +344,9 @@ import Testing
      "closer":{"nodes":[{"closer":{"merged":true,"mergeCommit":{"oid":"ddd"}}}]},"comments":{"nodes":[]}}}
     ]},"epics":{"nodes":[
     {"content":{"number":7,"author":{"login":"brianpartridge"},"repository":{"nameWithOwner":"brianpartridge/orchard"},
-     "subIssues":{"pageInfo":{"hasNextPage":false},"nodes":[{"number":8,"state":"CLOSED"}]}}}
+     "subIssues":{"pageInfo":{"hasNextPage":false},"nodes":[{"number":8,"state":"CLOSED","stateReason":"COMPLETED",
+      "repository":{"nameWithOwner":"brianpartridge/orchard"},
+      "projectItems":{"nodes":[{"project":{"number":3},"status":{"name":"In review"}}]}}]}}}
     ]}}}}}
     """
 

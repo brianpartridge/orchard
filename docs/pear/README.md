@@ -522,7 +522,7 @@ A commit that a run built counts as built, so it gets no second build. If `asc` 
 
 In mode `run`, each tick records what reached TestFlight, before it writes the status file. It asks at most once every 15 minutes (`PearConfig.shippingInterval`), and writes the time of the check into `state/shipping.json` first, so a check that fails also waits.
 
-1. One GraphQL query reads, with the Project's own filter, the closed tickets whose Status is not Shipped, and the open epics with their sub-issues. Only issues of the repo by a trusted author count. For each ticket it reads the PR that closed it and that PR's merge commit.
+1. One GraphQL query reads, with the Project's own filter, the first 100 closed tickets whose Status is not Shipped, and the open epics with each sub-issue's state, repo and Project Status. Only issues of the repo by a trusted author count. For each ticket it reads the PR that closed it and that PR's merge commit. Tickets past the first 100 wait for a later check.
 2. Only when one of those tickets has a merge commit does pear ask Xcode Cloud. It finds the workflows Release and Release Mac by name and PR Build by its id, and reads one page of the newest runs of each:
 
    ```
@@ -533,7 +533,7 @@ In mode `run`, each tick records what reached TestFlight, before it writes the s
 
 3. The last build is the newest finished Release run, of the last three, that has a build TestFlight processed. GitHub's compare API says whether each merge commit is in the history of the commit that the run built.
 4. Each ticket in the build gets one comment, "Shipped in build N.", then the Status Shipped. A ticket that already has pear-robot's comment gets only the Status, so a failed Status costs no second comment. If the comment fails, the Status waits, and the ticket comes back in the next check.
-5. An open epic closes as completed when each sub-issue is closed and shipped, or closed as not planned or a duplicate. pear closes no epic when GitHub cut off a list, because a cut-off list can hide an unshipped ticket. A ticket closed as completed without a merged PR never ships by itself, so it holds its epic open: set its Status to Shipped by hand.
+5. An open epic closes as completed when each sub-issue is an issue of this repo and closed, and either has the Status Shipped in the Project (or got it in this check) or was closed as not planned or a duplicate. Each sub-issue's own Status decides, so a closed sub-issue without the label `ticket`, outside the Project, or in another repo holds its epic open. pear closes no epic when GitHub cut off its list of sub-issues, because a cut-off list can hide an unshipped ticket. A ticket closed as completed without a merged PR never ships by itself, so it holds its epic open: set its Status to Shipped by hand.
 
 `state/shipping.json` keeps the last build with the tickets that GitHub marked, and the start times of the runs of each workflow. The status file counts the runs that started in this month, in the Mac's time zone; `isAtLeast` says that every run on the page is from this month and Xcode Cloud has older ones. pear reads the runs only when merged work waits, so `runsReadAt` says how old the counts are, and the page shows it. A failed Release build still gets the P0 issue from the watchdog; this check does not look at failures.
 

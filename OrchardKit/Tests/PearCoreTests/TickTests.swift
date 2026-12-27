@@ -1017,6 +1017,31 @@ fileprivate extension HomeTemplate {
     #expect(status.settings == StatusFile.Settings(values: Self.settings))
   }
 
+  // MARK: The shipped builds
+
+  private static let shippingQuery = "gh api graphql -F query=@- -f owner=brianpartridge -F project=3"
+
+  /// In mode `run`, a due check asks the Project before the status file, so the file shows it.
+  @Test func runChecksTheShippedBuildsBeforeTheStatus() async throws {
+    try ShippingStore(file: folder.shipping).save(ShippingRecord())
+
+    try await tick([]).run()
+
+    #expect(calls.lines.contains(Self.shippingQuery))
+    let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
+    #expect(status.shipping.checkedAt == minute(9))
+  }
+
+  @Test func stopChecksNoShippedBuilds() async throws {
+    try saveSettings { $0.mode = .stop }
+    try ShippingStore(file: folder.shipping).save(ShippingRecord())
+
+    try await tick([]).run()
+
+    #expect(!calls.lines.contains(Self.shippingQuery))
+    #expect(try ShippingStore(file: folder.shipping).load() == ShippingRecord())
+  }
+
   @Test func aChangeOfTheFileAppliesToTheNextTick() async throws {
     try saveSettings { $0.mode = .pause }
     try await tick([readyTicket(1)]).run()

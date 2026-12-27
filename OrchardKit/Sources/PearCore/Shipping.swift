@@ -18,6 +18,18 @@ struct OpenEpic: Equatable, Sendable {
   struct SubIssue: Equatable, Sendable {
     var number: Int
     var isClosed: Bool
+    /// Closed as not planned or as a duplicate, so it never ships.
+    var isNotPlanned = false
+    /// Its Status in the Project is Shipped.
+    var isShipped = false
+    /// An issue of this repo. pear cannot know if an issue of another repo shipped.
+    var isInRepo = true
+
+    /// Closed, and shipped or never to ship. `shippedNow` holds the tickets that this check set
+    /// to Shipped.
+    func isDone(shippedNow: Set<Int>) -> Bool {
+      isInRepo && isClosed && (isNotPlanned || isShipped || shippedNow.contains(number))
+    }
   }
 
   var number: Int
@@ -28,9 +40,8 @@ struct OpenEpic: Equatable, Sendable {
 
 /// What the Project says about shipping: the closed tickets that did not ship, and the open epics.
 struct ShippingSnapshot: Equatable, Sendable {
+  /// A list that GitHub cut off leaves the rest for the next check, after these are Shipped.
   var unshipped: [ClosedTicket]
-  /// GitHub cut off the list, so an epic can have an unshipped ticket that pear does not see.
-  var unshippedIsTruncated = false
   var epics: [OpenEpic]
 
   /// A merged ticket did not ship yet. Only then does pear ask Xcode Cloud.
@@ -96,17 +107,15 @@ enum Shipping {
     tickets.filter { $0.mergeCommit.map(commits.contains) ?? false }
   }
 
-  /// The open epics whose sub-issues are all closed, and shipped or never to ship.
+  /// The open epics whose sub-issues are all of this repo, closed, and shipped or never to ship.
+  /// Each sub-issue's own Status decides, so a sub-issue outside the list of unshipped tickets
+  /// does not count as shipped.
   ///
   /// - Parameter shippedNow: The tickets that this check set to Shipped.
   static func epicsToClose(_ snapshot: ShippingSnapshot, shippedNow: Set<Int>) -> [Int] {
-    guard !snapshot.unshippedIsTruncated else { return [] }
-    let waiting = Set(
-      snapshot.unshipped.filter { !$0.isNotPlanned && !shippedNow.contains($0.number) }.map(\.number)
-    )
-    return snapshot.epics.filter { epic in
+    snapshot.epics.filter { epic in
       !epic.subIssuesAreTruncated && !epic.subIssues.isEmpty
-        && epic.subIssues.allSatisfy { $0.isClosed && !waiting.contains($0.number) }
+        && epic.subIssues.allSatisfy { $0.isDone(shippedNow: shippedNow) }
     }.map(\.number)
   }
 
@@ -230,23 +239,34 @@ extension ShippingSnapshot {
         number: number,
         title: title,
         mergeCommit: closer?.merged == true ? closer?.mergeCommit?.oid : nil,
-        isNotPlanned: ["NOT_PLANNED", "DUPLICATE"].contains(issue.stateReason ?? ""),
+        isNotPlanned: Self.isNotPlanned(issue.stateReason),
         hasShippedComment: (issue.comments?.nodes ?? []).contains {
           $0.author?.login == config.robotLogin && $0.body.hasPrefix(Shipping.commentPrefix)
         }
       )
     }
-    unshippedIsTruncated = project.unshipped.pageInfo.hasNextPage
     epics = project.epics.nodes.compactMap(\.content).filter(counts).compactMap { issue in
       guard let number = issue.number, let subIssues = issue.subIssues else { return nil }
       return OpenEpic(
         number: number,
-        subIssues: subIssues.nodes.map {
-          OpenEpic.SubIssue(number: $0.number, isClosed: $0.state == "CLOSED")
+        subIssues: subIssues.nodes.map { subIssue in
+          OpenEpic.SubIssue(
+            number: subIssue.number,
+            isClosed: subIssue.state == "CLOSED",
+            isNotPlanned: Self.isNotPlanned(subIssue.stateReason),
+            isShipped: (subIssue.projectItems?.nodes ?? []).contains {
+              $0.project?.number == config.projectNumber && $0.status?.name == Ticket.Status.shipped.rawValue
+            },
+            isInRepo: subIssue.repository?.nameWithOwner == repo
+          )
         },
         subIssuesAreTruncated: subIssues.pageInfo.hasNextPage
       )
     }
+  }
+
+  private static func isNotPlanned(_ stateReason: String?) -> Bool {
+    ["NOT_PLANNED", "DUPLICATE"].contains(stateReason ?? "")
   }
 }
 
@@ -270,13 +290,14 @@ func buildContains(
   return ["ahead", "identical"].contains(result.text.trimmingCharacters(in: .whitespacesAndNewlines))
 }
 
-/// Costs about 3 points. The Project's filter has the same words as its views.
+/// Costs about 25 points, most of them for the Project items of the sub-issues. The Project's
+/// filter has the same words as its views. A sub-issue in more Projects than it reads holds its
+/// epic open.
 let shippingQuery = """
   query($owner: String!, $project: Int!) {
     user(login: $owner) {
       projectV2(number: $project) {
         unshipped: items(first: 100, query: "is:issue is:closed label:ticket -status:Shipped") {
-          pageInfo { hasNextPage }
           nodes {
             content {
               ... on Issue {
@@ -300,7 +321,23 @@ let shippingQuery = """
                 number
                 author { login }
                 repository { nameWithOwner }
-                subIssues(first: 100) { pageInfo { hasNextPage } nodes { number state } }
+                subIssues(first: 100) {
+                  pageInfo { hasNextPage }
+                  nodes {
+                    number
+                    state
+                    stateReason
+                    repository { nameWithOwner }
+                    projectItems(first: 10) {
+                      nodes {
+                        project { number }
+                        status: fieldValueByName(name: "Status") {
+                          ... on ProjectV2ItemFieldSingleSelectValue { name }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -320,20 +357,9 @@ private struct ShippingReply: Decodable {
   }
 
   struct Items: Decodable {
-    struct PageInfo: Decodable { var hasNextPage: Bool }
     struct Item: Decodable { var content: Issue? }
 
-    var pageInfo = PageInfo(hasNextPage: false)
     var nodes: [Item]
-
-    enum CodingKeys: CodingKey { case pageInfo, nodes }
-
-    init(from decoder: any Decoder) throws {
-      let container = try decoder.container(keyedBy: CodingKeys.self)
-      pageInfo =
-        try container.decodeIfPresent(PageInfo.self, forKey: .pageInfo) ?? PageInfo(hasNextPage: false)
-      nodes = try container.decode([Item].self, forKey: .nodes)
-    }
   }
 
   struct Login: Decodable { var login: String }
@@ -374,8 +400,23 @@ private struct ShippingReply: Decodable {
   struct SubIssues: Decodable {
     struct PageInfo: Decodable { var hasNextPage: Bool }
     struct SubIssue: Decodable {
+      struct ProjectItems: Decodable {
+        struct Item: Decodable {
+          struct Project: Decodable { var number: Int }
+          struct Option: Decodable { var name: String? }
+          /// Nothing for a Project that pear-robot cannot read.
+          var project: Project?
+          var status: Option?
+        }
+
+        var nodes: [Item]
+      }
+
       var number: Int
       var state: String
+      var stateReason: String?
+      var repository: Repository?
+      var projectItems: ProjectItems?
     }
 
     var pageInfo: PageInfo
