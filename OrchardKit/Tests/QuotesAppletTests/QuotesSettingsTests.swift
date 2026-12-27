@@ -119,11 +119,15 @@ struct QuotesSettingsTests {
     )
   }
 
-  func makeRootStore(_ settings: DeliverySettings) -> TestStoreOf<RootFeature> {
+  func makeRootStore(
+    _ settings: DeliverySettings,
+    today: TodayFeature.State = TodayFeature.State()
+  ) -> TestStoreOf<RootFeature> {
     TestStore(
       initialState: RootFeature.State(
         databaseStatus: .open,
-        settings: SettingsFeature.State(settings: settings)
+        settings: SettingsFeature.State(settings: settings),
+        today: today
       )
     ) {
       RootFeature()
@@ -346,7 +350,10 @@ struct QuotesSettingsTests {
     }
     #expect(center.pending.count == 14)
     try await saveTodaysRow()
-    let store = makeRootStore(DeliverySettings(isOn: true))
+    let store = makeRootStore(
+      DeliverySettings(isOn: true),
+      today: TodayFeature.State(page: try todaysPage(isMorningQuoteOn: true))
+    )
 
     await store.send(.settings(.view(.isOnChanged(false)))) {
       $0.settings.settings?.isOn = false
