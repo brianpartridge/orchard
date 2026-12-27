@@ -113,7 +113,8 @@ public struct PullRequest: Equatable, Sendable {
   /// cancelled after it started, such as at the time limit, is not here.
   public var jobsWithoutRunner: [String: Int] = [:]
   /// The CI runs of GitHub Actions on `headSHA` whose every job ended, by id, with the newest
-  /// start of their jobs. Nothing for a run whose jobs never started.
+  /// start of their jobs. Nothing for a run whose jobs never started. Only the runs of the jobs
+  /// `lint` and `test`, not those of another workflow.
   public var finishedCIRuns: [Int: Date?] = [:]
   /// The comments on the PR that are not in a review thread. The last 50, oldest first.
   public var comments: [Ticket.Comment] = []

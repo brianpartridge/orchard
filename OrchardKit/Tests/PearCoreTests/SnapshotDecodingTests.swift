@@ -155,6 +155,28 @@ import Testing
     #expect(pullRequest.finishedCIRuns == [:])
   }
 
+  /// Only the runs of pear's CI count, not a run of another workflow on the commit.
+  @Test func aRunOfAnotherWorkflowIsNotACIRun() throws {
+    let recorded = """
+      "nodes":[{"type":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:45:11Z"},{"type":"CheckRun","name":"test","status":"COMPLETED",\
+      "conclusion":"SUCCESS","startedAt":"2026-12-12T20:45:10Z"}
+      """
+    let other = """
+      "nodes":[{"type":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:45:11Z","steps":{"totalCount":3},\
+      "checkSuite":{"workflowRun":{"databaseId":7001}}},{"type":"CheckRun","name":"test",\
+      "status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-12T20:45:10Z",\
+      "steps":{"totalCount":2},"checkSuite":{"workflowRun":{"databaseId":7001}}},\
+      {"type":"CheckRun","name":"Agent","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:50:00Z","steps":{"totalCount":5},\
+      "checkSuite":{"workflowRun":{"databaseId":7002}}}
+      """
+    let pullRequest = try #require(recordedSnapshot(replacing: recorded, with: other).pullRequests.first)
+
+    #expect(pullRequest.finishedCIRuns == [7001: try Date("2026-12-12T20:45:11Z", strategy: .iso8601)])
+  }
+
   /// The recorded jobs passed, and their reply has no steps.
   @Test func aJobThatPassedGotARunner() throws {
     #expect(try recordedSnapshot().pullRequests.map(\.jobsWithoutRunner) == [[:], [:]])

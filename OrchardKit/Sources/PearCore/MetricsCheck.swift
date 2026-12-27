@@ -39,9 +39,6 @@ struct MetricsCheck: Sendable {
     }
   }
 
-  /// The file of the workflow whose runs are pear's CI.
-  static let ciWorkflow = "ci.yml"
-
   /// Who reviewed a commit: the critic when a critic run got it, Copilot when pear asked Copilot
   /// about it, and else the reviewer of the settings.
   static func reviewer(
@@ -184,7 +181,7 @@ struct MetricsCheck: Sendable {
   private func finishedCIRuns(of sha: String) async throws -> [FinishedRun] {
     try Self.finishedRuns(
       in: try await gitHub(
-        "repos/\(config.owner)/\(config.repo)/actions/workflows/\(Self.ciWorkflow)/runs?head_sha=\(sha)&per_page=100"
+        "repos/\(config.owner)/\(config.repo)/actions/workflows/\(config.ciWorkflowFile)/runs?head_sha=\(sha)&per_page=100"
       )
     )
   }

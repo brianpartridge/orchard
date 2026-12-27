@@ -238,7 +238,7 @@ The page shows the median and the slowest value of each metric, for every model 
 The files of the metrics are in `state/metrics/`, where no worker can write:
 
 - **`tickets.json`** has each ticket that had `pear:claimed`, from its claim to the merge of its PR: the claim, the wait for the owner, the review rounds and the merge. Each tick writes it again, through a temporary name. A file that pear cannot read stays as it is, and the tick says `Failed: record the metrics`.
-- **`ci-runs.jsonl`** has one line for each CI run that pear read, with the times of its jobs and their steps. pear only adds lines. When pear cannot read the file, the tick still writes `tickets.json`, but reads no CI run and records no merge, because a merge needs the CI runs of its last commit, until it can read the file again.
+- **`ci-runs.jsonl`** has one line for each CI run that pear read, with the times of its jobs and their steps. pear only adds lines. When pear cannot read the file, the tick still writes `tickets.json`, but until it can read the file again, it reads no CI run and records no merge, because a merge needs the CI runs of its last commit.
 
 **The request budget.** The snapshot already reads the tickets, the PRs and their results of `pear/pr-review`. pear asks GitHub for these more, with REST, which does not use the points of GraphQL:
 

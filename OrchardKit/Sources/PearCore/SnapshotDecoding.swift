@@ -215,7 +215,9 @@ extension PullRequest {
     jobsWithoutRunner = newestChecks.filter { name, check in
       ["lint", "test"].contains(name) && check.checkState == .cancelled && check.stepCount == 0
     }.compactMapValues(\.runID)
-    let jobsOfRuns = Dictionary(grouping: newestChecks.values.filter { $0.runID != nil }) { $0.runID ?? 0 }
+    // Only the jobs of pear's CI, not those of another workflow on the commit.
+    let ciJobs = newestChecks.filter { name, check in ["lint", "test"].contains(name) && check.runID != nil }
+    let jobsOfRuns = Dictionary(grouping: ciJobs.values) { $0.runID ?? 0 }
     finishedCIRuns = jobsOfRuns.filter { _, jobs in jobs.allSatisfy { $0.checkState != .pending } }
       .mapValues { jobs in jobs.map(\.date).filter { $0 != .distantFuture }.max() }
     comments = node.comments.nodes.map(Ticket.Comment.init)
