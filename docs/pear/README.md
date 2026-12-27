@@ -524,7 +524,31 @@ gh api -X POST repos/brianpartridge/orchard/pulls/<number>/copilot-code-review
 
 When a worker posts a question with `needs:brian`, `pear` opens a Remote Control session named for the issue (for example "Question: #42 Counter totals") with the same role, `PEAR_SESSION=question` and the same settings. The agent asks with `AskUserQuestion`; Brian gets a push and answers with a tap. The agent copies the answer onto the issue, removes `needs:brian`, and carries on. An answer on GitHub closes the open session.
 
-If the session cannot open, `pear` @-mentions Brian on the GitHub comment instead, so each question reaches him once. Milestone 0 confirms that `pear` can open a session without a terminal attached; if it cannot, the standing "Pear" server (`Tools/pear/launchd/net.brianpartridge.pear.remote-control.plist`) is the Claude-app path and the digest lists what is waiting.
+If the session cannot open, `pear` @-mentions Brian on the GitHub comment instead, so each question reaches him once.
+
+`pear` does not do this yet: #22 builds it. This is the command, which works from launchd with no terminal (#21):
+
+```
+claude --bg --remote-control "Question: #<n> <title>" --name "Question: #<n> <title>" \
+  --agent orchard:<role> --setting-sources "" --settings <settings> \
+  --plugin-dir <rules>/orchard --append-system-prompt-file <rules>/rules.md --strict-mcp-config \
+  --permission-mode default "<prompt>"
+```
+
+A one-shot launchd job ran it on 2026-12-27, with Claude Code 2.1.311, the settings of a worker and `PEAR_SESSION=question`. The job had no `GH_TOKEN`, so nothing on GitHub was part of the test.
+
+| Checked | Result |
+| --- | --- |
+| The question | It reached the owner's phone as a push, and his answer reached the session. |
+| The variables | The session has every `PEAR_*` variable of the job. |
+| The sandbox | It is on: a `touch` outside the allowed folders gave `Operation not permitted`. |
+| The end | `claude --bg` prints an id and returns at once. `claude stop <id>` ends the session and its process. `claude agents --json --all` lists the sessions with their state. |
+| `--permission-mode dontAsk`, the mode of a worker | The session starts, but Claude Code refuses `AskUserQuestion`: "Permission to use AskUserQuestion has been denied because Claude Code is running in don't ask mode." So a question session needs `default`. There, a tool that the settings do not allow asks the owner. |
+| `--name` | Without it, the session chose a name of its own. |
+| The agent | `claude --bg` warns `no agent named 'orchard:implementer'`, but the session has the text of the agent. |
+| A folder that nobody trusted | `claude --bg` starts nothing: "Workspace not trusted. Run `claude` in <folder> once and accept the trust prompt, then retry." The test ran in a worktree that the owner had trusted. The worktrees in `~/Development/pear/worktrees` are not trusted, so #22 needs an answer for this. |
+
+The other two ways were not needed, so nobody tried them: `claude` inside `/usr/bin/script`, and the standing "Pear" server (`Tools/pear/launchd/net.brianpartridge.pear.remote-control.plist`).
 
 ### TestFlight builds from a PR
 
