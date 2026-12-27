@@ -18,7 +18,7 @@ public struct PearConfig: Equatable, Sendable {
   /// The item in Brian's keychain that has the token of `robotLogin`.
   public var tokenService = "pear-robot-github"
   /// The item in Brian's keychain that has a token of `robotLogin` that only reads public data.
-  /// The critic gets it. See *Less access for a role* in `docs/pear/README.md`.
+  /// The critic gets it. See *The token of each role* in `docs/pear/README.md`.
   public var readTokenService = "pear-robot-github-read"
   /// The Xcode Cloud workflow PR Build, which builds one PR for TestFlight. Its only start
   /// condition is a manual start for pull requests, so it builds only when pear or Brian starts it.
