@@ -35,6 +35,17 @@ struct QuoteDay: Hashable, Comparable, Sendable, CustomStringConvertible {
     self.day = components.day ?? 1
   }
 
+  /// The first moment of this day in `timeZone`. It is midnight, or the first
+  /// time after it when a daylight-saving change skips midnight.
+  func start(in timeZone: TimeZone) -> Date? {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    guard let date = calendar.date(from: DateComponents(year: year, month: month, day: day)) else {
+      return nil
+    }
+    return calendar.startOfDay(for: date)
+  }
+
   /// The day of the text form `2026-12-11`. Any other form gives `nil`.
   init?(_ text: some StringProtocol) {
     let parts = text.split(separator: "-", omittingEmptySubsequences: false)
