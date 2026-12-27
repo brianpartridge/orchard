@@ -2,11 +2,12 @@
 
 A list of named counters, each with a decrement button, its value and an increment button. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#counter-counter).
 
-So far it has the tile, its database, its links, the list and the add or rename sheet. Reorder, delete and Recently Deleted come in #45.
-
 ## Screens
 
 - **The list** (`Root/`). Each row has the title, a decrement button, the value and an increment button. A tap on a button saves the new count at once, in one transaction. The decrement button is off at `Int.min`, and the increment button at `Int.max`. When a row is too narrow for one line, for example with a long title, a large count or a large text size, the buttons move under the title. With no counters, the list shows "No counters yet" and an Add Counter button. The plus in the toolbar (⌘N on a keyboard) also adds one. VoiceOver reads each row as one element, the title and then the value. Swipe up or down to change the count, and use the Rename action to rename it.
+- **Reorder.** A long press picks a row up, and a drag puts it in a new place. There is no Edit button. The move writes one row: its position becomes the middle of its new neighbours' positions, or 1 less than the first, or 1 more than the last. Only when the two neighbours are closer than 0.000001 does the move first give every row, deleted ones too, the positions 1, 2, 3 and so on in their old order.
+- **Delete.** The Delete swipe action on a row sets the counter's `deletedAt`. The row stays in the table, and the counter moves to Recently Deleted. Nothing removes a counter for good.
+- **Recently Deleted** (`RecentlyDeleted/`). The trash button in the toolbar of the list opens it. It lists the deleted counters, the newest deletion first, each with its count and Restore. Restore clears `deletedAt`, so the counter goes back to its old place in the list with its count. With no deleted counters, it says "No deleted counters".
 - **The add or rename sheet** (`Edit/`). Plus opens it with an empty title. A tap on a counter's title opens it with that title filled in. Save is off while the title has no character other than spaces. Save trims spaces at both ends. A new counter goes at the end of the list with a count of 0. A rename keeps the count. Cancel saves nothing.
 
 | | |
@@ -52,9 +53,9 @@ The `counters` table follows CloudKit's rules (`applet-persistence` skill):
 | `id` | `TEXT` | A lower-case UUID. `uuid()` gives one to a row inserted with none. |
 | `title` | `TEXT` | Default `''` |
 | `count` | `INTEGER` | Default 0. It may be negative. |
-| `position` | `REAL` | The order of the list. A new counter gets the last position plus 1, deleted counters included. |
+| `position` | `REAL` | The order of the list. A new counter gets the last position plus 1, deleted counters included. A drag gives a counter a position between its neighbours. |
 | `createdAt`, `updatedAt` | `TEXT` | UTC, `yyyy-MM-dd HH:mm:ss.SSS`, with `strftime` defaults |
-| `deletedAt` | `TEXT` | `NULL` until the counter is deleted. Deleting only sets it, and the list leaves those rows out. |
+| `deletedAt` | `TEXT` | `NULL` until the counter is deleted. Deleting only sets it, the list leaves those rows out, and Restore sets it back to `NULL`. |
 
 ### When the database opens
 

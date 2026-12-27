@@ -17,6 +17,8 @@ import os
     var scrollTarget: Counter.ID?
     /// The sheet that adds or renames a counter.
     @Presents var edit: EditFeature.State?
+    /// Recently Deleted, pushed from the trash button.
+    @Presents var recentlyDeleted: RecentlyDeletedFeature.State?
 
     init(databaseStatus: CounterDatabaseStatus) {
       self.databaseStatus = databaseStatus
@@ -34,13 +36,21 @@ import os
     case linkedCounterFound(Counter.ID)
     /// A link opened Counter at `route`.
     case open(CounterRoute)
+    case recentlyDeleted(PresentationAction<RecentlyDeletedFeature.Action>)
     case view(View)
 
     @CasePathable
     enum View: Equatable {
       case addButtonTapped
       case decrementButtonTapped(Counter.ID)
+      /// The delete action of a row. The counter moves to Recently Deleted.
+      case deleteButtonTapped(Counter.ID)
       case incrementButtonTapped(Counter.ID)
+      /// A drag moved the rows at `offsets` of ``State/counters`` to `destination`,
+      /// as `onMove(perform:)` gives them.
+      case moved(IndexSet, to: Int)
+      /// The trash button opens Recently Deleted.
+      case recentlyDeletedButtonTapped
       /// The list scrolled to ``State/scrollTarget``.
       case scrolledToTarget
       /// A tap on a counter's title renames it.
@@ -69,6 +79,9 @@ import os
         guard state.databaseStatus == .open else { return .none }
         return follow(route, state: &state)
 
+      case .recentlyDeleted:
+        return .none
+
       case .view(.addButtonTapped):
         state.edit = EditFeature.State()
         return .none
@@ -76,8 +89,25 @@ import os
       case .view(.decrementButtonTapped(let id)):
         return step(id, by: -1)
 
+      case .view(.deleteButtonTapped(let id)):
+        let now = now
+        return .run { [database] _ in
+          try await database.write { db in
+            try Counter.softDelete(id, now: now, in: db)
+          }
+        } catch: { [logger] error, _ in
+          logger.error("Could not delete a counter: \(String(describing: error), privacy: .public)")
+        }
+
       case .view(.incrementButtonTapped(let id)):
         return step(id, by: 1)
+
+      case .view(.moved(let offsets, let destination)):
+        return move(offsets, to: destination, in: state.counters)
+
+      case .view(.recentlyDeletedButtonTapped):
+        state.recentlyDeleted = RecentlyDeletedFeature.State()
+        return .none
 
       case .view(.scrolledToTarget):
         state.scrollTarget = nil
@@ -91,6 +121,38 @@ import os
     }
     .ifLet(\.$edit, action: \.edit) {
       EditFeature()
+    }
+    .ifLet(\.$recentlyDeleted, action: \.recentlyDeleted) {
+      RecentlyDeletedFeature()
+    }
+  }
+
+  /// Gives each moved counter a position between its new neighbours, in one
+  /// transaction. A move that leaves the order as it was writes nothing.
+  private func move(_ offsets: IndexSet, to destination: Int, in counters: [Counter]) -> Effect<Action> {
+    let before = counters.map(\.id)
+    var after = before
+    after.move(fromOffsets: offsets, toOffset: destination)
+    guard after != before else { return .none }
+    let moved = Set(offsets.map { before[$0] })
+    // Moved rows go in their new order, so each one's upper neighbour already
+    // has its new place. Its lower neighbour is the next row that stays put.
+    let steps = after.indices.filter { moved.contains(after[$0]) }.map { index in
+      (
+        id: after[index],
+        previous: index > after.startIndex ? after[index - 1] : nil,
+        next: after[(index + 1)...].first { !moved.contains($0) }
+      )
+    }
+    let now = now
+    return .run { [database] _ in
+      try await database.write { db in
+        for step in steps {
+          try Counter.move(step.id, after: step.previous, before: step.next, now: now, in: db)
+        }
+      }
+    } catch: { [logger] error, _ in
+      logger.error("Could not move a counter: \(String(describing: error), privacy: .public)")
     }
   }
 
