@@ -55,6 +55,9 @@ fileprivate extension HomeTemplate {
     remote = repos.remote
     // Without the file, each tick acts as in mode stop.
     try folder.save(Self.settings)
+    // With `config`, the check of shipped builds is not due, so its calls stay out of each test.
+    // `ShippingTests` checks them.
+    try ShippingStore(file: folder.shipping).save(ShippingRecord(checkedAt: minute(0)))
   }
 
   /// Mode `run`, with room for the tests with more than one ticket.
@@ -96,6 +99,7 @@ fileprivate extension HomeTemplate {
   ) -> Tick {
     Tick(
       folder: folder,
+      config: Self.config,
       runner: CommandRunner { [calls, remote] command in
         let line = command.arguments.joined(separator: " ")
         switch command.executable {
@@ -149,6 +153,13 @@ fileprivate extension HomeTemplate {
       now: { minute(9) },
       print: { [calls] in calls.print($0) }
     )
+  }
+
+  /// No test runs for a day, so the check of shipped builds is never due.
+  private static var config: PearConfig {
+    var config = PearConfig()
+    config.shippingInterval = 24 * 60 * 60
+    return config
   }
 
   private static let project = """
@@ -1004,6 +1015,31 @@ fileprivate extension HomeTemplate {
 
     let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
     #expect(status.settings == StatusFile.Settings(values: Self.settings))
+  }
+
+  // MARK: The shipped builds
+
+  private static let shippingQuery = "gh api graphql -F query=@- -f owner=brianpartridge -F project=3"
+
+  /// In mode `run`, a due check asks the Project before the status file, so the file shows it.
+  @Test func runChecksTheShippedBuildsBeforeTheStatus() async throws {
+    try ShippingStore(file: folder.shipping).save(ShippingRecord())
+
+    try await tick([]).run()
+
+    #expect(calls.lines.contains(Self.shippingQuery))
+    let status = try StatusFile.decoder.decode(StatusFile.self, from: Data(contentsOf: folder.statusFile))
+    #expect(status.shipping.checkedAt == minute(9))
+  }
+
+  @Test func stopChecksNoShippedBuilds() async throws {
+    try saveSettings { $0.mode = .stop }
+    try ShippingStore(file: folder.shipping).save(ShippingRecord())
+
+    try await tick([]).run()
+
+    #expect(!calls.lines.contains(Self.shippingQuery))
+    #expect(try ShippingStore(file: folder.shipping).load() == ShippingRecord())
   }
 
   @Test func aChangeOfTheFileAppliesToTheNextTick() async throws {

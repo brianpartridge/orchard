@@ -25,6 +25,16 @@ public struct PearConfig: Equatable, Sendable {
   public var prBuildWorkflowID = "b3f28684-6932-46dc-ad16-8551f3962cdb"
   /// Xcode Cloud's id for the repo `owner/repo`, for the ids of its PRs.
   public var xcodeCloudRepositoryID = "471637c4-2804-47ce-9e41-6175de1629e1"
+  /// Orchard's app record in App Store Connect.
+  public var appBundleID = "net.brianpartridge.orchard"
+  /// The Xcode Cloud workflow that builds each change of `main` for TestFlight. pear finds it by name.
+  public var releaseWorkflowName = "Release"
+  /// The Xcode Cloud workflow that builds the Mac app each night. pear finds it by name.
+  public var releaseMacWorkflowName = "Release Mac"
+  /// The name of `prBuildWorkflowID` in the status file.
+  public var prBuildWorkflowName = "PR Build"
+  /// pear asks GitHub and Xcode Cloud about shipped builds at most this often.
+  public var shippingInterval: TimeInterval = 15 * 60
 
   // The limits of "Stuck detection" in section 6 of the spec. The limits of a live worker are in
   // `PearSettings`.

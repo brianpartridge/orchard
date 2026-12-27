@@ -96,6 +96,7 @@ import Testing
     workers: [StatusFile.Worker] = [],
     history: [HistoryEntry] = [],
     ciRestarts: [CIRestart] = [],
+    shipping: ShippingRecord = ShippingRecord(),
     settings: Result<PearSettings, PearSettings.Problem> = .success(.running)
   ) -> StatusFile {
     StatusFile(
@@ -104,8 +105,10 @@ import Testing
       workers: workers,
       history: history,
       ciRestarts: ciRestarts,
+      shipping: shipping,
       lastTick: noon(),
       generatedAt: noon(),
+      timeZone: .gmt,
       config: PearConfig(),
       home: home
     )
@@ -235,7 +238,40 @@ import Testing
       CIRestart(pullRequest: 90, sha: "bbb", run: 4711, jobs: ["test"], at: noon(minus: 15))
     ]
 
-    let file = statusFile(tickets, pullRequests, workers: workers, history: history, ciRestarts: restarts)
+    let shipping = ShippingRecord(
+      checkedAt: noon(minus: 5),
+      lastBuild: ShippingRecord.LastBuild(
+        build: ShippedBuild(
+          number: "42",
+          run: "9e1a7c55-2222-4b6c-8d9e-000000000042",
+          commit: "e51bc14036c9f7386520160a6317f1a755e70029",
+          startedAt: noon(minus: 60)
+        ),
+        tickets: [
+          ShippingRecord.Ticket(number: 18, title: "pear: start the shaper, planner and designer"),
+          ShippingRecord.Ticket(number: 23, title: "pear: TestFlight builds from a PR"),
+        ]
+      ),
+      runsReadAt: noon(minus: 20),
+      runs: [
+        ShippingRecord.WorkflowRuns(
+          workflow: "Release",
+          startedAt: [noon(minus: 60), noon(minus: 1500)],
+          isCutOff: false
+        ),
+        ShippingRecord.WorkflowRuns(workflow: "Release Mac", startedAt: [noon(minus: 600)], isCutOff: false),
+        ShippingRecord.WorkflowRuns(workflow: "PR Build", startedAt: [], isCutOff: false),
+      ]
+    )
+
+    let file = statusFile(
+      tickets,
+      pullRequests,
+      workers: workers,
+      history: history,
+      ciRestarts: restarts,
+      shipping: shipping
+    )
     let json = String(decoding: try StatusFile.encoder.encode(file), as: UTF8.self)
 
     let fixture = try #require(

@@ -1,0 +1,19 @@
+{"data":{"user":{"projectV2":{"unshipped":{"pageInfo":{"hasNextPage":false},"nodes":[
+{"content":{"number":8,"title":"Pin Xcode 27.2 and make failed builds fail","stateReason":"COMPLETED","author":{"login":"brianpartridge"},"repository":{"nameWithOwner":"brianpartridge/orchard"},"closer":{"nodes":[{"closer":{"merged":true,"mergeCommit":{"oid":"7e2b56ec4d28aa677698170a7603ae28cbacf9f2"}}}]},"comments":{"nodes":[]}}},
+{"content":{"number":9,"title":"App skeleton for iPhone, iPad and Mac","stateReason":"COMPLETED","author":{"login":"brianpartridge"},"repository":{"nameWithOwner":"brianpartridge/orchard"},"closer":{"nodes":[{"closer":{"merged":true,"mergeCommit":{"oid":"7d3464dc88267ead07de20b43b8fd6266ffdc90c"}}}]},"comments":{"nodes":[{"author":{"login":"pear-robot"},"body":"Shipped in build 41."}]}}},
+{"content":{"number":21,"title":"Check a Remote Control session with no terminal","stateReason":"COMPLETED","author":{"login":"brianpartridge"},"repository":{"nameWithOwner":"brianpartridge/orchard"},"closer":{"nodes":[{"closer":{}}]},"comments":{"nodes":[{"author":{"login":"someone"},"body":"Shipped in build 1."}]}}},
+{"content":{"number":56,"title":"A duplicate","stateReason":"DUPLICATE","author":{"login":"pear-robot"},"repository":{"nameWithOwner":"brianpartridge/orchard"},"closer":{"nodes":[{"closer":null}]},"comments":{"nodes":[]}}},
+{"content":{"number":60,"title":"From a stranger","stateReason":"COMPLETED","author":{"login":"someone"},"repository":{"nameWithOwner":"brianpartridge/orchard"},"closer":{"nodes":[{"closer":{"merged":true,"mergeCommit":{"oid":"1111111111111111111111111111111111111111"}}}]},"comments":{"nodes":[]}}},
+{"content":{"number":3,"title":"An idea","stateReason":"COMPLETED","author":{"login":"brianpartridge"},"repository":{"nameWithOwner":"brianpartridge/orchard-inbox"},"closer":{"nodes":[]},"comments":{"nodes":[]}}},
+{"content":{}}
+]},"epics":{"nodes":[
+{"content":{"number":7,"author":{"login":"brianpartridge"},"repository":{"nameWithOwner":"brianpartridge/orchard"},"subIssues":{"pageInfo":{"hasNextPage":false},"nodes":[
+ {"number":8,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"someone"}},"status":{"name":"Shipped"}},{"project":{"number":3,"owner":{}},"status":{"name":"Shipped"}},{"project":{"number":3,"owner":{"login":"brianpartridge"}},"status":{"name":"In review"}}]}},
+ {"number":10,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"brianpartridge"}},"status":{"name":"Shipped"}}]}},
+ {"number":24,"state":"OPEN","stateReason":null,"repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"brianpartridge"}},"status":{"name":"In progress"}}]}},
+ {"number":56,"state":"CLOSED","stateReason":"DUPLICATE","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"brianpartridge"}},"status":null}]}},
+ {"number":57,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":null,"status":{"name":"Shipped"}},{"project":{"number":9,"owner":{"login":"brianpartridge"}},"status":{"name":"Shipped"}}]}},
+ {"number":3,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard-inbox"},"projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"brianpartridge"}},"status":{"name":"Shipped"}}]}}
+]}}},
+{"content":{"number":58,"author":{"login":"pear-robot"},"repository":{"nameWithOwner":"brianpartridge/orchard"},"subIssues":{"pageInfo":{"hasNextPage":true},"nodes":[{"number":59,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[]}}]}}}
+]}}}}}

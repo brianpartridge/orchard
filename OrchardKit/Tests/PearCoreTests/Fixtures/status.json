@@ -151,7 +151,42 @@
     }
   },
   "shipping" : {
-
+    "checkedAt" : "2026-12-15T11:55:00Z",
+    "lastBuild" : {
+      "commit" : "e51bc14036c9f7386520160a6317f1a755e70029",
+      "number" : "42",
+      "startedAt" : "2026-12-15T11:00:00Z",
+      "tickets" : [
+        {
+          "number" : 18,
+          "title" : "pear: start the shaper, planner and designer",
+          "url" : "https://github.com/brianpartridge/orchard/issues/18"
+        },
+        {
+          "number" : 23,
+          "title" : "pear: TestFlight builds from a PR",
+          "url" : "https://github.com/brianpartridge/orchard/issues/23"
+        }
+      ]
+    },
+    "runsReadAt" : "2026-12-15T11:40:00Z",
+    "thisMonth" : [
+      {
+        "builds" : 2,
+        "isAtLeast" : false,
+        "workflow" : "Release"
+      },
+      {
+        "builds" : 1,
+        "isAtLeast" : false,
+        "workflow" : "Release Mac"
+      },
+      {
+        "builds" : 0,
+        "isAtLeast" : false,
+        "workflow" : "PR Build"
+      }
+    ]
   },
   "waitingOnBrian" : [
     {
