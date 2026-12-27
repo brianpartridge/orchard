@@ -70,7 +70,11 @@ struct QuotesSettingsTests {
     dependencies.appletContext = context(granted: true)
     dependencies.continuousClock = clock
     dependencies.keyValueStore = suite
-    dependencies.notifications = .live(for: QuotesApplet.manifest, center: center.center, turn: NotificationTurn())
+    dependencies.notifications = .live(
+      for: QuotesApplet.manifest,
+      center: center.center,
+      turn: NotificationTurn()
+    )
     dependencies.defaultDatabase = database
     dependencies.quotesDatabaseStatus = .open
     dependencies.date.now = noon
@@ -268,7 +272,10 @@ struct QuotesSettingsTests {
 
   @Test
   func theSameTimeSavesNothing() async throws {
-    let store = makeSettingsStore(SettingsFeature.State(settings: DeliverySettings(isOn: true)), granted: true)
+    let store = makeSettingsStore(
+      SettingsFeature.State(settings: DeliverySettings(isOn: true)),
+      granted: true
+    )
 
     await store.send(.view(.timeChanged(DeliveryTime.default.pickerDate)))
   }
