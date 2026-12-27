@@ -27,11 +27,20 @@ struct MetricsCheck: Sendable {
       config: config
     )
     let ciRuns = CIRunStore(file: folder.ciRuns)
-    var known = try ciRuns.runs()
-    await readMerges(into: &tickets, snapshot: snapshot, reviewer: reviewed, known: &known, store: ciRuns)
-    try store.save(tickets)
-    await readCIRuns(snapshot: snapshot, known: &known, store: ciRuns)
+    switch Result(catching: { try ciRuns.runs() }) {
+    case .success(var known):
+      await readMerges(into: &tickets, snapshot: snapshot, reviewer: reviewed, known: &known, store: ciRuns)
+      try store.save(tickets)
+      await readCIRuns(snapshot: snapshot, known: &known, store: ciRuns)
+    case .failure(let error):
+      // A merge needs the CI runs of its last commit, so it waits until pear can read the file.
+      try store.save(tickets)
+      throw error
+    }
   }
+
+  /// The file of the workflow whose runs are pear's CI.
+  static let ciWorkflow = "ci.yml"
 
   /// Who reviewed a commit: the critic when a critic run got it, Copilot when pear asked Copilot
   /// about it, and else the reviewer of the settings.
@@ -55,7 +64,7 @@ struct MetricsCheck: Sendable {
   /// A PR can merge before the next tick sees the last result of `pear/pr-review` or the end of its
   /// last CI run, because the tick that sets the result also turns on auto-merge. So at the merge,
   /// pear reads them for the merged commit. When one read fails, the merge waits for the next tick,
-  /// which reads only what is still missing.
+  /// which asks again and reads only the CI runs that it still lacks.
   private func readMerges(
     into tickets: inout [TrackedTicket],
     snapshot: Snapshot,
@@ -171,9 +180,12 @@ struct MetricsCheck: Sendable {
     }
   }
 
+  /// Only the runs of pear's CI, not those of another workflow on the commit.
   private func finishedCIRuns(of sha: String) async throws -> [FinishedRun] {
     try Self.finishedRuns(
-      in: try await gitHub("repos/\(config.owner)/\(config.repo)/actions/runs?head_sha=\(sha)&per_page=100")
+      in: try await gitHub(
+        "repos/\(config.owner)/\(config.repo)/actions/workflows/\(Self.ciWorkflow)/runs?head_sha=\(sha)&per_page=100"
+      )
     )
   }
 
@@ -183,8 +195,8 @@ struct MetricsCheck: Sendable {
     var start: Date?
   }
 
-  /// The runs that ended in the answer of `GET /repos/{owner}/{repo}/actions/runs?head_sha=…`,
-  /// oldest first.
+  /// The runs that ended in the answer of
+  /// `GET /repos/{owner}/{repo}/actions/workflows/{workflow}/runs?head_sha=…`, oldest first.
   static func finishedRuns(in data: Data) throws -> [FinishedRun] {
     struct Answer: Decodable {
       struct Run: Decodable {

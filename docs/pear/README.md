@@ -238,12 +238,12 @@ The page shows the median and the slowest value of each metric, for every model 
 The files of the metrics are in `state/metrics/`, where no worker can write:
 
 - **`tickets.json`** has each ticket that had `pear:claimed`, from its claim to the merge of its PR: the claim, the wait for the owner, the review rounds and the merge. Each tick writes it again, through a temporary name. A file that pear cannot read stays as it is, and the tick says `Failed: record the metrics`.
-- **`ci-runs.jsonl`** has one line for each CI run that pear read, with the times of its jobs and their steps. pear only adds lines.
+- **`ci-runs.jsonl`** has one line for each CI run that pear read, with the times of its jobs and their steps. pear only adds lines. When pear cannot read the file, the tick still writes `tickets.json`, but reads no CI run and records no merge, because a merge needs the CI runs of its last commit, until it can read the file again.
 
 **The request budget.** The snapshot already reads the tickets, the PRs and their results of `pear/pr-review`. pear asks GitHub for these more, with REST, which does not use the points of GraphQL:
 
 - `GET /repos/{owner}/{repo}/pulls/{number}`, once for each PR of a followed ticket that left the list of open PRs, for its merge time and its last commit. A PR that closed without a merge clears the PR of the ticket, so pear asks no more. pear does not ask when GitHub cut off the list of open PRs.
-- At that merge, `GET /repos/{owner}/{repo}/commits/{sha}/statuses` and `GET /repos/{owner}/{repo}/actions/runs?head_sha={sha}`, once each for the last commit. The tick that sets the last result of `pear/pr-review` also turns on auto-merge, so a PR often merges before the next tick sees that result or the end of its last CI run. These two requests add them. When one of the requests of a merge fails, the next tick asks again, and reads only the CI runs that it still lacks.
+- At that merge, `GET /repos/{owner}/{repo}/commits/{sha}/statuses` and `GET /repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha={sha}`, once each for the last commit. The tick that sets the last result of `pear/pr-review` also turns on auto-merge, so a PR often merges before the next tick sees that result or the end of its last CI run. These two requests add them. When one of the requests of a merge fails, the next tick asks again, and reads only the CI runs that it still lacks.
 - `GET /repos/{owner}/{repo}/actions/runs/{run}/jobs`, once for each CI run on the head commit of an open PR of `pear-robot` whose every job ended, and for each CI run of the last commit of a merged PR that pear has not read. A run that GitHub starts again, such as after a restart, has a later start, so pear reads it once more for the new attempt.
 
 A CI run of a commit that a push replaced before the next tick, and a PR that opened and merged between two ticks, are not in the metrics.
