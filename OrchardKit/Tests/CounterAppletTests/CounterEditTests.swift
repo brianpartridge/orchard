@@ -70,6 +70,25 @@ struct CounterEditTests: CounterScreenTests {
   }
 
   @Test
+  func renameLeavesADeletedCounterAlone() async throws {
+    let deleted = counter(-1, "Coffee", count: 4, position: 1, deletedAt: created)
+    try seed(deleted)
+    let store = makeStore(edit: EditFeature.State(renaming: deleted))
+
+    await store.send(.edit(.presented(.view(.titleChanged("Espresso"))))) {
+      $0.edit?.title = "Espresso"
+    }
+    await store.send(.edit(.presented(.view(.saveButtonTapped)))) {
+      $0.edit?.isSaving = true
+    }
+    await store.receive(\.edit.dismiss) {
+      $0.edit = nil
+    }
+
+    #expect(try all() == [deleted])
+  }
+
+  @Test
   func anEmptyTitleCannotBeSaved() async throws {
     let store = makeStore()
 
