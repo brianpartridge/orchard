@@ -268,7 +268,7 @@ extension StatusFile {
       }
       // A PR with a question is in the list already.
       + pullRequests.filter {
-        !$0.labels.contains(Label.needsBrian) && $0.waitsForApproval(of: config.gateLogin)
+        !$0.labels.contains(Label.needsBrian) && $0.waitsForApproval(config: config)
       }.map { pullRequest in
         WaitingItem(
           kind: .pullRequest,

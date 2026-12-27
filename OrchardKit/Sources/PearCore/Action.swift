@@ -19,6 +19,9 @@ public enum Action: Equatable, Sendable {
   case requestCopilotReview(pullRequest: Int, sha: String)
   /// Set `pear/pr-review` on a commit that Copilot reviewed.
   case setPRReviewStatus(CheckState, pullRequest: Int, sha: String)
+  /// Set `pear/pr-review` to success on the head commit of a spec or plan PR that the owner
+  /// approved. His approval is the review of such a PR.
+  case passOwnerApproval(pullRequest: Int, sha: String)
   /// Post the findings of a critic run on the commit that it reviewed, as one review, unless its
   /// record says that pear posted them already. Then set `pear/pr-review` on the commit.
   case publishVerdict(CriticVerdict, run: String, pullRequest: Int, sha: String)
@@ -76,6 +79,9 @@ extension Action: CustomStringConvertible {
       return "Ask Copilot to review commit \(sha.prefix(7)) of PR #\(number)"
     case .setPRReviewStatus(let state, let number, let sha):
       return "Set \(Status.prReview) of commit \(sha.prefix(7)) of PR #\(number) to \(state.rawValue)"
+    case .passOwnerApproval(let number, let sha):
+      return "Set \(Status.prReview) of commit \(sha.prefix(7)) of PR #\(number) to success, "
+        + "because the owner approved it"
     case .publishVerdict(let verdict, let id, let number, let sha):
       let count = verdict.findings.count
       return "Post the \(count) finding\(count == 1 ? "" : "s") of run \(id) on commit \(sha.prefix(7)) "

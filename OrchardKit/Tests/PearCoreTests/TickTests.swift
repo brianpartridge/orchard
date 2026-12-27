@@ -1159,6 +1159,28 @@ fileprivate extension HomeTemplate {
     )
   }
 
+  /// The owner's approval is the review of a spec or plan PR. The description says so.
+  @Test func setsTheGateAndTurnsOnAutoMergeWhenTheOwnerApprovedASpec() async throws {
+    let approved = specPullRequest {
+      $0.latestReviews = [PullRequest.LatestReview(author: "brianpartridge", state: .approved, sha: "aaa")]
+    }
+
+    try await tick([], [approved]).run()
+
+    #expect(
+      calls.lines == [
+        "gh api --silent -X POST repos/brianpartridge/orchard/statuses/aaa -f state=success "
+          + "-f context=pear/pr-review -f description=The owner approved this spec or plan commit",
+        "gh pr merge 200 --repo brianpartridge/orchard --auto --squash --match-head-commit aaa",
+      ]
+    )
+    #expect(
+      calls.printed.contains(
+        "Done: Set pear/pr-review of commit aaa of PR #200 to success, because the owner approved it"
+      )
+    )
+  }
+
   /// The snapshot has the threads from before the review, so it would show none.
   @Test func aReviewFromAfterTheSnapshotWaitsForTheNextTick() async throws {
     try copilotRequests.add(

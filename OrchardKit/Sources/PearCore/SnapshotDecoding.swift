@@ -231,6 +231,13 @@ extension PullRequest {
         sha: $0.commit?.oid
       )
     }
+    // Only a reply that says that GitHub has no more files shows every file.
+    changedFiles =
+      node.files.pageInfo?.hasNextPage == false
+      ? node.files.nodes.map {
+        ChangedFile(path: $0.path, change: ChangedFile.Change(rawValue: $0.changeType))
+      }
+      : nil
   }
 }
 
@@ -485,6 +492,7 @@ private struct Response: Decodable {
     var comments: Connection<Issue.Comment>
     var reviews: Connection<Review>
     var latestReviews: Connection<LatestReview>
+    var files: Connection<MergedPullRequest.File>
     var timelineItems: Connection<LabelEvent>
     var commits: Connection<CommitNode>
     var history: Connection<CommitNode>

@@ -1,10 +1,12 @@
-/// One query for the whole snapshot. It costs about 89 of the 5,000 points in an hour: each
+/// One query for the whole snapshot. It costs about 90 of the 5,000 points in an hour: each
 /// list in the 50 PRs adds half a point.
 /// A list inside a list inside a list costs the most, so add one with care. The authors of
 /// the review threads cost 50.
 /// Each `first:` list asks for `hasNextPage`, so `Snapshot.truncated` can name it. The searches
 /// for merged PRs do not: a cut-off list there only finds less. The labels and the files of a
-/// merged PR do, so that the planner skips one that hides `needs:brian` or its document.
+/// merged PR do, so that the planner skips one that hides `needs:brian` or its document. The
+/// files of an open PR do too, but they are not in `Snapshot.truncated`, because only a spec or
+/// plan PR needs them: a cut-off list makes them unknown, so the owner's approval passes nothing.
 /// `timelineItems` and `comments` read from the end, so they ask for `hasPreviousPage`.
 /// `assignees` does not need it, because one assignee is enough to skip a ticket.
 let snapshotQuery = """
@@ -85,6 +87,9 @@ let snapshotQuery = """
             pageInfo { hasNextPage }
             nodes { author { ...account } state commit { oid } }
           }
+          # Is it a spec or plan PR, whose review is the owner's approval? A spec or a plan
+          # changes a few files.
+          files(first: 30) { pageInfo { hasNextPage } nodes { path changeType } }
           timelineItems(last: 50, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
             pageInfo { hasPreviousPage }
             nodes {
