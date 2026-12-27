@@ -85,6 +85,8 @@ import os
     case favorite
     /// A newer load replaces an older one, so an older day never arrives after it.
     case load
+    /// The wait for the next midnight. A newer wait replaces it, and it ends when Today goes away.
+    case midnight
   }
 
   @Dependency(\.appletLogger) var logger
@@ -100,7 +102,10 @@ import os
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
-      case .dayEnded, .linkedDayChanged, .timeZoneChanged:
+      case .dayEnded, .timeZoneChanged:
+        return .merge(load(state.linkedDay), waitForMidnight())
+
+      case .linkedDayChanged:
         return load(state.linkedDay)
 
       case .delegate:
@@ -141,34 +146,34 @@ import os
       case .view(.task):
         return .merge(
           load(state.linkedDay),
-          midnights(),
+          waitForMidnight(),
           .run { [timeZoneChanges] send in
+            // The wait for midnight starts again at each midnight and each
+            // change, outside this effect, so it ends here with Today.
+            defer { Task.cancel(id: CancelID.midnight) }
             for await _ in timeZoneChanges.changes() {
               await send(.timeZoneChanged)
             }
+            try await Task.never()
           }
         )
       }
     }
   }
 
-  /// Sends `.dayEnded` at each midnight.
+  /// Sends `.dayEnded` at the next midnight, and replaces an older wait.
   ///
-  /// Each wait starts from `\.date` and `\.timeZone` at that moment, so a
-  /// wait that ended late, after the device slept, does not move the next
-  /// midnight. `\.timeZone` follows the device, so after a change of the time
-  /// zone the next wait is in the new zone. A wait that was already running
-  /// ends at the midnight of the old zone, and the change itself loads Today
-  /// at once.
-  private func midnights() -> Effect<Action> {
-    .run { [clock, date, timeZone] send in
-      while true {
-        let now = date.now
-        guard let next = QuoteDay(now, in: timeZone).adding(days: 1)?.start(in: timeZone) else { return }
-        try await clock.sleep(for: .seconds(next.timeIntervalSince(now)))
-        await send(.dayEnded)
-      }
+  /// The wait starts from `\.date` and `\.timeZone` now. So a wait that ended
+  /// late, after the device slept, does not move the next midnight, and a
+  /// change of the time zone moves the wait to the new zone's midnight.
+  private func waitForMidnight() -> Effect<Action> {
+    let now = date.now
+    guard let next = QuoteDay(now, in: timeZone).adding(days: 1)?.start(in: timeZone) else { return .none }
+    return .run { [clock] send in
+      try await clock.sleep(for: .seconds(next.timeIntervalSince(now)))
+      await send(.dayEnded)
     }
+    .cancellable(id: CancelID.midnight, cancelInFlight: true)
   }
 
   /// Loads the quote of `day`, or of today for `nil`.

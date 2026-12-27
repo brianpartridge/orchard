@@ -83,13 +83,14 @@ struct TodayTests {
   }
 
   /// The quote that the seeded shuffle gives `day` when its first round
-  /// starts on 11 December. It uses a suite of its own, so the store's
-  /// suite still has no shuffle.
-  func quote(of day: String) throws -> Quote {
+  /// starts on the day of `lateEvening` in `timeZone`: 11 December in New
+  /// York. It uses a suite of its own, so the store's suite still has no
+  /// shuffle.
+  func quote(of day: String, firstDayIn timeZone: TimeZone? = nil) throws -> Quote {
     let id = try withDependencies {
       $0.keyValueStore = quotesKeyValueStore()
       $0.date.now = lateEvening
-      $0.timeZone = newYork
+      $0.timeZone = timeZone ?? newYork
       $0.quoteProvider.quotes = { [persuasion, copperfield] in [persuasion, copperfield] }
       $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededGenerator(seed: 0))
     } operation: {
@@ -303,6 +304,41 @@ struct TodayTests {
         isMorningQuoteOn: false,
         entry: TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
       )
+    }
+    await task.cancel()
+  }
+
+  @Test
+  func aTimeZoneChangeMovesTheNextMidnight() async throws {
+    let london = TimeZone(identifier: "Europe/London")!
+    let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+    let store = makeStore()
+    // 04:00 on 12 December in London, 20 hours before its midnight.
+    store.dependencies.timeZone = london
+    let task = await store.send(.view(.task))
+    let first = try quote(of: "2026-12-12", firstDayIn: london)
+    let second = try quote(of: "2026-12-13", firstDayIn: london)
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-12"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: first, isFavorite: false)
+      )
+    }
+
+    // In Tokyo it is 13:00 on the same day, 11 hours before its midnight.
+    store.dependencies.timeZone = tokyo
+    timeZoneChanges.continuation.yield()
+    await store.receive(\.timeZoneChanged)
+    await store.receive(\.loaded)
+
+    await clock.advance(by: .seconds(11 * 3_600 - 1))
+    await clock.advance(by: .seconds(1))
+    await store.receive(\.dayEnded)
+    await store.receive(\.loaded) {
+      $0.page?.day = self.day("2026-12-13")
+      $0.page?.entry = TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
     }
     await task.cancel()
   }

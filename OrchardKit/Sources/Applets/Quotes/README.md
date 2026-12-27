@@ -16,7 +16,7 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 - A past day has its date as the title. Today has the title "Today".
 - When the morning quote is off, a note under the quote says so, with a link to Settings. The quote shows either way.
 - When today has no row yet, such as when the morning quote is off, Today makes it, with the day's quote and its delivery time. A past day never gets a row here, because a link opens only a day that has one.
-- Today loads again at each midnight in the time zone of the device, when the time zone changes, and when Orchard comes back to the foreground. Each wait for midnight starts from `\.date` at that moment and sleeps on `\.continuousClock`, so a wait that ends late, after the device slept, does not move the next midnight. Tests move the day with a test clock.
+- Today loads again at each midnight in the time zone of the device, when the time zone changes, and when Orchard comes back to the foreground. Each wait for midnight starts from `\.date` and `\.timeZone` at that moment and sleeps on `\.continuousClock`. So a wait that ends late, after the device slept, does not move the next midnight, and a change of the time zone starts a new wait for the new zone's midnight. The wait ends when Today goes away. Tests move the day with a test clock.
 - A link to today follows today, so Today moves on at midnight. A link to a past day stays on that day until another link, such as `orchard://quotes`, goes back to today.
 
 | | |
