@@ -40,9 +40,7 @@ import Testing
   @Test func openingShowsTheApplet() async {
     let store = makeStore()
 
-    await store.send(\.launcher.view.tileTapped, "garden") {
-      $0.launcher.order.recent = ["garden"]
-    }
+    await store.send(\.launcher.view.tileTapped, "garden")
     await store.receive(\.launcher.delegate.open, "garden") {
       $0.presentationChanges = 1
     }
@@ -56,9 +54,7 @@ import Testing
   @Test func openingAnotherAppletClosesTheFirst() async {
     let store = await storeShowingGarden()
 
-    await store.send(\.launcher.view.tileTapped, "weather") {
-      $0.launcher.order.recent = ["weather"]
-    }
+    await store.send(\.launcher.view.tileTapped, "weather")
     await store.receive(\.launcher.delegate.open, "weather") {
       $0.presentationChanges = 2
     }
