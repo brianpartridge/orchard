@@ -107,7 +107,6 @@ import Testing
     )
   }
 
-  /// pear asks with `needs:brian` too, when work does not help. No worker has a question then.
   /// Both tickets of the PR see the question of its shepherd.
   @Test func aPRWithTwoTicketsGetsOneSession() {
     let shepherd = run(request(.shepherd, "shepherd", sha: "aaa"), .judged(.askedBrian), id: "asked")
@@ -148,6 +147,7 @@ import Testing
     )
   }
 
+  /// pear asks with `needs:brian` too, when work does not help. No worker has a question then.
   @Test func opensNoSessionForAQuestionOfPear() {
     #expect(plan([asking()], runs: [run(request(.implementer, "1"), .judged(.finished))]) == [])
     #expect(plan([asking()], runs: []) == [])
@@ -328,6 +328,19 @@ import Testing
         QuestionSession(run: "other", ticket: 2, requestedAt: minute(5), isMentioned: true),
       ]
     )
+  }
+
+  /// A shepherd asks on the PR.
+  @Test func thePromptNamesThePlaceOfTheQuestion() {
+    let implementer = QuestionSessionRequest(run: "asked", request: request(.implementer, "1"), title: "A")
+    let shepherd = QuestionSessionRequest(
+      run: "asked",
+      request: request(.shepherd, "1", sha: "aaa"),
+      title: "A"
+    )
+
+    #expect(implementer.prompt.contains("asked Brian on issue #1 and added needs:brian"))
+    #expect(shepherd.prompt.contains("asked Brian on issue #1 or PR #100 and added needs:brian"))
   }
 
   @Test func readsTheIDThatClaudePrints() {
@@ -531,6 +544,19 @@ import Testing
 
     #expect(claudeCalls() == [["agents", "--json", "--all"]])
     #expect(try store.sessions().first?.endedAt == minute(9))
+  }
+
+  /// Only the state says that a session ended, when the entry has one.
+  @Test func anotherFieldDoesNotEndASession() async throws {
+    try store.add(
+      QuestionSessionEvent(run: "asked", ticket: 1, at: minute(3), event: .opened, session: "ab12cd")
+    )
+    let list = #"[{"id": "ab12cd", "session": {"Status": "running"}, "lastMessage": "Done"}]"#
+
+    try await tick([asking], claude: ["agents": CommandResult(output: Data(list.utf8))]).run()
+
+    #expect(claudeCalls() == [["agents", "--json", "--all"]])
+    #expect(try store.sessions().first?.endedAt == nil)
   }
 
   /// Nobody knows if it still works in the worktree, so nothing ends and no worker starts there.

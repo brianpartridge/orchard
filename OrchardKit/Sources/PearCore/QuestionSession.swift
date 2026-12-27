@@ -212,9 +212,10 @@ struct QuestionSessionClient: Sendable {
 
   /// Whether each of the sessions runs now, from `claude agents --json --all`, which #21 saw list
   /// each session with its state. Nobody wrote down its fields, so pear looks for the id in any
-  /// field of an entry. A session ended only when its entry has a value that names an end, such as
-  /// "stopped". A session that the list does not show is left out: then nobody knows, and its
-  /// ticket waits, because a worker must not start in a worktree that a session can still use.
+  /// field of an entry. A session ended only when the state of its entry names an end, such as
+  /// "stopped": the fields named `state` or `status`, or any field when the entry has neither.
+  /// A session that the list does not show is left out: then nobody knows, and its ticket waits,
+  /// because a worker must not start in a worktree that a session can still use.
   func liveness(of ids: Set<String>) async throws -> [String: Bool] {
     let result = try await runner.run(Command("claude", ["agents", "--json", "--all"]))
     guard result.exitCode == 0 else { throw Problem(description: result.message) }
@@ -223,10 +224,29 @@ struct QuestionSessionClient: Sendable {
     for entry in Self.entries(of: list) {
       var strings: Set<String> = []
       Self.collectStrings(entry, into: &strings)
-      let hasEnded = strings.contains { Self.endStates.contains($0.lowercased()) }
+      var states: Set<String> = []
+      Self.collectStates(entry, into: &states)
+      // Another field, such as a last message "Done", says nothing about the session.
+      let hasEnded = (states.isEmpty ? strings : states).contains { Self.endStates.contains($0.lowercased()) }
       for id in ids.intersection(strings) where liveness[id] != false { liveness[id] = !hasEnded }
     }
     return liveness
+  }
+
+  /// The keys of the fields that hold the state of a session.
+  private static let stateKeys: Set<String> = ["state", "status"]
+
+  /// The values of the fields named in `stateKeys`, at any depth.
+  private static func collectStates(_ value: Any, into states: inout Set<String>) {
+    switch value {
+    case let list as [Any]: for item in list { collectStates(item, into: &states) }
+    case let object as [String: Any]:
+      for (key, item) in object {
+        if stateKeys.contains(key.lowercased()), let state = item as? String { states.insert(state) }
+        collectStates(item, into: &states)
+      }
+    default: break
+    }
   }
 
   /// The values of a state that say that a session no longer runs.
