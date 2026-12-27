@@ -265,7 +265,11 @@ struct HistoryTests {
   @Test
   func aFailedReloadKeepsTheList() async throws {
     let store = makeStore(
-      HistoryFeature.State(isFavoritesOnly: true, entries: [], entriesAreFavoritesOnly: true),
+      HistoryFeature.State(
+        isFavoritesOnly: true,
+        entries: [entry(1, "2026-12-11", isFavorite: true)],
+        entriesAreFavoritesOnly: true
+      ),
       database: try DatabaseQueue()
     )
 
