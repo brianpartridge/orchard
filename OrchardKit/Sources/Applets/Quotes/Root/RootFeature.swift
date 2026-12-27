@@ -7,8 +7,8 @@ import SwiftUI
 import os
 
 /// Quotes' screens, and what each link does. Today is the first screen.
-/// History and Settings open from its toolbar, and are empty until their
-/// screens come.
+/// History and Settings open from its toolbar. Settings is empty until its
+/// screen comes.
 @Reducer struct RootFeature {
   /// A screen that opens over Today.
   enum Destination: Hashable, Sendable {
@@ -21,6 +21,8 @@ import os
     var databaseStatus: QuotesDatabaseStatus
     /// The screen over Today. `nil` shows Today.
     var destination: Destination?
+    /// History keeps its filter while it is closed. It loads each time it appears.
+    var history = HistoryFeature.State()
     var today = TodayFeature.State()
   }
 
@@ -34,6 +36,7 @@ import os
     /// The user changed whether the morning quote comes, or its time. Quotes'
     /// Settings screen (#55) will trigger it after it saves `settings.v1`.
     case deliverySettingsChanged
+    case history(HistoryFeature.Action)
     case today(TodayFeature.Action)
     case view(View)
 
@@ -65,6 +68,9 @@ import os
   @Dependency(\.timeZoneChanges) var timeZoneChanges
 
   var body: some Reducer<State, Action> {
+    Scope(\.history, action: \.history) {
+      HistoryFeature()
+    }
     Scope(\.today, action: \.today) {
       TodayFeature()
     }
@@ -97,6 +103,19 @@ import os
 
       case .timeZoneChanged, .deliverySettingsChanged:
         return topUp()
+
+      case .history(.delegate(.dayTapped(let day))):
+        // History lists only delivered days, so the day needs no look-up. A
+        // tap on today follows today, as a link to today does. An older day
+        // link stops, so it cannot replace this day.
+        state.destination = nil
+        return .merge(
+          .cancel(id: CancelID.dayLink),
+          show(day == QuoteDay(now, in: timeZone) ? nil : day, in: &state)
+        )
+
+      case .history:
+        return .none
 
       case .today(.delegate(.settingsLinkTapped)):
         state.destination = .settings

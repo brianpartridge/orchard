@@ -2,7 +2,7 @@
 
 Quote of the Day: one quote each day, delivered as a local notification each morning, with a history of past quotes. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#quote-of-the-day-quotes).
 
-So far it has the tile, the capabilities, the Today screen, its links, its database, its list of quotes, the choice of the quote for a date, the scheduler of the 14-day window, and what keeps the window full, also from the background refresh. History and Settings open from Today's toolbar, and are empty until their screens come in later tickets of epic #7.
+So far it has the tile, the capabilities, the Today and History screens, its links, its database, its list of quotes, the choice of the quote for a date, the scheduler of the 14-day window, and what keeps the window full, also from the background refresh. Settings opens from Today's toolbar, and is empty until its screen comes in a later ticket of epic #7.
 
 ## Screens
 
@@ -18,6 +18,17 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 - When today has no row yet, such as when the morning quote is off, Today makes it, with the day's quote and its delivery time. A past day never gets a row here, because a link opens only a day that has one.
 - Today loads again at each midnight in the time zone of the device, when the time zone changes, and when Orchard comes back to the foreground. Each wait for midnight starts from `\.date` and `\.timeZone` at that moment and sleeps on `\.continuousClock`. So a wait that ends late, after the device slept, does not move the next midnight, and a change of the time zone starts a new wait for the new zone's midnight. The wait ends when Today goes away. Tests move the day with a test clock.
 - A link to today follows today, so Today moves on at midnight. A link to a past day stays on that day until another link, such as `orchard://quotes`, goes back to today.
+
+### History
+
+`History/HistoryFeature.swift` and `HistoryView.swift`. It lists the quotes of past days, newest first:
+
+- Each row has the date, the first two lines of the quote, the author, and a heart when the day is a favourite.
+- The list reads `Delivery.history(through:)` with today in the time zone of the device, so the rows of future days, which the window of notifications already made, never show. A segmented control at the top picks All or Favourites. Favourites adds `isFavorite` to the same query.
+- Each filter has its own empty state: "No quotes yet" with All, and "No favourites yet" with Favourites.
+- A tap on a row goes back to Today on that day, as a day link does, but with no look-up and no write: the list has only delivered days. A tap on today follows today.
+- History loads when it appears, when the filter changes, at each midnight, when the time zone changes, and when Orchard comes back to the foreground. The wait for midnight works as on Today. If a load fails, the list on screen stays.
+- The filter is kept in `RootFeature.State.history` while History is closed, until Quotes closes.
 
 | | |
 | --- | --- |

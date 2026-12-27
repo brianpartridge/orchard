@@ -69,7 +69,7 @@ public struct RootView: View {
         .navigationDestination(item: $store.destination.sending(\.view.destinationChanged)) { destination in
           switch destination {
           case .history:
-            Color.clear.navigationTitle(history)
+            HistoryView(store: store.scope(\.history, action: \.history))
           case .settings:
             Color.clear.navigationTitle(settings)
           }
