@@ -30,6 +30,14 @@ struct GitHubWriter {
     try await gh(arguments, input: text)
   }
 
+  /// Closes an issue as completed.
+  func close(_ number: Int) async throws {
+    try await gh(
+      ["api", "--silent", "-X", "PATCH", "\(issues(nil))/\(number)", "-f", "state=closed"]
+        + ["-f", "state_reason=completed"]
+    )
+  }
+
   func setStatus(_ status: Ticket.Status, ticket: Int) async throws {
     let reply = try await gh(
       ["api", "graphql", "-F", "query=@-", "-f", "owner=\(config.owner)", "-f", "repo=\(config.repo)"]

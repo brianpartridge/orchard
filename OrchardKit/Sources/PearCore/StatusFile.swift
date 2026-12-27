@@ -141,9 +141,49 @@ public struct StatusFile: Codable, Equatable, Sendable {
     public var reason: String?
   }
 
-  /// Ticket #24 fills this part.
+  /// The TestFlight builds, from the last time that pear asked Xcode Cloud. Every field is empty
+  /// until then.
   public struct Shipping: Codable, Equatable, Sendable {
-    public init() {}
+    /// When pear last asked GitHub about shipped tickets.
+    public var checkedAt: Date?
+    /// The newest Release build that TestFlight processed.
+    public var lastBuild: Build?
+    /// The runs of Release, Release Mac and PR Build that started this month, in the time zone of
+    /// the Mac. A workflow that pear never read is missing.
+    public var thisMonth: [WorkflowBuilds]?
+
+    public struct Build: Codable, Equatable, Sendable {
+      /// The build number.
+      public var number: String
+      public var commit: String
+      /// When Xcode Cloud started the run. Nothing when it did not say.
+      public var startedAt: Date?
+      /// The tickets that pear marked as shipped in this build.
+      public var tickets: [ShippedTicket]
+    }
+
+    public struct ShippedTicket: Codable, Equatable, Sendable {
+      public var number: Int
+      public var title: String
+      public var url: String
+    }
+
+    public struct WorkflowBuilds: Codable, Equatable, Sendable {
+      public var workflow: String
+      public var builds: Int
+      /// Xcode Cloud has more runs this month than pear read, so there are at least `builds`.
+      public var isAtLeast: Bool
+    }
+
+    public init(
+      checkedAt: Date? = nil,
+      lastBuild: Build? = nil,
+      thisMonth: [WorkflowBuilds]? = nil
+    ) {
+      self.checkedAt = checkedAt
+      self.lastBuild = lastBuild
+      self.thisMonth = thisMonth
+    }
   }
 
   /// The form of the file. The page reads dates as ISO 8601.
@@ -173,8 +213,10 @@ extension StatusFile {
     workers: [Worker],
     history: [HistoryEntry],
     ciRestarts: [CIRestart] = [],
+    shipping: ShippingRecord = ShippingRecord(),
     lastTick: Date?,
     generatedAt: Date,
+    timeZone: TimeZone = .current,
     config: PearConfig,
     home: URL
   ) {
@@ -262,7 +304,7 @@ extension StatusFile {
         )
       }
     )
-    shipping = Shipping()
+    self.shipping = links.shipping(shipping, now: generatedAt, timeZone: timeZone)
     self.history = history
     self.ciRestarts = ciRestarts
   }
@@ -300,6 +342,35 @@ private struct Links {
       .first { !$0.hasPrefix(Lease.marker) }
       .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
     return paragraph.map { String(clean($0).prefix(500)) }
+  }
+
+  /// The record, with the runs of each workflow counted for the month of `now`.
+  func shipping(_ record: ShippingRecord, now: Date, timeZone: TimeZone) -> StatusFile.Shipping {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    let thisMonth = record.runs.map { runs in
+      let builds = runs.startedAt.count { calendar.isDate($0, equalTo: now, toGranularity: .month) }
+      return StatusFile.Shipping.WorkflowBuilds(
+        workflow: runs.workflow,
+        builds: builds,
+        // Every run that pear read is from this month, and Xcode Cloud has older ones.
+        isAtLeast: runs.isCutOff && builds == runs.startedAt.count
+      )
+    }
+    return StatusFile.Shipping(
+      checkedAt: record.checkedAt,
+      lastBuild: record.lastBuild.map { last in
+        StatusFile.Shipping.Build(
+          number: last.build.number,
+          commit: last.build.commit,
+          startedAt: last.build.startedAt,
+          tickets: last.tickets.map {
+            StatusFile.Shipping.ShippedTicket(number: $0.number, title: clean($0.title), url: issue($0.number))
+          }
+        )
+      },
+      thisMonth: thisMonth.isEmpty ? nil : thisMonth
+    )
   }
 
   func pipelineItem(_ pullRequest: PullRequest) -> StatusFile.PipelineItem {

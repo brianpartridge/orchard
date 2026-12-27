@@ -44,6 +44,23 @@ struct XcodeCloud: Sendable {
     return try Self.builtSHA(in: output)
   }
 
+  /// The ids of the workflows of the app, by name.
+  func workflows() async throws -> [String: String] {
+    let output = try await asc([
+      "xcode-cloud", "workflows", "list", "--app", config.appBundleID, "--paginate", "--output", "json",
+    ])
+    return try Self.workflows(in: output)
+  }
+
+  /// The newest build runs of a workflow, one page of them.
+  func buildRuns(workflow: String) async throws -> BuildRunPage {
+    let output = try await asc([
+      "xcode-cloud", "build-runs", "list", "--workflow-id", workflow, "--sort", "-number",
+      "--limit", "\(BuildRunPage.limit)", "--output", "json",
+    ])
+    return try Self.buildRuns(in: output)
+  }
+
   private func asc(_ arguments: [String]) async throws -> Data {
     let result = try await runner.run(Command("asc", arguments))
     guard result.exitCode == 0 else {
@@ -86,6 +103,89 @@ struct XcodeCloud: Sendable {
       .commitSha
     return sha?.isEmpty == false ? sha : nil
   }
+
+  /// The API's JSON of `GET /v1/ciProducts/{id}/workflows`. The first workflow of a name wins.
+  static func workflows(in data: Data) throws -> [String: String] {
+    try JSONDecoder().decode(Resources<WorkflowAttributes>.self, from: data).data.reduce(into: [:]) {
+      if $0[$1.attributes.name] == nil { $0[$1.attributes.name] = $1.id }
+    }
+  }
+
+  /// The API's JSON of `GET /v1/ciWorkflows/{id}/buildRuns`.
+  static func buildRuns(in data: Data) throws -> BuildRunPage {
+    let page = try JSONDecoder().decode(BuildRunList.self, from: data)
+    return BuildRunPage(
+      runs: page.data.map {
+        BuildRun(
+          id: $0.id,
+          number: $0.attributes.number,
+          createdAt: $0.attributes.createdDate.flatMap(ascDate),
+          commit: $0.attributes.sourceCommit?.commitSha.flatMap { $0.isEmpty ? nil : $0 },
+          isComplete: $0.attributes.executionProgress == "COMPLETE"
+        )
+      },
+      isCutOff: page.links?.next != nil
+    )
+  }
+
+  /// asc prints the dates of the API, with or without a part of a second.
+  static func ascDate(_ text: String) -> Date? {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = formatter.date(from: text) { return date }
+    formatter.formatOptions = [.withInternetDateTime]
+    return formatter.date(from: text)
+  }
+}
+
+/// One run of an Xcode Cloud workflow.
+struct BuildRun: Equatable, Sendable {
+  var id: String
+  var number: Int
+  var createdAt: Date?
+  /// The commit that it builds. Nothing while Xcode Cloud has not picked it.
+  var commit: String?
+  /// It ended, with or without success.
+  var isComplete: Bool
+}
+
+/// The newest runs of a workflow.
+struct BuildRunPage: Equatable, Sendable {
+  /// The most that the API gives in one page.
+  static let limit = 200
+
+  var runs: [BuildRun]
+  /// The workflow has older runs than these.
+  var isCutOff: Bool
+}
+
+private struct WorkflowAttributes: Decodable {
+  var name: String
+}
+
+private struct BuildRunList: Decodable {
+  struct Resource: Decodable {
+    var id: String
+    var attributes: Attributes
+  }
+
+  struct Attributes: Decodable {
+    var number: Int
+    var createdDate: String?
+    var sourceCommit: Commit?
+    var executionProgress: String?
+  }
+
+  struct Commit: Decodable {
+    var commitSha: String?
+  }
+
+  struct Links: Decodable {
+    var next: String?
+  }
+
+  var data: [Resource]
+  var links: Links?
 }
 
 private struct BuildRunResource: Decodable {

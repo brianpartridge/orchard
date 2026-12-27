@@ -96,6 +96,7 @@ public struct Tick: Sendable {
     var executor = Executor(tick: self, plan: plan, token: token)
     await executor.runAll()
     await retire(plan.snapshot, token: token)
+    if (try? settings.get())?.mode == .run { await recordShippedBuilds(token: token) }
     writeStatus(plan.snapshot, settings: settings)
     await installPage(token: token)
     // Last, so that the stop and the salvage ran first.
@@ -135,6 +136,16 @@ public struct Tick: Sendable {
       try await StatusPage(folder: folder, github: github).install()
     } catch {
       print("Failed: install the status page: \(error)")
+    }
+  }
+
+  /// Before the status file, so that it shows what this check found.
+  private func recordShippedBuilds(token: String) async {
+    do {
+      try await ShippingCheck(folder: folder, config: config, runner: runner, token: token, now: now, print: print)
+        .run()
+    } catch {
+      print("Failed: record the shipped builds: \(error)")
     }
   }
 

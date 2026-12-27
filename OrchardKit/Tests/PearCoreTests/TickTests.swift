@@ -55,6 +55,9 @@ fileprivate extension HomeTemplate {
     remote = repos.remote
     // Without the file, each tick acts as in mode stop.
     try folder.save(Self.settings)
+    // With `config`, the check of shipped builds is not due, so its calls stay out of each test.
+    // `ShippingTests` checks them.
+    try ShippingStore(file: folder.shipping).save(ShippingRecord(checkedAt: minute(0)))
   }
 
   /// Mode `run`, with room for the tests with more than one ticket.
@@ -96,6 +99,7 @@ fileprivate extension HomeTemplate {
   ) -> Tick {
     Tick(
       folder: folder,
+      config: Self.config,
       runner: CommandRunner { [calls, remote] command in
         let line = command.arguments.joined(separator: " ")
         switch command.executable {
@@ -149,6 +153,13 @@ fileprivate extension HomeTemplate {
       now: { minute(9) },
       print: { [calls] in calls.print($0) }
     )
+  }
+
+  /// No test runs for a day, so the check of shipped builds is never due.
+  private static var config: PearConfig {
+    var config = PearConfig()
+    config.shippingInterval = 24 * 60 * 60
+    return config
   }
 
   private static let project = """

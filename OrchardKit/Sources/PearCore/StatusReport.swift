@@ -34,8 +34,10 @@ public struct StatusReport: Sendable {
       workers: last?.workers ?? [],
       history: history.lastSevenDays(now: now),
       ciRestarts: ciRestarts(now: now),
+      shipping: shipping(),
       lastTick: last?.lastTick,
       generatedAt: now,
+      timeZone: timeZone,
       config: config,
       home: folder.home
     )
@@ -74,8 +76,10 @@ public struct StatusReport: Sendable {
       workers: workers,
       history: history.lastSevenDays(now: now),
       ciRestarts: ciRestarts(now: now),
+      shipping: shipping(),
       lastTick: now,
       generatedAt: now,
+      timeZone: timeZone,
       config: config,
       home: folder.home
     )
@@ -85,6 +89,11 @@ public struct StatusReport: Sendable {
   /// The restarts of CI jobs on the days of the history, newest first.
   private func ciRestarts(now: Date) -> [CIRestart] {
     CIRestartStore(file: folder.ciRestarts).restarts(since: history.startOfLastSevenDays(now: now))
+  }
+
+  /// What the last check of the shipped builds found. Empty when pear cannot read it.
+  private func shipping() -> ShippingRecord {
+    (try? ShippingStore(file: folder.shipping).load()) ?? ShippingRecord()
   }
 
   private func tail(of record: RunRecord) -> URL {

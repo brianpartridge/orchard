@@ -35,6 +35,8 @@ public struct PearFolder: Equatable, Sendable {
   var ciRestarts: URL { root.appending(path: "state/ci-restarts.jsonl") }
   /// The PR Builds that pear started, one line for each step.
   var prBuilds: URL { root.appending(path: "state/pr-builds.jsonl") }
+  /// What pear knows about the builds of Xcode Cloud. Each check writes it again.
+  var shipping: URL { root.appending(path: "state/shipping.json") }
   public var runs: URL { root.appending(path: "state/runs") }
   /// The worktrees of merged work that the last tick did not remove, and why.
   var keptWorktrees: URL { root.appending(path: "state/kept-worktrees.json") }
