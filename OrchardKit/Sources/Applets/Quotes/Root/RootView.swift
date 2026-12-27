@@ -50,7 +50,7 @@ public struct RootView: View {
               store.send(.view(.historyButtonTapped))
             } label: {
               Label {
-                history
+                HistoryView.title
               } icon: {
                 Image(systemName: "clock.arrow.circlepath")
               }
@@ -75,14 +75,6 @@ public struct RootView: View {
           }
         }
     }
-  }
-
-  private var history: Text {
-    Text(
-      "History",
-      bundle: .module,
-      comment: "Quotes: the toolbar button on Today and the title of the list of past quotes."
-    )
   }
 
   private var settings: Text {

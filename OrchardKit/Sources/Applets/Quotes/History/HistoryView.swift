@@ -7,6 +7,15 @@ struct HistoryView: View {
   @Bindable var store: StoreOf<HistoryFeature>
   @Environment(\.scenePhase) private var scenePhase
 
+  /// The name of History, for its title and for the toolbar button on Today.
+  static var title: Text {
+    Text(
+      "History",
+      bundle: .module,
+      comment: "Quotes: the toolbar button on Today and the title of the list of past quotes."
+    )
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       filter
@@ -15,13 +24,7 @@ struct HistoryView: View {
       content
         .frame(maxHeight: .infinity)
     }
-    .navigationTitle(
-      Text(
-        "History",
-        bundle: .module,
-        comment: "Quotes: the toolbar button on Today and the title of the list of past quotes."
-      )
-    )
+    .navigationTitle(Self.title)
     .task { await send(.task).finish() }
     .onChange(of: scenePhase) { _, phase in
       send(.scenePhaseChanged(phase))
