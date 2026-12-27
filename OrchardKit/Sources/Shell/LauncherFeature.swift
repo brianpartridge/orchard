@@ -6,11 +6,10 @@ import os
 
 /// The first screen: a tile for every visible applet that this platform shows.
 ///
-/// Pinned applets come first, then the others. Inside each group, the most
-/// recently opened comes first, and an applet that never opened comes last, in
-/// the registry's order. The order is kept in the shell's suite, so it
-/// survives a relaunch. With more than ``searchThreshold`` tiles, a search
-/// field filters them by name.
+/// Pinned applets come first, then the others. Inside each group, the tiles
+/// are in the registry's order, so opening an applet never moves a tile. The
+/// pins are kept in the shell's suite, so they survive a relaunch. With more
+/// than ``searchThreshold`` tiles, a search field filters them by name.
 @Reducer struct LauncherFeature {
   @ObservableState struct State: Equatable {
     /// Every applet that this platform shows, in the registry's order.
@@ -29,21 +28,13 @@ import os
     /// Whether a search hides every tile.
     var hasNoMatches: Bool { !applets.isEmpty && tiles.isEmpty }
 
-    /// The tiles in the launcher's order, without those that the search hides.
+    /// The tiles in the launcher's order, without those that the search hides:
+    /// the pinned, then the others, each group in the registry's order.
     var tiles: [Tile] {
       let pinned = Set(order.pinned)
-      let recency = Dictionary(
-        order.recent.enumerated().map { ($0.element, $0.offset) },
-        uniquingKeysWith: { first, _ in first }
-      )
-      return applets.enumerated()
-        .filter { matchesSearch($0.element) }
-        .sorted { lhs, rhs in
-          let lhsKey = sortKey(lhs.element, at: lhs.offset, pinned: pinned, recency: recency)
-          let rhsKey = sortKey(rhs.element, at: rhs.offset, pinned: pinned, recency: recency)
-          return lhsKey < rhsKey
-        }
-        .map(\.element)
+      let shown = applets.filter(matchesSearch)
+      return shown.filter { pinned.contains($0.id.rawValue) }
+        + shown.filter { !pinned.contains($0.id.rawValue) }
     }
 
     /// Whether the name of `tile` holds the search text, with no regard to
@@ -62,20 +53,6 @@ import os
     /// The count on the tile of the applet `id`: its own, never the sum.
     func badgeCount(for id: AppletID) -> Int {
       badgeCounts[id.rawValue, default: 0]
-    }
-
-    /// Pinned first, then by recency, then by the registry's order.
-    private func sortKey(
-      _ tile: Tile,
-      at index: Int,
-      pinned: Set<String>,
-      recency: [String: Int]
-    ) -> (Int, Int, Int) {
-      (
-        pinned.contains(tile.id.rawValue) ? 0 : 1,
-        recency[tile.id.rawValue] ?? Int.max,
-        index
-      )
     }
   }
 
@@ -145,9 +122,6 @@ import os
         }
 
       case .view(.tileTapped(let id)):
-        state.order.recent.removeAll { $0 == id.rawValue }
-        state.order.recent.insert(id.rawValue, at: 0)
-        save(state.order)
         return .send(.delegate(.open(id)))
 
       case .view(.pinTapped(let id)):
@@ -188,12 +162,37 @@ extension LauncherFeature.Destination.State: Equatable {}
 
 /// What the launcher keeps between launches, under `launcher.v1` in the
 /// shell's suite. It keeps raw ids, so an applet that this build does not have
-/// keeps its place for a build that has it again.
+/// keeps its pin for a build that has it again.
+///
+/// Builds before the fixed order also kept `recent`, the most recently opened
+/// first. Decoding ignores it, so their pins stay.
 struct LauncherOrder: Codable, Equatable, Sendable {
-  /// In the order they were pinned.
+  /// In the order they were pinned. The launcher shows them in the
+  /// registry's order.
   var pinned: [String] = []
-  /// The most recently opened first.
-  var recent: [String] = []
+
+  private enum CodingKeys: String, CodingKey {
+    case pinned
+    case recent
+  }
+
+  init(pinned: [String] = []) {
+    self.pinned = pinned
+  }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    pinned = try container.decode([String].self, forKey: .pinned)
+  }
+
+  /// Writes an empty `recent` too, because the builds before the fixed order
+  /// need it to decode the value. Without it, such a build would move the
+  /// pins to quarantine.
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(pinned, forKey: .pinned)
+    try container.encode([String](), forKey: .recent)
+  }
 }
 
 /// What a tile shows of an applet.

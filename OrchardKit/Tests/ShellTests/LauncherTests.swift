@@ -30,7 +30,7 @@ import Testing
   }
 
   /// The launcher with every test applet that the iPhone shows.
-  func loaded(recent: [String] = [], pinned: [String] = []) -> LauncherFeature.State {
+  func loaded(pinned: [String] = []) -> LauncherFeature.State {
     LauncherFeature.State(
       applets: [
         Tile(GardenApplet.manifest),
@@ -38,7 +38,7 @@ import Testing
         Tile(TimerApplet.manifest),
         Tile(LightsApplet.manifest),
       ],
-      order: LauncherOrder(pinned: pinned, recent: recent)
+      order: LauncherOrder(pinned: pinned)
     )
   }
 
@@ -60,13 +60,13 @@ import Testing
   ]
 
   @Test func pinnedAppletsComeFirst() async {
-    let store = makeStore(loaded(recent: ["timer", "garden"]))
+    let store = makeStore(loaded())
 
     await store.send(\.view.pinTapped, "lights") {
       $0.order.pinned = ["lights"]
     }
 
-    #expect(store.state.tiles.map(\.id) == ["lights", "timer", "garden", "weather"])
+    #expect(store.state.tiles.map(\.id) == ["lights", "garden", "weather", "timer"])
   }
 
   @Test func settingsButtonOpensSettings() async {
@@ -133,33 +133,65 @@ import Testing
     #expect(store.state.tiles.count == 13)
   }
 
-  @Test func openingMovesAnAppletForward() async {
-    let store = makeStore(loaded(recent: ["garden", "weather"]))
+  @Test func showsTheRegistrysOrder() {
+    #expect(loaded().tiles.map(\.id) == ["garden", "weather", "timer", "lights"])
+  }
 
-    await store.send(\.view.tileTapped, "timer") {
-      $0.order.recent = ["timer", "garden", "weather"]
-    }
+  @Test func openingKeepsTheOrder() async {
+    let store = makeStore(loaded())
+
+    await store.send(\.view.tileTapped, "timer")
     await store.receive(\.delegate.open, "timer")
+    await store.send(\.view.tileTapped, "lights")
+    await store.receive(\.delegate.open, "lights")
 
-    #expect(store.state.tiles.map(\.id) == ["timer", "garden", "weather", "lights"])
+    #expect(store.state.tiles.map(\.id) == ["garden", "weather", "timer", "lights"])
+    #expect(shellStore.value(forKey: "launcher.v1", default: LauncherOrder()) == LauncherOrder())
   }
 
   @Test func openingAPinnedAppletKeepsThePinnedFirst() async {
-    let store = makeStore(loaded(recent: ["garden"], pinned: ["weather"]))
+    let store = makeStore(loaded(pinned: ["weather"]))
 
-    await store.send(\.view.tileTapped, "timer") {
-      $0.order.recent = ["timer", "garden"]
-    }
+    await store.send(\.view.tileTapped, "weather")
+    await store.receive(\.delegate.open, "weather")
+    await store.send(\.view.tileTapped, "timer")
     await store.receive(\.delegate.open, "timer")
 
-    #expect(store.state.tiles.map(\.id) == ["weather", "timer", "garden", "lights"])
+    #expect(store.state.tiles.map(\.id) == ["weather", "garden", "timer", "lights"])
+  }
+
+  @Test func pinnedAppletsAreInTheRegistrysOrder() async {
+    let store = makeStore(loaded())
+
+    await store.send(\.view.pinTapped, "lights") {
+      $0.order.pinned = ["lights"]
+    }
+    await store.send(\.view.pinTapped, "weather") {
+      $0.order.pinned = ["lights", "weather"]
+    }
+
+    #expect(store.state.tiles.map(\.id) == ["weather", "lights", "garden", "timer"])
+  }
+
+  @Test func searchKeepsTheOrder() async {
+    var state = LauncherFeature.State(applets: manyTiles)
+    state.order.pinned = ["library"]
+    let store = makeStore(state)
+
+    await store.send(\.view.searchChanged, "a") {
+      $0.searchText = "a"
+    }
+
+    #expect(
+      store.state.tiles.map(\.id) == [
+        "library", "cafe", "garden", "weather", "compass", "almanac", "attic",
+      ]
+    )
   }
 
   @Test func pinningSavesTheOrder() async {
     let first = makeStore(loaded())
-    await first.send(\.view.tileTapped, "weather") {
-      $0.order.recent = ["weather"]
-    }
+    await first.send(\.view.tileTapped, "weather")
     await first.receive(\.delegate.open, "weather")
     await first.send(\.view.pinTapped, "timer") {
       $0.order.pinned = ["timer"]
@@ -168,13 +200,43 @@ import Testing
     // A relaunch: a new launcher with the same suite.
     let second = makeStore()
     await second.send(\.view.task) {
-      $0.order = LauncherOrder(pinned: ["timer"], recent: ["weather"])
+      $0.order = LauncherOrder(pinned: ["timer"])
     }
     await second.receive(\.appletsLoaded) {
       $0.applets = self.loaded().applets
     }
 
-    #expect(second.state.tiles.map(\.id) == ["timer", "weather", "garden", "lights"])
+    #expect(second.state.tiles.map(\.id) == ["timer", "garden", "weather", "lights"])
+  }
+
+  @Test func keepsThePinsOfAnOrderWithRecency() async throws {
+    let saved = PreviousLauncherOrder(pinned: ["timer", "retired"], recent: ["lights", "garden"])
+    try shellStore.set(saved, forKey: "launcher.v1")
+
+    let store = makeStore()
+    await store.send(\.view.task) {
+      $0.order = LauncherOrder(pinned: ["timer", "retired"])
+    }
+    await store.receive(\.appletsLoaded) {
+      $0.applets = self.loaded().applets
+    }
+
+    #expect(store.state.tiles.map(\.id) == ["timer", "garden", "weather", "lights"])
+    // Reading it moved nothing aside.
+    #expect(shellStore.value(forKey: "launcher.v1", default: PreviousLauncherOrder()) == saved)
+  }
+
+  @Test func aPreviousBuildReadsTheSavedOrder() async {
+    let store = makeStore(loaded())
+
+    await store.send(\.view.pinTapped, "timer") {
+      $0.order.pinned = ["timer"]
+    }
+
+    #expect(
+      shellStore.value(forKey: "launcher.v1", default: PreviousLauncherOrder())
+        == PreviousLauncherOrder(pinned: ["timer"], recent: [])
+    )
   }
 
   @Test func unpinningSavesTheOrder() async {
@@ -213,18 +275,23 @@ import Testing
     #expect(!store.state.tiles.map(\.id).contains("compass"))
   }
 
-  @Test func keepsTheOrderOfAnAppletThisBuildDoesNotHave() async {
-    let store = makeStore(loaded(recent: ["retired", "garden"], pinned: ["retired"]))
+  @Test func keepsThePinOfAnAppletThisBuildDoesNotHave() async {
+    let store = makeStore(loaded(pinned: ["retired", "garden"]))
 
-    await store.send(\.view.tileTapped, "timer") {
-      $0.order.recent = ["timer", "retired", "garden"]
+    await store.send(\.view.pinTapped, "timer") {
+      $0.order.pinned = ["retired", "garden", "timer"]
     }
-    await store.receive(\.delegate.open, "timer")
 
     #expect(
       shellStore.value(forKey: "launcher.v1", default: LauncherOrder())
-        == LauncherOrder(pinned: ["retired"], recent: ["timer", "retired", "garden"])
+        == LauncherOrder(pinned: ["retired", "garden", "timer"])
     )
-    #expect(store.state.tiles.map(\.id) == ["timer", "garden", "weather", "lights"])
+    #expect(store.state.tiles.map(\.id) == ["garden", "timer", "weather", "lights"])
   }
+}
+
+/// `launcher.v1` as the builds before the fixed order saved and read it.
+private struct PreviousLauncherOrder: Codable, Equatable {
+  var pinned: [String] = []
+  var recent: [String] = []
 }
