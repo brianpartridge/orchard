@@ -7,6 +7,10 @@ struct TodayView: View {
   let store: StoreOf<TodayFeature>
   @Environment(\.scenePhase) private var scenePhase
 
+  /// The widest the quote gets, in points, so its lines stay easy to read in
+  /// a wide iPad or Mac window.
+  private static let readableWidth: CGFloat = 640
+
   var body: some View {
     content
       .navigationTitle(title)
@@ -37,7 +41,7 @@ struct TodayView: View {
           }
         }
         .padding(Spacing.large)
-        .frame(maxWidth: 640, alignment: .leading)
+        .frame(maxWidth: Self.readableWidth, alignment: .leading)
         .frame(maxWidth: .infinity)
       }
     } else {
@@ -62,32 +66,15 @@ struct TodayView: View {
       }
       .accessibilityElement(children: .combine)
 
-      HStack(spacing: Spacing.large) {
-        Button {
-          send(.favoriteButtonTapped)
-        } label: {
-          Label {
-            Text(
-              "Favourite",
-              bundle: .module,
-              comment: "Quotes: the button that keeps a quote as a favourite."
-            )
-          } icon: {
-            Image(systemName: entry.isFavorite ? "heart.fill" : "heart")
-          }
+      // Side by side when they fit, and one under the other at the largest text sizes.
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: Spacing.large) {
+          favoriteButton(entry)
+          shareButton(entry)
         }
-        .accessibilityAddTraits(entry.isFavorite ? .isSelected : [])
-
-        ShareLink(item: entry.shareText) {
-          Label {
-            Text(
-              "Share",
-              bundle: .module,
-              comment: "Quotes: the button that shares the quote and its author."
-            )
-          } icon: {
-            Image(systemName: "square.and.arrow.up")
-          }
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+          favoriteButton(entry)
+          shareButton(entry)
         }
       }
       .buttonStyle(.bordered)
@@ -97,30 +84,76 @@ struct TodayView: View {
     .background(.fill.quaternary, in: .rect(cornerRadius: Spacing.cornerRadius))
   }
 
-  private var morningQuoteOff: some View {
-    HStack(spacing: Spacing.small) {
+  private func favoriteButton(_ entry: TodayFeature.Entry) -> some View {
+    Button {
+      send(.favoriteButtonTapped)
+    } label: {
       Label {
         Text(
-          "Morning quote is off",
+          "Favourite",
           bundle: .module,
-          comment: "Quotes: the note on Today when the morning notification is off."
+          comment: "Quotes: the button that keeps a quote as a favourite."
         )
       } icon: {
-        Image(systemName: "bell.slash")
+        Image(systemName: entry.isFavorite ? "heart.fill" : "heart")
       }
-      .foregroundStyle(.secondary)
-      Spacer(minLength: Spacing.small)
-      Button {
-        send(.settingsLinkTapped)
-      } label: {
+    }
+    .accessibilityAddTraits(entry.isFavorite ? .isSelected : [])
+  }
+
+  private func shareButton(_ entry: TodayFeature.Entry) -> some View {
+    ShareLink(item: entry.shareText) {
+      Label {
         Text(
-          "Go to Settings",
+          "Share",
           bundle: .module,
-          comment: "Quotes: the link on Today to Quotes' Settings, where the morning notification turns on."
+          comment: "Quotes: the button that shares the quote and its author."
         )
+      } icon: {
+        Image(systemName: "square.and.arrow.up")
+      }
+    }
+  }
+
+  private var morningQuoteOff: some View {
+    // One line when it fits, and the link under the note when it does not.
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: Spacing.small) {
+        morningQuoteOffNote
+        Spacer(minLength: Spacing.small)
+        settingsLink
+      }
+      VStack(alignment: .leading, spacing: Spacing.small) {
+        morningQuoteOffNote
+        settingsLink
       }
     }
     .font(.subheadline)
+  }
+
+  private var morningQuoteOffNote: some View {
+    Label {
+      Text(
+        "Morning quote is off",
+        bundle: .module,
+        comment: "Quotes: the note on Today when the morning notification is off."
+      )
+    } icon: {
+      Image(systemName: "bell.slash")
+    }
+    .foregroundStyle(.secondary)
+  }
+
+  private var settingsLink: some View {
+    Button {
+      send(.settingsLinkTapped)
+    } label: {
+      Text(
+        "Go to Settings",
+        bundle: .module,
+        comment: "Quotes: the link on Today to Quotes' Settings, where the morning notification turns on."
+      )
+    }
   }
 
   /// "Today", or the date of a past day.

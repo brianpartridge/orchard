@@ -52,12 +52,16 @@ import os
   }
 
   enum Action: ViewAction {
-    case delegate(Delegate)
     /// The clock passed midnight while Today was on screen.
     case dayEnded
+    case delegate(Delegate)
+    /// The favourite of `deliveryID` was not saved, so it goes back to `isFavorite`.
+    case favoriteNotSaved(deliveryID: Delivery.ID, isFavorite: Bool)
     /// The root changed `linkedDay`, for a link.
     case linkedDayChanged
     case loaded(Page)
+    /// The device's time zone changed while Today was on screen.
+    case timeZoneChanged
     case view(View)
 
     @CasePathable
@@ -86,23 +90,26 @@ import os
   @Dependency(\.appletLogger) var logger
   @Dependency(\.calendar) var calendar
   @Dependency(\.continuousClock) var clock
-  @Dependency(\.date.now) var now
+  @Dependency(\.date) var date
   @Dependency(\.defaultDatabase) var database
   @Dependency(\.keyValueStore) var keyValueStore
   @Dependency(\.quoteProvider) var quoteProvider
   @Dependency(\.timeZone) var timeZone
+  @Dependency(\.timeZoneChanges) var timeZoneChanges
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .dayEnded, .linkedDayChanged, .timeZoneChanged:
+        return load(state.linkedDay)
+
       case .delegate:
         return .none
 
-      case .dayEnded:
-        return load(state.linkedDay)
-
-      case .linkedDayChanged:
-        return load(state.linkedDay)
+      case .favoriteNotSaved(let deliveryID, let isFavorite):
+        guard state.page?.entry?.deliveryID == deliveryID else { return .none }
+        state.page?.entry?.isFavorite = isFavorite
+        return .none
 
       case .loaded(let page):
         state.page = page
@@ -116,9 +123,10 @@ import os
           try await database.write { db in
             try Delivery.setFavorite(isFavorite, id: entry.deliveryID, in: db)
           }
-        } catch: { [logger] error, _ in
+        } catch: { [logger] error, send in
           guard !(error is CancellationError) else { return }
           logger.error("Could not save the favourite: \(String(describing: error), privacy: .public)")
+          await send(.favoriteNotSaved(deliveryID: entry.deliveryID, isFavorite: entry.isFavorite))
         }
         .cancellable(id: CancelID.favorite, cancelInFlight: true)
 
@@ -131,23 +139,33 @@ import os
         return .send(.delegate(.settingsLinkTapped))
 
       case .view(.task):
-        return .merge(load(state.linkedDay), midnights())
+        return .merge(
+          load(state.linkedDay),
+          midnights(),
+          .run { [timeZoneChanges] send in
+            for await _ in timeZoneChanges.changes() {
+              await send(.timeZoneChanged)
+            }
+          }
+        )
       }
     }
   }
 
-  /// Sends `.dayEnded` at each midnight in the time zone of now.
+  /// Sends `.dayEnded` at each midnight.
   ///
-  /// The time of each midnight comes from the start and the clock, so a test
-  /// moves the day with a test clock. A return to the foreground loads again,
-  /// so a change of the device's clock shows at the latest then.
+  /// Each wait starts from `\.date` and `\.timeZone` at that moment, so a
+  /// wait that ended late, after the device slept, does not move the next
+  /// midnight. `\.timeZone` follows the device, so after a change of the time
+  /// zone the next wait is in the new zone. A wait that was already running
+  /// ends at the midnight of the old zone, and the change itself loads Today
+  /// at once.
   private func midnights() -> Effect<Action> {
-    let start = now
-    return .run { [clock, timeZone] send in
-      var current = start
-      while let next = QuoteDay(current, in: timeZone).adding(days: 1)?.start(in: timeZone) {
-        try await clock.sleep(for: .seconds(next.timeIntervalSince(current)))
-        current = next
+    .run { [clock, date, timeZone] send in
+      while true {
+        let now = date.now
+        guard let next = QuoteDay(now, in: timeZone).adding(days: 1)?.start(in: timeZone) else { return }
+        try await clock.sleep(for: .seconds(next.timeIntervalSince(now)))
         await send(.dayEnded)
       }
     }
@@ -159,7 +177,7 @@ import os
   /// when the morning quote is off. A past day gets no row: a link opens only
   /// a day that has one.
   private func load(_ day: QuoteDay?) -> Effect<Action> {
-    let now = now
+    let now = date.now
     let today = QuoteDay(now, in: timeZone)
     let shown = day ?? today
     let isToday = shown == today

@@ -12,11 +12,11 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 
 `Today/TodayFeature.swift` and `TodayView.swift`. It shows the quote of today, or of a past day that a link opened:
 
-- The quote, its author and its work, with Favourite and Share. Share sends the quote in quotation marks, a dash and the author. Favourite saves `isFavorite` on the day's row at once.
+- The quote, its author and its work, with Favourite and Share. Share sends the quote in quotation marks, a dash and the author. Favourite saves `isFavorite` on the day's row at once. If the save fails, the heart goes back.
 - A past day has its date as the title. Today has the title "Today".
 - When the morning quote is off, a note under the quote says so, with a link to Settings. The quote shows either way.
 - When today has no row yet, such as when the morning quote is off, Today makes it, with the day's quote and its delivery time. A past day never gets a row here, because a link opens only a day that has one.
-- Today loads again at each midnight in the time zone of the device, and when Orchard comes back to the foreground. The midnight times come from `\.continuousClock`, so tests move the day with a test clock.
+- Today loads again at each midnight in the time zone of the device, when the time zone changes, and when Orchard comes back to the foreground. Each wait for midnight starts from `\.date` at that moment and sleeps on `\.continuousClock`, so a wait that ends late, after the device slept, does not move the next midnight. Tests move the day with a test clock.
 - A link to today follows today, so Today moves on at midnight. A link to a past day stays on that day until another link, such as `orchard://quotes`, goes back to today.
 
 | | |

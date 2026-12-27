@@ -13,6 +13,12 @@ struct TodayTests {
   let database: DatabaseQueue
   let suite = quotesKeyValueStore()
   let clock = TestClock()
+  /// The clock's start, which is `lateEvening`.
+  let clockStart: TestClock<Duration>.Instant
+  /// How far the device's time is ahead of the clock, such as after the
+  /// device slept and the clock's waits ended late.
+  let lateness = LockIsolated(Duration.zero)
+  let timeZoneChanges = AsyncStream.makeStream(of: Void.self)
   let uuid = UUIDGenerator.incrementing
   /// 23:00 on 11 December in New York.
   let lateEvening: Date
@@ -37,19 +43,29 @@ struct TodayTests {
   init() throws {
     database = try migratedDatabase()
     lateEvening = try .utc("2026-12-12T04:00:00.000")
+    clockStart = clock.now
+  }
+
+  /// The device's time: `lateEvening`, moved on with the clock and by `lateness`.
+  var deviceTime: DateGenerator {
+    DateGenerator { [clock, clockStart, lateness, lateEvening] in
+      let elapsed = clockStart.duration(to: clock.now) + lateness.value
+      return lateEvening.addingTimeInterval(TimeInterval(elapsed.components.seconds))
+    }
   }
 
   func makeStore(
     _ state: TodayFeature.State = TodayFeature.State(),
-    at now: Date? = nil
+    database: DatabaseQueue? = nil
   ) -> TestStoreOf<TodayFeature> {
     TestStore(initialState: state) {
       TodayFeature()
     } withDependencies: {
-      $0.defaultDatabase = database
+      $0.defaultDatabase = database ?? self.database
       $0.keyValueStore = suite
       $0.continuousClock = clock
-      $0.date.now = now ?? lateEvening
+      $0.date = deviceTime
+      $0.timeZoneChanges.changes = { [stream = timeZoneChanges.stream] in stream }
       $0.calendar = Calendar(identifier: .gregorian)
       $0.timeZone = newYork
       $0.uuid = uuid
@@ -198,7 +214,6 @@ struct TodayTests {
     }
 
     // Midnight in New York is one hour later.
-    store.dependencies.date.now = try .utc("2026-12-12T05:00:00.000")
     await clock.advance(by: .seconds(3_599))
     await clock.advance(by: .seconds(1))
     await store.receive(\.dayEnded)
@@ -211,10 +226,108 @@ struct TodayTests {
         entry: TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
       )
     }
+
+    // The next midnight is a whole day later.
+    await clock.advance(by: .seconds(86_399))
+    await clock.advance(by: .seconds(1))
+    await store.receive(\.dayEnded)
+    await store.receive(\.loaded) {
+      $0.page?.day = self.day("2026-12-13")
+      $0.page?.entry = TodayFeature.Entry(deliveryID: UUID(2), quote: first, isFavorite: false)
+    }
     await task.cancel()
 
     // No quote repeats until every quote was used.
     #expect(first != second)
+  }
+
+  @Test
+  func aLateWakeKeepsTheNextMidnight() async throws {
+    let store = makeStore()
+    let task = await store.send(.view(.task))
+    let first = try quote(of: "2026-12-11")
+    let second = try quote(of: "2026-12-12")
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: first, isFavorite: false)
+      )
+    }
+
+    // The device slept through midnight and woke at 09:00, so the wait for
+    // midnight ends nine hours late.
+    lateness.setValue(.seconds(9 * 3_600))
+    await clock.advance(by: .seconds(3_600))
+    await store.receive(\.dayEnded)
+    await store.receive(\.loaded) {
+      $0.page?.day = self.day("2026-12-12")
+      $0.page?.entry = TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
+    }
+
+    // The next midnight is 15 hours after 09:00, not a whole day.
+    await clock.advance(by: .seconds(15 * 3_600 - 1))
+    await clock.advance(by: .seconds(1))
+    await store.receive(\.dayEnded)
+    await store.receive(\.loaded) {
+      $0.page?.day = self.day("2026-12-13")
+      $0.page?.entry = TodayFeature.Entry(deliveryID: UUID(2), quote: first, isFavorite: false)
+    }
+    await task.cancel()
+  }
+
+  @Test
+  func aTimeZoneChangeShowsTheDayThere() async throws {
+    let store = makeStore()
+    let task = await store.send(.view(.task))
+    let first = try quote(of: "2026-12-11")
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: first, isFavorite: false)
+      )
+    }
+
+    // In London it is already 04:00 on 12 December.
+    store.dependencies.timeZone = TimeZone(identifier: "Europe/London")!
+    timeZoneChanges.continuation.yield()
+    await store.receive(\.timeZoneChanged)
+    let second = try quote(of: "2026-12-12")
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-12"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
+      )
+    }
+    await task.cancel()
+  }
+
+  @Test
+  func aFavouriteThatIsNotSavedGoesBack() async throws {
+    // A database with no tables, so every write fails.
+    let store = makeStore(
+      TodayFeature.State(
+        page: TodayFeature.Page(
+          day: day("2026-12-11"),
+          isToday: true,
+          isMorningQuoteOn: true,
+          entry: TodayFeature.Entry(deliveryID: UUID(0), quote: persuasion, isFavorite: false)
+        )
+      ),
+      database: try DatabaseQueue()
+    )
+
+    await store.send(.view(.favoriteButtonTapped)) {
+      $0.page?.entry?.isFavorite = true
+    }
+    await store.receive(\.favoriteNotSaved) {
+      $0.page?.entry?.isFavorite = false
+    }
   }
 
   @Test
@@ -281,17 +394,8 @@ struct TodayTests {
 
   @Test
   func aDayWithNoQuoteSaysSo() async throws {
-    let store = TestStore(initialState: TodayFeature.State()) {
-      TodayFeature()
-    } withDependencies: {
-      $0.defaultDatabase = database
-      $0.keyValueStore = suite
-      $0.date.now = lateEvening
-      $0.calendar = Calendar(identifier: .gregorian)
-      $0.timeZone = newYork
-      $0.quoteProvider.quotes = { [] }
-      $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededGenerator(seed: 0))
-    }
+    let store = makeStore()
+    store.dependencies.quoteProvider.quotes = { [] }
 
     await store.send(.linkedDayChanged)
     await store.receive(\.loaded) {
