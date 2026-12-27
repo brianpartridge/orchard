@@ -29,7 +29,7 @@ Brian wants to see what HomeKit knows about his home: each room, zone, accessory
 
 The code is in the private repo `brianpartridge/homekitbrowser`, at commit `65dbe8ea648a0a7f63e49b54e9f46a67143b55b1`. `pear-robot` needs read access before the first ticket starts. Read a file with `gh api repos/brianpartridge/homekitbrowser/contents/<path>?ref=<commit>`.
 
-Copy the behaviour and the logic, and change the structure to Orchard's rules. The old app uses observable stores, system storage calls, previews and a loop that polls. Orchard does not allow these. The old app has no tests, so each ticket adds them.
+Copy the behavior and the logic, and change the structure to Orchard's rules. The old app uses observable stores, system storage calls, previews and a loop that polls. Orchard does not allow these. The old app has no tests, so each ticket adds them.
 
 Orchard is public. Copy source code only. Never copy the git history, a snapshot or a name from a real home. Tests use an invented home.
 
@@ -54,7 +54,7 @@ A foundation module next to `Platform`, in `OrchardKit/Sources/HomeKitClient`. O
 
 ### Design source
 
-The current screens of the HomeKit Browser app are the design. Brian decided this on 2026-12-27 as an exception to the wireframe rule. Screen tickets start in Ready, with no Design stage. Colours, type and spacing come from `DesignSystem`.
+The current screens of the HomeKit Browser app are the design. Brian decided this on 2026-12-27 as an exception to the wireframe rule. Screen tickets start in Ready, with no Design stage. Colors, type and spacing come from `DesignSystem`.
 
 ### Browser
 
