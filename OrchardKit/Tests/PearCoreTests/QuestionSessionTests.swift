@@ -301,6 +301,16 @@ import Testing
     }
 
     #expect(plan([inReview], [unreviewedPullRequest()], sessions: [answered]) == [])
+
+    let whileDraft = session {
+      $0.answeredAt = minute(5)
+      $0.answeredPullRequest = QuestionSession.PullRequestState(headSHA: "aaa", isDraft: true)
+    }
+    #expect(
+      plan([inReview], [unreviewedPullRequest()], sessions: [whileDraft]) == [
+        .endQuestionSession(run: "asked", ticket: 1, .didItsJob)
+      ]
+    )
   }
 
   @Test func endsTheSessionWhenItDidItsJob() {
