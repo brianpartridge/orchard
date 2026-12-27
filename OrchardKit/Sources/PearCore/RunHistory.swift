@@ -20,6 +20,14 @@ public struct HistoryEntry: Codable, Equatable, Sendable {
   /// What the run used. Nothing when it is not known: `claude` reported nothing, or pear wrote
   /// the line before it kept the cost.
   public var cost: RunCost?
+  /// The model that the supervisor asked `claude` for, such as `opus`. Nothing in a line from
+  /// before pear kept it, and when nobody named one.
+  public var requestedModel: String?
+  /// The effort level that the supervisor asked for, or `default`. Nothing in a line from before
+  /// pear kept it.
+  public var effort: String?
+  /// Fable refused the run, so Opus did it. Nothing in a line from before pear kept it.
+  public var usedFallbackModel: Bool?
 
   public init(
     run: String,
@@ -32,7 +40,10 @@ public struct HistoryEntry: Codable, Equatable, Sendable {
     outcome: Run.Outcome,
     model: String?,
     stopped: StopReason?,
-    cost: RunCost?
+    cost: RunCost?,
+    requestedModel: String? = nil,
+    effort: String? = nil,
+    usedFallbackModel: Bool? = nil
   ) {
     self.run = run
     self.role = role
@@ -46,6 +57,9 @@ public struct HistoryEntry: Codable, Equatable, Sendable {
     self.model = model
     self.stopped = stopped
     self.cost = cost
+    self.requestedModel = requestedModel
+    self.effort = effort
+    self.usedFallbackModel = usedFallbackModel
   }
 }
 
@@ -79,8 +93,12 @@ struct RunHistory: Sendable {
 
   /// The runs of today and the six days before, newest first. A line that pear cannot read
   /// is left out.
-  func lastSevenDays(now: Date) -> [HistoryEntry] {
-    let entries = (0..<7).flatMap { days -> [HistoryEntry] in
+  func lastSevenDays(now: Date) -> [HistoryEntry] { lastDays(7, now: now) }
+
+  /// The runs of today and the `count - 1` days before, newest first. A line that pear cannot
+  /// read is left out.
+  func lastDays(_ count: Int, now: Date) -> [HistoryEntry] {
+    let entries = (0..<count).flatMap { days -> [HistoryEntry] in
       guard let day = calendar.date(byAdding: .day, value: -days, to: now) else { return [] }
       return read(file(for: day))
     }
@@ -88,8 +106,11 @@ struct RunHistory: Sendable {
   }
 
   /// Midnight at the start of the first of the days of `lastSevenDays(now:)`.
-  func startOfLastSevenDays(now: Date) -> Date {
-    calendar.startOfDay(for: calendar.date(byAdding: .day, value: -6, to: now) ?? now)
+  func startOfLastSevenDays(now: Date) -> Date { startOfLastDays(7, now: now) }
+
+  /// Midnight at the start of the first of the days of `lastDays(_:now:)`.
+  func startOfLastDays(_ count: Int, now: Date) -> Date {
+    calendar.startOfDay(for: calendar.date(byAdding: .day, value: 1 - count, to: now) ?? now)
   }
 
   /// The ids of every run in every file.

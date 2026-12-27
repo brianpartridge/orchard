@@ -95,6 +95,13 @@ struct WorkerRules {
       + ["--strict-mcp-config"]
   }
 
+  /// The model and the effort that the agent file of the role names. Nothing for a key that it
+  /// does not have, or when pear cannot read the file.
+  func agentModel(for role: Role) -> ModelChoice {
+    let agent = folder.appending(path: "\(Self.plugin)/agents/\(role.rawValue).md")
+    return ModelChoice(frontMatter: (try? String(contentsOf: agent, encoding: .utf8)) ?? "")
+  }
+
   // MARK: Parts
 
   /// Figma's own server. `claude` uses the sign-in that Brian made for the server with this name

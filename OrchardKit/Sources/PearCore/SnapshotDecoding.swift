@@ -215,6 +215,9 @@ extension PullRequest {
     jobsWithoutRunner = newestChecks.filter { name, check in
       ["lint", "test"].contains(name) && check.checkState == .cancelled && check.stepCount == 0
     }.compactMapValues(\.runID)
+    let jobsOfRuns = Dictionary(grouping: newestChecks.values.filter { $0.runID != nil }) { $0.runID ?? 0 }
+    finishedCIRuns = jobsOfRuns.filter { _, jobs in jobs.allSatisfy { $0.checkState != .pending } }
+      .mapValues { jobs in jobs.map(\.date).filter { $0 != .distantFuture }.max() }
     comments = node.comments.nodes.map(Ticket.Comment.init)
     reviews = node.reviews.nodes.compactMap { review in
       review.submittedAt.map { Review(author: review.author?.name, submittedAt: $0) }

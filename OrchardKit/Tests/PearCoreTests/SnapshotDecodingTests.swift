@@ -126,6 +126,15 @@ import Testing
     #expect(pullRequest.jobsWithoutRunner == ["lint": 7001])
   }
 
+  /// pear reads the times of a CI run once each of its jobs ended.
+  @Test func readsTheCIRunsThatEnded() throws {
+    let pullRequest = try cancelledJobs(lintSteps: 0, testSteps: 4)
+
+    #expect(pullRequest.finishedCIRuns == [7001: try Date("2026-12-12T20:45:11Z", strategy: .iso8601)])
+    // The recorded jobs say nothing of their CI run.
+    #expect(try recordedSnapshot().pullRequests.map(\.finishedCIRuns) == [[:], [:]])
+  }
+
   /// The recorded jobs passed, and their reply has no steps.
   @Test func aJobThatPassedGotARunner() throws {
     #expect(try recordedSnapshot().pullRequests.map(\.jobsWithoutRunner) == [[:], [:]])

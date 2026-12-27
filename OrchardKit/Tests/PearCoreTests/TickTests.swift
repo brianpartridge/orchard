@@ -1815,6 +1815,10 @@ fileprivate extension HomeTemplate {
     #expect(try Data(contentsOf: day).starts(with: first))
     #expect(lines.count { String(decoding: $0, as: UTF8.self).contains(#""run":"old""#) } == 1)
     #expect(!calls.printed.contains { $0.hasPrefix("Failed: write the status") })
+    let metrics = try MetricsFile.decoder.decode(MetricsFile.self, from: Data(contentsOf: folder.metricsFile))
+    #expect(metrics.schemaVersion == 1)
+    #expect(metrics.runs.map(\.run) == ["old"])
+    #expect(try TrackedTicketStore(file: folder.trackedTickets).load().map(\.ticket) == [1, 2])
 
     // `pear status --json` takes the workers from the file, so it needs no lock of a run. The run
     // ended, and the file still has it.

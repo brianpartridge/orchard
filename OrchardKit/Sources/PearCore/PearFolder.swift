@@ -44,9 +44,15 @@ public struct PearFolder: Equatable, Sendable {
   var rules: URL { root.appending(path: "state/rules") }
   /// One file of finished runs for each day. pear only adds lines to them.
   var history: URL { root.appending(path: "state/history") }
+  /// The tickets that pear follows for the metrics, from the claim to the merge. Each tick writes
+  /// it again.
+  var trackedTickets: URL { root.appending(path: "state/metrics/tickets.json") }
+  /// The times of each finished CI run that pear read, one line for each run. pear only adds lines.
+  var ciRuns: URL { root.appending(path: "state/metrics/ci-runs.jsonl") }
   /// What the status page shows. Every tick writes the files again.
   var www: URL { root.appending(path: "www") }
   public var statusFile: URL { www.appending(path: "status.json") }
+  public var metricsFile: URL { www.appending(path: "metrics.json") }
   public var gitConfig: URL { root.appending(path: "state/gitconfig") }
   public var gitHubConfig: URL { root.appending(path: "state/gh") }
 

@@ -27,8 +27,8 @@ import Testing
       ".claude/settings.json": #"{"permissions": {"allow": ["Read"]}, "hooks": {"PreToolUse": []}}"#,
       ".claude/worker-settings.json": settings,
       ".claude/hooks/guard-bash.py": "import sys\nsys.exit(2)",
-      ".claude/agents/implementer.md": "an agent",
-      ".claude/agents/critic.md": "an agent",
+      ".claude/agents/implementer.md": "---\nname: implementer\nmodel: opus\neffort: medium\n---\nan agent",
+      ".claude/agents/critic.md": "---\nname: critic\nmodel: opus\neffort: high\n---\nan agent",
       "docs/plans/0000-a-plan.md": "the plan",
       "docs/specs/0000-a-spec.md": "the spec",
       "docs/pear/README.md": "not for a worker",
@@ -133,6 +133,9 @@ import Testing
 
     record.exitCode = 3
     record.endedAt = minute(9)
+    // From the agent file.
+    record.requestedModel = "opus"
+    record.effort = "medium"
     #expect(try store.load(id: "run") == record)
     #expect(try log(record) == "started\nproblem\n")
   }
@@ -184,6 +187,8 @@ import Testing
 
     record.exitCode = 0
     record.endedAt = minute(9)
+    record.requestedModel = "opus"
+    record.effort = "medium"
     #expect(try store.load(id: "run") == record)
     let lines = try log(record).split(separator: "\n")
     #expect(lines.first == "started")
@@ -309,6 +314,9 @@ import Testing
 
     let ended = try store.load(id: "run")
     #expect(ended.usedFallbackModel)
+    // The try of Opus, with the agent file.
+    #expect(ended.requestedModel == "opus")
+    #expect(ended.effort == "high")
     #expect(ended.exitCode == 0)
     let calls = try arguments()
     #expect(calls.count == 2)
@@ -501,7 +509,10 @@ import Testing
         """
     ).run(id: "run")
 
-    #expect(try !store.load(id: "run").usedFallbackModel)
+    let ended = try store.load(id: "run")
+    #expect(!ended.usedFallbackModel)
+    #expect(ended.requestedModel == "fable")
+    #expect(ended.effort == "high")
     #expect(try arguments().count == 1)
   }
 
