@@ -406,8 +406,8 @@ import Testing
     )
   }
 
-  /// The tickets past the list wait, and a pile of tickets closed as not planned could keep them
-  /// out for good, so the log says so.
+  /// The tickets past the list wait, and a pile of tickets that no merged PR closed could keep
+  /// them out for good, so the log says so.
   @Test func saysWhenGitHubCutsOffTheUnshippedTickets() async throws {
     let home = try TemporaryFolder()
     let printed = ShippingCalls()
@@ -418,8 +418,8 @@ import Testing
 
     #expect(
       printed.all == [
-        "GitHub cut off the closed tickets that are not Shipped at 100. The rest wait for a later check. "
-          + "A ticket closed as not planned stays in that list: set its Status to Shipped."
+        "GitHub cut off the closed tickets that are not Shipped. The rest wait for a later check. "
+          + "A ticket that no merged PR closed stays in that list: set its Status to Shipped."
       ]
     )
   }

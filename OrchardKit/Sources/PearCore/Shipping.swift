@@ -39,8 +39,8 @@ struct OpenEpic: Equatable, Sendable {
 /// What the Project says about shipping: the closed tickets that did not ship, and the open epics.
 struct ShippingSnapshot: Equatable, Sendable {
   var unshipped: [ClosedTicket]
-  /// GitHub cut off the list. The tickets past it wait until earlier ones are Shipped, and
-  /// tickets closed as not planned never are, so pear says so in the log.
+  /// GitHub cut off the list. The tickets past it wait until earlier ones are Shipped, and a
+  /// ticket that no merged PR closed never is by itself, so pear says so in the log.
   var unshippedIsTruncated = false
   var epics: [OpenEpic]
 

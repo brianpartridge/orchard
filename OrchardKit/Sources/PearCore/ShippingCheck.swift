@@ -27,8 +27,8 @@ struct ShippingCheck: Sendable {
     let snapshot = try await ShippingSnapshot.read(config: config, runner: runner, token: token)
     if snapshot.unshippedIsTruncated {
       print(
-        "GitHub cut off the closed tickets that are not Shipped at 100. The rest wait for a later "
-          + "check. A ticket closed as not planned stays in that list: set its Status to Shipped."
+        "GitHub cut off the closed tickets that are not Shipped. The rest wait for a later check. "
+          + "A ticket that no merged PR closed stays in that list: set its Status to Shipped."
       )
     }
     var shippedNow: Set<Int> = []
