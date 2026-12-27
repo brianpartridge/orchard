@@ -90,7 +90,7 @@ fileprivate extension HomeTemplate {
 
   private var manager: WorktreeManager { WorktreeManager(folder: folder, runner: runner) }
 
-  private func retire(open: Set<Int> = []) async throws {
+  private func retire(open: Set<Int> = [], sessionRuns: Set<String> = []) async throws {
     try await Retirement(
       folder: folder,
       config: PearConfig(),
@@ -98,7 +98,7 @@ fileprivate extension HomeTemplate {
       token: "token",
       print: { [printed] line in printed.withLock { $0.append(line) } }
     )
-    .run(open: open)
+    .run(open: open, sessionRuns: sessionRuns)
   }
 
   /// Puts the worktree of the merged ticket in the home of the test, in place of its repos.
@@ -566,6 +566,48 @@ fileprivate extension HomeTemplate {
     #expect(ghCalls.withLock { $0 } == [])
   }
 
+  /// A question session works in the worktree of the run that asked, also after its ticket closed.
+  @Test func keepsTheWorktreeOfAnOpenQuestionSession() async throws {
+    let work = try await mergedTicket()
+    try saveEndedRun()
+    try QuestionSessionStore(file: folder.questionSessions).add(
+      QuestionSessionEvent(run: "1-implementer", ticket: 1, at: minute(2), event: .opened, session: "s1")
+    )
+
+    try await retire()
+
+    #expect(exists(work))
+    #expect(ghCalls.withLock { $0 } == [])
+  }
+
+  /// `claude stop` may not wait for the session to exit, so the worktree waits a tick.
+  @Test func keepsTheWorktreeOfASessionThatThisTickStopped() async throws {
+    let work = try await mergedTicket()
+    try saveEndedRun()
+    let store = QuestionSessionStore(file: folder.questionSessions)
+    try store.add(
+      QuestionSessionEvent(run: "1-implementer", ticket: 1, at: minute(2), event: .opened, session: "s1")
+    )
+    try store.add(
+      QuestionSessionEvent(run: "1-implementer", ticket: 1, at: minute(3), event: .ended, end: .ticketClosed)
+    )
+
+    try await retire(sessionRuns: ["1-implementer"])
+    #expect(exists(work))
+
+    try await retire()
+    #expect(!exists(work))
+  }
+
+  @Test func retiresNothingWhenTheSessionsCannotBeRead() async throws {
+    let work = try await mergedTicket()
+    // A folder where the file should be.
+    try FileManager.default.createDirectory(at: folder.questionSessions, withIntermediateDirectories: true)
+
+    await #expect(throws: (any Error).self) { try await retire() }
+    #expect(exists(work))
+  }
+
   @Test func leavesOtherFoldersAlone() async throws {
     let other = folder.worktrees.appending(path: "notes")
     try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
@@ -604,7 +646,7 @@ fileprivate extension HomeTemplate {
     return url
   }
 
-  /// The record of an ended run of ticket 1, whose worktree an earlier tick removed.
+  /// The record of an ended run of the ticket, in the worktree named for it.
   private func saveEndedRun(ticket: Int = 1, branch: String = "pear/1-a-ticket") throws {
     try RunStore(folder: folder.runs).save(
       RunRecord(

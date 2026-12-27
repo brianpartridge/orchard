@@ -9,6 +9,8 @@ public enum Dispatcher {
   ///   - copilotRequests: What pear asked of Copilot, from `state/pr-reviews.jsonl`.
   ///   - prBuilds: The PR Builds that pear started, from `state/pr-builds.jsonl`, with their
   ///     builds on TestFlight.
+  ///   - questionSessions: The question sessions that pear opened, from
+  ///     `state/question-sessions.jsonl`, with whether each open one still runs.
   ///   - now: The time of the tick, for the limits of a live worker and the wait for Copilot.
   ///   - canStart: When this is false, the plan starts no worker. Everything else goes on.
   ///   - settings: The owner's settings. Nothing when pear cannot use the file: then the plan is
@@ -18,6 +20,7 @@ public enum Dispatcher {
     runs: [Run],
     copilotRequests: [CopilotRequest] = [],
     prBuilds: [PRBuild] = [],
+    questionSessions: [QuestionSession] = [],
     now: Date,
     canStart: Bool = true,
     settings: PearSettings?,
@@ -28,6 +31,7 @@ public enum Dispatcher {
       runs: runs,
       copilotRequests: copilotRequests,
       prBuilds: prBuilds,
+      questionSessions: questionSessions,
       now: now,
       canStart: canStart,
       settings: settings,
@@ -39,9 +43,14 @@ public enum Dispatcher {
     planner.salvageStoppedRuns()
     // In `pause` and `stop`, pear takes no ticket and starts no worker, and the work on GitHub
     // waits. It only looks after the runs on this Mac.
-    guard let settings, settings.mode == .run else { return planner.actions }
+    guard let settings, settings.mode == .run else {
+      // A session is a run too, so `stop` stops it. In `pause` it goes on, as a worker does.
+      if settings?.mode != .pause { planner.endQuestionSessions() }
+      return planner.actions
+    }
     planner.restartJobsWithoutRunner()
     planner.continueRunningTickets(settings)
+    planner.endSessionsOfClosedTickets()
     planner.startReadyTickets(settings)
     planner.freeDesignedTickets()
     planner.continueEarlyStages()
@@ -55,6 +64,7 @@ private struct Planner {
   var snapshot: Snapshot
   let copilotRequests: [CopilotRequest]
   let prBuilds: [PRBuild]
+  let questionSessions: [QuestionSession]
   let now: Date
   let canStart: Bool
   /// Nothing when pear cannot use the file of the settings.
@@ -73,6 +83,10 @@ private struct Planner {
   var claimed: Set<Int> = []
   /// The PRs that this plan has looked at. One PR can close two tickets.
   var handled: Set<Int> = []
+  /// The runs whose question this plan looked at, because each ticket of a PR sees the same run.
+  var askedRuns: Set<String> = []
+  /// Whether each session that this plan looked at is over, by the run that asked.
+  var sessionEnds: [String: Bool] = [:]
 
   /// Highest priority first, then oldest.
   let tickets: [Ticket]
@@ -87,6 +101,7 @@ private struct Planner {
     runs: [Run],
     copilotRequests: [CopilotRequest],
     prBuilds: [PRBuild],
+    questionSessions: [QuestionSession],
     now: Date,
     canStart: Bool,
     settings: PearSettings?,
@@ -95,6 +110,7 @@ private struct Planner {
     self.snapshot = snapshot
     self.copilotRequests = copilotRequests
     self.prBuilds = prBuilds
+    self.questionSessions = questionSessions
     self.now = now
     self.canStart = canStart
     self.settings = settings
@@ -273,8 +289,16 @@ private struct Planner {
       if isBusy(ticket, pullRequest) || blocked.contains(ticket.number) { continue }
       // A run that pear could not judge yet can still have done the work.
       if hasUnjudgedRun(ticket, pullRequest) { continue }
+      // A question session counts as a run, but takes no place.
+      if let session = openSession(ticket, pullRequest), !endsSession(session, ticket, pullRequest, settings)
+      {
+        continue
+      }
       if has(Label.needsBrian, ticket, pullRequest) {
-        guard hasAnswer(ticket, pullRequest) else { continue }
+        guard hasAnswer(ticket, pullRequest) else {
+          askInTheApp(ticket, pullRequest)
+          continue
+        }
         removeLabel(Label.needsBrian, ticket, pullRequest)
         // The answered ticket keeps its place, and its work goes on in this tick, unless another
         // ticket of the PR still has an unanswered question. When a removal fails, the tick skips
@@ -676,6 +700,132 @@ private struct Planner {
     for build in builds where !versions.contains(build.version) { versions.append(build.version) }
     guard !versions.isEmpty else { return "" }
     return versions.count == 1 ? "build \(versions[0])" : "builds \(versions.joined(separator: " and "))"
+  }
+
+  // MARK: Question sessions
+
+  /// Opens a session in the Claude app for the question of the newest run of the ticket, once.
+  /// Only a worker that asked has a question for the session: the implementer or the shepherd,
+  /// whose worktree the session goes on in. When no session opened, or nobody knows if one did,
+  /// Brian gets the question on GitHub, once.
+  mutating func askInTheApp(_ ticket: Ticket, _ pullRequest: PullRequest?) {
+    let numbers = sharing(ticket, pullRequest).map(\.number)
+    let asked = runs.filter {
+      $0.request.role.worksOnTickets
+        && (numbers.contains($0.request.ticket)
+          || (pullRequest != nil && $0.request.pullRequest == pullRequest?.number))
+    }
+    guard let asking = asked.max(by: { $0.startedAt < $1.startedAt }), asking.state == .judged(.askedBrian),
+      asking.request.role.makesWork, askedRuns.insert(asking.id).inserted
+    else { return }
+    if let session = questionSessions.last(where: { $0.run == asking.id }) {
+      if session.needsMention { actions.append(.mentionBrian(run: asking.id, ticket: session.ticket)) }
+      return
+    }
+    guard canStart, let asker = tickets.first(where: { $0.number == asking.request.ticket }) else { return }
+    actions.append(
+      .openQuestionSession(
+        QuestionSessionRequest(run: asking.id, request: asking.request, title: asker.title)
+      )
+    )
+  }
+
+  /// The session of the ticket or of another ticket of the PR that pear has not seen end.
+  func openSession(_ ticket: Ticket, _ pullRequest: PullRequest?) -> QuestionSession? {
+    let numbers = sharing(ticket, pullRequest).map(\.number)
+    return questionSessions.last { $0.isOpen && numbers.contains($0.ticket) }
+  }
+
+  /// Ends the session when nobody needs it. While Brian has not answered, the session waits for
+  /// him. After his answer in the app, it goes on with the work, in the worktree of the ticket.
+  /// - Returns: True when the session is over, so that the work goes on in this plan. After pear
+  ///   stops a session, its ticket waits a tick, as after a stopped worker, because nobody knows
+  ///   whether `claude stop` waits for the session to exit.
+  mutating func endsSession(
+    _ session: QuestionSession,
+    _ ticket: Ticket,
+    _ pullRequest: PullRequest?,
+    _ settings: PearSettings
+  ) -> Bool {
+    // Each ticket of a PR sees the session. It ends once.
+    if let ends = sessionEnds[session.run] { return ends }
+    let ends = judgeSession(session, ticket, pullRequest, settings)
+    sessionEnds[session.run] = ends
+    return ends
+  }
+
+  private mutating func judgeSession(
+    _ session: QuestionSession,
+    _ ticket: Ticket,
+    _ pullRequest: PullRequest?,
+    _ settings: PearSettings
+  ) -> Bool {
+    if session.isLive == false { return end(session, .ended) }
+    if has(Label.needsBrian, ticket, pullRequest) {
+      guard hasAnswer(ticket, pullRequest) else { return false }
+      // Also when nobody knows if it runs, because nobody needs it now.
+      return end(session, .answeredOnGitHub)
+    }
+    // Brian answered in the app. The time limit counts from the first tick that saw it, also when
+    // nobody knows if the session still runs, so that its ticket does not wait forever.
+    guard let answeredAt = session.answeredAt else {
+      let state = pullRequest.map {
+        QuestionSession.PullRequestState(headSHA: $0.headSHA, isDraft: $0.isDraft)
+      }
+      actions.append(.noteQuestionAnswered(run: session.run, ticket: session.ticket, state))
+      return false
+    }
+    // A session waits for more after its work, so pear ends it once it did the job of its role.
+    if let pullRequest, let asking = runs.first(where: { $0.id == session.run }),
+      didItsJobAfterTheAnswer(asking.request.role, session.answeredPullRequest, pullRequest)
+    {
+      return end(session, .didItsJob)
+    }
+    guard now.timeIntervalSince(answeredAt) >= settings.runLimit else { return false }
+    return end(session, .ranTooLong)
+  }
+
+  /// Only work after Brian's answer counts, not what the run that asked did before it asked: the
+  /// implementer takes the PR out of draft, or the shepherd pushes. Anything else, such as CI that
+  /// still runs, says nothing, and the time limit ends the session.
+  /// - Parameter answered: The PR when a tick first saw the answer, or nothing when it had none.
+  func didItsJobAfterTheAnswer(
+    _ role: Role,
+    _ answered: QuestionSession.PullRequestState?,
+    _ pullRequest: PullRequest
+  ) -> Bool {
+    switch role {
+    case .implementer:
+      return !pullRequest.isDraft && answered?.isDraft != false
+    case .shepherd:
+      return pullRequest.headSHA != answered?.headSHA
+    case .reviewer, .critic, .shaper, .planner, .designer:
+      // No session has these roles.
+      return false
+    }
+  }
+
+  /// Each session that can still run stops, in mode `stop`.
+  mutating func endQuestionSessions() {
+    for session in questionSessions where session.isOpen {
+      _ = end(session, session.isLive == false ? .ended : .stopMode)
+    }
+  }
+
+  /// The ticket of a session can close while the session runs, and then no other step sees it.
+  mutating func endSessionsOfClosedTickets() {
+    guard showsEveryItem else { return }
+    let open = Set(snapshot.tickets.map(\.number))
+    for session in questionSessions where session.isOpen && !open.contains(session.ticket) {
+      _ = end(session, session.isLive == false ? .ended : .ticketClosed)
+    }
+  }
+
+  /// - Returns: For `endsSession`: true only when the session ended by itself, and pear stops
+  ///   nothing.
+  mutating func end(_ session: QuestionSession, _ reason: QuestionSession.End) -> Bool {
+    actions.append(.endQuestionSession(run: session.run, ticket: session.ticket, reason))
+    return reason == .ended
   }
 
   // MARK: Ideas, specs, plans and epics

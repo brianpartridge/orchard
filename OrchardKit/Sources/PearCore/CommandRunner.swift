@@ -8,17 +8,25 @@ public struct Command: Equatable, Sendable {
   public var input: String
   /// Variables that the command gets on top of pear's own.
   public var environment: [String: String]
+  /// The folder that the command starts in. Nothing for pear's own.
+  public var directory: String?
+  /// When this is false, the command gets only `environment`, and none of pear's variables.
+  public var inheritsEnvironment: Bool
 
   public init(
     _ executable: String,
     _ arguments: [String] = [],
     input: String = "",
-    environment: [String: String] = [:]
+    environment: [String: String] = [:],
+    directory: String? = nil,
+    inheritsEnvironment: Bool = true
   ) {
     self.executable = executable
     self.arguments = arguments
     self.input = input
     self.environment = environment
+    self.directory = directory
+    self.inheritsEnvironment = inheritsEnvironment
   }
 }
 
@@ -83,7 +91,10 @@ extension CommandRunner {
     let process = Process()
     process.executableURL = URL(filePath: "/usr/bin/env")
     process.arguments = [command.executable] + command.arguments
-    process.environment = ProcessInfo.processInfo.environment.merging(command.environment) { $1 }
+    process.environment =
+      command.inheritsEnvironment
+      ? ProcessInfo.processInfo.environment.merging(command.environment) { $1 } : command.environment
+    if let directory = command.directory { process.currentDirectoryURL = URL(filePath: directory) }
     process.standardInput = input
     process.standardOutput = output
     process.standardError = errorOutput

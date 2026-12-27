@@ -43,7 +43,7 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | `~/Development/pear/quarantine/` | Everything `Scripts/pear-trash` and salvage moved aside |
 | `~/Development/pear/www/` | The status page, `status.json`, `metrics.json` and run log tails |
 | `~/Development/pear/settings.json` | The owner's settings of pear. See *Settings*. |
-| `~/Development/pear/state/` | Run records, run history, the requests to Copilot, the restarts of CI jobs, the PR Builds, the shipped builds, the metrics, pear-robot's `gh` and git config, and the mirror |
+| `~/Development/pear/state/` | Run records, run history, the question sessions, the requests to Copilot, the restarts of CI jobs, the PR Builds, the shipped builds, the metrics, pear-robot's `gh` and git config, and the mirror |
 
 ## Commands
 
@@ -107,7 +107,7 @@ Every key is required. A number must be a whole number.
 
 - **`run`:** pear works.
 - **`pause`:** the tick starts no worker and takes no ticket. Running workers finish, and the limits of `silenceMinutes` and `runMinutes` still stop a stuck one. The tick still judges ended runs, saves the work of stopped ones and retires merged worktrees.
-- **`stop`:** as `pause`, and the tick also stops each running worker, with the stop and the salvage of *Stuck work*, so no work is lost. A stopped worker does not start again while pear is in `stop`.
+- **`stop`:** as `pause`, and the tick also stops each running worker, with the stop and the salvage of *Stuck work*, so no work is lost. It stops each question session too, and leaves its worktree as it is (see *Questions in the Claude app*). A stopped worker does not start again while pear is in `stop`.
 
 **A bad file stops pear.** The file is also the kill switch. When it is missing, cannot be read, is not a JSON object, lacks a key, has a value outside its range, or has a `workerCount` above `openTickets`, the tick acts as in `stop`. It prints one line that names the problem, and exits with an error after the stop and the salvage.
 
@@ -522,11 +522,22 @@ gh api -X POST repos/brianpartridge/orchard/pulls/<number>/copilot-code-review
 
 ### Questions in the Claude app
 
-When a worker posts a question with `needs:brian`, `pear` opens a Remote Control session named for the issue (for example "Question: #42 Counter totals") with the same role, `PEAR_SESSION=question` and the same settings. The agent asks with `AskUserQuestion`; Brian gets a push and answers with a tap. The agent copies the answer onto the issue, removes `needs:brian`, and carries on. An answer on GitHub closes the open session.
+When an implementer or a shepherd asks with `needs:brian`, `pear` opens a Remote Control session named for the issue (for example "Question: #42 Counter totals"), in the worktree of the ticket, with the role of the run that asked, `PEAR_SESSION=question`, the rules of `main` and the environment of a worker. The agent asks with `AskUserQuestion`; Brian gets a push and answers with a tap. The agent copies the answer onto the issue, removes `needs:brian`, and carries on. `QuestionSession.swift` and `Dispatcher` in `PearCore` have the code.
 
-If the session cannot open, `pear` @-mentions Brian on the GitHub comment instead, so each question reaches him once.
+- **One session for each question.** A question is the run that asked: the newest run of the ticket, judged "asked Brian". `pear` writes the request into `state/question-sessions.jsonl` before it starts `claude`, so a question never gets a second session, also when `pear` stops before `claude` answers. A question of `pear` itself, such as the one after three red pushes, has no worker, so it gets no session.
+- **If no session opens,** `pear` @-mentions Brian once in a comment on the ticket, and `tick.log` says why. That is when `claude --bg` exits with an error or prints no id, for example "Workspace not trusted", or when `pear` stopped before `claude` answered, so nobody knows if a session opened. The question then waits for an answer on GitHub.
+- **A session counts as a run, but takes no place.** While it lives, no worker starts on its ticket, because the session can work in the same worktree. It does not count against `workerCount`, and it opens only when `pear` could start a worker (see *The usage limit* and *The reserve*).
+- **Is it still open?** `claude agents --json --all` lists each session with its state (#21). `pear` asks it once in each tick that has an open session. It looks for the id in any field of each entry, so it needs no field name. A session ended only when the state of its entry names an end, such as `stopped`, `exited` or `done`: the shallowest fields named `state` or `status`, or any field when the entry has neither. When the list fails, or does not show the session, nobody knows, so no worker starts on the ticket: the session could still work in its worktree. `pear` still stops such a session when Brian answers on GitHub, in mode `stop`, when the ticket closed, and `runMinutes` after the tick that first saw an answer in the app. Retirement keeps the worktree of each session that `pear` has not seen end, also in mode `pause`, and retires nothing when it cannot read `state/question-sessions.jsonl`. If `claude stop` fails each time, for example because `claude` no longer knows the id, `tick.log` says so in each tick and the ticket waits. Then check `claude agents --all`, stop the session by hand if it runs, and add a line `{"run":"<run>","ticket":<n>,"at":"<now>","event":"ended","end":"ended"}` to `state/question-sessions.jsonl`.
+- **The end.** `pear` runs `claude stop <id>`, which keeps the conversation (`claude attach <id>` opens it again), when Brian answers on GitHub, in mode `stop`, and when the ticket closed. After an answer in the app, the session goes on with the work. A session waits for more input after its work, so `pear` stops it when its role did its job after the answer: the implementer took the PR out of draft, or the shepherd pushed. The tick that first sees the answer writes down the head commit of the PR and whether it is a draft, because the run that asked can have pushed before it asked, and CI that still runs says nothing. Work that the session did before that tick is not counted, so such a session ends only at the time limit. Otherwise `pear` stops it `runMinutes` after the tick that first saw the answer. A session that ended by itself is only written down, and the work goes on in the same tick as after any run that asked. After `claude stop`, the ticket and the worktree wait one tick, as after a stopped worker, because nobody knows yet whether `claude stop` waits for the session to exit. In mode `pause`, a session goes on.
 
-`pear` does not do this yet: #22 builds it. This is the command, which works from launchd with no terminal (#21):
+**Trust the worktrees once.** `claude --bg` starts nothing in a folder that nobody trusted. So run `claude` in `~/Development/pear/worktrees` once and accept the prompt (#22, option 1). `pear` changes no file of Claude Code. The cost: Claude Code counts the trust of a folder for each folder below it, so your own interactive `claude` in a worktree loads that branch's `.claude/settings.json` with no prompt, and its hooks run outside the sandbox. Use `--setting-sources ""` there, or work in the main clone. The sessions of `pear` load nothing from the worktree, because they use `--setting-sources ""`. Before you trust the folder, each question gets the @-mention.
+
+**Not tested yet:**
+
+- The session gets `GH_TOKEN` in its environment, in the same way as the `PEAR_*` variables, which reached the session in #21. The test of #21 had no token.
+- The fields of `claude agents --json --all`. Nobody wrote them down in #21. If the state of an ended session has a word that `pear` does not know (`QuestionSessionClient.endStates`), `pear` treats the session as live until one of the ends above.
+
+This is the command, which works from launchd with no terminal (#21):
 
 ```
 claude --bg --remote-control "Question: #<n> <title>" --name "Question: #<n> <title>" \
@@ -546,7 +557,7 @@ A one-shot launchd job ran it on 2026-12-27, with Claude Code 2.1.311, the setti
 | `--permission-mode dontAsk`, the mode of a worker | The session starts, but Claude Code refuses `AskUserQuestion`: "Permission to use AskUserQuestion has been denied because Claude Code is running in don't ask mode." So a question session needs `default`. There, a tool that the settings do not allow asks the owner. |
 | `--name` | Without it, the session chose a name of its own. |
 | The agent | `claude --bg` warns `no agent named 'orchard:implementer'`, but the session has the text of the agent. |
-| A folder that nobody trusted | `claude --bg` starts nothing: "Workspace not trusted. Run `claude` in <folder> once and accept the trust prompt, then retry." The test ran in a worktree that the owner had trusted. The worktrees in `~/Development/pear/worktrees` are not trusted, so #22 needs an answer for this. |
+| A folder that nobody trusted | `claude --bg` starts nothing: "Workspace not trusted. Run `claude` in <folder> once and accept the trust prompt, then retry." The test ran in a worktree that the owner had trusted. #22 asks the owner to trust `~/Development/pear/worktrees` once; see above. |
 
 The other two ways were not needed, so nobody tried them: `claude` inside `/usr/bin/script`, and the standing "Pear" server (`Tools/pear/launchd/net.brianpartridge.pear.remote-control.plist`).
 
