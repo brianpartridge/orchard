@@ -106,6 +106,8 @@ import os
         return move(offsets, to: destination, in: state.counters)
 
       case .view(.recentlyDeletedButtonTapped):
+        // Nothing reads the file when it did not open.
+        guard state.databaseStatus == .open else { return .none }
         state.recentlyDeleted = RecentlyDeletedFeature.State()
         return .none
 

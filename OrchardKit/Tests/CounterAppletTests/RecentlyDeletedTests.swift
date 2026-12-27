@@ -57,6 +57,13 @@ struct RecentlyDeletedTests: CounterScreenTests {
   }
 
   @Test
+  func theTrashButtonDoesNothingWhenTheDataDidNotOpen() async throws {
+    let store = makeStore(databaseStatus: .unavailable)
+
+    await store.send(.view(.recentlyDeletedButtonTapped))
+  }
+
+  @Test
   func restoreKeepsTheCount() async throws {
     try seed(
       counter(-1, "Coffee", count: 4, position: 1, deletedAt: created),

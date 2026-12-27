@@ -106,6 +106,53 @@ struct CounterReorderTests: CounterScreenTests {
   }
 
   @Test
+  func movingTwoRowsKeepsTheirOrder() async throws {
+    try seed(
+      counter(-1, "Coffee", position: 1),
+      counter(-2, "Tea", position: 2),
+      counter(-3, "Water", position: 3),
+      counter(-4, "Juice", position: 4)
+    )
+    let store = makeStore()
+    try await store.state.$counters.load()
+
+    await store.send(.view(.moved(IndexSet([0, 2]), to: 2)))
+    await store.finish()
+
+    // Coffee goes between Tea and Juice, then Water between Coffee and Juice.
+    var coffee = counter(-1, "Coffee", position: 3)
+    coffee.updatedAt = now
+    var water = counter(-3, "Water", position: 3.5)
+    water.updatedAt = now
+    #expect(try all() == [counter(-2, "Tea", position: 2), coffee, water, counter(-4, "Juice", position: 4)])
+  }
+
+  @Test
+  func aRestoredCounterOnTheSamePlaceAsAMovedOneHasAFixedOrder() async throws {
+    try seed(
+      counter(-1, "Coffee", position: 1, deletedAt: created),
+      counter(-2, "Tea", position: 2),
+      counter(-3, "Water", position: 3)
+    )
+    let store = makeStore()
+    try await store.state.$counters.load()
+
+    await store.send(.view(.moved(IndexSet(integer: 1), to: 0)))
+    await store.finish()
+    try await database.write { db in
+      try Counter.restore(UUID(-1), now: now, in: db)
+    }
+    try await store.state.$counters.load()
+
+    // Water took Coffee's position 1, so the id decides: Coffee's is the smaller.
+    var water = counter(-3, "Water", position: 1)
+    water.updatedAt = now
+    var coffee = counter(-1, "Coffee", position: 1)
+    coffee.updatedAt = now
+    #expect(store.state.counters == [coffee, water, counter(-2, "Tea", position: 2)])
+  }
+
+  @Test
   func aMoveToTheSamePlaceWritesNothing() async throws {
     try seed(
       counter(-1, "Coffee", position: 1),

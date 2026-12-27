@@ -18,9 +18,11 @@ struct Counter: Identifiable, Equatable, Sendable {
 }
 
 extension Counter {
-  /// The counters of the list: every counter that is not deleted, in position order.
+  /// The counters of the list: every counter that is not deleted, in position
+  /// order. A move can give a counter the position of a deleted one. When that
+  /// one comes back, the id decides, as it does when a move spreads the rows out.
   static var listed: SelectOf<Counter> {
-    Counter.where { $0.deletedAt.is(nil) }.order(by: \.position)
+    Counter.where { $0.deletedAt.is(nil) }.order { ($0.position, $0.id) }
   }
 
   /// The position of a new counter: the last position plus 1, so it goes at
@@ -55,9 +57,10 @@ extension Counter {
     .execute(db)
   }
 
-  /// The counters of Recently Deleted: every deleted counter, the newest deletion first.
+  /// The counters of Recently Deleted: every deleted counter, the newest
+  /// deletion first. The id decides between two deleted at the same time.
   static var recentlyDeleted: SelectOf<Counter> {
-    Counter.where { $0.deletedAt.isNot(nil) }.order { $0.deletedAt.desc() }
+    Counter.where { $0.deletedAt.isNot(nil) }.order { ($0.deletedAt.desc(), $0.id) }
   }
 
   /// Deletes the counter `id` softly: it sets `deletedAt`, and the row stays,
