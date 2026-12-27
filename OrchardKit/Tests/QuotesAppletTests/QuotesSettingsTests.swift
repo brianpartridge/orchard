@@ -81,19 +81,42 @@ struct QuotesSettingsTests {
     dependencies.calendar = Calendar(identifier: .gregorian)
     dependencies.timeZone = newYork
     dependencies.uuid = .incrementing
-    dependencies.quoteProvider.quotes = {
-      [
-        Quote(
-          id: "austen-persuasion-01",
-          text: "We none of us expect to be in smooth water all our days.",
-          author: "Jane Austen",
-          work: "Persuasion",
-          year: 1817,
-          source: "https://www.gutenberg.org/ebooks/105.html.images"
-        )
-      ]
-    }
+    dependencies.quoteProvider.quotes = { [persuasion] in [persuasion] }
     dependencies.withRandomNumberGenerator = WithRandomNumberGenerator(SeededGenerator(seed: 0))
+  }
+
+  let persuasion = Quote(
+    id: "austen-persuasion-01",
+    text: "We none of us expect to be in smooth water all our days.",
+    author: "Jane Austen",
+    work: "Persuasion",
+    year: 1817,
+    source: "https://www.gutenberg.org/ebooks/105.html.images"
+  )
+
+  /// The id of today's row, which ``saveTodaysRow()`` makes.
+  let todaysRowID = UUID(100)
+
+  /// Saves today's row before the test, so Today makes none while the window
+  /// fills, and the ids of the rows do not depend on which effect runs first.
+  func saveTodaysRow() async throws {
+    let row = Delivery(
+      id: todaysRowID,
+      date: "2026-12-11",
+      quoteID: persuasion.id,
+      scheduledAt: try .utc("2026-12-11T13:00:00.000")
+    )
+    try await database.write { db in try Delivery.insert { row }.execute(db) }
+  }
+
+  /// What Today shows on 11 December, with today's row.
+  func todaysPage(isMorningQuoteOn: Bool) throws -> TodayFeature.Page {
+    TodayFeature.Page(
+      day: try #require(QuoteDay("2026-12-11")),
+      isToday: true,
+      isMorningQuoteOn: isMorningQuoteOn,
+      entry: TodayFeature.Entry(deliveryID: todaysRowID, quote: persuasion, isFavorite: false)
+    )
   }
 
   func makeRootStore(_ settings: DeliverySettings) -> TestStoreOf<RootFeature> {
@@ -245,6 +268,7 @@ struct QuotesSettingsTests {
   @Test
   func aNewTimeFillsTheWindow() async throws {
     try suite.set(DeliverySettings(isOn: true), forKey: DeliverySettings.key)
+    try await saveTodaysRow()
     let store = makeRootStore(DeliverySettings(isOn: true))
 
     // The wheel spins past 07:00 to 07:30. Only the last time is saved, half
@@ -262,6 +286,10 @@ struct QuotesSettingsTests {
 
     await clock.advance(by: .milliseconds(1))
     await store.receive(\.settings.delegate.deliverySettingsChanged)
+    await store.receive(\.today.deliverySettingsChanged)
+    await store.receive(\.today.loaded) {
+      $0.today.page = try self.todaysPage(isMorningQuoteOn: true)
+    }
     await store.finish()
 
     #expect(stored() == DeliverySettings(isOn: true, time: try time(7, 30)))
@@ -281,7 +309,9 @@ struct QuotesSettingsTests {
       $0.keyValueStore = .unscoped
     }
 
-    // The save runs in the effect that this send starts, so the send is inside too.
+    // The save runs in the effect that this send starts, so the send is inside
+    // too. Only the store's own issue is known, so a failure of the test store
+    // still fails the test.
     await withKnownIssue {
       await store.send(.view(.timeChanged(newTime.pickerDate))) {
         $0.settings?.time = newTime
@@ -291,6 +321,8 @@ struct QuotesSettingsTests {
         // The unscoped store reads as the default, so the screen shows what is stored.
         $0.settings = DeliverySettings()
       }
+    } matching: { issue in
+      issue.description.contains("outside an applet's dependency scope")
     }
   }
 
@@ -313,12 +345,18 @@ struct QuotesSettingsTests {
       try await DeliveryScheduler.fillWindow()
     }
     #expect(center.pending.count == 14)
+    try await saveTodaysRow()
     let store = makeRootStore(DeliverySettings(isOn: true))
 
     await store.send(.settings(.view(.isOnChanged(false)))) {
       $0.settings.settings?.isOn = false
     }
     await store.receive(\.settings.delegate.deliverySettingsChanged)
+    // Today, under Settings, now says that the morning quote is off.
+    await store.receive(\.today.deliverySettingsChanged)
+    await store.receive(\.today.loaded) {
+      $0.today.page = try self.todaysPage(isMorningQuoteOn: false)
+    }
     await store.finish()
 
     #expect(stored() == DeliverySettings(isOn: false))

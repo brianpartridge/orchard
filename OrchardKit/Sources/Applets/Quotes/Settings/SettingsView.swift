@@ -40,7 +40,6 @@ struct SettingsView: View {
               Image(systemName: "bell")
             }
           }
-          .disabled(store.isAskingPermission)
           if settings.isOn {
             DatePicker(
               selection: $store.pickerDate.sending(\.view.timeChanged),

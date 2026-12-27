@@ -102,8 +102,12 @@ import os
       case .dayOpened(let day):
         return show(dayToShow(for: day), in: &state)
 
-      case .timeZoneChanged, .settings(.delegate(.deliverySettingsChanged)):
+      case .timeZoneChanged:
         return topUp()
+
+      case .settings(.delegate(.deliverySettingsChanged)):
+        // Today, under Settings in the stack, says whether the morning quote is on.
+        return .merge(topUp(), .send(.today(.deliverySettingsChanged)))
 
       case .settings:
         return .none

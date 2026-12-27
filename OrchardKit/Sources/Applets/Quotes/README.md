@@ -35,10 +35,10 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 `Settings/SettingsFeature.swift` and `SettingsView.swift`. It turns the morning quote on or off and sets its time, in `settings.v1`:
 
 - The switch "Morning quote", with one sentence under it that says why Orchard asks for permission. The time picker shows only while the morning quote is on.
-- The first "on" asks the shell with `AppletContext.requestNotificationPermission()`. The switch shows on while the user answers. A yes saves `isOn`. A no puts the switch back to off, saves nothing, and shows a note with "Open iOS Settings", which calls `openSystemSettings()`. The system asks only once, so a later "on" gets the earlier answer at once.
+- The first "on" asks the shell with `AppletContext.requestNotificationPermission()`. The switch shows on while the user answers, and turning it off stops the question. A yes saves `isOn`. A no puts the switch back to off, saves nothing, and shows a note with "Open iOS Settings", which calls `openSystemSettings()`. The system asks only once, so a later "on" gets the earlier answer at once.
 - While the note shows, Settings asks again, with no prompt, when Orchard comes back to the foreground and when Settings appears. When the answer is now yes, the note goes and the morning quote turns on, because that is what the user asked for.
 - A new time is saved, and the window moves, once the picker stays still for half a second on `\.continuousClock`. So a spinning wheel makes one save and one top-up. The picker shows the time in UTC on 1 January 2001, so the hour and the minute are the same in every time zone.
-- Each save sends `.delegate(.deliverySettingsChanged)`, and the root tops up the window: on fills it at the new time, and off cancels it. If a save fails, Settings logs it and reads `settings.v1` again.
+- Each save sends `.delegate(.deliverySettingsChanged)`, and the root tops up the window: on fills it at the new time, and off cancels it. The root also reloads Today, so its "Morning quote is off" note is right when Settings closes. If a save fails, Settings logs it and reads `settings.v1` again.
 - Settings reads `settings.v1` the first time it appears, and keeps it, with the denied note, in `RootFeature.State.settings` until Quotes closes. Only Settings changes `settings.v1`.
 
 | | |
