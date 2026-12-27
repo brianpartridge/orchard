@@ -7,8 +7,6 @@ struct ClosedTicket: Equatable, Sendable {
   /// The commit on `main` of the merged PR that closed the ticket. Nothing when no merged PR
   /// closed it, so no build can ship it.
   var mergeCommit: String?
-  /// Closed as not planned or as a duplicate, so it never ships.
-  var isNotPlanned = false
   /// pear-robot said already that a build shipped it.
   var hasShippedComment = false
 }
@@ -40,8 +38,10 @@ struct OpenEpic: Equatable, Sendable {
 
 /// What the Project says about shipping: the closed tickets that did not ship, and the open epics.
 struct ShippingSnapshot: Equatable, Sendable {
-  /// A list that GitHub cut off leaves the rest for the next check, after these are Shipped.
   var unshipped: [ClosedTicket]
+  /// GitHub cut off the list. The tickets past it wait until earlier ones are Shipped, and
+  /// tickets closed as not planned never are, so pear says so in the log.
+  var unshippedIsTruncated = false
   var epics: [OpenEpic]
 
   /// A merged ticket did not ship yet. Only then does pear ask Xcode Cloud.
@@ -239,12 +239,12 @@ extension ShippingSnapshot {
         number: number,
         title: title,
         mergeCommit: closer?.merged == true ? closer?.mergeCommit?.oid : nil,
-        isNotPlanned: Self.isNotPlanned(issue.stateReason),
         hasShippedComment: (issue.comments?.nodes ?? []).contains {
           $0.author?.login == config.robotLogin && $0.body.hasPrefix(Shipping.commentPrefix)
         }
       )
     }
+    unshippedIsTruncated = project.unshipped.pageInfo?.hasNextPage ?? false
     epics = project.epics.nodes.compactMap(\.content).filter(counts).compactMap { issue in
       guard let number = issue.number, let subIssues = issue.subIssues else { return nil }
       return OpenEpic(
@@ -253,9 +253,12 @@ extension ShippingSnapshot {
           OpenEpic.SubIssue(
             number: subIssue.number,
             isClosed: subIssue.state == "CLOSED",
-            isNotPlanned: Self.isNotPlanned(subIssue.stateReason),
+            isNotPlanned: ["NOT_PLANNED", "DUPLICATE"].contains(subIssue.stateReason ?? ""),
+            // Project numbers are unique only for one owner, and anyone can add a public issue
+            // to a Project of their own.
             isShipped: (subIssue.projectItems?.nodes ?? []).contains {
-              $0.project?.number == config.projectNumber && $0.status?.name == Ticket.Status.shipped.rawValue
+              $0.project?.number == config.projectNumber && $0.project?.owner?.login == config.owner
+                && $0.status?.name == Ticket.Status.shipped.rawValue
             },
             isInRepo: subIssue.repository?.nameWithOwner == repo
           )
@@ -263,10 +266,6 @@ extension ShippingSnapshot {
         subIssuesAreTruncated: subIssues.pageInfo.hasNextPage
       )
     }
-  }
-
-  private static func isNotPlanned(_ stateReason: String?) -> Bool {
-    ["NOT_PLANNED", "DUPLICATE"].contains(stateReason ?? "")
   }
 }
 
@@ -298,12 +297,12 @@ let shippingQuery = """
     user(login: $owner) {
       projectV2(number: $project) {
         unshipped: items(first: 100, query: "is:issue is:closed label:ticket -status:Shipped") {
+          pageInfo { hasNextPage }
           nodes {
             content {
               ... on Issue {
                 number
                 title
-                stateReason
                 author { login }
                 repository { nameWithOwner }
                 closer: timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) {
@@ -330,7 +329,7 @@ let shippingQuery = """
                     repository { nameWithOwner }
                     projectItems(first: 10) {
                       nodes {
-                        project { number }
+                        project { number owner { ... on User { login } } }
                         status: fieldValueByName(name: "Status") {
                           ... on ProjectV2ItemFieldSingleSelectValue { name }
                         }
@@ -357,8 +356,11 @@ private struct ShippingReply: Decodable {
   }
 
   struct Items: Decodable {
+    struct PageInfo: Decodable { var hasNextPage: Bool }
     struct Item: Decodable { var content: Issue? }
 
+    /// Only the list of unshipped tickets reads it.
+    var pageInfo: PageInfo?
     var nodes: [Item]
   }
 
@@ -369,7 +371,6 @@ private struct ShippingReply: Decodable {
   struct Issue: Decodable {
     var number: Int?
     var title: String?
-    var stateReason: String?
     var author: Login?
     var repository: Repository?
     var closer: Closer?
@@ -402,7 +403,12 @@ private struct ShippingReply: Decodable {
     struct SubIssue: Decodable {
       struct ProjectItems: Decodable {
         struct Item: Decodable {
-          struct Project: Decodable { var number: Int }
+          struct Project: Decodable {
+            /// The login is only read for a user, so an organization has none.
+            struct Owner: Decodable { var login: String? }
+            var number: Int
+            var owner: Owner?
+          }
           struct Option: Decodable { var name: String? }
           /// Nothing for a Project that pear-robot cannot read.
           var project: Project?

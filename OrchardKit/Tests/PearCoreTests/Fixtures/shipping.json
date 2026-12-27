@@ -8,12 +8,12 @@
 {"content":{}}
 ]},"epics":{"nodes":[
 {"content":{"number":7,"author":{"login":"brianpartridge"},"repository":{"nameWithOwner":"brianpartridge/orchard"},"subIssues":{"pageInfo":{"hasNextPage":false},"nodes":[
- {"number":8,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3},"status":{"name":"In review"}}]}},
- {"number":10,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3},"status":{"name":"Shipped"}}]}},
- {"number":24,"state":"OPEN","stateReason":null,"repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3},"status":{"name":"In progress"}}]}},
- {"number":56,"state":"CLOSED","stateReason":"DUPLICATE","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3},"status":null}]}},
- {"number":57,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":null,"status":{"name":"Shipped"}},{"project":{"number":9},"status":{"name":"Shipped"}}]}},
- {"number":3,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard-inbox"},"projectItems":{"nodes":[{"project":{"number":3},"status":{"name":"Shipped"}}]}}
+ {"number":8,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"someone"}},"status":{"name":"Shipped"}},{"project":{"number":3,"owner":{}},"status":{"name":"Shipped"}},{"project":{"number":3,"owner":{"login":"brianpartridge"}},"status":{"name":"In review"}}]}},
+ {"number":10,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"brianpartridge"}},"status":{"name":"Shipped"}}]}},
+ {"number":24,"state":"OPEN","stateReason":null,"repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"brianpartridge"}},"status":{"name":"In progress"}}]}},
+ {"number":56,"state":"CLOSED","stateReason":"DUPLICATE","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"brianpartridge"}},"status":null}]}},
+ {"number":57,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[{"project":null,"status":{"name":"Shipped"}},{"project":{"number":9,"owner":{"login":"brianpartridge"}},"status":{"name":"Shipped"}}]}},
+ {"number":3,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard-inbox"},"projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"brianpartridge"}},"status":{"name":"Shipped"}}]}}
 ]}}},
 {"content":{"number":58,"author":{"login":"pear-robot"},"repository":{"nameWithOwner":"brianpartridge/orchard"},"subIssues":{"pageInfo":{"hasNextPage":true},"nodes":[{"number":59,"state":"CLOSED","stateReason":"COMPLETED","repository":{"nameWithOwner":"brianpartridge/orchard"},"projectItems":{"nodes":[]}}]}}}
 ]}}}}}

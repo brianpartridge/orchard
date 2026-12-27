@@ -260,12 +260,14 @@ import Testing
         ),
         // The comment of a stranger does not count.
         ClosedTicket(number: 21, title: "Check a Remote Control session with no terminal", mergeCommit: nil),
-        ClosedTicket(number: 56, title: "A duplicate", mergeCommit: nil, isNotPlanned: true),
+        ClosedTicket(number: 56, title: "A duplicate", mergeCommit: nil),
       ]
     )
+    #expect(!snapshot.unshippedIsTruncated)
     #expect(
       snapshot.epics == [
-        // 57 is Shipped only in another Project, and 3 is an idea of the other repo.
+        // 8 is Shipped only in a stranger's Project 3, 57 only in another Project of Brian's, and
+        // 3 is an idea of the other repo.
         epic(
           7,
           [(8, .closed), (10, .shipped), (24, .open), (56, .notPlanned), (57, .closed), (3, .elsewhere)]
@@ -346,7 +348,8 @@ import Testing
     {"content":{"number":7,"author":{"login":"brianpartridge"},"repository":{"nameWithOwner":"brianpartridge/orchard"},
      "subIssues":{"pageInfo":{"hasNextPage":false},"nodes":[{"number":8,"state":"CLOSED","stateReason":"COMPLETED",
       "repository":{"nameWithOwner":"brianpartridge/orchard"},
-      "projectItems":{"nodes":[{"project":{"number":3},"status":{"name":"In review"}}]}}]}}}
+      "projectItems":{"nodes":[{"project":{"number":3,"owner":{"login":"brianpartridge"}},
+       "status":{"name":"In review"}}]}}]}}}
     ]}}}}}
     """
 
@@ -366,13 +369,16 @@ import Testing
   private let releaseMac = "a1c0ffee-0000-4000-8000-000000000002"
   private let prBuild = "b3f28684-6932-46dc-ad16-8551f3962cdb"
 
-  /// - Parameter failing: GitHub refuses each call whose line has this text.
+  /// - Parameters:
+  ///   - failing: GitHub refuses each call whose line has this text.
+  ///   - printed: Gets each line that the check prints.
   private func check(
     home: URL,
     at now: Date,
     project: String,
     lines: ShippingCalls,
-    failing: String? = nil
+    failing: String? = nil,
+    printed: ShippingCalls = ShippingCalls()
   ) -> ShippingCheck {
     let workflows = (try? fixture("workflows")) ?? Data()
     let runs = (try? fixture("build-runs")) ?? Data()
@@ -396,7 +402,25 @@ import Testing
       runner: runner,
       token: "token",
       now: { now },
-      print: { _ in }
+      print: { printed.add($0) }
+    )
+  }
+
+  /// The tickets past the list wait, and a pile of tickets closed as not planned could keep them
+  /// out for good, so the log says so.
+  @Test func saysWhenGitHubCutsOffTheUnshippedTickets() async throws {
+    let home = try TemporaryFolder()
+    let printed = ShippingCalls()
+    let cutOff = Self.shipped.replacingOccurrences(of: "false", with: "true")
+
+    try await check(home: home.url, at: minute(1), project: cutOff, lines: ShippingCalls(), printed: printed)
+      .run()
+
+    #expect(
+      printed.all == [
+        "GitHub cut off the closed tickets that are not Shipped at 100. The rest wait for a later check. "
+          + "A ticket closed as not planned stays in that list: set its Status to Shipped."
+      ]
     )
   }
 
