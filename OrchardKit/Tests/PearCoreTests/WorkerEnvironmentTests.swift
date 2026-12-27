@@ -29,6 +29,7 @@ import Testing
         "PEAR_WORKER": "critic",
         "PEAR_OUTER_SANDBOX": "1",
         "MISE_TRUSTED_CONFIG_PATHS": "/Users/b/Development/pear/worktrees",
+        "FORCE_PROMPT_CACHING_5M": "1",
       ]
     )
   }
