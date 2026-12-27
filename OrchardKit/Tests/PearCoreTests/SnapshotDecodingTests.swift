@@ -538,6 +538,17 @@ import Testing
     #expect(snapshot.truncated == [])
   }
 
+  /// GitHub can give no list of files. Then nobody knows them, and the rest of the snapshot counts.
+  @Test func noListOfFilesIsUnknown() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""files":{"pageInfo":{"hasNextPage":false},"nodes":[{"path":"OrchardKit/Package.swift""#,
+      with: #""files":null,"other":{"nodes":[{"path":"OrchardKit/Package.swift""#
+    )
+
+    #expect(snapshot.pullRequests.map(\.number) == [62, 64])
+    #expect(snapshot.pullRequests.first?.changedFiles == nil)
+  }
+
   @Test func saysWhenGitHubHasMoreLatestReviews() throws {
     let snapshot = try recordedSnapshot(
       replacing: #""latestReviews":{"pageInfo":{"hasNextPage":false}"#,
