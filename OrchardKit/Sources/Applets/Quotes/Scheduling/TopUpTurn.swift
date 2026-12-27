@@ -11,7 +11,7 @@ actor TopUpTurn {
   private var waiting: [CheckedContinuation<Void, Never>] = []
 
   /// Waits for the turn, runs `operation`, and hands the turn to the next
-  /// caller. A caller that was cancelled while it waited does not run
+  /// caller. A caller that was canceled while it waited does not run
   /// `operation`, because a newer top-up replaced it.
   func run(_ operation: @Sendable () async throws -> Void) async throws {
     if isTaken {

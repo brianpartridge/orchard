@@ -75,7 +75,7 @@ The entry point builds the applet's root view inside a dependency scope the shel
 
 - Format: `orchard://<applet-id>/<path>?<query>`. `orchard://` alone opens the launcher.
 - The shell parses the host into an applet id and hands the rest to the applet's router, built with Point-Free's swift-url-routing so routes both parse and print.
-- Unknown applet or route: open the launcher (or the applet's root) and show a non-blocking "Link not recognised" banner. Never crash, never guess.
+- Unknown applet or route: open the launcher (or the applet's root) and show a non-blocking "Link not recognized" banner. Never crash, never guess.
 - Links may create, open, increment or navigate. Links never delete, reset or overwrite data; those actions always need an in-app confirmation.
 - Notifications carry their deep link in `userInfo["orchard.link"]`, so tapping one uses the same router.
 

@@ -170,7 +170,7 @@ struct HistoryTests {
   }
 
   @Test
-  func theFilterShowsFavourites() async throws {
+  func theFilterShowsFavorites() async throws {
     try seed(
       try delivery(1, "2026-12-09", isFavorite: true),
       try delivery(2, "2026-12-10"),
@@ -189,7 +189,7 @@ struct HistoryTests {
     await store.send(.view(.favoritesOnlyChanged(true))) {
       $0.isFavoritesOnly = true
     }
-    // The favourite of a future day stays hidden too.
+    // The favorite of a future day stays hidden too.
     await store.receive(\.loaded) {
       $0.entries = [
         self.entry(3, "2026-12-11", isFavorite: true), self.entry(1, "2026-12-09", isFavorite: true),
@@ -213,7 +213,7 @@ struct HistoryTests {
   }
 
   @Test
-  func theFilterWithNoFavouritesHasItsOwnEmptyState() async throws {
+  func theFilterWithNoFavoritesHasItsOwnEmptyState() async throws {
     try seed(try delivery(1, "2026-12-11"))
     let store = makeStore(HistoryFeature.State(entries: [entry(1, "2026-12-11")]))
     #expect(store.state.emptyState == nil)
@@ -221,7 +221,7 @@ struct HistoryTests {
     await store.send(.view(.favoritesOnlyChanged(true))) {
       $0.isFavoritesOnly = true
     }
-    // The list of every day stays while the favourites load, so it is not empty yet.
+    // The list of every day stays while the favorites load, so it is not empty yet.
     #expect(store.state.emptyState == nil)
     await store.receive(\.loaded) {
       $0.entries = []

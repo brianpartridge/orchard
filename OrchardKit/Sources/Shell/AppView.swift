@@ -26,12 +26,12 @@ struct AppView: View {
 }
 
 extension View {
-  /// The "Link not recognised" banner. It never takes a tap.
+  /// The "Link not recognized" banner. It never takes a tap.
   fileprivate func unrecognizedLinkBanner(isPresented: Bool) -> some View {
     banner(
       isPresented: isPresented,
       message: Text(
-        "Link not recognised",
+        "Link not recognized",
         bundle: .module,
         comment: "Banner when Orchard cannot follow an orchard:// link, or cannot find what it names."
       )

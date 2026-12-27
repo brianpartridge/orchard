@@ -82,10 +82,10 @@ import Testing
     #expect(second == expected)
   }
 
-  @Test func updatingKeepsTheFavourite() throws {
-    let favourite = try delivery(1, "2026-12-11", isFavorite: true)
+  @Test func updatingKeepsTheFavorite() throws {
+    let favorite = try delivery(1, "2026-12-11", isFavorite: true)
     try database.write { db in
-      try Delivery.insert { favourite }.execute(db)
+      try Delivery.insert { favorite }.execute(db)
     }
 
     let saved = try database.write { db in

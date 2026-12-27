@@ -155,7 +155,7 @@ struct TodayTests {
   }
 
   @Test
-  func favouriteSaves() async throws {
+  func favoriteSaves() async throws {
     let store = makeStore()
     await store.send(.linkedDayChanged)
     let quote = try quote(of: "2026-12-11")
@@ -174,7 +174,7 @@ struct TodayTests {
     await store.finish()
     #expect(try rows().map(\.isFavorite) == [true])
 
-    // After a relaunch, Today reads the favourite from the row.
+    // After a relaunch, Today reads the favorite from the row.
     let relaunched = makeStore()
     await relaunched.send(.linkedDayChanged)
     await relaunched.receive(\.loaded) {
@@ -347,7 +347,7 @@ struct TodayTests {
   }
 
   @Test
-  func aFavouriteThatIsNotSavedGoesBack() async throws {
+  func aFavoriteThatIsNotSavedGoesBack() async throws {
     // A database with no tables, so every write fails.
     let store = makeStore(
       TodayFeature.State(

@@ -8,7 +8,7 @@ import Testing
 
 @Suite struct QuotesMigrationTests {
   /// The rows of the version 1 schema: a past day that was opened and is a
-  /// favourite, a past day that was never opened, today, and a future day
+  /// favorite, a past day that was never opened, today, and a future day
   /// that is only scheduled.
   func versionOneRows() throws -> [Delivery] {
     [

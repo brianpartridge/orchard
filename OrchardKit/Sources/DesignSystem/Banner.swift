@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A short message at the top of the screen, such as "Link not recognised".
+/// A short message at the top of the screen, such as "Link not recognized".
 ///
 /// A banner is not a control. It never takes a tap, so the screen under it keeps working.
 public struct Banner: View {

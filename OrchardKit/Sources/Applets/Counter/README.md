@@ -32,7 +32,7 @@ A list of named counters, each with a decrement button, its value and an increme
 
 `<id>` is the counter's UUID, in upper or lower case. Routes print it in upper case.
 
-- Any other path, an `<id>` that is not a UUID, or a `title` with no character other than spaces is not recognised, so the shell shows the "Link not recognised" banner.
+- Any other path, an `<id>` that is not a UUID, or a `title` with no character other than spaces is not recognized, so the shell shows the "Link not recognized" banner.
 - An `<id>` of a counter that does not exist, or is deleted, opens the list with the same banner, and changes nothing.
 - At `Int.max`, `increment` changes nothing, and at `Int.min`, `decrement` changes nothing. There is no banner, because the link is valid.
 - Each link that writes does it in one transaction, and sets `updatedAt`. No link deletes, renames or resets a counter.

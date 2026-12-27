@@ -187,7 +187,7 @@ import os
   /// Selects `day` when it was delivered: today or earlier, with a row. Its
   /// opened time is saved the first time. A day after today has no quote yet,
   /// even when the window already has its row, so the shell shows "Link not
-  /// recognised".
+  /// recognized".
   private func open(_ day: QuoteDay) -> Effect<Action> {
     let now = now
     guard day <= QuoteDay(now, in: timeZone) else {

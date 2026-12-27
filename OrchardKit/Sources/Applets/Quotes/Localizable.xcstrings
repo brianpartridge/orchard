@@ -13,11 +13,11 @@
     "Each day’s quote appears here." : {
       "comment" : "Quotes: the message on History when no day has a quote."
     },
-    "Favourite" : {
-      "comment" : "Quotes: the button on Today that keeps a quote as a favourite, and what VoiceOver says for the heart on a favourite day in History."
+    "Favorite" : {
+      "comment" : "Quotes: the button on Today that keeps a quote as a favorite, and what VoiceOver says for the heart on a favorite day in History."
     },
-    "Favourites" : {
-      "comment" : "Quotes: the History filter that shows only favourites."
+    "Favorites" : {
+      "comment" : "Quotes: the History filter that shows only favorites."
     },
     "Go to Settings" : {
       "comment" : "Quotes: the link on Today to Quotes' Settings, where the morning notification turns on."
@@ -31,8 +31,8 @@
     "Morning quote is off" : {
       "comment" : "Quotes: the note on Today when the morning notification is off."
     },
-    "No favourites yet" : {
-      "comment" : "Quotes: the title on History when the favourites filter is on and no day is a favourite."
+    "No favorites yet" : {
+      "comment" : "Quotes: the title on History when the favorites filter is on and no day is a favorite."
     },
     "No quote for this day" : {
       "comment" : "Quotes: the title on Today when the day has no quote."
@@ -67,8 +67,8 @@
     "Show" : {
       "comment" : "Quotes: the label of the filter of the History list."
     },
-    "Tap Favourite on a quote to keep it here." : {
-      "comment" : "Quotes: the message on History when the favourites filter is on and no day is a favourite. Favourite is the button on Today."
+    "Tap Favorite on a quote to keep it here." : {
+      "comment" : "Quotes: the message on History when the favorites filter is on and no day is a favorite. Favorite is the button on Today."
     },
     "Time" : {
       "comment" : "Quotes: the label of the time of the morning notification in Settings."

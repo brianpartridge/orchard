@@ -6,7 +6,7 @@ import SQLiteData
 import SwiftUI
 import os
 
-/// The quote of one day, with its favourite and share. It shows today, or a
+/// The quote of one day, with its favorite and share. It shows today, or a
 /// past day that a link opened.
 @Reducer struct TodayFeature {
   @ObservableState struct State: Equatable {
@@ -57,7 +57,7 @@ import os
     case delegate(Delegate)
     /// Settings saved `settings.v1`, so the note about the morning quote may change.
     case deliverySettingsChanged
-    /// The favourite of `deliveryID` was not saved, so it goes back to `isFavorite`.
+    /// The favorite of `deliveryID` was not saved, so it goes back to `isFavorite`.
     case favoriteNotSaved(deliveryID: Delivery.ID, isFavorite: Bool)
     /// The root changed `linkedDay`, for a link.
     case linkedDayChanged
@@ -83,7 +83,7 @@ import os
   }
 
   enum CancelID {
-    /// A newer favourite replaces the write of an older one.
+    /// A newer favorite replaces the write of an older one.
     case favorite
     /// A newer load replaces an older one, so an older day never arrives after it.
     case load
@@ -132,7 +132,7 @@ import os
           }
         } catch: { [logger] error, send in
           guard !(error is CancellationError) else { return }
-          logger.error("Could not save the favourite: \(String(describing: error), privacy: .public)")
+          logger.error("Could not save the favorite: \(String(describing: error), privacy: .public)")
           await send(.favoriteNotSaved(deliveryID: entry.deliveryID, isFavorite: entry.isFavorite))
         }
         .cancellable(id: CancelID.favorite, cancelInFlight: true)

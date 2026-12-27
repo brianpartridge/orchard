@@ -335,7 +335,7 @@ struct SchedulerTests {
     try turnOn(at: 8, 0)
     try await fill(at: try .utc("2026-12-11T12:00:00.000"))
 
-    // At 07:30 the user turns it off, so today is cancelled before it fires.
+    // At 07:30 the user turns it off, so today is canceled before it fires.
     try turnOff()
     try await fill(at: try .utc("2026-12-11T12:30:00.000"))
 

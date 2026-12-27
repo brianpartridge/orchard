@@ -202,7 +202,7 @@ import os
   /// largest or the smallest number, nothing changes.
   ///
   /// - Parameter reportingUnlisted: Whether the shell shows "Link not
-  ///   recognised" when the counter is not in the list. A link sets it. A
+  ///   recognized" when the counter is not in the list. A link sets it. A
   ///   button does not, because its counter was in the list a moment ago.
   private func step(_ id: Counter.ID, by step: Int, reportingUnlisted: Bool = false) -> Effect<Action> {
     let now = now

@@ -90,10 +90,10 @@ struct TodayView: View {
     } label: {
       Label {
         Text(
-          "Favourite",
+          "Favorite",
           bundle: .module,
           comment:
-            "Quotes: the button on Today that keeps a quote as a favourite, and what VoiceOver says for the heart on a favourite day in History."
+            "Quotes: the button on Today that keeps a quote as a favorite, and what VoiceOver says for the heart on a favorite day in History."
         )
       } icon: {
         Image(systemName: entry.isFavorite ? "heart.fill" : "heart")

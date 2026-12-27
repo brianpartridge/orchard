@@ -64,7 +64,7 @@
     "Info" : {
       "comment" : "The sheet with an applet's info and data."
     },
-    "Link not recognised" : {
+    "Link not recognized" : {
       "comment" : "Banner when Orchard cannot follow an orchard:// link, or cannot find what it names."
     },
     "Move Data Aside" : {

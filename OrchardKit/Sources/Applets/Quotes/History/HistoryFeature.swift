@@ -5,15 +5,15 @@ import SQLiteData
 import SwiftUI
 import os
 
-/// The quotes of past days, newest first, with a filter for favourites. A
+/// The quotes of past days, newest first, with a filter for favorites. A
 /// tap opens that day on Today.
 @Reducer struct HistoryFeature {
   @ObservableState struct State: Equatable {
-    /// The filter: whether the list shows only favourites.
+    /// The filter: whether the list shows only favorites.
     var isFavoritesOnly = false
     /// The days that the list shows, newest first. `nil` until the first load ends.
     var entries: IdentifiedArrayOf<Entry>?
-    /// Whether `entries` has only favourites. It differs from the filter
+    /// Whether `entries` has only favorites. It differs from the filter
     /// while the list of a new filter loads.
     var entriesAreFavoritesOnly = false
 
@@ -28,7 +28,7 @@ import os
   enum EmptyState: Equatable {
     /// No day has a quote yet.
     case noDays
-    /// The filter is on, and no past day is a favourite.
+    /// The filter is on, and no past day is a favorite.
     case noFavorites
   }
 
@@ -160,7 +160,7 @@ import os
     .cancellable(id: CancelID.midnight, cancelInFlight: true)
   }
 
-  /// Loads every day up to today, or only the favourites. A day after today
+  /// Loads every day up to today, or only the favorites. A day after today
   /// has a row when its notification is scheduled, but no quote yet.
   private func load(isFavoritesOnly: Bool) -> Effect<Action> {
     let today = QuoteDay(date.now, in: timeZone).description

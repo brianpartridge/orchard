@@ -1,6 +1,6 @@
 import ComposableArchitecture
 
-/// Carries an applet's "link not recognised" to the app, which shows the banner.
+/// Carries an applet's "link not recognized" to the app, which shows the banner.
 ///
 /// An applet reports through its `AppletContext`, from any isolation. Each
 /// window of the app listens with ``reports()``. A report that comes while no
