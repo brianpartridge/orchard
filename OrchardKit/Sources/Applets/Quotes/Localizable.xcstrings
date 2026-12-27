@@ -1,11 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "“%@” — %@" : {
+      "comment" : "Quotes: the text that Share sends. The first value is the quote, the second its author."
+    },
     "%@ — %@" : {
       "comment" : "Quotes: the text of the morning notification. The first value is the quote, the second its author."
     },
+    "Favourite" : {
+      "comment" : "Quotes: the button that keeps a quote as a favourite."
+    },
+    "Go to Settings" : {
+      "comment" : "Quotes: the link on Today to Quotes' Settings, where the morning notification turns on."
+    },
     "History" : {
-      "comment" : "Quotes: the tab and the title of the list of past quotes."
+      "comment" : "Quotes: the toolbar button on Today and the title of the list of past quotes."
+    },
+    "Morning quote is off" : {
+      "comment" : "Quotes: the note on Today when the morning notification is off."
+    },
+    "No quote for this day" : {
+      "comment" : "Quotes: the title on Today when the day has no quote."
     },
     "Quote of the day" : {
       "comment" : "Quotes: the title of the morning notification."
@@ -17,10 +32,13 @@
       "comment" : "Quotes: the message when Quotes cannot open its data. Settings is Orchard's Settings screen."
     },
     "Settings" : {
-      "comment" : "Quotes: the tab and the title of the Quotes settings."
+      "comment" : "Quotes: the toolbar button on Today and the title of the Quotes settings."
+    },
+    "Share" : {
+      "comment" : "Quotes: the button that shares the quote and its author."
     },
     "Today" : {
-      "comment" : "Quotes: the tab and the title of the quote of the day."
+      "comment" : "Quotes: the title of the quote of the day."
     },
     "Your quotes are safe" : {
       "comment" : "Quotes: the title when Quotes cannot open its data."

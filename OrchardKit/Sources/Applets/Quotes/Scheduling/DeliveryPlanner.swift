@@ -47,6 +47,16 @@ enum DeliveryPlanner {
     return window
   }
 
+  /// The delivery at `time` on the day of `date` in `timeZone`, also when it
+  /// has passed.
+  static func delivery(on date: Date, at time: DeliveryTime, calendar: Calendar, timeZone: TimeZone)
+    -> PlannedDelivery?
+  {
+    var calendar = calendar
+    calendar.timeZone = timeZone
+    return delivery(on: date, at: time, in: calendar)
+  }
+
   /// The delivery at `time` on the day of `date`.
   private static func delivery(on date: Date, at time: DeliveryTime, in calendar: Calendar)
     -> PlannedDelivery?

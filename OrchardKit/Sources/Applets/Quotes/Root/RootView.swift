@@ -17,7 +17,7 @@ public struct RootView: View {
   @ViewBuilder private var content: some View {
     switch store.databaseStatus {
     case .open:
-      tabs
+      screens
     case .unavailable:
       NavigationStack {
         EmptyState(
@@ -41,43 +41,55 @@ public struct RootView: View {
     }
   }
 
-  private var tabs: some View {
-    TabView(selection: $store.tab.sending(\.view.tabSelected)) {
-      Tab(value: .today) {
-        NavigationStack {
-          Color.clear.navigationTitle(today)
+  private var screens: some View {
+    NavigationStack {
+      TodayView(store: store.scope(\.today, action: \.today))
+        .toolbar {
+          ToolbarItemGroup(placement: .primaryToolbarItem) {
+            Button {
+              store.send(.view(.historyButtonTapped))
+            } label: {
+              Label {
+                history
+              } icon: {
+                Image(systemName: "clock.arrow.circlepath")
+              }
+            }
+            Button {
+              store.send(.view(.settingsButtonTapped))
+            } label: {
+              Label {
+                settings
+              } icon: {
+                Image(systemName: "gearshape")
+              }
+            }
+          }
         }
-      } label: {
-        today
-      }
-
-      Tab(value: .history) {
-        NavigationStack {
-          Color.clear.navigationTitle(history)
+        .navigationDestination(item: $store.destination.sending(\.view.destinationChanged)) { destination in
+          switch destination {
+          case .history:
+            Color.clear.navigationTitle(history)
+          case .settings:
+            Color.clear.navigationTitle(settings)
+          }
         }
-      } label: {
-        history
-      }
-
-      Tab(value: .settings) {
-        NavigationStack {
-          Color.clear.navigationTitle(settings)
-        }
-      } label: {
-        settings
-      }
     }
   }
 
-  private var today: Text {
-    Text("Today", bundle: .module, comment: "Quotes: the tab and the title of the quote of the day.")
-  }
-
   private var history: Text {
-    Text("History", bundle: .module, comment: "Quotes: the tab and the title of the list of past quotes.")
+    Text(
+      "History",
+      bundle: .module,
+      comment: "Quotes: the toolbar button on Today and the title of the list of past quotes."
+    )
   }
 
   private var settings: Text {
-    Text("Settings", bundle: .module, comment: "Quotes: the tab and the title of the Quotes settings.")
+    Text(
+      "Settings",
+      bundle: .module,
+      comment: "Quotes: the toolbar button on Today and the title of the Quotes settings."
+    )
   }
 }
