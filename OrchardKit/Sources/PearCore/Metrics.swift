@@ -109,7 +109,7 @@ extension TrackedTicket {
       entry.seenAt = now
       if let pullRequest {
         entry.pullRequest = pullRequest.number
-        entry.addRounds(of: pullRequest, reviewer: reviewer)
+        entry.addRounds(of: pullRequest.number, pullRequest.history, reviewer: reviewer)
       }
       tracked[ticket.number] = entry
     }
@@ -127,20 +127,21 @@ extension TrackedTicket {
 
   /// A round for each commit with a result of `pear/pr-review`, as `StatusFile` counts them. A
   /// later result of the same commit changes the state, and keeps the reviewer.
-  private mutating func addRounds(
-    of pullRequest: PullRequest,
+  mutating func addRounds(
+    of pullRequest: Int,
+    _ commits: [PullRequest.CommitResult],
     reviewer: (_ pullRequest: Int, _ sha: String) -> PearSettings.Reviewer?
   ) {
-    for commit in pullRequest.history {
+    for commit in commits {
       guard let review = commit.prReview, review.state != .pending else { continue }
       if let index = reviewRounds.firstIndex(where: { $0.sha == commit.sha }) {
         reviewRounds[index].state = review.state
       } else {
         reviewRounds.append(
           ReviewRound(
-            pullRequest: pullRequest.number,
+            pullRequest: pullRequest,
             sha: commit.sha,
-            reviewer: reviewer(pullRequest.number, commit.sha),
+            reviewer: reviewer(pullRequest, commit.sha),
             state: review.state,
             at: review.createdAt
           )
@@ -186,8 +187,9 @@ public struct CIRunTimes: Codable, Equatable, Sendable {
   public var run: Int
   /// Nothing when GitHub did not say.
   public var attempt: Int?
-  /// The newest start of a job of the run in the snapshot, when pear read it. pear reads the run
-  /// again only for a later start, such as a new attempt.
+  /// The newest start of a job of the run in the snapshot, when pear read it, or the start of the
+  /// newest attempt of the run when pear read it at the merge. pear reads the run again only for a
+  /// later start, such as a new attempt.
   public var snapshotStart: Date?
   public var jobs: [Job]
 

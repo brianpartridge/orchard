@@ -135,11 +135,15 @@ import Testing
   }
 
   @Test func readsTheMergeOfAPullRequest() throws {
-    let merged = Data(#"{"number":100,"state":"closed","merged_at":"2026-12-27T10:00:00Z"}"#.utf8)
-    let closed = Data(#"{"number":100,"state":"closed","merged_at":null}"#.utf8)
-    let open = Data(#"{"number":100,"state":"open","merged_at":null}"#.utf8)
+    let merged = Data(
+      #"{"number":100,"state":"closed","merged_at":"2026-12-27T10:00:00Z","head":{"sha":"bbb"}}"#.utf8
+    )
+    let closed = Data(#"{"number":100,"state":"closed","merged_at":null,"head":{"sha":"bbb"}}"#.utf8)
+    let open = Data(#"{"number":100,"state":"open","merged_at":null,"head":{"sha":"bbb"}}"#.utf8)
 
-    #expect(try MetricsCheck.state(of: merged) == .merged(Date(timeIntervalSince1970: 1_798_365_600)))
+    #expect(
+      try MetricsCheck.state(of: merged) == .merged(Date(timeIntervalSince1970: 1_798_365_600), sha: "bbb")
+    )
     #expect(try MetricsCheck.state(of: closed) == .closed)
     #expect(try MetricsCheck.state(of: open) == .open)
   }
@@ -425,7 +429,21 @@ import Testing
         let path = command.arguments.last ?? ""
         commands.withLock { $0.append(path) }
         if path.hasSuffix("/jobs?per_page=100") { return CommandResult(output: jobs) }
-        return CommandResult(output: Data(#"{"state":"closed","merged_at":"1970-01-01T02:00:00Z"}"#.utf8))
+        if path.hasSuffix("/statuses?per_page=100") { return CommandResult(output: Data("[]".utf8)) }
+        if path.contains("actions/runs?head_sha=") {
+          // The run that pear read while the PR was open, with the start of its attempt.
+          return CommandResult(
+            output: Data(
+              #"""
+              {"workflow_runs":[{"id":20000000001,"status":"completed",
+              "run_started_at":"2026-12-27T11:58:00Z"}]}
+              """#.utf8
+            )
+          )
+        }
+        return CommandResult(
+          output: Data(#"{"state":"closed","merged_at":"1970-01-01T02:00:00Z","head":{"sha":"aaa"}}"#.utf8)
+        )
       },
       token: "token",
       now: { minute(100) },
@@ -449,10 +467,131 @@ import Testing
       commands.withLock { $0 } == [
         "repos/brianpartridge/orchard/actions/runs/20000000001/jobs?per_page=100",
         "repos/brianpartridge/orchard/pulls/100",
+        "repos/brianpartridge/orchard/commits/aaa/statuses?per_page=100",
+        "repos/brianpartridge/orchard/actions/runs?head_sha=aaa&per_page=100",
       ]
     )
     #expect(try TrackedTicketStore(file: folder.trackedTickets).load().map(\.mergedAt) == [minute(120)])
     #expect(try CIRunStore(file: folder.ciRuns).runs().map(\.run) == [20_000_000_001])
+  }
+
+  /// The tick that sets the last `pear/pr-review` result also turns on auto-merge, so the PR can
+  /// merge before a later tick sees that result or the end of its last CI run.
+  @Test func aPullRequestThatMergedBeforeTheNextTickKeepsItsLastRoundAndCIRun() async throws {
+    let temporary = try TemporaryFolder()
+    let folder = PearFolder(home: temporary.url)
+    let commands = Mutex<[String]>([])
+    let jobs = try Data(contentsOf: fixture("ci-run-jobs"))
+    let check = MetricsCheck(
+      folder: folder,
+      config: PearConfig(),
+      runner: CommandRunner { command in
+        let path = command.arguments.last ?? ""
+        commands.withLock { $0.append(path) }
+        if path.hasSuffix("/jobs?per_page=100") { return CommandResult(output: jobs) }
+        if path.hasSuffix("/statuses?per_page=100") {
+          return CommandResult(
+            output: Data(
+              #"""
+              [{"state":"success","context":"pear/pr-review","created_at":"1970-01-01T01:50:00Z"},
+              {"state":"success","context":"other","created_at":"1970-01-01T01:55:00Z"},
+              {"state":"pending","context":"pear/pr-review","created_at":"1970-01-01T01:45:00Z"}]
+              """#.utf8
+            )
+          )
+        }
+        if path.contains("actions/runs?head_sha=") {
+          return CommandResult(
+            output: Data(
+              #"""
+              {"workflow_runs":[{"id":3,"status":"in_progress","run_started_at":"1970-01-01T01:56:00Z"},
+              {"id":2,"status":"completed","run_started_at":"1970-01-01T01:46:00Z"}]}
+              """#.utf8
+            )
+          )
+        }
+        return CommandResult(
+          output: Data(#"{"state":"closed","merged_at":"1970-01-01T02:00:00Z","head":{"sha":"bbb"}}"#.utf8)
+        )
+      },
+      token: "token",
+      now: { minute(100) },
+      print: { _ in }
+    )
+    let reviewing = pullRequest {
+      $0.headSHA = "bbb"
+      $0.history = [
+        PullRequest.CommitResult(sha: "aaa", prReview: status(.failure, at: minute(80))),
+        PullRequest.CommitResult(sha: "bbb", prReview: status(.pending, at: minute(105))),
+      ]
+    }
+    let open = Snapshot(
+      tickets: [claimedTicket(1) { $0.comments = [lease] }],
+      pullRequests: [reviewing],
+      truncated: []
+    )
+
+    try await check.run(snapshot: open, records: [], reviewer: .copilot)
+    try await check.run(
+      snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []),
+      records: [],
+      reviewer: .copilot
+    )
+
+    #expect(
+      commands.withLock { $0 } == [
+        "repos/brianpartridge/orchard/pulls/100",
+        "repos/brianpartridge/orchard/commits/bbb/statuses?per_page=100",
+        "repos/brianpartridge/orchard/actions/runs?head_sha=bbb&per_page=100",
+        "repos/brianpartridge/orchard/actions/runs/2/jobs?per_page=100",
+      ]
+    )
+    let ticket = try #require(try TrackedTicketStore(file: folder.trackedTickets).load().first)
+    #expect(
+      ticket.reviewRounds == [
+        ReviewRound(pullRequest: 100, sha: "aaa", reviewer: .copilot, state: .failure, at: minute(80)),
+        ReviewRound(pullRequest: 100, sha: "bbb", reviewer: .copilot, state: .success, at: minute(110)),
+      ]
+    )
+    #expect(ticket.mergedAt == minute(120))
+    let runs = try CIRunStore(file: folder.ciRuns).runs()
+    #expect(runs.map(\.run) == [2])
+    #expect(runs.map(\.sha) == ["bbb"])
+    #expect(runs.map(\.snapshotStart) == [minute(106)])
+  }
+
+  @Test func aFailedReadAtTheMergeWaitsForTheNextTick() async throws {
+    let temporary = try TemporaryFolder()
+    let folder = PearFolder(home: temporary.url)
+    let lines = Mutex<[String]>([])
+    let check = MetricsCheck(
+      folder: folder,
+      config: PearConfig(),
+      runner: CommandRunner { command in
+        let path = command.arguments.last ?? ""
+        if path.hasSuffix("/statuses?per_page=100") {
+          return CommandResult(exitCode: 1, errorOutput: Data("HTTP 502".utf8))
+        }
+        return CommandResult(
+          output: Data(#"{"state":"closed","merged_at":"1970-01-01T02:00:00Z","head":{"sha":"bbb"}}"#.utf8)
+        )
+      },
+      token: "token",
+      now: { minute(100) },
+      print: { line in lines.withLock { $0.append(line) } }
+    )
+    try TrackedTicketStore(file: folder.trackedTickets).save([
+      TrackedTicket(ticket: 1, title: "A ticket", claimedAt: minute(0), pullRequest: 100, seenAt: minute(50))
+    ])
+
+    try await check.run(
+      snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []),
+      records: [],
+      reviewer: nil
+    )
+
+    #expect(lines.withLock { $0 } == ["Failed: read the merge of PR #100: gh failed with code 1: HTTP 502"])
+    #expect(try TrackedTicketStore(file: folder.trackedTickets).load().map(\.mergedAt) == [nil])
   }
 
   @Test func aFailedReadWaitsForTheNextTick() async throws {

@@ -230,6 +230,13 @@ function time(text) {
   return date.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
 }
 
+// For the 30 days of the metrics, where a weekday can be one of four.
+function dayAndTime(text) {
+  const date = parseDate(text);
+  if (!date) return "unknown";
+  return date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 const STATE_TONES = { success: "good", pending: "info", failure: "bad", cancelled: "warn" };
 const STAGE_NAMES = {
   draft: "Draft",
@@ -455,7 +462,7 @@ function renderMetrics(file) {
         chip(duration(ticket.seconds), "info"),
         chip("waited for you " + duration(ticket.ownerWaitSeconds), ticket.ownerWaitSeconds > 0 ? "warn" : null),
         modelChip(ticket.model)),
-      el("div", { class: "muted" }, "Merged " + time(ticket.mergedAt)),
+      el("div", { class: "muted" }, "Merged " + dayAndTime(ticket.mergedAt)),
     ]),
     el("h3", {}, "Review rounds"),
     el("p", { class: "muted" }, "The commits of every PR of a ticket that a PR reviewer finished, and who reviewed them."),
@@ -478,7 +485,7 @@ function renderMetrics(file) {
         chip("build " + (typeof run.buildSeconds === "number" ? duration(run.buildSeconds) : "none")),
         chip("tests " + (typeof run.testSeconds === "number" ? duration(run.testSeconds) : "none")),
         modelChip(run.model)),
-      el("div", { class: "muted" }, "Ended " + time(run.completedAt)),
+      el("div", { class: "muted" }, "Ended " + dayAndTime(run.completedAt)),
     ]),
     el("h3", {}, "Models"),
     summaries("run-models", all, ["runTime"]),
@@ -492,7 +499,7 @@ function renderMetrics(file) {
         run.usedFallbackModel === true ? chip("fallback", "warn")
           : run.usedFallbackModel === false ? null : chip("fallback unknown"),
         chip(typeof run.durationSeconds === "number" ? duration(run.durationSeconds) : "duration unknown")),
-      el("div", { class: "muted" }, "Ended " + (run.endedAt ? time(run.endedAt) : "unknown")),
+      el("div", { class: "muted" }, "Ended " + dayAndTime(run.endedAt)),
     ]),
   ];
 }
