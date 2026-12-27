@@ -117,6 +117,25 @@ struct RecentlyDeletedTests: CounterScreenTests {
     )
   }
 
+  @Test
+  func theIDDecidesBetweenTwoDeletedAtTheSameTime() async throws {
+    // Coffee goes in last, so SQLite's own order on a tie would put it after Tea.
+    try seed(
+      counter(-2, "Tea", count: 7, position: 2, deletedAt: created),
+      counter(-1, "Coffee", count: 4, position: 1, deletedAt: created)
+    )
+    let store = makeRecentlyDeletedStore()
+
+    try await store.state.$counters.load()
+
+    #expect(
+      store.state.counters == [
+        counter(-1, "Coffee", count: 4, position: 1, deletedAt: created),
+        counter(-2, "Tea", count: 7, position: 2, deletedAt: created),
+      ]
+    )
+  }
+
   /// A Recently Deleted store with the time ``now``.
   private func makeRecentlyDeletedStore() -> TestStoreOf<RecentlyDeletedFeature> {
     withDependencies {

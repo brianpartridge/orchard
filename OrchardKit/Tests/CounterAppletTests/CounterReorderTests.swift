@@ -129,10 +129,11 @@ struct CounterReorderTests: CounterScreenTests {
 
   @Test
   func aRestoredCounterOnTheSamePlaceAsAMovedOneHasAFixedOrder() async throws {
+    // Coffee goes in last, so SQLite's own order on a tie would put it after Water.
     try seed(
-      counter(-1, "Coffee", position: 1, deletedAt: created),
+      counter(-3, "Water", position: 3),
       counter(-2, "Tea", position: 2),
-      counter(-3, "Water", position: 3)
+      counter(-1, "Coffee", position: 1, deletedAt: created)
     )
     let store = makeStore()
     try await store.state.$counters.load()
