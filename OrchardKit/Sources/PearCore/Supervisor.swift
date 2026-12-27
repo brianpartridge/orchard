@@ -116,7 +116,8 @@ public struct Supervisor: Sendable {
 
   private func runWorker(_ record: inout RunRecord, _ file: FileHandle) async throws {
     try folder.makeConfig()
-    let token = try await RobotToken.read(config: config, runner: runner)
+    // The rules of `main` are public, so the token of a role that only reads can fetch them too.
+    let token = try await RobotToken.read(for: record.request.role, config: config, runner: runner)
     let rules = try await WorkerRules.onMain(config: config, folder: folder, token: token, runner: runner)
     let environment = WorkerEnvironment(
       request: record.request,
