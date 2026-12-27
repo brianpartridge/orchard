@@ -151,7 +151,7 @@ public struct StatusFile: Codable, Equatable, Sendable {
     /// The runs of Release, Release Mac and PR Build that started this month, in the time zone of
     /// the Mac, as of `runsReadAt`. A workflow that pear never read is missing.
     public var thisMonth: [WorkflowBuilds]?
-    /// When pear last read the runs of `thisMonth`. pear asks Xcode Cloud only when a merged
+    /// When pear last read the runs of every workflow in `thisMonth`. pear asks Xcode Cloud only when a merged
     /// ticket did not ship, so this can be older than `checkedAt`.
     public var runsReadAt: Date?
 

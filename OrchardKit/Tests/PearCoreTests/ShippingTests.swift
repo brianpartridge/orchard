@@ -429,6 +429,21 @@ import Testing
     #expect(record.lastBuild?.tickets == [])
   }
 
+  /// The runs of Release Mac stay from the last check, so the counts keep their old age.
+  @Test func aWorkflowThatFailsKeepsTheAgeOfTheCounts() async throws {
+    let home = try TemporaryFolder()
+    let lines = ShippingCalls()
+    let file = PearFolder(home: home.url).shipping
+    try ShippingStore(file: file).save(ShippingRecord(runsReadAt: minute(0)))
+
+    try await check(home: home.url, at: minute(1), project: Self.unshipped, lines: lines, failing: releaseMac)
+      .run()
+
+    let record = try ShippingStore(file: file).load()
+    #expect(record.runsReadAt == minute(0))
+    #expect(record.runs.map(\.workflow) == ["Release", "PR Build"])
+  }
+
   @Test func asksNothingWithin15Minutes() async throws {
     let home = try TemporaryFolder()
     let lines = ShippingCalls()

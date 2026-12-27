@@ -46,9 +46,11 @@ struct ShippingCheck: Sendable {
       (config.prBuildWorkflowName, config.prBuildWorkflowID),
     ]
     var releaseRuns: [BuildRun] = []
+    var readAll = true
     for workflow in named {
       guard let id = workflow.id else {
         print("Failed: Xcode Cloud has no workflow named \(workflow.name).")
+        readAll = false
         continue
       }
       do {
@@ -61,12 +63,14 @@ struct ShippingCheck: Sendable {
         // A workflow that pear could not read keeps the runs of the last check.
         record.runs.removeAll { $0.workflow == workflow.name }
         record.runs.append(runs)
-        record.runsReadAt = now()
         if workflow.name == config.releaseWorkflowName { releaseRuns = page.runs }
       } catch {
         print("Failed: read the runs of the Xcode Cloud workflow \(workflow.name): \(error)")
+        readAll = false
       }
     }
+    // Only when every count is new, so that the page never shows an old count as new.
+    if readAll { record.runsReadAt = now() }
     record.runs.sort { order(of: $0.workflow) < order(of: $1.workflow) }
     try store.save(record)
 
