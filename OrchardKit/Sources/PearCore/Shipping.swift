@@ -155,6 +155,9 @@ struct ShippingRecord: Codable, Equatable, Sendable {
   /// When pear last asked GitHub and Xcode Cloud. Nothing before the first time.
   var checkedAt: Date?
   var lastBuild: LastBuild?
+  /// When pear last read the runs. pear asks Xcode Cloud only when a merged ticket did not ship,
+  /// so this can be older than `checkedAt`.
+  var runsReadAt: Date?
   /// From the last time that pear asked Xcode Cloud.
   var runs: [WorkflowRuns] = []
 

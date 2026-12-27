@@ -35,7 +35,7 @@ struct ShippingCheck: Sendable {
   }
 
   /// Reads the runs of each workflow, then marks each ticket that the newest Release build on
-  /// TestFlight has. The record is saved before the steps on GitHub.
+  /// TestFlight has. The runs are saved before the steps on GitHub, the build and its tickets after.
   /// - Returns: The tickets whose Status is Shipped now.
   private func ship(_ snapshot: ShippingSnapshot, record: inout ShippingRecord) async throws -> Set<Int> {
     let xcodeCloud = XcodeCloud(config: config, runner: runner)
@@ -61,6 +61,7 @@ struct ShippingCheck: Sendable {
         // A workflow that pear could not read keeps the runs of the last check.
         record.runs.removeAll { $0.workflow == workflow.name }
         record.runs.append(runs)
+        record.runsReadAt = now()
         if workflow.name == config.releaseWorkflowName { releaseRuns = page.runs }
       } catch {
         print("Failed: read the runs of the Xcode Cloud workflow \(workflow.name): \(error)")
@@ -83,10 +84,6 @@ struct ShippingCheck: Sendable {
         print("Failed: find out if build \(build.number) has #\(ticket.number): \(error)")
       }
     }
-    let shipped = Shipping.shipped(snapshot.unshipped, commits: commits)
-    record.record(build, tickets: shipped.map { ShippingRecord.Ticket(number: $0.number, title: $0.title) })
-    try store.save(record)
-
     var failed: Set<Int> = []
     var shippedNow: Set<Int> = []
     for action in Shipping.actions(shipping: snapshot.unshipped, in: build, commits: commits) {
@@ -105,6 +102,10 @@ struct ShippingCheck: Sendable {
         failed.insert(ticket)
       }
     }
+    // Only the tickets that GitHub marked. A ticket whose step failed comes back in the next check.
+    let marked = snapshot.unshipped.filter { shippedNow.contains($0.number) }
+    record.record(build, tickets: marked.map { ShippingRecord.Ticket(number: $0.number, title: $0.title) })
+    try store.save(record)
     return shippedNow
   }
 

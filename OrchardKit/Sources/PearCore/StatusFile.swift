@@ -149,8 +149,11 @@ public struct StatusFile: Codable, Equatable, Sendable {
     /// The newest Release build that TestFlight processed.
     public var lastBuild: Build?
     /// The runs of Release, Release Mac and PR Build that started this month, in the time zone of
-    /// the Mac. A workflow that pear never read is missing.
+    /// the Mac, as of `runsReadAt`. A workflow that pear never read is missing.
     public var thisMonth: [WorkflowBuilds]?
+    /// When pear last read the runs of `thisMonth`. pear asks Xcode Cloud only when a merged
+    /// ticket did not ship, so this can be older than `checkedAt`.
+    public var runsReadAt: Date?
 
     public struct Build: Codable, Equatable, Sendable {
       /// The build number.
@@ -178,11 +181,13 @@ public struct StatusFile: Codable, Equatable, Sendable {
     public init(
       checkedAt: Date? = nil,
       lastBuild: Build? = nil,
-      thisMonth: [WorkflowBuilds]? = nil
+      thisMonth: [WorkflowBuilds]? = nil,
+      runsReadAt: Date? = nil
     ) {
       self.checkedAt = checkedAt
       self.lastBuild = lastBuild
       self.thisMonth = thisMonth
+      self.runsReadAt = runsReadAt
     }
   }
 
@@ -373,7 +378,8 @@ private struct Links {
           }
         )
       },
-      thisMonth: thisMonth.isEmpty ? nil : thisMonth
+      thisMonth: thisMonth.isEmpty ? nil : thisMonth,
+      runsReadAt: record.runsReadAt
     )
   }
 

@@ -59,6 +59,7 @@ import Testing
     let lateNovember = Date(timeIntervalSince1970: 1_796_110_200)
     let record = ShippingRecord(
       checkedAt: now,
+      runsReadAt: december,
       runs: [
         ShippingRecord.WorkflowRuns(
           workflow: "Release",
@@ -80,6 +81,8 @@ import Testing
       ]
     )
     #expect(shipping.checkedAt == now)
+    // The counts say how old they are, because pear reads the runs only for merged work.
+    #expect(shipping.runsReadAt == december)
   }
 
   @Test func closesAFinishedEpic() {
@@ -327,13 +330,21 @@ import Testing
   private let releaseMac = "a1c0ffee-0000-4000-8000-000000000002"
   private let prBuild = "b3f28684-6932-46dc-ad16-8551f3962cdb"
 
-  private func check(home: URL, at now: Date, project: String, lines: ShippingCalls) -> ShippingCheck {
+  /// - Parameter failing: GitHub refuses each call whose line has this text.
+  private func check(
+    home: URL,
+    at now: Date,
+    project: String,
+    lines: ShippingCalls,
+    failing: String? = nil
+  ) -> ShippingCheck {
     let workflows = (try? fixture("workflows")) ?? Data()
     let runs = (try? fixture("build-runs")) ?? Data()
     let builds = (try? fixture("build-run-builds")) ?? Data()
     let runner = CommandRunner { command in
       let line = "\(command.executable) \(command.arguments.joined(separator: " "))"
       lines.add(line)
+      if let failing, line.contains(failing) { return CommandResult(exitCode: 1) }
       if line.contains("-F project=3") { return CommandResult(output: Data(project.utf8)) }
       if line.contains("api graphql") { return CommandResult(output: Data(Self.project.utf8)) }
       if line.contains("workflows list") { return CommandResult(output: workflows) }
@@ -393,6 +404,29 @@ import Testing
         )
     )
     #expect(record.runs.map(\.workflow) == ["Release", "Release Mac", "PR Build"])
+    #expect(record.runsReadAt == minute(1))
+  }
+
+  /// A ticket whose comment GitHub refused gets no Status, is not in the last build, and keeps
+  /// its epic open, so the next check tries again.
+  @Test func aFailedCommentRecordsNoTicket() async throws {
+    let home = try TemporaryFolder()
+    let lines = ShippingCalls()
+
+    try await check(
+      home: home.url,
+      at: minute(1),
+      project: Self.unshipped,
+      lines: lines,
+      failing: "issues/8/comments"
+    )
+    .run()
+
+    #expect(!lines.all.contains { $0.hasPrefix("gh project item-edit") })
+    #expect(!lines.all.contains { $0.contains("issues/7 ") })
+    let record = try ShippingStore(file: PearFolder(home: home.url).shipping).load()
+    #expect(record.lastBuild?.build.number == "42")
+    #expect(record.lastBuild?.tickets == [])
   }
 
   @Test func asksNothingWithin15Minutes() async throws {

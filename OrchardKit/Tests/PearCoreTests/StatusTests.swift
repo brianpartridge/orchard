@@ -252,6 +252,7 @@ import Testing
           ShippingRecord.Ticket(number: 23, title: "pear: TestFlight builds from a PR"),
         ]
       ),
+      runsReadAt: noon(minus: 20),
       runs: [
         ShippingRecord.WorkflowRuns(
           workflow: "Release",
