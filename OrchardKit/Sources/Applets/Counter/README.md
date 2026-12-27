@@ -2,7 +2,12 @@
 
 A list of named counters, each with a decrement button, its value and an increment button. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#counter-counter).
 
-So far it has the tile, its database and its links. Until the list screen comes in #44, the root shows how many counters there are, or "No counters yet". The screens come in later tickets of epic #7.
+So far it has the tile, its database, its links, the list and the add or rename sheet. Reorder, delete and Recently Deleted come in #45.
+
+## Screens
+
+- **The list** (`Root/`). Each row has the title, a decrement button, the value and an increment button. A tap on a button saves the new count at once, in one transaction. The decrement button is off at `Int.min`, and the increment button at `Int.max`. When a row is too narrow for one line, for example with a long title, a large count or a large text size, the buttons move under the title. With no counters, the list shows "No counters yet" and an Add Counter button. The plus in the toolbar (⌘N on a keyboard) also adds one. VoiceOver reads each row as one element, the title and then the value. Swipe up or down to change the count, and use the Rename action to rename it.
+- **The add or rename sheet** (`Edit/`). Plus opens it with an empty title. A tap on a counter's title opens it with that title filled in. Save is off while the title has no character other than spaces. Save trims spaces at both ends. A new counter goes at the end of the list with a count of 0. A rename keeps the count. Cancel saves nothing.
 
 | | |
 | --- | --- |
@@ -19,8 +24,8 @@ So far it has the tile, its database and its links. Until the list screen comes 
 | Link | Route | Opens |
 | --- | --- | --- |
 | `orchard://counter` | `CounterRoute.root` | The list of counters |
-| `orchard://counter/new?title=Coffee` | `CounterRoute.new(title:)` | Adds a counter with this title and a count of 0, at the end of the list. With no `title`, the list. |
-| `orchard://counter/<id>` | `CounterRoute.counter(_:)` | The list, at this counter |
+| `orchard://counter/new?title=Coffee` | `CounterRoute.new(title:)` | Adds a counter with this title and a count of 0, at the end of the list. With no `title`, the sheet for a new counter. |
+| `orchard://counter/<id>` | `CounterRoute.counter(_:)` | The list, scrolled to this counter |
 | `orchard://counter/<id>/increment` | `CounterRoute.increment(_:)` | Adds 1 to this counter |
 | `orchard://counter/<id>/decrement` | `CounterRoute.decrement(_:)` | Subtracts 1 from this counter |
 

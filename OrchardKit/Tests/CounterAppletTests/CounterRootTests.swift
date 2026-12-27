@@ -25,8 +25,8 @@ struct CounterRootTests {
     }
 
     await store.send(.open(.root))
-    try await store.state.$counterCount.load()
-    #expect(store.state.counterCount == 0)
+    try await store.state.$counters.load()
+    #expect(store.state.counters == [])
   }
 
   @Test(arguments: [CounterDatabaseStatus.open, .unavailable])

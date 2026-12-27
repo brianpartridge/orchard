@@ -1,9 +1,82 @@
-import Dependencies
+import ComposableArchitecture
 import Foundation
 import Platform
 import SQLiteData
 
 @testable import CounterApplet
+
+/// A suite that tests Counter's screens on an in-memory database. It gets
+/// rows to seed, a root store and a way to read every row back.
+protocol CounterScreenTests {
+  /// When the seeded counters were made.
+  var created: Date { get }
+  /// The time that the store sees.
+  var now: Date { get }
+  /// A database with Counter's migrations, from `migratedDatabase()`.
+  var database: DatabaseQueue { get }
+}
+
+extension CounterScreenTests {
+  func seed(_ counters: Counter...) throws {
+    try database.write { db in
+      try Counter.insert { counters }.execute(db)
+    }
+  }
+
+  func counter(
+    _ id: Int,
+    _ title: String,
+    count: Int = 0,
+    position: Double,
+    deletedAt: Date? = nil
+  ) -> Counter {
+    Counter(
+      id: UUID(id),
+      title: title,
+      count: count,
+      position: position,
+      createdAt: created,
+      updatedAt: created,
+      deletedAt: deletedAt
+    )
+  }
+
+  /// A root store with incrementing ids and the time ``now``.
+  ///
+  /// - Parameters:
+  ///   - databaseStatus: Whether Counter's database opened. By default, `.open`.
+  ///   - database: The database of the store. By default, ``database``.
+  ///   - edit: The sheet that is open at the start.
+  ///   - reportUnrecognizedLink: Runs each time the shell would show "Link not recognised".
+  @MainActor
+  func makeStore(
+    databaseStatus: CounterDatabaseStatus = .open,
+    database: (any DatabaseWriter)? = nil,
+    edit: EditFeature.State? = nil,
+    reportUnrecognizedLink: @escaping @Sendable () -> Void = {}
+  ) -> TestStoreOf<RootFeature> {
+    let database = database ?? self.database
+    return withDependencies {
+      $0.defaultDatabase = database
+    } operation: {
+      var state = RootFeature.State(databaseStatus: databaseStatus)
+      state.edit = edit
+      return TestStore(initialState: state) {
+        RootFeature()
+      } withDependencies: { [now] in
+        $0.defaultDatabase = database
+        $0.uuid = .incrementing
+        $0.date.now = now
+        $0.appletContext.reportUnrecognizedLink = reportUnrecognizedLink
+      }
+    }
+  }
+
+  /// Every row, deleted ones too, in position order.
+  func all() throws -> [Counter] {
+    try database.read { try Counter.order(by: \.position).fetchAll($0) }
+  }
+}
 
 /// An in-memory database with Counter's migrations, for tests of queries.
 func migratedDatabase() throws -> DatabaseQueue {
