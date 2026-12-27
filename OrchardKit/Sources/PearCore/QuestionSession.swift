@@ -21,6 +21,18 @@ public struct QuestionSession: Equatable, Sendable {
     case ended
   }
 
+  /// The PR of the ticket when a tick first saw the answer in the app. The session did its job only
+  /// with work after the answer, because the run that asked can have pushed before it asked.
+  public struct PullRequestState: Codable, Equatable, Sendable {
+    public var headSHA: String
+    public var isDraft: Bool
+
+    public init(headSHA: String, isDraft: Bool) {
+      self.headSHA = headSHA
+      self.isDraft = isDraft
+    }
+  }
+
   /// The run that asked the question.
   public var run: String
   public var ticket: Int
@@ -34,6 +46,8 @@ public struct QuestionSession: Equatable, Sendable {
   /// When a tick first saw the question answered in the app while the session was open. The time
   /// limit of the session counts from it.
   public var answeredAt: Date?
+  /// The PR at `answeredAt`. Nothing when the ticket had no PR then.
+  public var answeredPullRequest: PullRequestState?
   /// When pear ended the session, or saw that it had ended.
   public var endedAt: Date?
   /// Whether `claude agents` lists the session now. The tick reads it for each open session.
@@ -47,6 +61,7 @@ public struct QuestionSession: Equatable, Sendable {
     id: String? = nil,
     isMentioned: Bool = false,
     answeredAt: Date? = nil,
+    answeredPullRequest: PullRequestState? = nil,
     endedAt: Date? = nil,
     isLive: Bool? = nil
   ) {
@@ -56,6 +71,7 @@ public struct QuestionSession: Equatable, Sendable {
     self.id = id
     self.isMentioned = isMentioned
     self.answeredAt = answeredAt
+    self.answeredPullRequest = answeredPullRequest
     self.endedAt = endedAt
     self.isLive = isLive
   }
@@ -118,6 +134,8 @@ struct QuestionSessionEvent: Codable, Equatable, Sendable {
   var reason: String?
   /// Why the session ended, for `ended`.
   var end: QuestionSession.End?
+  /// The PR of the ticket, for `answered`. Nothing when it had none.
+  var pullRequest: QuestionSession.PullRequestState?
 }
 
 /// The file of the question sessions. No worker can write it, because it is in `state`.
@@ -153,7 +171,10 @@ struct QuestionSessionStore: Sendable {
       case .requested, .failed: break
       case .opened: sessions[index].id = event.session
       case .mentioned: sessions[index].isMentioned = true
-      case .answered: sessions[index].answeredAt = sessions[index].answeredAt ?? event.at
+      case .answered:
+        guard sessions[index].answeredAt == nil else { break }
+        sessions[index].answeredAt = event.at
+        sessions[index].answeredPullRequest = event.pullRequest
       case .ended: sessions[index].endedAt = sessions[index].endedAt ?? event.at
       }
     }

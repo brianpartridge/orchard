@@ -769,17 +769,40 @@ private struct Planner {
     // Brian answered in the app. The time limit counts from the first tick that saw it, also when
     // nobody knows if the session still runs, so that its ticket does not wait forever.
     guard let answeredAt = session.answeredAt else {
-      actions.append(.noteQuestionAnswered(run: session.run, ticket: session.ticket))
+      let state = pullRequest.map {
+        QuestionSession.PullRequestState(headSHA: $0.headSHA, isDraft: $0.isDraft)
+      }
+      actions.append(.noteQuestionAnswered(run: session.run, ticket: session.ticket, state))
       return false
     }
-    // A session waits for more after its work, so pear ends it as it would judge its run.
+    // A session waits for more after its work, so pear ends it once it did the job of its role.
     if let pullRequest, let asking = runs.first(where: { $0.id == session.run }),
-      didItsJob(asking, pullRequest)
+      didItsJobAfterTheAnswer(asking.request.role, session.answeredPullRequest, pullRequest)
     {
       return end(session, .didItsJob)
     }
     guard now.timeIntervalSince(answeredAt) >= settings.runLimit else { return false }
     return end(session, .ranTooLong)
+  }
+
+  /// Only work after Brian's answer counts, not what the run that asked did before it asked: the
+  /// implementer takes the PR out of draft, or the shepherd pushes. Anything else, such as CI that
+  /// still runs, says nothing, and the time limit ends the session.
+  /// - Parameter answered: The PR when a tick first saw the answer, or nothing when it had none.
+  func didItsJobAfterTheAnswer(
+    _ role: Role,
+    _ answered: QuestionSession.PullRequestState?,
+    _ pullRequest: PullRequest
+  ) -> Bool {
+    switch role {
+    case .implementer:
+      return !pullRequest.isDraft && answered?.isDraft != false
+    case .shepherd:
+      return pullRequest.headSHA != answered?.headSHA
+    case .reviewer, .critic, .shaper, .planner, .designer:
+      // No session has these roles.
+      return false
+    }
   }
 
   /// Each session that can still run stops, in mode `stop`.

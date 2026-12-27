@@ -215,7 +215,7 @@ import Testing
     #expect(plan([asking()], sessions: [session { $0.isLive = nil }]) == [])
     #expect(
       plan([answeredInTheApp()], sessions: [session { $0.isLive = nil }]) == [
-        .noteQuestionAnswered(run: "asked", ticket: 1)
+        .noteQuestionAnswered(run: "asked", ticket: 1, nil)
       ]
     )
     #expect(
@@ -243,11 +243,64 @@ import Testing
   /// After the answer in the app, the session goes on with the work, and no worker starts.
   @Test func anAnswerInTheAppLetsTheSessionWork() {
     #expect(
-      plan([answeredInTheApp()], sessions: [session()]) == [.noteQuestionAnswered(run: "asked", ticket: 1)]
+      plan([answeredInTheApp()], sessions: [session()]) == [
+        .noteQuestionAnswered(run: "asked", ticket: 1, nil)
+      ]
+    )
+    #expect(
+      plan([answeredInTheApp()], [pullRequest()], sessions: [session()]) == [
+        .noteQuestionAnswered(
+          run: "asked",
+          ticket: 1,
+          QuestionSession.PullRequestState(headSHA: "aaa", isDraft: true)
+        )
+      ]
     )
     #expect(
       plan([answeredInTheApp()], [pullRequest()], sessions: [session { $0.answeredAt = minute(5) }]) == []
     )
+  }
+
+  /// The shepherd pushed `aaa` and then asked. Its push, or CI that runs on it, is not the work of
+  /// the session. Only a push after the answer is.
+  @Test func aShepherdSessionIsJudgedByAPushAfterTheAnswer() {
+    let shepherd = run(request(.shepherd, "shepherd", sha: "old"), .judged(.askedBrian), id: "asked")
+    let ticket = claimedTicket(1) { $0.status = .inReview }
+    let ciRuns = unreviewedPullRequest { $0.checks = ["lint": .success, "test": .pending] }
+    let answered = session {
+      $0.answeredAt = minute(5)
+      $0.answeredPullRequest = QuestionSession.PullRequestState(headSHA: "aaa", isDraft: false)
+    }
+
+    #expect(
+      plan([ticket], [ciRuns], runs: [shepherd], sessions: [session()]) == [
+        .noteQuestionAnswered(
+          run: "asked",
+          ticket: 1,
+          QuestionSession.PullRequestState(headSHA: "aaa", isDraft: false)
+        )
+      ]
+    )
+    #expect(plan([ticket], [ciRuns], runs: [shepherd], sessions: [answered]) == [])
+    #expect(plan([ticket], [unreviewedPullRequest()], runs: [shepherd], sessions: [answered]) == [])
+    #expect(
+      plan([ticket], [unreviewedPullRequest { $0.headSHA = "bbb" }], runs: [shepherd], sessions: [answered])
+        == [
+          .endQuestionSession(run: "asked", ticket: 1, .didItsJob)
+        ]
+    )
+  }
+
+  /// The PR was out of draft before the answer, so that says nothing about the session.
+  @Test func anImplementerSessionIsJudgedByLeavingDraftAfterTheAnswer() {
+    var inReview = answeredInTheApp()
+    inReview.status = .inReview
+    let answered = session {
+      $0.answeredAt = minute(5)
+      $0.answeredPullRequest = QuestionSession.PullRequestState(headSHA: "aaa", isDraft: false)
+    }
+
+    #expect(plan([inReview], [unreviewedPullRequest()], sessions: [answered]) == [])
   }
 
   @Test func endsTheSessionWhenItDidItsJob() {
@@ -351,7 +404,10 @@ import Testing
 
     try add(.requested, 1)
     try add(.opened, 1, session: "s1")
-    try add(.answered, 2)
+    let answered = QuestionSession.PullRequestState(headSHA: "aaa", isDraft: false)
+    try store.add(
+      QuestionSessionEvent(run: "asked", ticket: 1, at: minute(2), event: .answered, pullRequest: answered)
+    )
     try add(.answered, 3)
     try add(.ended, 4)
     try store.add(QuestionSessionEvent(run: "other", ticket: 2, at: minute(5), event: .requested))
@@ -366,6 +422,7 @@ import Testing
           requestedAt: minute(1),
           id: "s1",
           answeredAt: minute(2),
+          answeredPullRequest: answered,
           endedAt: minute(4)
         ),
         QuestionSession(run: "other", ticket: 2, requestedAt: minute(5), isMentioned: true),

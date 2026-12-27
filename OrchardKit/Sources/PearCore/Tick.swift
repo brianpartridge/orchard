@@ -619,9 +619,15 @@ private struct Executor {
       try await openQuestionSession(request)
     case .mentionBrian(let run, let ticket):
       try await mentionBrian(run: run, ticket: ticket)
-    case .noteQuestionAnswered(let run, let ticket):
+    case .noteQuestionAnswered(let run, let ticket, let pullRequest):
       try questionSessions.add(
-        QuestionSessionEvent(run: run, ticket: ticket, at: tick.now(), event: .answered)
+        QuestionSessionEvent(
+          run: run,
+          ticket: ticket,
+          at: tick.now(),
+          event: .answered,
+          pullRequest: pullRequest
+        )
       )
     case .endQuestionSession(let run, let ticket, let end):
       if end != .ended {
@@ -973,7 +979,7 @@ private struct Executor {
       .explainCopilotFallback(_, let number, _), .turnOnAutoMerge(let number, _),
       .restartCIJobs(let number, _, _, _), .startPRBuild(let number, _),
       .commentOnPRBuild(_, let number, _, _), .mentionBrian(_, let number),
-      .noteQuestionAnswered(_, let number),
+      .noteQuestionAnswered(_, let number, _),
       .endQuestionSession(_, let number, _):
       numbers = [number]
     case .openQuestionSession(let request):

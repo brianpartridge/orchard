@@ -47,8 +47,9 @@ public enum Action: Equatable, Sendable {
   /// @-mention Brian on the ticket, because no session opened for the question of the run, or
   /// nobody knows if one did. Then write that down.
   case mentionBrian(run: String, ticket: Int)
-  /// Write down that the question of the run was answered while its session was open.
-  case noteQuestionAnswered(run: String, ticket: Int)
+  /// Write down that the question of the run was answered while its session was open, with the PR
+  /// as it was then.
+  case noteQuestionAnswered(run: String, ticket: Int, QuestionSession.PullRequestState?)
   /// Stop the question session of the run, unless it ended already, then write that down.
   case endQuestionSession(run: String, ticket: Int, QuestionSession.End)
 }
@@ -112,7 +113,7 @@ extension Action: CustomStringConvertible {
         + "which asked in run \(session.run)"
     case .mentionBrian(let run, let ticket):
       return "Ask Brian on #\(ticket), because no question session opened for run \(run)"
-    case .noteQuestionAnswered(let run, let ticket):
+    case .noteQuestionAnswered(let run, let ticket, _):
       return "Note that the question of run \(run) on #\(ticket) has an answer"
     case .endQuestionSession(let run, let ticket, let end):
       let reason: String
