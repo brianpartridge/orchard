@@ -79,10 +79,12 @@ struct CounterLinkTests {
   }
 
   @Test
-  func newWithNoTitleAddsNothing() async throws {
+  func newWithNoTitleOpensTheSheet() async throws {
     let store = makeStore()
 
-    await store.send(.open(.new(title: nil)))
+    await store.send(.open(.new(title: nil))) {
+      $0.edit = EditFeature.State()
+    }
     await store.finish()
 
     #expect(try all() == [])
@@ -124,12 +126,14 @@ struct CounterLinkTests {
   }
 
   @Test
-  func aKnownIDOpensTheList() async throws {
+  func aKnownIDScrollsToItsCounter() async throws {
     try seed(counter(-1, "Coffee", count: 4, position: 1))
     let store = makeStore()
 
     await store.send(.open(.counter(UUID(-1))))
-    await store.finish()
+    await store.receive(\.linkedCounterFound) {
+      $0.scrollTarget = UUID(-1)
+    }
 
     #expect(try all() == [counter(-1, "Coffee", count: 4, position: 1)])
     #expect(reports.value == 0)
@@ -193,6 +197,7 @@ struct CounterLinkTests {
 
   @Test(arguments: [
     CounterRoute.new(title: "Coffee"),
+    .new(title: nil),
     .counter(UUID(-1)),
     .increment(UUID(-1)),
     .decrement(UUID(-1)),
@@ -209,19 +214,24 @@ struct CounterLinkTests {
   }
 
   @Test
-  func theRootShowsHowManyCountersThereAre() async throws {
+  func aNewCounterFromALinkShowsInTheList() async throws {
     try seed(
       counter(-1, "Coffee", position: 1),
       counter(-2, "Old", position: 2, deletedAt: created)
     )
     let store = makeStore()
-    try await store.state.$counterCount.load()
-    #expect(store.state.counterCount == 1)
+    try await store.state.$counters.load()
+    #expect(store.state.counters == [counter(-1, "Coffee", position: 1)])
 
     await store.send(.open(.new(title: "Tea")))
     await store.finish()
-    try await store.state.$counterCount.load()
+    try await store.state.$counters.load()
 
-    #expect(store.state.counterCount == 2)
+    #expect(
+      store.state.counters == [
+        counter(-1, "Coffee", position: 1),
+        Counter(id: UUID(0), title: "Tea", position: 3, createdAt: now, updatedAt: now),
+      ]
+    )
   }
 }

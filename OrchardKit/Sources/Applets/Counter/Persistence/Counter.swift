@@ -45,6 +45,22 @@ extension Counter {
     .execute(db)
   }
 
+  /// Gives the counter `id` a new title, and keeps its count. A deleted
+  /// counter keeps its old title.
+  static func rename(_ id: Counter.ID, to title: String, now: Date, in db: Database) throws {
+    try Counter.where { $0.id.eq(id) && $0.deletedAt.is(nil) }.update {
+      $0.title = title
+      $0.updatedAt = now
+    }
+    .execute(db)
+  }
+
+  /// Whether one more would still fit: the count is below the largest number.
+  var canIncrement: Bool { count < .max }
+
+  /// Whether one less would still fit: the count is above the smallest number.
+  var canDecrement: Bool { count > .min }
+
   /// Changes the count of the counter `id` by `step`. At the largest or the
   /// smallest number, a step that would pass it changes nothing.
   ///

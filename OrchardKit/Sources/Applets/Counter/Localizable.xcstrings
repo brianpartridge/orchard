@@ -1,28 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%lld counters" : {
-      "comment" : "Counter: how many counters the list has, until the list shows them. The number is never 0.",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld counter"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld counters"
-                }
-              }
-            }
-          }
-        }
-      }
+    "Add 1" : {
+      "comment" : "Counter: the button that adds 1 to a count."
+    },
+    "Add Counter" : {
+      "comment" : "Counter: the button that opens the sheet for a new counter."
+    },
+    "Cancel" : {
+      "comment" : "Counter: closes the sheet and saves nothing."
+    },
+    "Coffee" : {
+      "comment" : "Counter: an example title in the empty title field."
     },
     "Counter" : {
       "comment" : "The name of the Counter applet, on its tile, and the title of the list of counters."
@@ -30,8 +19,26 @@
     "Counter could not open its data, so it left the data unchanged. In Settings, Data, you can export it, or move the data aside and start empty." : {
       "comment" : "Counter: the message when Counter cannot open its data. Settings is Orchard's Settings screen."
     },
+    "New Counter" : {
+      "comment" : "Counter: the title of the sheet that adds a counter."
+    },
     "No counters yet" : {
       "comment" : "Counter: the list when it has no counters."
+    },
+    "Rename" : {
+      "comment" : "Counter: the VoiceOver action that renames a counter."
+    },
+    "Rename Counter" : {
+      "comment" : "Counter: the title of the sheet that renames a counter."
+    },
+    "Save" : {
+      "comment" : "Counter: saves the counter's title and closes the sheet."
+    },
+    "Subtract 1" : {
+      "comment" : "Counter: the button that takes 1 from a count."
+    },
+    "Title" : {
+      "comment" : "Counter: the field for a counter's title."
     },
     "Your counters are safe" : {
       "comment" : "Counter: the title when Counter cannot open its data."
