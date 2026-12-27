@@ -547,16 +547,32 @@ import Testing
   }
 
   /// Only the state says that a session ended, when the entry has one.
-  @Test func anotherFieldDoesNotEndASession() async throws {
+  @Test(arguments: [
+    #"[{"id": "ab12cd", "session": {"Status": "running"}, "lastMessage": "Done"}]"#,
+    #"[{"id": "ab12cd", "state": "running", "lastTool": {"status": "completed"}}]"#,
+  ])
+  func anotherFieldDoesNotEndASession(list: String) async throws {
     try store.add(
       QuestionSessionEvent(run: "asked", ticket: 1, at: minute(3), event: .opened, session: "ab12cd")
     )
-    let list = #"[{"id": "ab12cd", "session": {"Status": "running"}, "lastMessage": "Done"}]"#
 
     try await tick([asking], claude: ["agents": CommandResult(output: Data(list.utf8))]).run()
 
     #expect(claudeCalls() == [["agents", "--json", "--all"]])
     #expect(try store.sessions().first?.endedAt == nil)
+  }
+
+  /// Without a state field, any field can say that the session ended.
+  @Test func anEndWordEndsASessionWithNoState() async throws {
+    try store.add(
+      QuestionSessionEvent(run: "asked", ticket: 1, at: minute(3), event: .opened, session: "ab12cd")
+    )
+    let list = #"[{"id": "ab12cd", "phase": "exited"}]"#
+
+    try await tick([asking], claude: ["agents": CommandResult(output: Data(list.utf8))]).run()
+
+    #expect(claudeCalls() == [["agents", "--json", "--all"]])
+    #expect(try store.sessions().first?.endedAt == minute(9))
   }
 
   /// Nobody knows if it still works in the worktree, so nothing ends and no worker starts there.
