@@ -12,6 +12,11 @@ struct RegistryTests {
   }
 
   @Test
+  func theOrderStartsWithCounterThenQuotes() {
+    #expect(AppletRegistry.all.prefix(2).map(\.manifest.id) == ["counter", "quotes"])
+  }
+
+  @Test
   func counterIsRegistered() throws {
     let counter = try #require(AppletRegistry.all.first { $0.manifest.id == "counter" }).manifest
 
