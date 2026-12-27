@@ -4,7 +4,7 @@
 - **Applet:** new: `comfortzone`
 - **Visual score:** 5. The screens exist already in the HomeKit Browser app. See *Design source*.
 - **Platforms:** iPhone, iPad, Mac
-- **iCloud sync:** yes. Presets and favourite zones.
+- **iCloud sync:** yes. Presets and favorite zones.
 
 ## Problem
 
@@ -15,8 +15,8 @@ Brian controls his home by zone, such as a floor, and not by accessory. He wants
 - A dashboard of the zones of a home, with climate, lights, valves and locks.
 - Set the climate or the lights of a whole zone.
 - Save the settings as a preset, and apply a preset to any zone that it fits.
-- Favourite zones, which come first.
-- Presets and favourites sync through iCloud.
+- Favorite zones, which come first.
+- Presets and favorites sync through iCloud.
 
 ## Non-goals
 
@@ -24,7 +24,7 @@ Brian controls his home by zone, such as a floor, and not by accessory. He wants
 - Control of valves and locks. The applet only shows them.
 - Changes to zones, rooms or accessories. The Home app does that.
 - Schedules and automations.
-- An import of the presets and favourites from the old app. Orchard cannot read another app's iCloud storage.
+- An import of the presets and favorites from the old app. Orchard cannot read another app's iCloud storage.
 
 ## What must exist first
 
@@ -35,11 +35,11 @@ Brian controls his home by zone, such as a floor, and not by accessory. He wants
 
 ### Design source
 
-The current Dashboard screens of the HomeKit Browser app are the design. Brian decided this on 2026-12-27 as an exception to the wireframe rule. Screen tickets start in Ready, with no Design stage. Colours, type and spacing come from `DesignSystem`.
+The current Dashboard screens of the HomeKit Browser app are the design. Brian decided this on 2026-12-27 as an exception to the wireframe rule. Screen tickets start in Ready, with no Design stage. Colors, type and spacing come from `DesignSystem`.
 
 ### Dashboard
 
-A list of zones: favourites first, then by name. It leaves out a zone with nothing to show. Each zone has its name, a presets menu, a star, and one card for each kind of accessory that it has. A collapsed zone shows small icons. An expanded zone shows the full cards.
+A list of zones: favorites first, then by name. It leaves out a zone with nothing to show. Each zone has its name, a presets menu, a star, and one card for each kind of accessory that it has. A collapsed zone shows small icons. An expanded zone shows the full cards.
 
 | Card | Shows |
 | --- | --- |
@@ -99,9 +99,9 @@ The old app hides a write that fails. Comfort Zone does not. When an accessory d
 | `selection.v1`, `expandedZones.v1` (key-value) | The last used home, the expanded zones | HomeKit ids, so they stay on the device |
 
 - What is soft-deleted, and how it is restored: a preset, from Recently Deleted. Removing a star sets `deletedAt`, and a new star clears it.
-- Two devices can add the same favourite. A zone is a favourite when any of its rows is not deleted. Removing the star deletes all of them, softly.
+- Two devices can add the same favorite. A zone is a favorite when any of its rows is not deleted. Removing the star deletes all of them, softly.
 - A value that this build does not know, such as a mode from a newer build, stays in the row. The preset shows as "Needs a newer version" and cannot be applied.
-- What must survive an app update: every preset and favourite.
+- What must survive an app update: every preset and favorite.
 - Anything sensitive: the names of homes and zones. They go only to the user's private iCloud database, and never into logs.
 - Tables follow CloudKit's rules: UUID primary keys, no `UNIQUE`, defaults on `NOT NULL`.
 - **Container:** `iCloud.net.brianpartridge.orchard.comfortzone`. Brian creates it, and deploys the schema to Production before the PR that turns sync on merges.
@@ -126,7 +126,7 @@ None.
 - [ ] After All Off, no heat pump starts again by itself.
 - [ ] I can set all the lights of a zone to off, on or a brightness.
 - [ ] A preset that I save on my iPhone is on my Mac after a sync, and I can apply it there.
-- [ ] A favourite zone comes first on each device.
+- [ ] A favorite zone comes first on each device.
 - [ ] A deleted preset comes back from Recently Deleted.
 - [ ] When an accessory does not answer, a message names it, and the other accessories still change.
 - [ ] No link changes my home.
