@@ -46,6 +46,12 @@ struct QuoteDay: Hashable, Comparable, Sendable, CustomStringConvertible {
     return calendar.startOfDay(for: date)
   }
 
+  /// The first moment of the day after the day of `date`, in `timeZone`: when
+  /// a screen that shows today must move to the next day.
+  static func nextStart(after date: Date, in timeZone: TimeZone) -> Date? {
+    QuoteDay(date, in: timeZone).adding(days: 1)?.start(in: timeZone)
+  }
+
   /// The day of the text form `2026-12-11`. Any other form gives `nil`.
   init?(_ text: some StringProtocol) {
     let parts = text.split(separator: "-", omittingEmptySubsequences: false)

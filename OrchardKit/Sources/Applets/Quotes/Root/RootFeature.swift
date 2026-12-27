@@ -98,21 +98,16 @@ import os
         return .cancel(id: CancelID.dayLink)
 
       case .dayOpened(let day):
-        // A link to today follows today, so Today moves on at midnight.
-        return show(day == QuoteDay(now, in: timeZone) ? nil : day, in: &state)
+        return show(following(day), in: &state)
 
       case .timeZoneChanged, .deliverySettingsChanged:
         return topUp()
 
       case .history(.delegate(.dayTapped(let day))):
-        // History lists only delivered days, so the day needs no look-up. A
-        // tap on today follows today, as a link to today does. An older day
-        // link stops, so it cannot replace this day.
+        // History lists only delivered days, so the day needs no look-up. An
+        // older day link stops, so it cannot replace this day.
         state.destination = nil
-        return .merge(
-          .cancel(id: CancelID.dayLink),
-          show(day == QuoteDay(now, in: timeZone) ? nil : day, in: &state)
-        )
+        return .merge(.cancel(id: CancelID.dayLink), show(following(day), in: &state))
 
       case .history:
         return .none
@@ -152,6 +147,12 @@ import os
         )
       }
     }
+  }
+
+  /// What Today shows for a delivered `day`: `nil` for today, so Today moves
+  /// on at midnight, and the day itself for a past day.
+  private func following(_ day: QuoteDay) -> QuoteDay? {
+    day == QuoteDay(now, in: timeZone) ? nil : day
   }
 
   /// Today shows `day`, or today for `nil`. The day changes at once, so a

@@ -194,6 +194,7 @@ struct HistoryTests {
       $0.entries = [
         self.entry(3, "2026-12-11", isFavorite: true), self.entry(1, "2026-12-09", isFavorite: true),
       ]
+      $0.entriesAreFavoritesOnly = true
     }
 
     await store.send(.view(.favoritesOnlyChanged(false))) {
@@ -204,6 +205,7 @@ struct HistoryTests {
         self.entry(3, "2026-12-11", isFavorite: true), self.entry(2, "2026-12-10"),
         self.entry(1, "2026-12-09", isFavorite: true),
       ]
+      $0.entriesAreFavoritesOnly = false
     }
 
     // The filter only reads.
@@ -219,8 +221,11 @@ struct HistoryTests {
     await store.send(.view(.favoritesOnlyChanged(true))) {
       $0.isFavoritesOnly = true
     }
+    // The list of every day stays while the favourites load, so it is not empty yet.
+    #expect(store.state.emptyState == nil)
     await store.receive(\.loaded) {
       $0.entries = []
+      $0.entriesAreFavoritesOnly = true
     }
 
     #expect(store.state.emptyState == .noFavorites)
@@ -241,7 +246,7 @@ struct HistoryTests {
   }
 
   @Test
-  func aFailedLoadKeepsTheList() async throws {
+  func aFailedLoadKeepsTheListAndItsFilter() async throws {
     // A database with no tables, so every read fails.
     let store = makeStore(
       HistoryFeature.State(entries: [entry(1, "2026-12-11")]),
@@ -251,16 +256,31 @@ struct HistoryTests {
     await store.send(.view(.favoritesOnlyChanged(true))) {
       $0.isFavoritesOnly = true
     }
+    // The list of every day stays, so the filter goes back to All.
+    await store.receive(\.loadFailed) {
+      $0.isFavoritesOnly = false
+    }
+  }
+
+  @Test
+  func aFailedReloadKeepsTheList() async throws {
+    let store = makeStore(
+      HistoryFeature.State(isFavoritesOnly: true, entries: [], entriesAreFavoritesOnly: true),
+      database: try DatabaseQueue()
+    )
+
+    await store.send(.view(.scenePhaseChanged(.active)))
     await store.receive(\.loadFailed)
   }
 
   @Test
   func aFailedFirstLoadStopsTheSpinner() async throws {
-    let store = makeStore(database: try DatabaseQueue())
+    let store = makeStore(HistoryFeature.State(isFavoritesOnly: true), database: try DatabaseQueue())
 
     let task = await store.send(.view(.task))
     await store.receive(\.loadFailed) {
       $0.entries = []
+      $0.entriesAreFavoritesOnly = true
     }
     await task.cancel()
   }

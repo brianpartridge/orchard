@@ -33,6 +33,20 @@ struct QuoteDayTests {
   }
 
   @Test
+  func theNextStartIsTheNextMidnightInTheTimeZone() throws {
+    let now = try Date.utc("2026-12-11T20:00:00.000")
+
+    #expect(
+      QuoteDay.nextStart(after: now, in: TimeZone(identifier: "Pacific/Auckland")!)
+        == (try Date.utc("2026-12-12T11:00:00.000"))
+    )
+    #expect(
+      QuoteDay.nextStart(after: now, in: TimeZone(identifier: "America/Los_Angeles")!)
+        == (try Date.utc("2026-12-12T08:00:00.000"))
+    )
+  }
+
+  @Test
   func daysSortInDateOrder() {
     #expect(QuoteDay("2026-12-11")! < QuoteDay("2026-12-12")!)
     #expect(QuoteDay("2026-11-30")! < QuoteDay("2026-12-01")!)

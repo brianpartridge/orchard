@@ -109,7 +109,8 @@ struct HistoryView: View {
               Text(
                 "Favourite",
                 bundle: .module,
-                comment: "Quotes: the button that keeps a quote as a favourite."
+                comment:
+                  "Quotes: the button on Today that keeps a quote as a favourite, and what VoiceOver says for the heart on a favourite day in History."
               )
             )
         }

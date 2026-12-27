@@ -14,7 +14,7 @@
       "comment" : "Quotes: the message on History when no day has a quote."
     },
     "Favourite" : {
-      "comment" : "Quotes: the button that keeps a quote as a favourite."
+      "comment" : "Quotes: the button on Today that keeps a quote as a favourite, and what VoiceOver says for the heart on a favourite day in History."
     },
     "Favourites" : {
       "comment" : "Quotes: the History filter that shows only favourites."

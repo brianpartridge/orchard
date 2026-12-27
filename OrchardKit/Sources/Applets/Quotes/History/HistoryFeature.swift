@@ -9,15 +9,18 @@ import os
 /// tap opens that day on Today.
 @Reducer struct HistoryFeature {
   @ObservableState struct State: Equatable {
-    /// Whether the list shows only favourites.
+    /// The filter: whether the list shows only favourites.
     var isFavoritesOnly = false
     /// The days that the list shows, newest first. `nil` until the first load ends.
     var entries: IdentifiedArrayOf<Entry>?
+    /// Whether `entries` has only favourites. It differs from the filter
+    /// while the list of a new filter loads.
+    var entriesAreFavoritesOnly = false
 
     /// Why the list is empty, or `nil` while it loads or has days.
     var emptyState: EmptyState? {
       guard entries?.isEmpty == true else { return nil }
-      return isFavoritesOnly ? .noFavorites : .noDays
+      return entriesAreFavoritesOnly ? .noFavorites : .noDays
     }
   }
 
@@ -48,9 +51,9 @@ import os
     /// The clock passed midnight while History was on screen.
     case dayEnded
     case delegate(Delegate)
-    case loaded(IdentifiedArrayOf<Entry>)
-    /// The list could not be read. It keeps what it showed.
-    case loadFailed
+    case loaded(IdentifiedArrayOf<Entry>, isFavoritesOnly: Bool)
+    /// The list of a filter could not be read.
+    case loadFailed(isFavoritesOnly: Bool)
     /// The device's time zone changed while History was on screen.
     case timeZoneChanged
     case view(View)
@@ -95,13 +98,20 @@ import os
       case .delegate:
         return .none
 
-      case .loaded(let entries):
+      case .loaded(let entries, let isFavoritesOnly):
         state.entries = entries
+        state.entriesAreFavoritesOnly = isFavoritesOnly
         return .none
 
-      case .loadFailed:
-        // The spinner stops, and a list that was on screen stays.
-        if state.entries == nil { state.entries = [] }
+      case .loadFailed(let isFavoritesOnly):
+        guard state.entries != nil else {
+          // The spinner stops.
+          state.entries = []
+          state.entriesAreFavoritesOnly = isFavoritesOnly
+          return .none
+        }
+        // The list on screen stays, and the filter goes back to the one of that list.
+        state.isFavoritesOnly = state.entriesAreFavoritesOnly
         return .none
 
       case .view(.dayTapped(let day)):
@@ -142,7 +152,7 @@ import os
   /// starts from `\.date` and `\.timeZone` now, as Today's wait does.
   private func waitForMidnight() -> Effect<Action> {
     let now = date.now
-    guard let next = QuoteDay(now, in: timeZone).adding(days: 1)?.start(in: timeZone) else { return .none }
+    guard let next = QuoteDay.nextStart(after: now, in: timeZone) else { return .none }
     return .run { [clock] send in
       try await clock.sleep(for: .seconds(next.timeIntervalSince(now)))
       await send(.dayEnded)
@@ -167,11 +177,11 @@ import os
         guard let day = QuoteDay(row.date), let quote = quotes[row.quoteID] else { return nil }
         return Entry(id: row.id, day: day, quote: quote, isFavorite: row.isFavorite)
       }
-      await send(.loaded(IdentifiedArray(uniqueElements: entries)))
+      await send(.loaded(IdentifiedArray(uniqueElements: entries), isFavoritesOnly: isFavoritesOnly))
     } catch: { [logger] error, send in
       guard !(error is CancellationError) else { return }
       logger.error("Could not load the history: \(String(describing: error), privacy: .public)")
-      await send(.loadFailed)
+      await send(.loadFailed(isFavoritesOnly: isFavoritesOnly))
     }
     .cancellable(id: CancelID.load, cancelInFlight: true)
   }

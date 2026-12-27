@@ -173,7 +173,7 @@ import os
   /// change of the time zone moves the wait to the new zone's midnight.
   private func waitForMidnight() -> Effect<Action> {
     let now = date.now
-    guard let next = QuoteDay(now, in: timeZone).adding(days: 1)?.start(in: timeZone) else { return .none }
+    guard let next = QuoteDay.nextStart(after: now, in: timeZone) else { return .none }
     return .run { [clock] send in
       try await clock.sleep(for: .seconds(next.timeIntervalSince(now)))
       await send(.dayEnded)

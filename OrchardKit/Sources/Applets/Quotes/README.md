@@ -27,7 +27,7 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 - The list reads `Delivery.history(through:)` with today in the time zone of the device, so the rows of future days, which the window of notifications already made, never show. A segmented control at the top picks All or Favourites. Favourites adds `isFavorite` to the same query.
 - Each filter has its own empty state: "No quotes yet" with All, and "No favourites yet" with Favourites.
 - A tap on a row goes back to Today on that day, as a day link does, but with no look-up and no write: the list has only delivered days. A tap on today follows today.
-- History loads when it appears, when the filter changes, at each midnight, when the time zone changes, and when Orchard comes back to the foreground. The wait for midnight works as on Today. If a load fails, the list on screen stays.
+- History loads when it appears, when the filter changes, at each midnight, when the time zone changes, and when Orchard comes back to the foreground. The wait for midnight works as on Today, with `QuoteDay.nextStart(after:in:)`. If a load fails, the list on screen stays, and the filter goes back to the one of that list. If the first load fails, History shows the empty state of its filter, as Today shows "No quote for this day".
 - The filter is kept in `RootFeature.State.history` while History is closed, until Quotes closes.
 
 | | |
