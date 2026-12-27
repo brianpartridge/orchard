@@ -19,6 +19,9 @@ struct WorkerEnvironment {
       "PEAR_OUTER_SANDBOX": "1",
       // mise does not run in a folder that nobody trusted, such as a new worktree.
       "MISE_TRUSTED_CONFIG_PATHS": folder.worktrees.path,
+      // A worker calls the model again within 5 minutes almost every time, and a write
+      // to the 5-minute cache costs less than one to the 1-hour cache. See the README.
+      "FORCE_PROMPT_CACHING_5M": "1",
     ]
     for name in ["USER", "PATH", "TMPDIR"] { values[name] = current[name] }
   }

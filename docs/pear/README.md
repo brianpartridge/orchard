@@ -208,6 +208,16 @@ The numbers include every agent that the worker started, such as the `reviewer` 
 
 One run of `claude` can end more than one turn, for example when it goes on after an agent in the background ended. Each turn ends with a `result` event. `total_cost_usd` and `modelUsage` count from the start of the run, and `num_turns` counts only since the event before. So for each run of `claude`, pear takes the cost and the tokens of the last event, and adds up the turns. A run that pear stopped after one of these events keeps the numbers up to that event.
 
+#### Where the tokens go
+
+#127 measured the logs of 254 runs from 14 to 27 December 2026: 83 implementers, 95 shepherds and 76 critics, $395 at list prices. The implementer is two thirds of it, with a median of $2.81 a run.
+
+- **The context is read again by each call.** Half of an implementer's cost is cache reads: each call of the model reads the whole conversation again, at about 100,000 tokens by the end. The output, thinking included, is a fifth. Writes to the cache are most of the rest.
+- **The cache was written for 1 hour.** Claude Code writes the worker's cache for 1 hour, and a write for 1 hour costs 1.6 times as much as one for 5 minutes. A worker almost never waits 5 minutes between two calls: 11 times in the 254 runs. So pear sets `FORCE_PROMPT_CACHING_5M`. Priced again with 5-minute writes, and the whole context written again after each such wait, the runs cost 12% less: the implementer 8.5%, the shepherd 16% and the critic 25%, because a short run is mostly writes.
+- **What stays.** The first early review is 10% of an implementer, and the second and third are 3%. The spec and the plan are 4%, because a worker reads the section of its ticket, not both files. No run reads `AGENTS.md` a second time. A critic that Fable refused costs nothing for the refused attempt. None of these is worth a change to a protected path.
+
+The method, the scripts and the table of each run are in the PR of #127. To compare, run them again on the logs after the change: the cache writes of a run show as `cacheCreationEphemeral5mInputTokens` in place of `cacheCreationEphemeral1hInputTokens` in the `modelUsage` of its `result` event.
+
 ### The status page
 
 `Tools/pear/www/index.html` is one file with no library and no build step. After the status file, each tick reads the page of `main` from GitHub and writes it to `www/index.html` when it changed, through a temporary name. It reads GitHub and not a clone, because a worker can change the refs of the workers' clone. When GitHub fails, the old page stays, and the tick says `Failed: install the status page`. A dry run installs nothing.
@@ -368,6 +378,7 @@ The worker gets only these variables:
 | `PEAR_ROLE`, `PEAR_WORKER` | The role, and the name of the worker |
 | `PEAR_OUTER_SANDBOX` | `1`, so that `make` starts no second sandbox, and builds outside the worktree. `StopSignalTests` also skips the real `pkill` then, because the sandbox does not let it list processes. |
 | `MISE_TRUSTED_CONFIG_PATHS` | `~/Development/pear/worktrees`, because mise refuses to run in a new folder |
+| `FORCE_PROMPT_CACHING_5M` | `1`, so that Claude Code writes its prompt cache for 5 minutes, not for 1 hour. See *Where the tokens go*. |
 
 `pear` writes `state/gitconfig` only when it is missing:
 
