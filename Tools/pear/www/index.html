@@ -458,6 +458,7 @@ function renderMetrics(file) {
       el("div", { class: "muted" }, "Merged " + time(ticket.mergedAt)),
     ]),
     el("h3", {}, "Review rounds"),
+    el("p", { class: "muted" }, "The commits of every PR of a ticket that a PR reviewer finished, and who reviewed them."),
     summaries("review-models", all, ["reviewRounds"]),
     list("review-tickets", tickets, "No PR merged in the last 30 days.", (ticket) => [
       el("div", {}, link(ticket.url, "#" + ticket.ticket + " " + ticket.title)),

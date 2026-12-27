@@ -222,7 +222,7 @@ The method, the scripts and the table of each run are in the PR of #127. To comp
 
 #### Metrics
 
-Each tick, in every mode but a dry run, keeps the files of the metrics up to date after the retirement of worktrees, and `StatusReport` then writes `www/metrics.json`, the type `MetricsFile` in `PearCore`, with `schemaVersion` 1. It is a file of its own, because it has 30 days of rows and the page reads `status.json` every 15 seconds. The tick computes every number, and the page only shows them. A failure says `Failed: record the metrics` and does not stop the tick.
+Each tick, in every mode but a dry run, keeps the files of the metrics up to date after the retirement of worktrees, and `StatusReport` then writes `www/metrics.json`, the type `MetricsFile` in `PearCore`, with `schemaVersion` 1. It is a file of its own, because it has 30 days of rows, so `status.json` stays small, and a problem with one file does not hide the other. The tick computes every number, and the page only shows them. A failure says `Failed: record the metrics` and does not stop the tick.
 
 | Metric | From |
 | --- | --- |

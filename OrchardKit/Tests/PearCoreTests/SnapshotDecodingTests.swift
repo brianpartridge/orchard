@@ -135,6 +135,26 @@ import Testing
     #expect(try recordedSnapshot().pullRequests.map(\.finishedCIRuns) == [[:], [:]])
   }
 
+  /// pear does not read a CI run while one of its jobs still runs, because it reads each run once.
+  @Test func aCIRunWithAJobThatStillRunsHasNotEnded() throws {
+    let recorded = """
+      "nodes":[{"type":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:45:11Z"},{"type":"CheckRun","name":"test","status":"COMPLETED",\
+      "conclusion":"SUCCESS","startedAt":"2026-12-12T20:45:10Z"}
+      """
+    let running = """
+      "nodes":[{"type":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS",\
+      "startedAt":"2026-12-12T20:45:11Z","steps":{"totalCount":3},\
+      "checkSuite":{"workflowRun":{"databaseId":7001}}},{"type":"CheckRun","name":"test",\
+      "status":"IN_PROGRESS","startedAt":"2026-12-12T20:45:10Z",\
+      "steps":{"totalCount":2},"checkSuite":{"workflowRun":{"databaseId":7001}}}
+      """
+    let pullRequest = try #require(recordedSnapshot(replacing: recorded, with: running).pullRequests.first)
+
+    #expect(pullRequest.checks["test"] == .pending)
+    #expect(pullRequest.finishedCIRuns == [:])
+  }
+
   /// The recorded jobs passed, and their reply has no steps.
   @Test func aJobThatPassedGotARunner() throws {
     #expect(try recordedSnapshot().pullRequests.map(\.jobsWithoutRunner) == [[:], [:]])
