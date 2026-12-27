@@ -12,7 +12,7 @@ import os
   @ObservableState struct State: Equatable {
     /// `settings.v1` as the screen last read or saved it. `nil` until the
     /// screen first appears. Only this screen changes `settings.v1`, so it
-    /// reads it once for the process.
+    /// reads it once while Quotes is open.
     var settings: DeliverySettings?
     /// Whether the screen waits for the answer to the first "on".
     var isAskingPermission = false

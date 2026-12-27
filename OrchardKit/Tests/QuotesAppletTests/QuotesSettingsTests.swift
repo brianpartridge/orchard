@@ -159,7 +159,7 @@ struct QuotesSettingsTests {
     #expect(!store.state.isSwitchOn)
     #expect(stored() == DeliverySettings())
 
-    await store.send(.view(.openSystemSettingsButtonTapped))
+    await store.send(.view(.openSystemSettingsButtonTapped)).finish()
     #expect(settingsOpened.value == 1)
   }
 
@@ -268,6 +268,30 @@ struct QuotesSettingsTests {
     #expect(center.pending.count == 14)
     #expect(center.pending.map(\.dateComponents?.hour) == Array(repeating: 7, count: 14))
     #expect(center.pending.map(\.dateComponents?.minute) == Array(repeating: 30, count: 14))
+  }
+
+  @Test
+  func aSettingThatIsNotSavedGoesBack() async throws {
+    let newTime = try time(7, 30)
+    let store = TestStore(initialState: SettingsFeature.State(settings: DeliverySettings(isOn: true))) {
+      SettingsFeature()
+    } withDependencies: {
+      $0.continuousClock = clock
+      // A store outside an applet's scope reports an issue and throws on each write.
+      $0.keyValueStore = .unscoped
+    }
+
+    // The save runs in the effect that this send starts, so the send is inside too.
+    await withKnownIssue {
+      await store.send(.view(.timeChanged(newTime.pickerDate))) {
+        $0.settings?.time = newTime
+      }
+      await clock.advance(by: SettingsFeature.timeSettleDelay)
+      await store.receive(\.settingsNotSaved) {
+        // The unscoped store reads as the default, so the screen shows what is stored.
+        $0.settings = DeliverySettings()
+      }
+    }
   }
 
   @Test
