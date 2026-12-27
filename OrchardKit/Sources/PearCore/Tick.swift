@@ -202,7 +202,7 @@ public struct Tick: Sendable {
     var records: [RunRecord]
     var actions: [Action]
     /// With whether each open one runs now.
-    var questionSessions: [QuestionSession] = []
+    var questionSessions: [QuestionSession]
   }
 
   private func plan(token: String?, settings: Result<PearSettings, PearSettings.Problem>) async throws -> Plan

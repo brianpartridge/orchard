@@ -63,7 +63,7 @@ public struct Retirement: Sendable {
   ///     only about the other worktrees.
   ///   - sessionRuns: The runs whose question session the plan saw open and did not see end, also
   ///     the sessions that this tick stopped, because `claude stop` may not wait for the exit.
-  func run(open: Set<Int>, sessionRuns: Set<String> = []) async throws {
+  func run(open: Set<Int>, sessionRuns: Set<String>) async throws {
     let manager = WorktreeManager(folder: folder, runner: runner)
     let records = try RunStore(folder: folder.runs).records()
     // A question session works in the worktree of the run that asked, also one that this tick

@@ -223,7 +223,8 @@ import Testing
         [answeredInTheApp()],
         sessions: [
           session {
-            $0.isLive = nil; $0.answeredAt = minute(5)
+            $0.isLive = nil
+            $0.answeredAt = minute(5)
           }
         ]
       ) == []
@@ -265,7 +266,8 @@ import Testing
         [unreviewedPullRequest()],
         sessions: [
           session {
-            $0.answeredAt = minute(5); $0.endedAt = minute(10)
+            $0.answeredAt = minute(5)
+            $0.endedAt = minute(10)
           }
         ]
       ) == [.start(request(.critic, "critic", sha: "aaa"))]
@@ -286,7 +288,8 @@ import Testing
   /// The list failed, or no longer shows it. Its ticket must not wait forever.
   @Test func endsTheSessionThatNobodyKnowsAboutAfterTheTimeLimit() {
     let unknown = session {
-      $0.answeredAt = minute(5); $0.isLive = nil
+      $0.answeredAt = minute(5)
+      $0.isLive = nil
     }
 
     #expect(plan([answeredInTheApp()], sessions: [unknown], now: minute(124)) == [])
@@ -633,6 +636,25 @@ import Testing
     )
     // No worker started.
     #expect(try RunStore(folder: folder.runs).ids() == ["asked"])
+  }
+
+  /// `claude stop` may not wait for the exit, so retirement leaves the worktree of a session that
+  /// this tick stopped, though the file now says that it ended.
+  @Test func keepsTheWorktreeOfASessionThatTheTickStopped() async throws {
+    try store.add(
+      QuestionSessionEvent(run: "asked", ticket: 1, at: minute(3), event: .opened, session: "ab12cd")
+    )
+    let live = #"[{"id": "ab12cd", "state": "running"}]"#
+
+    // The ticket closed.
+    try await tick([], claude: ["agents": CommandResult(output: Data(live.utf8)), "stop": CommandResult()])
+      .run()
+
+    #expect(claudeCalls() == [["agents", "--json", "--all"], ["stop", "ab12cd"]])
+    #expect(try store.sessions().first?.endedAt == minute(9))
+    // Retirement did not ask GitHub about the worktree.
+    #expect(!printed.withLock { $0 }.contains { $0.contains("the worktree 1") })
+    #expect(FileManager.default.fileExists(atPath: worktree.path))
   }
 
   /// pear stopped after it wrote the request and before `claude` answered.

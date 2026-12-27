@@ -646,7 +646,7 @@ fileprivate extension HomeTemplate {
     return url
   }
 
-  /// The record of an ended run of ticket 1, whose worktree an earlier tick removed.
+  /// The record of an ended run of the ticket, in the worktree named for it.
   private func saveEndedRun(ticket: Int = 1, branch: String = "pear/1-a-ticket") throws {
     try RunStore(folder: folder.runs).save(
       RunRecord(
