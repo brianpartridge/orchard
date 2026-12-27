@@ -2,7 +2,7 @@
 
 Quote of the Day: one quote each day, delivered as a local notification each morning, with a history of past quotes. The spec is section 4 of [`0000-orchard-and-pear-programming.md`](../../../../docs/specs/0000-orchard-and-pear-programming.md#quote-of-the-day-quotes).
 
-So far it has the tile, the capabilities, the Today and History screens, its links, its database, its list of quotes, the choice of the quote for a date, the scheduler of the 14-day window, and what keeps the window full, also from the background refresh. Settings opens from Today's toolbar, and is empty until its screen comes in a later ticket of epic #7.
+It has the tile, the capabilities, the Today, History and Settings screens, its links, its database, its list of quotes, the choice of the quote for a date, the scheduler of the 14-day window, and what keeps the window full, also from the background refresh.
 
 ## Screens
 
@@ -29,6 +29,17 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 - A tap on a row goes back to Today on that day, as a day link does, but with no look-up and no write: the list has only delivered days. A tap on today follows today.
 - History loads when it appears, when the filter changes, at each midnight, when the time zone changes, and when Orchard comes back to the foreground. The wait for midnight works as on Today, with `QuoteDay.nextStart(after:in:)`. If a load fails, the list on screen stays, and the filter goes back to the one of that list. If the first load fails, History shows the empty state of its filter, as Today shows "No quote for this day".
 - The filter is kept in `RootFeature.State.history` while History is closed, until Quotes closes.
+
+### Settings
+
+`Settings/SettingsFeature.swift` and `SettingsView.swift`. It turns the morning quote on or off and sets its time, in `settings.v1`:
+
+- The switch "Morning quote", with one sentence under it that says why Orchard asks for permission. The time picker shows only while the morning quote is on.
+- The first "on" asks the shell with `AppletContext.requestNotificationPermission()`. The switch shows on while the user answers. A yes saves `isOn`. A no puts the switch back to off, saves nothing, and shows a note with "Open iOS Settings", which calls `openSystemSettings()`. The system asks only once, so a later "on" gets the earlier answer at once.
+- While the note shows, Settings asks again, with no prompt, when Orchard comes back to the foreground and when Settings appears. When the answer is now yes, the note goes and the morning quote turns on, because that is what the user asked for.
+- A new time is saved, and the window moves, once the picker stays still for half a second on `\.continuousClock`. So a spinning wheel makes one save and one top-up. The picker shows the time in UTC on 1 January 2001, so the hour and the minute are the same in every time zone.
+- Each save sends `.delegate(.deliverySettingsChanged)`, and the root tops up the window: on fills it at the new time, and off cancels it. If a save fails, Settings logs it and reads `settings.v1` again.
+- Settings reads `settings.v1` the first time it appears, and keeps it, with the denied note, in `RootFeature.State.settings` until Quotes closes. Only Settings changes `settings.v1`.
 
 | | |
 | --- | --- |
@@ -100,7 +111,7 @@ Notifications keep the text they had when they were scheduled, so Quotes tops up
 | Quotes opens | The root view's `task`, which `RootFeature` gets as `.view(.task)` |
 | Orchard comes back to the foreground with Quotes open | The root view sends each `scenePhase` change. Only `.active` tops up. |
 | The time zone changes | `TimeZoneChangesClient` (`Clients/`) gives the system's notices as an `AsyncStream` while the root is on screen. `\.timeZone` updates by itself, so the top-up plans in the new zone. |
-| The delivery settings change | `RootFeature.Action.deliverySettingsChanged`. Quotes' Settings screen (#55) will trigger it after it saves `settings.v1`. |
+| The delivery settings change | Settings sends `.delegate(.deliverySettingsChanged)` after it saves `settings.v1`. A new time waits until the picker stays still for half a second. |
 | The background refresh | `QuotesApplet.refresh(task: "refresh")`. The shell runs it in Quotes' scope with no session, so it works while Orchard is not open. It changes only Quotes' notifications, rows and shuffle. |
 
 In the root, a new top-up cancels the one before. `DeliveryScheduler.fillWindow()` also runs one call at a time in the process, through `TopUpTurn`, so a top-up of the screen and the background refresh at once give one window. A call that was cancelled while it waited does nothing. When a top-up fails, Quotes logs it, and the next moment tries again.

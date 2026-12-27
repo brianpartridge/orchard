@@ -185,7 +185,7 @@ struct TopUpTests {
       DeliverySettings(isOn: true, time: #require(DeliveryTime(hour: 7, minute: 30))),
       forKey: DeliverySettings.key
     )
-    await store.send(.deliverySettingsChanged).finish()
+    await store.send(.settings(.delegate(.deliverySettingsChanged))).finish()
 
     #expect(center.pending.count == 14)
     #expect(center.pending.map(\.dateComponents?.hour) == Array(repeating: 7, count: 14))
@@ -235,7 +235,7 @@ struct TopUpTests {
     let store = makeStore()
     await store.send(.view(.task)).finish()
     await store.send(.view(.scenePhaseChanged(.active))).finish()
-    await store.send(.deliverySettingsChanged).finish()
+    await store.send(.settings(.delegate(.deliverySettingsChanged))).finish()
     try await refresh()
 
     #expect(center.pending.isEmpty)

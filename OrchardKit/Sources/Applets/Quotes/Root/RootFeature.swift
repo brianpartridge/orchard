@@ -7,8 +7,7 @@ import SwiftUI
 import os
 
 /// Quotes' screens, and what each link does. Today is the first screen.
-/// History and Settings open from its toolbar. Settings is empty until its
-/// screen comes.
+/// History and Settings open from its toolbar.
 @Reducer struct RootFeature {
   /// A screen that opens over Today.
   enum Destination: Hashable, Sendable {
@@ -23,6 +22,8 @@ import os
     var destination: Destination?
     /// History keeps its filter while it is closed. It loads each time it appears.
     var history = HistoryFeature.State()
+    /// Settings keeps what it read and a denied permission while it is closed.
+    var settings = SettingsFeature.State()
     var today = TodayFeature.State()
   }
 
@@ -33,10 +34,8 @@ import os
     case dayOpened(QuoteDay)
     /// The device's time zone changed.
     case timeZoneChanged
-    /// The user changed whether the morning quote comes, or its time. Quotes'
-    /// Settings screen (#55) will trigger it after it saves `settings.v1`.
-    case deliverySettingsChanged
     case history(HistoryFeature.Action)
+    case settings(SettingsFeature.Action)
     case today(TodayFeature.Action)
     case view(View)
 
@@ -71,6 +70,9 @@ import os
     Scope(\.history, action: \.history) {
       HistoryFeature()
     }
+    Scope(\.settings, action: \.settings) {
+      SettingsFeature()
+    }
     Scope(\.today, action: \.today) {
       TodayFeature()
     }
@@ -100,8 +102,11 @@ import os
       case .dayOpened(let day):
         return show(dayToShow(for: day), in: &state)
 
-      case .timeZoneChanged, .deliverySettingsChanged:
+      case .timeZoneChanged, .settings(.delegate(.deliverySettingsChanged)):
         return topUp()
+
+      case .settings:
+        return .none
 
       case .history(.delegate(.dayTapped(let day))):
         // History lists only delivered days, so the day needs no look-up. An

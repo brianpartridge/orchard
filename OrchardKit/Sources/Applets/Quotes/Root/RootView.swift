@@ -59,7 +59,7 @@ public struct RootView: View {
               store.send(.view(.settingsButtonTapped))
             } label: {
               Label {
-                settings
+                SettingsView.title
               } icon: {
                 Image(systemName: "gearshape")
               }
@@ -71,17 +71,9 @@ public struct RootView: View {
           case .history:
             HistoryView(store: store.scope(\.history, action: \.history))
           case .settings:
-            Color.clear.navigationTitle(settings)
+            SettingsView(store: store.scope(\.settings, action: \.settings))
           }
         }
     }
-  }
-
-  private var settings: Text {
-    Text(
-      "Settings",
-      bundle: .module,
-      comment: "Quotes: the toolbar button on Today and the title of the Quotes settings."
-    )
   }
 }
