@@ -148,8 +148,15 @@ public struct Tick: Sendable {
     token: String
   ) async {
     do {
-      try await MetricsCheck(folder: folder, config: config, runner: runner, token: token, now: now, print: print)
-        .run(snapshot: plan.snapshot, records: plan.records, reviewer: (try? settings.get())?.prReviewer)
+      try await MetricsCheck(
+        folder: folder,
+        config: config,
+        runner: runner,
+        token: token,
+        now: now,
+        print: print
+      )
+      .run(snapshot: plan.snapshot, records: plan.records, reviewer: (try? settings.get())?.prReviewer)
     } catch {
       print("Failed: record the metrics: \(error)")
     }

@@ -41,9 +41,9 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | `~/Development/pear/builds/<worktree>` | The build products of one worktree. `pear` runs `tmutil addexclusion` on `builds`, so Time Machine skips them. |
 | `~/Development/pear/logs/<issue>/` | Run logs. The logs of the shaper are in `logs/idea-<idea>/`, because an idea is in another repo. |
 | `~/Development/pear/quarantine/` | Everything `Scripts/pear-trash` and salvage moved aside |
-| `~/Development/pear/www/` | The status page, `status.json` and run log tails |
+| `~/Development/pear/www/` | The status page, `status.json`, `metrics.json` and run log tails |
 | `~/Development/pear/settings.json` | The owner's settings of pear. See *Settings*. |
-| `~/Development/pear/state/` | Run records, run history, the requests to Copilot, the restarts of CI jobs, the PR Builds, the shipped builds, pear-robot's `gh` and git config, and the mirror |
+| `~/Development/pear/state/` | Run records, run history, the requests to Copilot, the restarts of CI jobs, the PR Builds, the shipped builds, the metrics, pear-robot's `gh` and git config, and the mirror |
 
 ## Commands
 
@@ -191,7 +191,9 @@ Last in each tick, `StatusReport` writes the files that the status page reads. A
 - **`www/runs/<run>.txt`** has the last 200 lines of each running log, and of a run that ended in this tick. They are the same parts as in a comment: what the worker said, the names of its tools and the result, read from the last 1 MB of the log. A note at the end says when the log on the Mac has more lines. `pear` never removes these files.
 - **`www/status.json`** is the type `StatusFile` in `PearCore`, with `schemaVersion` 1. The page and the later Pear applet decode it. Its parts are `settings` (every value of *Settings* in `values`, or the reason that pear cannot use the file in `problem`), `now` (the time of the tick and each running worker, with its model and last line), `waitingOnBrian` (each ticket and PR with `needs:brian`, with the `reason` `question`, and each PR that waits for the owner's approval, with the `reason` `approval`), `pullRequests` (the stage of each open PR of `pear-robot`, its review rounds, CI and auto-merge), `queue` (ready tickets in the order in which `pear` takes them, tickets in Ready with open blockers, and stuck tickets with the first paragraph of pear-robot's newest comment), `shipping` (when pear last asked in `checkedAt`, the newest Release build on TestFlight with the tickets that pear marked as shipped in `lastBuild`, and the runs of Release, Release Mac and PR Build that started this month in `thisMonth`, as of `runsReadAt`; see *Shipped builds*), `history` (the runs of the last seven days, newest first) and `ciRestarts` (the CI jobs that `pear` started again on the same days, newest first, from `state/ci-restarts.jsonl`). A field with no value is left out. `OrchardKit/Tests/PearCoreTests/Fixtures/status.json` has an example of each part.
 
-The tail and the status file go to a temporary name first, then replace the old file, so the page never reads half a file. Each text in them, also the titles from GitHub, has `~` for the home folder, `[email]` for an email address and `[token]` for a GitHub token. The model is the one that `claude` names when it starts, so a run that fell back from Fable shows Opus.
+The tail and the status file go to a temporary name first, then replace the old file, so the page never reads half a file. Each text in them, also the titles from GitHub, has `~` for the home folder, `[email]` for an email address and `[token]` for a GitHub token. The model is the one that `claude` names when it starts, with its version, so a run that fell back from Fable shows Opus.
+
+Each history line also has what the supervisor asked for in the last try of `claude`: `requestedModel` (the flag `--model`, or the `model` of the agent file, such as `opus`), `effort` (the flag `--effort`, the `effort` of the agent file, or `default` when neither names one), and `usedFallbackModel` (Fable refused the run, so Opus did it). A line from before pear kept them has none of the three, and the page says `unknown`.
 
 #### The cost of a run
 
@@ -218,15 +220,42 @@ One run of `claude` can end more than one turn, for example when it goes on afte
 
 The method, the scripts and the table of each run are in the PR of #127. To compare, run them again on the logs after the change: the cache writes of a run show as `cacheCreationEphemeral5mInputTokens` in place of `cacheCreationEphemeral1hInputTokens` in the `modelUsage` of its `result` event.
 
+#### Metrics
+
+Each tick, in every mode but a dry run, keeps the files of the metrics up to date after the retirement of worktrees, and `StatusReport` then writes `www/metrics.json`, the type `MetricsFile` in `PearCore`, with `schemaVersion` 1. It is a file of its own, because it has 30 days of rows and the page reads `status.json` every 15 seconds. The tick computes every number, and the page only shows them. A failure says `Failed: record the metrics` and does not stop the tick.
+
+| Metric | From |
+| --- | --- |
+| Time to merge | From the claim of a ticket to the merge of its PR. The claim is the oldest lease comment of `pear-robot` that a tick saw, or the tick that first saw `pear:claimed` when GitHub showed no lease. |
+| Waited for you | The part of the time to merge when the ticket or its PR had `needs:brian` or `pear:stuck`, the PR had a thread of a stranger, or it waited for your approval. pear counts from each tick that saw the wait to the next tick, or to the merge, so the numbers are as exact as the ticks: 5 minutes or better. |
+| Review rounds | Each commit of the PRs of a ticket with a result of `pear/pr-review`, as on the PR pipeline. The reviewer of a round is the critic when a critic run got the commit, Copilot when pear asked Copilot about it, and else the `prReviewer` of the settings of the tick that saw the round first. |
+| Wait for a runner | For each CI run of a PR of `pear-robot`, from the time GitHub queued a job to the time a runner started it, for the job that waited longest. A job that no runner started (no step ran) has no wait. |
+| Build, Tests | The time of the steps of a CI run whose names start with `Build`, and of those whose names have the word `test`. |
+| Run time | The duration of each run of a worker in the history. |
+
+The page shows the median and the slowest value of each metric, for every model together and for each model. The model of a ticket and of the CI runs of its PR is the model of the newest implementer run of the ticket. A run, a ticket or a CI run whose model pear does not know counts under `unknown`. The lists are the tickets whose PR merged, the CI runs that ended and the runs of workers that ended, in the last 30 days, newest first. Each run of a worker shows its role, its model and version, what the supervisor asked for, the effort and the fallback.
+
+The files of the metrics are in `state/metrics/`, where no worker can write:
+
+- **`tickets.json`** has each ticket that had `pear:claimed`, from its claim to the merge of its PR: the claim, the wait for the owner, the review rounds and the merge. Each tick writes it again, through a temporary name. A file that pear cannot read stays as it is, and the tick says `Failed: record the metrics`.
+- **`ci-runs.jsonl`** has one line for each CI run that pear read, with the times of its jobs and their steps. pear only adds lines.
+
+**The request budget.** The snapshot already reads the tickets, the PRs and their results of `pear/pr-review`. pear asks GitHub for two things more, with REST, which does not use the points of GraphQL:
+
+- `GET /repos/{owner}/{repo}/pulls/{number}`, once for each PR of a followed ticket that left the list of open PRs, for its merge time. A PR that closed without a merge clears the PR of the ticket, so pear asks no more. pear does not ask when GitHub cut off the list of open PRs.
+- `GET /repos/{owner}/{repo}/actions/runs/{run}/jobs`, once for each CI run on the head commit of an open PR of `pear-robot` whose every job ended. A run that GitHub starts again, such as after a restart, has a later start, so pear reads it once more for the new attempt.
+
+A CI run of a commit that a push replaced before the next tick, and a PR that opened and merged between two ticks, are not in the metrics.
+
 ### The status page
 
 `Tools/pear/www/index.html` is one file with no library and no build step. After the status file, each tick reads the page of `main` from GitHub and writes it to `www/index.html` when it changed, through a temporary name. It reads GitHub and not a clone, because a worker can change the refs of the workers' clone. When GitHub fails, the old page stays, and the tick says `Failed: install the status page`. A dry run installs nothing.
 
-The launchd agent `net.brianpartridge.pear.status` serves `www` at `http://<mac-mini>.local:8765`. The page reads `status.json` at once, every 15 seconds, and when Safari brings it back to the front. It shows the six parts of the spec: now, waiting on Brian, the PR pipeline, the queue, shipping and history. The history has the runs and the restarts of CI jobs in one list, each restart with its PR, its jobs and a link to its CI run. A banner says when `status.json` is missing, cannot be read, has a schema version other than 1, or is older than 15 minutes. It follows the light or dark mode of the device.
+The launchd agent `net.brianpartridge.pear.status` serves `www` at `http://<mac-mini>.local:8765`. The page reads `status.json` at once, every 15 seconds, and when Safari brings it back to the front. It shows the six parts of the spec: now, waiting on Brian, the PR pipeline, the queue, shipping and history, and then the metrics (see *Metrics*), which it reads from `metrics.json` at the same times. When that file is missing, cannot be read or has a schema version other than 1, the part *Metrics* says so, and the banner does not change. The history has the runs and the restarts of CI jobs in one list, each restart with its PR, its jobs and a link to its CI run. A banner says when `status.json` is missing, cannot be read, has a schema version other than 1, or is older than 15 minutes. It follows the light or dark mode of the device.
 
 Each list shows its first 10 rows. When a list has more, a "Show more" button under it says how many rows are hidden and shows the next 10. A refresh keeps the number of rows that you opened, until you reload the page.
 
-Text from GitHub reaches the screen only as text: the script builds every element with `createElement`, `textContent` and `setAttribute`, and links only to `https://github.com/` and to `runs/<run>.txt`. Its content security policy lets the page load nothing but `status.json`, and with Trusted Types the browser refuses to turn a string into markup or code. `StatusPageTests.thePageUsesNoInnerHTML()` fails when the page uses one of those ways.
+Text from GitHub reaches the screen only as text: the script builds every element with `createElement`, `textContent` and `setAttribute`, and links only to `https://github.com/` and to `runs/<run>.txt`. Its content security policy lets the page load nothing but `status.json` and `metrics.json`, and with Trusted Types the browser refuses to turn a string into markup or code. `StatusPageTests.thePageUsesNoInnerHTML()` fails when the page uses one of those ways.
 
 ## What runs next
 

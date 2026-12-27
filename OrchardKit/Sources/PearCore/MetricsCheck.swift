@@ -77,7 +77,9 @@ struct MetricsCheck: Sendable {
         guard !CIRunTimes.isRead(run: run, start: start, in: known) else { continue }
         do {
           let times = try CIRunTimes.read(
-            jobs: try await gitHub("repos/\(config.owner)/\(config.repo)/actions/runs/\(run)/jobs?per_page=100"),
+            jobs: try await gitHub(
+              "repos/\(config.owner)/\(config.repo)/actions/runs/\(run)/jobs?per_page=100"
+            ),
             pullRequest: pullRequest.number,
             sha: pullRequest.headSHA,
             run: run,

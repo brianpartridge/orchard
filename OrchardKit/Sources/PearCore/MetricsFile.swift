@@ -196,9 +196,11 @@ extension MetricsFile {
     summaries = values.flatMap { metric, rows -> [Summary] in
       let known = rows.compactMap { row in row.value.map { (model: row.model, value: $0) } }
       let models = Set(known.map(\.model)).sorted()
-      let groups = [(nil, known.map(\.value))] + models.map { model in
-        (Optional(model), known.filter { $0.model == model }.map(\.value))
-      }
+      let groups =
+        [(nil, known.map(\.value))]
+        + models.map { model in
+          (Optional(model), known.filter { $0.model == model }.map(\.value))
+        }
       return groups.compactMap { model, values in Summary(metric: metric, model: model, values: values) }
     }
   }
@@ -211,7 +213,8 @@ extension MetricsFile.Summary {
     let sorted = values.sorted()
     let middle = sorted.count / 2
     let median =
-      sorted.count.isMultiple(of: 2) ? Double(sorted[middle - 1] + sorted[middle]) / 2 : Double(sorted[middle])
+      sorted.count.isMultiple(of: 2)
+      ? Double(sorted[middle - 1] + sorted[middle]) / 2 : Double(sorted[middle])
     self.init(metric: metric, model: model, count: values.count, median: median, slowest: Double(slowest))
   }
 }

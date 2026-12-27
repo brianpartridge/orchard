@@ -190,7 +190,9 @@ import Testing
 
   @Test func aLaterResultKeepsTheRoundAndItsReviewer() {
     func reviewed(_ state: CheckState) -> PullRequest {
-      pullRequest { $0.history = [PullRequest.CommitResult(sha: "a", prReview: status(state, at: minute(10)))] }
+      pullRequest {
+        $0.history = [PullRequest.CommitResult(sha: "a", prReview: status(state, at: minute(10)))]
+      }
     }
 
     var tickets = update([], claimedTicket(1), [reviewed(.failure)], at: minute(20)) { _, _ in .copilot }
@@ -238,11 +240,12 @@ import Testing
       ]
     )
     #expect(
-      file.summaries.filter { $0.model == nil && [.runnerWait, .buildTime, .testTime].contains($0.metric) } == [
-        MetricsFile.Summary(metric: .runnerWait, model: nil, count: 1, median: 7200, slowest: 7200),
-        MetricsFile.Summary(metric: .buildTime, model: nil, count: 1, median: 330, slowest: 330),
-        MetricsFile.Summary(metric: .testTime, model: nil, count: 1, median: 60, slowest: 60),
-      ]
+      file.summaries.filter { $0.model == nil && [.runnerWait, .buildTime, .testTime].contains($0.metric) }
+        == [
+          MetricsFile.Summary(metric: .runnerWait, model: nil, count: 1, median: 7200, slowest: 7200),
+          MetricsFile.Summary(metric: .buildTime, model: nil, count: 1, median: 330, slowest: 330),
+          MetricsFile.Summary(metric: .testTime, model: nil, count: 1, median: 60, slowest: 60),
+        ]
     )
   }
 
@@ -293,7 +296,13 @@ import Testing
       file.summaries.filter { $0.metric == .runTime } == [
         MetricsFile.Summary(metric: .runTime, model: nil, count: 3, median: 1800, slowest: 3600),
         MetricsFile.Summary(metric: .runTime, model: "claude-fable-1", count: 1, median: 3600, slowest: 3600),
-        MetricsFile.Summary(metric: .runTime, model: "claude-opus-5-5", count: 2, median: 1200, slowest: 1800),
+        MetricsFile.Summary(
+          metric: .runTime,
+          model: "claude-opus-5-5",
+          count: 2,
+          median: 1200,
+          slowest: 1800
+        ),
       ]
     )
     #expect(file.runs.map(\.model) == ["claude-opus-5-5", "claude-opus-5-5", "claude-fable-1"])
@@ -317,8 +326,20 @@ import Testing
     #expect(
       file.summaries.filter { $0.metric == .timeToMerge } == [
         MetricsFile.Summary(metric: .timeToMerge, model: nil, count: 2, median: 5400, slowest: 7200),
-        MetricsFile.Summary(metric: .timeToMerge, model: "claude-fable-1", count: 1, median: 7200, slowest: 7200),
-        MetricsFile.Summary(metric: .timeToMerge, model: "claude-opus-5-5", count: 1, median: 3600, slowest: 3600),
+        MetricsFile.Summary(
+          metric: .timeToMerge,
+          model: "claude-fable-1",
+          count: 1,
+          median: 7200,
+          slowest: 7200
+        ),
+        MetricsFile.Summary(
+          metric: .timeToMerge,
+          model: "claude-opus-5-5",
+          count: 1,
+          median: 3600,
+          slowest: 3600
+        ),
       ]
     )
     #expect(file.tickets.map(\.ticket) == [2, 1])
@@ -352,7 +373,11 @@ import Testing
         )
       ]
     )
-    #expect(file.summaries == [MetricsFile.Summary(metric: .runTime, model: "unknown", count: 1, median: 600, slowest: 600)].withEveryModel)
+    #expect(
+      file.summaries
+        == [MetricsFile.Summary(metric: .runTime, model: "unknown", count: 1, median: 600, slowest: 600)]
+        .withEveryModel
+    )
   }
 
   @Test func theAgentFileAndTheFlagsNameTheModelAndTheEffort() {
@@ -373,9 +398,12 @@ import Testing
     #expect(agent == ModelChoice(model: "opus", effort: "high"))
     #expect(ModelPolicy.choice(arguments: [], agent: agent) == ModelChoice(model: "opus", effort: "high"))
     #expect(
-      ModelPolicy.choice(arguments: ["--model", "fable"], agent: agent) == ModelChoice(model: "fable", effort: "high")
+      ModelPolicy.choice(arguments: ["--model", "fable"], agent: agent)
+        == ModelChoice(model: "fable", effort: "high")
     )
-    #expect(ModelPolicy.choice(arguments: [], agent: shaper) == ModelChoice(model: "fable", effort: "default"))
+    #expect(
+      ModelPolicy.choice(arguments: [], agent: shaper) == ModelChoice(model: "fable", effort: "default")
+    )
     #expect(
       ModelPolicy.choice(arguments: ["--model", "opus", "--effort", "xhigh"], agent: shaper)
         == ModelChoice(model: "opus", effort: "xhigh")
@@ -405,7 +433,9 @@ import Testing
     )
     let open = Snapshot(
       tickets: [claimedTicket(1) { $0.comments = [lease] }],
-      pullRequests: [pullRequest { $0.finishedCIRuns = [20_000_000_001: Date(timeIntervalSince1970: 1_798_372_800)] }],
+      pullRequests: [
+        pullRequest { $0.finishedCIRuns = [20_000_000_001: Date(timeIntervalSince1970: 1_798_372_800)] }
+      ],
       truncated: []
     )
     let merged = Snapshot(tickets: [], pullRequests: [], truncated: [])
@@ -476,7 +506,11 @@ import Testing
     )
 
     await #expect(throws: (any Error).self) {
-      try await check.run(snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []), records: [], reviewer: nil)
+      try await check.run(
+        snapshot: Snapshot(tickets: [], pullRequests: [], truncated: []),
+        records: [],
+        reviewer: nil
+      )
     }
     #expect(try Data(contentsOf: folder.trackedTickets) == Data("not JSON".utf8))
   }

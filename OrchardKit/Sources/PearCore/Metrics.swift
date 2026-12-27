@@ -92,12 +92,19 @@ extension TrackedTicket {
       let firstLease = leases.map(\.createdAt).min()
       var entry =
         tracked[ticket.number]
-        ?? TrackedTicket(ticket: ticket.number, title: ticket.title, claimedAt: firstLease ?? now, seenAt: now)
+        ?? TrackedTicket(
+          ticket: ticket.number,
+          title: ticket.title,
+          claimedAt: firstLease ?? now,
+          seenAt: now
+        )
       // A merged ticket that someone opened again keeps the numbers of its merge.
       guard entry.mergedAt == nil else { continue }
       entry.title = ticket.title
       if let firstLease, firstLease < entry.claimedAt { entry.claimedAt = firstLease }
-      if entry.waitsForOwner { entry.ownerWaitSeconds += max(0, Int(now.timeIntervalSince(entry.seenAt).rounded())) }
+      if entry.waitsForOwner {
+        entry.ownerWaitSeconds += max(0, Int(now.timeIntervalSince(entry.seenAt).rounded()))
+      }
       entry.waitsForOwner = waitsForOwner(ticket, pullRequest, config: config)
       entry.seenAt = now
       if let pullRequest {

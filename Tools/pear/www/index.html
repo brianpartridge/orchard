@@ -2,12 +2,12 @@
 <!--
   pear's status page. pear tick copies this file from main on GitHub to
   ~/Development/pear/www/, beside status.json, when it changed. It has no
-  library and no build step.
+  library and no build step. Each tick also writes metrics.json beside it.
 
   Text from GitHub reaches the page only through textContent and
   setAttribute, never as markup. The policy below also stops the browser from
   turning a string into markup or code, and from loading anything but
-  status.json.
+  status.json and metrics.json.
 -->
 <html lang="en">
 <head>
@@ -112,6 +112,7 @@
   <section><h2>Queue</h2><div id="queue"></div></section>
   <section><h2>Shipping</h2><div id="shipping"></div></section>
   <section><h2>History</h2><p class="muted">The last 7 days, newest first.</p><div id="history"></div></section>
+  <section><h2>Metrics</h2><p class="muted">The last 30 days: the median and the slowest value of each number, for every model and for each one.</p><div id="metrics"></div></section>
 </main>
 <script>
 "use strict";
@@ -126,6 +127,9 @@ const RUNS = "https://github.com/brianpartridge/orchard/actions/runs/";
 
 let status = null;
 let problem = null;
+// metrics.json, or why the page cannot show it. It does not change the banner.
+let metrics = null;
+let metricsProblem = null;
 let lastRead = null;
 // The number of rows that each list shows, by its key, when the owner opened more than PAGE_SIZE.
 const shown = {};
@@ -386,6 +390,112 @@ function renderRestart(restart) {
   ];
 }
 
+const METRIC_NAMES = {
+  timeToMerge: "Time to merge",
+  ownerWait: "Waited for you",
+  reviewRounds: "Review rounds",
+  runnerWait: "Wait for a runner",
+  buildTime: "Build",
+  testTime: "Tests",
+  runTime: "Run time",
+};
+const UNKNOWN = "unknown";
+
+function metricValue(metric, value) {
+  if (typeof value !== "number") return "?";
+  return metric === "reviewRounds" ? String(Math.round(value * 10) / 10) : duration(value);
+}
+
+// "Median 2 h 5 min · slowest 9 h 0 min" of one summary.
+function summaryChip(summary) {
+  const name = METRIC_NAMES[summary.metric] || String(summary.metric);
+  return chip(name + ": median " + metricValue(summary.metric, summary.median) +
+    " · slowest " + metricValue(summary.metric, summary.slowest), "info");
+}
+
+// The numbers of every model together, then a row for each model. One element, because `fill`
+// spreads only the top level.
+function summaries(key, all, names) {
+  const ofMetrics = all.filter((summary) => summary && names.includes(summary.metric));
+  const every = ofMetrics.filter((summary) => summary.model === null || summary.model === undefined);
+  const models = [...new Set(ofMetrics.map((summary) => summary.model).filter((model) => typeof model === "string"))];
+  return el("div", {},
+    every.length === 0
+      ? el("p", { class: "muted" }, "No value in the last 30 days.")
+      : el("div", { class: "chips" }, ...every.map(summaryChip)),
+    models.length === 0 ? null : list(key, models, "", (model) => [
+      el("div", {}, el("strong", {}, model === UNKNOWN ? "Model unknown" : model)),
+      el("div", { class: "chips" }, ...ofMetrics.filter((summary) => summary.model === model).map((summary) =>
+        [summaryChip(summary), chip(summary.count + (summary.count === 1 ? " value" : " values"))])),
+    ]));
+}
+
+function modelChip(model) {
+  return chip(typeof model === "string" && model !== UNKNOWN ? model : "model unknown");
+}
+
+function reviewerText(reviewers) {
+  const parts = Object.entries(reviewers && typeof reviewers === "object" ? reviewers : {})
+    .map(([name, count]) => (name === "claude" ? "critic" : name === "copilot" ? "Copilot" : UNKNOWN) + " " + count);
+  return parts.length ? parts.join(", ") : "no reviewer";
+}
+
+function renderMetrics(file) {
+  if (!file) return [el("p", { class: "muted" }, metricsProblem || "No metrics yet.")];
+  const all = Array.isArray(file.summaries) ? file.summaries : [];
+  const tickets = Array.isArray(file.tickets) ? file.tickets : [];
+  return [
+    el("h3", {}, "Time to merge"),
+    el("p", { class: "muted" }, "From the claim of a ticket to the merge of its PR, and the part of it that waited for you."),
+    summaries("merge-models", all, ["timeToMerge", "ownerWait"]),
+    list("merge-tickets", tickets, "No PR merged in the last 30 days.", (ticket) => [
+      el("div", {}, link(ticket.url, "#" + ticket.ticket + " " + ticket.title),
+        Number.isInteger(ticket.pullRequest) ? [" · PR ", issueLink(ticket.pullRequest)] : null),
+      el("div", { class: "chips" },
+        chip(duration(ticket.seconds), "info"),
+        chip("waited for you " + duration(ticket.ownerWaitSeconds), ticket.ownerWaitSeconds > 0 ? "warn" : null),
+        modelChip(ticket.model)),
+      el("div", { class: "muted" }, "Merged " + time(ticket.mergedAt)),
+    ]),
+    el("h3", {}, "Review rounds"),
+    summaries("review-models", all, ["reviewRounds"]),
+    list("review-tickets", tickets, "No PR merged in the last 30 days.", (ticket) => [
+      el("div", {}, link(ticket.url, "#" + ticket.ticket + " " + ticket.title)),
+      el("div", { class: "chips" },
+        chip(ticket.reviewRounds + (ticket.reviewRounds === 1 ? " round" : " rounds"), ticket.reviewRounds > 3 ? "warn" : "info"),
+        chip(reviewerText(ticket.reviewers)),
+        modelChip(ticket.model)),
+    ]),
+    el("h3", {}, "CI times"),
+    el("p", { class: "muted" }, "The longest wait of a job for a runner, and the build and test steps of each run."),
+    summaries("ci-models", all, ["runnerWait", "buildTime", "testTime"]),
+    list("ci-runs", file.ciRuns, "No CI run ended in the last 30 days.", (run) => [
+      el("div", {}, link(run.url, "Run " + run.run + (Number.isInteger(run.attempt) && run.attempt > 1 ? ", attempt " + run.attempt : "")),
+        " on PR ", issueLink(run.pullRequest)),
+      el("div", { class: "chips" },
+        chip("wait " + (typeof run.runnerWaitSeconds === "number" ? duration(run.runnerWaitSeconds) : "unknown"), "info"),
+        chip("build " + (typeof run.buildSeconds === "number" ? duration(run.buildSeconds) : "none")),
+        chip("tests " + (typeof run.testSeconds === "number" ? duration(run.testSeconds) : "none")),
+        modelChip(run.model)),
+      el("div", { class: "muted" }, "Ended " + time(run.completedAt)),
+    ]),
+    el("h3", {}, "Models"),
+    summaries("run-models", all, ["runTime"]),
+    list("model-runs", file.runs, "No run ended in the last 30 days.", (run) => [
+      el("div", {}, el("strong", {}, String(run.role)), " on ", issueLink(run.ticket),
+        Number.isInteger(run.pullRequest) ? [" · PR ", issueLink(run.pullRequest)] : null),
+      el("div", { class: "chips" },
+        modelChip(run.model),
+        chip("asked for " + (typeof run.requestedModel === "string" ? run.requestedModel : UNKNOWN)),
+        chip("effort " + (typeof run.effort === "string" ? run.effort : UNKNOWN)),
+        run.usedFallbackModel === true ? chip("fallback", "warn")
+          : run.usedFallbackModel === false ? null : chip("fallback unknown"),
+        chip(typeof run.durationSeconds === "number" ? duration(run.durationSeconds) : "duration unknown")),
+      el("div", { class: "muted" }, "Ended " + (run.endedAt ? time(run.endedAt) : "unknown")),
+    ]),
+  ];
+}
+
 function fill(id, nodes) {
   document.getElementById(id).replaceChildren(...nodes);
 }
@@ -420,6 +530,7 @@ function render() {
   fill("queue", renderQueue(status.queue));
   fill("shipping", renderShipping(status.shipping));
   fill("history", renderHistory(status.history, status.ciRestarts));
+  fill("metrics", renderMetrics(metrics));
 }
 
 // The object in the text, or null when the text is not a JSON object.
@@ -455,12 +566,39 @@ async function refresh() {
   } catch (error) {
     problem = "status.json could not be read. Is the Mac awake and on this network?";
   }
+  await refreshMetrics();
   if (!status) {
-    for (const id of ["now", "waiting", "pipeline", "queue", "shipping", "history"]) {
+    for (const id of ["now", "waiting", "pipeline", "queue", "shipping", "history", "metrics"]) {
       fill(id, [el("p", { class: "muted" }, "No data.")]);
     }
   }
   render();
+}
+
+// A problem with metrics.json shows in its section. The last file that the page read stays.
+async function refreshMetrics() {
+  try {
+    const response = await fetch("metrics.json", { cache: "no-store" });
+    if (response.status === 404) {
+      metrics = null;
+      metricsProblem = "No metrics yet. pear tick writes metrics.json on each tick.";
+    } else if (!response.ok) {
+      metricsProblem = "The Mac could not send metrics.json (HTTP " + response.status + ").";
+    } else {
+      const file = readJSON(await response.text());
+      if (file === null) {
+        metricsProblem = "metrics.json cannot be read: it is not a JSON object.";
+      } else if (file.schemaVersion !== SCHEMA_VERSION) {
+        metrics = null;
+        metricsProblem = "metrics.json has schema version " + file.schemaVersion + ", and this page reads only version " + SCHEMA_VERSION + ".";
+      } else {
+        metrics = file;
+        metricsProblem = null;
+      }
+    }
+  } catch (error) {
+    metricsProblem = "metrics.json could not be read.";
+  }
 }
 
 refresh();
