@@ -26,7 +26,8 @@ struct QuotesLinkTests {
     QuoteDay(text)!
   }
 
-  func quote(_ id: Int) -> Quote {
+  /// The quote of `delivery(id, date)`. The quote provider calls it off the main actor.
+  nonisolated func quote(_ id: Int) -> Quote {
     Quote(
       id: "quote-\(id)",
       text: "Quote \(id)",
