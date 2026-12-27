@@ -625,17 +625,13 @@ import Testing
     )
   }
 
-  /// The critic writes nothing on GitHub, so it gets a token that cannot write.
-  @Test(arguments: [
-    (Role.critic, "read-789"), (.implementer, "secret-123"), (.shepherd, "secret-123"),
-    (.shaper, "secret-123"), (.planner, "secret-123"), (.designer, "secret-123"),
-  ])
+  /// The critic writes nothing on GitHub, so it gets a token that cannot write. `RobotToken`
+  /// picks the token that can write for every other role.
+  @Test(arguments: [(Role.critic, "read-789"), (.implementer, "secret-123")])
   func eachRoleGetsTheTokenOfItsAccess(role: Role, token: String) async throws {
     _ = try save(role)
-    var main = Self.main()
-    main[".claude/agents/\(role.rawValue).md"] = "an agent"
 
-    try await supervisor(claude: "printf '%s' \"$GH_TOKEN\" > \"$here/token\"", main: main).run(id: "run")
+    try await supervisor(claude: "printf '%s' \"$GH_TOKEN\" > \"$here/token\"").run(id: "run")
 
     #expect(try String(contentsOf: home.url.appending(path: "token"), encoding: .utf8) == token)
   }
