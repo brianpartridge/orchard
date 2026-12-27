@@ -46,7 +46,7 @@ Orchard launches applets in-process from a home-screen-style launcher, and any a
 
 - **Devices:** iPhone, iPad and Mac from one app target: iOS 27 on iPhone and iPad, and a Mac Catalyst build ("Optimize Interface for Mac") under the same bundle ID, so one App Store Connect record covers all three.
 - **Users:** Brian and internal testers. No accounts, no server, no analytics.
-- **Out of scope for v1:** widgets, App Intents and Shortcuts, universal links, Live Activities. Each is a later shell capability that applets opt into. iCloud sync is designed in from the start (section 2), but no applet turns it on in v1.
+- **Out of scope for v1:** widgets, App Intents and Shortcuts, universal links, Live Activities. Each is a later shell capability that applets opt into. iCloud sync is designed in from the start (section 2). [Spec 0001](0001-icloud-sync.md) turns it on for Counter and Quotes.
 
 ### Launcher
 
@@ -152,7 +152,7 @@ Each applet applies these itself, in its own module. Reviewers check them. The s
 
 ### CloudKit sync, ready from day one
 
-Any applet can turn on iCloud sync later without migrating its data, because every applet's schema follows CloudKit's rules from its first migration. No applet syncs in v1; each decides in its own spec.
+Any applet can turn on iCloud sync later without migrating its data, because every applet's schema follows CloudKit's rules from its first migration. Each applet decides in its own spec. [Spec 0001](0001-icloud-sync.md) turns sync on for Counter and Quotes.
 
 Rules for every table, synced or not:
 
