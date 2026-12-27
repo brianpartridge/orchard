@@ -17,11 +17,33 @@ concurrency:
 # queued, with no steps (#95). So each job's limit is its work plus a wait for
 # a runner, and the steps that do the work have their own limits.
 jobs:
+  # Decides on plain Linux, in seconds, whether the change needs lint and test. A
+  # change to Markdown only needs neither: no build, test or lint reads a Markdown
+  # file. Then GitHub skips both, and reports them as passed without a macOS runner
+  # or the Swift container (#198). Every other answer runs both.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the decision compares against the base
+      - name: Scope
+        id: scope
+        run: python3 Scripts/ci-scope.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
+
   # Needs no Xcode, so it runs on Linux and leaves the macOS runners to test.
   # The image's swift format is the version in the Xcode of .xcode-version
   # (6.4.4 in Xcode 27.2), so it gives the same result as on the Mac. When
   # .xcode-version changes, change the image to match.
   lint:
+    needs: scope
+    # GitHub counts a skipped job as passed, also for a required check. So only the
+    # answer false skips: when scope fails or says nothing, the job runs in full.
+    # Scripts/tests/test_ci_scope.py keeps it so.
+    if: ${{ !cancelled() && needs.scope.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     container: swift:6.4.4-noble
     # The work takes about 1 minute, and ubuntu-latest gives a runner in seconds.
@@ -40,13 +62,7 @@ jobs:
         # The job runs as root, but the runner's own user owns the checkout, and
         # git refuses such a repository. The checkout step allows it only for itself.
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Scope
-        id: scope
-        # A change to Markdown only needs no build, test or lint. The job still
-        # passes, because lint and test are required checks.
-        run: python3 Scripts/ci-scope.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
       - name: Toolchain
-        if: steps.scope.outputs.code == 'true'
         # The notice shows in the run summary, so the versions can be compared
         # with the Mac's without opening the log. A failed command fails the step.
         run: |
@@ -55,13 +71,15 @@ jobs:
           echo "$swift_version"
           echo "::notice title=Toolchain::swift format $format_version, ${swift_version%%$'\n'*}"
       - name: Format check and lints
-        if: steps.scope.outputs.code == 'true'
         timeout-minutes: 10
         run: make format-check lint
 
   # Builds both platforms and runs the package tests. Never start a simulator
   # here: on this runner that took 5 to 12 minutes for seconds of tests.
   test:
+    needs: scope
+    # As for lint: only the answer false skips.
+    if: ${{ !cancelled() && needs.scope.outputs.code != 'false' }}
     runs-on: xcode-27
     # The work has a budget of 10 minutes, and a normal run takes about 7. A run
     # with empty caches takes almost 10: after a package or Xcode change, and on
@@ -77,21 +95,11 @@ jobs:
       XCODE_FLAGS: -skipMacroValidation -skipPackagePluginValidation COMPILATION_CACHE_ENABLE_CACHING=YES
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0 # the scope step compares against the base
-      - name: Scope
-        id: scope
-        # A change to Markdown only needs no build, test or lint. The job still
-        # passes, because lint and test are required checks.
-        run: python3 Scripts/ci-scope.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
       - name: Select the Xcode in .xcode-version
-        if: steps.scope.outputs.code == 'true'
         run: sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
       - name: Install the tools in mise.lock
-        if: steps.scope.outputs.code == 'true'
         uses: jdx/mise-action@v5
       - name: Restore the Swift packages
-        if: steps.scope.outputs.code == 'true'
         id: packages
         uses: actions/cache/restore@v6
         with:
@@ -100,11 +108,11 @@ jobs:
           key: packages-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
           restore-keys: packages-${{ runner.os }}-
       - name: Download the Swift packages
-        if: steps.scope.outputs.code == 'true' && steps.packages.outputs.cache-hit != 'true'
+        if: steps.packages.outputs.cache-hit != 'true'
         timeout-minutes: 5
         run: make resolve
       - name: Save the Swift packages
-        if: steps.scope.outputs.code == 'true' && steps.packages.outputs.cache-hit != 'true'
+        if: steps.packages.outputs.cache-hit != 'true'
         # A saved key never changes, so save only a complete download. Saved before
         # the builds, so a failed build does not lose it.
         uses: actions/cache/save@v6
@@ -112,28 +120,24 @@ jobs:
           path: *package-paths
           key: ${{ steps.packages.outputs.cache-primary-key }}
       - name: Restore the compilation cache
-        if: steps.scope.outputs.code == 'true'
         id: compilation
         uses: actions/cache/restore@v6
         with:
           path: &compilation-path .build/xcode/CompilationCache.noindex
           key: compilation-${{ runner.os }}-${{ hashFiles('.xcode-version', 'OrchardKit/Package.resolved') }}
       - name: Build for iOS
-        if: steps.scope.outputs.code == 'true'
         timeout-minutes: 6
         run: make build
       - name: Build for Mac Catalyst
-        if: steps.scope.outputs.code == 'true'
         timeout-minutes: 5
         run: make build-mac
       - name: Save the compilation cache
-        if: steps.scope.outputs.code == 'true' && steps.compilation.outputs.cache-hit != 'true'
+        if: steps.compilation.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: *compilation-path
           key: ${{ steps.compilation.outputs.cache-primary-key }}
       - name: Host tests
-        if: steps.scope.outputs.code == 'true'
         # Then the speed budget: the suite over 60 seconds fails the job
         # (Scripts/check-test-budget.py). It also prints the slowest tests.
         timeout-minutes: 8
