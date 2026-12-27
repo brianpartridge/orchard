@@ -40,6 +40,17 @@ public enum Action: Equatable, Sendable {
   case addIdeaLabel(String, to: Int)
   case removeIdeaLabel(String, from: Int)
   case commentOnIdea(String, on: Int)
+  /// Open a Remote Control session in the Claude app for the question of a run. Write the request
+  /// down first, so that a question never gets two sessions. When none opens, @-mention Brian on
+  /// the ticket.
+  case openQuestionSession(QuestionSessionRequest)
+  /// @-mention Brian on the ticket, because no session opened for the question of the run, or
+  /// nobody knows if one did. Then write that down.
+  case mentionBrian(run: String, ticket: Int)
+  /// Write down that the question of the run was answered while its session lived.
+  case noteQuestionAnswered(run: String, ticket: Int)
+  /// Stop the question session of the run, unless it ended already, then write that down.
+  case endQuestionSession(run: String, ticket: Int, QuestionSession.End)
 }
 
 extension Action: CustomStringConvertible {
@@ -95,6 +106,28 @@ extension Action: CustomStringConvertible {
     case .addIdeaLabel(let label, let number): return "Add \(label) to idea #\(number)"
     case .removeIdeaLabel(let label, let number): return "Remove \(label) from idea #\(number)"
     case .commentOnIdea(_, let number): return "Comment on idea #\(number)"
+    case .openQuestionSession(let session):
+      return
+        "Open a question session for the \(session.request.role.rawValue) of #\(session.request.ticket), "
+        + "which asked in run \(session.run)"
+    case .mentionBrian(let run, let ticket):
+      return "Ask Brian on #\(ticket), because no question session opened for run \(run)"
+    case .noteQuestionAnswered(let run, let ticket):
+      return "Note that the question of run \(run) on #\(ticket) has an answer"
+    case .endQuestionSession(let run, let ticket, .ended):
+      return "Note that the question session of run \(run) on #\(ticket) ended"
+    case .endQuestionSession(let run, let ticket, let end):
+      let reason =
+        switch end {
+        case .answeredOnGitHub: "Brian answered on GitHub"
+        case .didItsJob: "it did its job"
+        case .ranTooLong: "it ran for too long after the answer"
+        case .stopMode: "pear is in mode stop"
+        // The case above has it.
+        case .ended: "it ended"
+        case .ticketClosed: "the ticket closed"
+        }
+      return "Stop the question session of run \(run) on #\(ticket), because \(reason)"
     }
   }
 }

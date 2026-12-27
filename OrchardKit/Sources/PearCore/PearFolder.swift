@@ -35,6 +35,8 @@ public struct PearFolder: Equatable, Sendable {
   var ciRestarts: URL { root.appending(path: "state/ci-restarts.jsonl") }
   /// The PR Builds that pear started, one line for each step.
   var prBuilds: URL { root.appending(path: "state/pr-builds.jsonl") }
+  /// The question sessions in the Claude app that pear opened, one line for each step.
+  var questionSessions: URL { root.appending(path: "state/question-sessions.jsonl") }
   /// What pear knows about the builds of Xcode Cloud. Each check writes it again.
   var shipping: URL { root.appending(path: "state/shipping.json") }
   public var runs: URL { root.appending(path: "state/runs") }

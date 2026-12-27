@@ -220,6 +220,7 @@ public struct Tick: Sendable {
     var copilotRequests: [CopilotRequest] = []
     var prBuilds: [PRBuild] = []
     var space: Int?
+    let questionSessions = try await readQuestionSessions(mode: mode, token: token)
     if let running {
       copilotRequests = try CopilotRequestStore(file: folder.copilotRequests).requests()
       prBuilds = try PRBuildStore(file: folder.prBuilds).builds()
@@ -244,6 +245,7 @@ public struct Tick: Sendable {
       runs: runs,
       copilotRequests: copilotRequests,
       prBuilds: prBuilds,
+      questionSessions: questionSessions,
       now: now(),
       canStart: canStart,
       settings: settings,
@@ -284,6 +286,34 @@ public struct Tick: Sendable {
       print("This pear is older than commit \(newest.prefix(7)) on main. Run `make install-pear`.")
     }
     return Plan(snapshot: snapshot, records: records, actions: actions)
+  }
+
+  /// The question sessions, with whether each open one runs now. In mode `run`, a file that pear
+  /// cannot read stops the tick, because without it a question could get a second session. In the
+  /// other modes the tick only stops sessions, so a failure there must not keep it from stopping
+  /// the workers. A failed list of the sessions leaves each open one unknown, and its ticket waits.
+  private func readQuestionSessions(mode: PearSettings.Mode, token: String?) async throws -> [QuestionSession]
+  {
+    var sessions: [QuestionSession]
+    do {
+      sessions = try QuestionSessionStore(file: folder.questionSessions).sessions()
+    } catch {
+      guard mode != .run else { throw error }
+      print("Failed: read the question sessions: \(error)")
+      return []
+    }
+    // A dry run asks `claude` nothing either.
+    guard let token, sessions.contains(where: \.isOpen) else { return sessions }
+    do {
+      let live = try await QuestionSessionClient(folder: folder, config: config, runner: runner, token: token)
+        .liveSessions()
+      for index in sessions.indices where sessions[index].isOpen {
+        sessions[index].isLive = sessions[index].id.map(live.contains)
+      }
+    } catch {
+      print("Failed: list the question sessions: \(error)")
+    }
+    return sessions
   }
 
   /// Adds Copilot's reviews to each PR out of draft that Copilot can review now: with the setting
@@ -574,7 +604,67 @@ private struct Executor {
       try await github.removeLabel(label, from: number, repo: tick.config.inboxRepo)
     case .commentOnIdea(let text, let number):
       try await github.comment(text, on: number, repo: tick.config.inboxRepo)
+    case .openQuestionSession(let request):
+      try await openQuestionSession(request)
+    case .mentionBrian(let run, let ticket):
+      try await mentionBrian(run: run, ticket: ticket)
+    case .noteQuestionAnswered(let run, let ticket):
+      try questionSessions.add(
+        QuestionSessionEvent(run: run, ticket: ticket, at: tick.now(), event: .answered)
+      )
+    case .endQuestionSession(let run, let ticket, let end):
+      if end != .ended {
+        guard let id = try questionSessions.sessions().last(where: { $0.run == run })?.id else {
+          throw Problem(description: "No question session of run \(run) opened.")
+        }
+        try await questionSessionClient.stop(id)
+      }
+      try questionSessions.add(
+        QuestionSessionEvent(run: run, ticket: ticket, at: tick.now(), event: .ended, end: end)
+      )
     }
+  }
+
+  private var questionSessions: QuestionSessionStore {
+    QuestionSessionStore(file: tick.folder.questionSessions)
+  }
+
+  private var questionSessionClient: QuestionSessionClient {
+    QuestionSessionClient(folder: tick.folder, config: tick.config, runner: tick.runner, token: token)
+  }
+
+  /// The request is on the record before `claude` starts, so a question never gets two sessions,
+  /// also when pear stops before `claude` answers. When no session opens, Brian gets the question
+  /// on GitHub, and the tick still says why.
+  private func openQuestionSession(_ request: QuestionSessionRequest) async throws {
+    let run = request.run
+    let ticket = request.request.ticket
+    guard let record = plan.records.first(where: { $0.id == run }) else {
+      throw Problem(description: "Run \(run) has no record.")
+    }
+    try questionSessions.add(
+      QuestionSessionEvent(run: run, ticket: ticket, at: tick.now(), event: .requested)
+    )
+    let id: String
+    do {
+      id = try await questionSessionClient.open(request, worktree: record.worktree)
+    } catch {
+      try questionSessions.add(
+        QuestionSessionEvent(run: run, ticket: ticket, at: tick.now(), event: .failed, reason: "\(error)")
+      )
+      try await mentionBrian(run: run, ticket: ticket)
+      throw error
+    }
+    try questionSessions.add(
+      QuestionSessionEvent(run: run, ticket: ticket, at: tick.now(), event: .opened, session: id)
+    )
+  }
+
+  private func mentionBrian(run: String, ticket: Int) async throws {
+    try await github.comment(QuestionSession.mention(config: tick.config), on: ticket)
+    try questionSessions.add(
+      QuestionSessionEvent(run: run, ticket: ticket, at: tick.now(), event: .mentioned)
+    )
   }
 
   private var copilotRequests: CopilotRequestStore { CopilotRequestStore(file: tick.folder.copilotRequests) }
@@ -871,8 +961,12 @@ private struct Executor {
       .publishVerdict(_, _, let number, _),
       .explainCopilotFallback(_, let number, _), .turnOnAutoMerge(let number, _),
       .restartCIJobs(let number, _, _, _), .startPRBuild(let number, _),
-      .commentOnPRBuild(_, let number, _, _):
+      .commentOnPRBuild(_, let number, _, _), .mentionBrian(_, let number),
+      .noteQuestionAnswered(_, let number),
+      .endQuestionSession(_, let number, _):
       numbers = [number]
+    case .openQuestionSession(let request):
+      numbers = Set([request.request.ticket, request.request.pullRequest].compactMap(\.self))
     case .addIdeaLabel(_, let number), .removeIdeaLabel(_, let number), .commentOnIdea(_, let number):
       return [Self.ideaKey(number)]
     }

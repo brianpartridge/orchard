@@ -9,6 +9,8 @@ public enum Dispatcher {
   ///   - copilotRequests: What pear asked of Copilot, from `state/pr-reviews.jsonl`.
   ///   - prBuilds: The PR Builds that pear started, from `state/pr-builds.jsonl`, with their
   ///     builds on TestFlight.
+  ///   - questionSessions: The question sessions that pear opened, from
+  ///     `state/question-sessions.jsonl`, with whether each open one still runs.
   ///   - now: The time of the tick, for the limits of a live worker and the wait for Copilot.
   ///   - canStart: When this is false, the plan starts no worker. Everything else goes on.
   ///   - settings: The owner's settings. Nothing when pear cannot use the file: then the plan is
@@ -18,6 +20,7 @@ public enum Dispatcher {
     runs: [Run],
     copilotRequests: [CopilotRequest] = [],
     prBuilds: [PRBuild] = [],
+    questionSessions: [QuestionSession] = [],
     now: Date,
     canStart: Bool = true,
     settings: PearSettings?,
@@ -28,6 +31,7 @@ public enum Dispatcher {
       runs: runs,
       copilotRequests: copilotRequests,
       prBuilds: prBuilds,
+      questionSessions: questionSessions,
       now: now,
       canStart: canStart,
       settings: settings,
@@ -39,9 +43,14 @@ public enum Dispatcher {
     planner.salvageStoppedRuns()
     // In `pause` and `stop`, pear takes no ticket and starts no worker, and the work on GitHub
     // waits. It only looks after the runs on this Mac.
-    guard let settings, settings.mode == .run else { return planner.actions }
+    guard let settings, settings.mode == .run else {
+      // A session is a run too, so `stop` stops it. In `pause` it goes on, as a worker does.
+      if settings?.mode != .pause { planner.endQuestionSessions() }
+      return planner.actions
+    }
     planner.restartJobsWithoutRunner()
     planner.continueRunningTickets(settings)
+    planner.endSessionsOfClosedTickets()
     planner.startReadyTickets(settings)
     planner.freeDesignedTickets()
     planner.continueEarlyStages()
@@ -55,6 +64,7 @@ private struct Planner {
   var snapshot: Snapshot
   let copilotRequests: [CopilotRequest]
   let prBuilds: [PRBuild]
+  let questionSessions: [QuestionSession]
   let now: Date
   let canStart: Bool
   /// Nothing when pear cannot use the file of the settings.
@@ -87,6 +97,7 @@ private struct Planner {
     runs: [Run],
     copilotRequests: [CopilotRequest],
     prBuilds: [PRBuild],
+    questionSessions: [QuestionSession],
     now: Date,
     canStart: Bool,
     settings: PearSettings?,
@@ -95,6 +106,7 @@ private struct Planner {
     self.snapshot = snapshot
     self.copilotRequests = copilotRequests
     self.prBuilds = prBuilds
+    self.questionSessions = questionSessions
     self.now = now
     self.canStart = canStart
     self.settings = settings
@@ -273,8 +285,16 @@ private struct Planner {
       if isBusy(ticket, pullRequest) || blocked.contains(ticket.number) { continue }
       // A run that pear could not judge yet can still have done the work.
       if hasUnjudgedRun(ticket, pullRequest) { continue }
+      // A question session counts as a run, but takes no place.
+      if let session = openSession(ticket, pullRequest), !endsSession(session, ticket, pullRequest, settings)
+      {
+        continue
+      }
       if has(Label.needsBrian, ticket, pullRequest) {
-        guard hasAnswer(ticket, pullRequest) else { continue }
+        guard hasAnswer(ticket, pullRequest) else {
+          askInTheApp(ticket, pullRequest)
+          continue
+        }
         removeLabel(Label.needsBrian, ticket, pullRequest)
         // The answered ticket keeps its place, and its work goes on in this tick, unless another
         // ticket of the PR still has an unanswered question. When a removal fails, the tick skips
@@ -676,6 +696,94 @@ private struct Planner {
     for build in builds where !versions.contains(build.version) { versions.append(build.version) }
     guard !versions.isEmpty else { return "" }
     return versions.count == 1 ? "build \(versions[0])" : "builds \(versions.joined(separator: " and "))"
+  }
+
+  // MARK: Question sessions
+
+  /// Opens a session in the Claude app for the question of the newest run of the ticket, once.
+  /// Only a worker that asked has a question for the session: the implementer or the shepherd,
+  /// whose worktree the session goes on in. When no session opened, or nobody knows if one did,
+  /// Brian gets the question on GitHub, once.
+  mutating func askInTheApp(_ ticket: Ticket, _ pullRequest: PullRequest?) {
+    let numbers = sharing(ticket, pullRequest).map(\.number)
+    let asked = runs.filter {
+      $0.request.role.worksOnTickets
+        && (numbers.contains($0.request.ticket)
+          || (pullRequest != nil && $0.request.pullRequest == pullRequest?.number))
+    }
+    guard let asking = asked.max(by: { $0.startedAt < $1.startedAt }), asking.state == .judged(.askedBrian),
+      asking.request.role.makesWork
+    else { return }
+    if let session = questionSessions.last(where: { $0.run == asking.id }) {
+      if session.needsMention { actions.append(.mentionBrian(run: asking.id, ticket: session.ticket)) }
+      return
+    }
+    guard canStart, let asker = tickets.first(where: { $0.number == asking.request.ticket }) else { return }
+    actions.append(
+      .openQuestionSession(
+        QuestionSessionRequest(run: asking.id, request: asking.request, title: asker.title)
+      )
+    )
+  }
+
+  /// The session of the ticket or of another ticket of the PR that pear has not seen end.
+  func openSession(_ ticket: Ticket, _ pullRequest: PullRequest?) -> QuestionSession? {
+    let numbers = sharing(ticket, pullRequest).map(\.number)
+    return questionSessions.last { $0.isOpen && numbers.contains($0.ticket) }
+  }
+
+  /// Ends the session when nobody needs it. While Brian has not answered, the session waits for
+  /// him. After his answer in the app, it goes on with the work, in the worktree of the ticket.
+  /// - Returns: True when the session is over after this plan, so that the work goes on.
+  mutating func endsSession(
+    _ session: QuestionSession,
+    _ ticket: Ticket,
+    _ pullRequest: PullRequest?,
+    _ settings: PearSettings
+  ) -> Bool {
+    // Nobody knows if it still works in the worktree.
+    guard let isLive = session.isLive else { return false }
+    guard isLive else { return end(session, .ended) }
+    if has(Label.needsBrian, ticket, pullRequest) {
+      guard hasAnswer(ticket, pullRequest) else { return false }
+      return end(session, .answeredOnGitHub)
+    }
+    guard let answeredAt = session.answeredAt else {
+      actions.append(.noteQuestionAnswered(run: session.run, ticket: session.ticket))
+      return false
+    }
+    // A session waits for more after its work, so pear ends it as it would judge its run.
+    if let pullRequest, let asking = runs.first(where: { $0.id == session.run }),
+      didItsJob(asking, pullRequest)
+    {
+      return end(session, .didItsJob)
+    }
+    guard now.timeIntervalSince(answeredAt) >= settings.runLimit else { return false }
+    return end(session, .ranTooLong)
+  }
+
+  /// Each session that still runs stops, in mode `stop`.
+  mutating func endQuestionSessions() {
+    for session in questionSessions where session.isOpen {
+      guard let isLive = session.isLive else { continue }
+      _ = end(session, isLive ? .stopMode : .ended)
+    }
+  }
+
+  /// The ticket of a session can close while the session runs, and then no other step sees it.
+  mutating func endSessionsOfClosedTickets() {
+    guard showsEveryItem else { return }
+    let open = Set(snapshot.tickets.map(\.number))
+    for session in questionSessions where session.isOpen && !open.contains(session.ticket) {
+      guard let isLive = session.isLive else { continue }
+      _ = end(session, isLive ? .ticketClosed : .ended)
+    }
+  }
+
+  /// - Returns: True, for `endsSession`.
+  mutating func end(_ session: QuestionSession, _ reason: QuestionSession.End) -> Bool {
+    actions.append(.endQuestionSession(run: session.run, ticket: session.ticket, reason))
+    return true
   }
 
   // MARK: Ideas, specs, plans and epics
