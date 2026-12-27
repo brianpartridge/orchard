@@ -315,9 +315,30 @@ function renderQueue(queue) {
   ];
 }
 
+// The last Release build on TestFlight with its tickets, and the builds of this month.
 function renderShipping(shipping) {
-  const known = shipping && typeof shipping === "object" && Object.keys(shipping).length > 0;
-  return [el("p", { class: "muted" }, known ? "pear recorded builds that this page cannot show yet." : "No build recorded yet.")];
+  const parts = shipping && typeof shipping === "object" ? shipping : {};
+  const build = parts.lastBuild && typeof parts.lastBuild === "object" ? parts.lastBuild : null;
+  const months = Array.isArray(parts.thisMonth) ? parts.thisMonth : [];
+  const commit = build && typeof build.commit === "string" ? build.commit.slice(0, 7) : "?";
+  return [
+    el("p", { class: "muted" }, parts.checkedAt ? "pear asked " + age(parts.checkedAt) + "." : "pear did not ask about builds yet."),
+    el("h3", {}, "Last build"),
+    build
+      ? [
+          el("div", {}, el("strong", {}, "Build " + build.number), " of commit ", commit,
+            build.startedAt ? ", started " + time(build.startedAt) : null),
+          list("shipped", build.tickets, "pear marked no ticket in this build.", (ticket) => [
+            el("div", {}, link(ticket.url, "#" + ticket.number + " " + ticket.title)),
+          ]),
+        ]
+      : el("p", { class: "muted" }, "No build recorded yet."),
+    el("h3", {}, "This month"),
+    months.length === 0
+      ? el("p", { class: "muted" }, "pear did not count the builds yet.")
+      : el("div", { class: "chips" }, ...months.map((month) =>
+          chip(month.workflow + ": " + month.builds + (month.isAtLeast ? "+" : "")))),
+  ];
 }
 
 // The runs and the restarts of CI jobs in one list, newest first. A row with no time goes last.

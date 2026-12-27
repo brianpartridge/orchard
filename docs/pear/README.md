@@ -43,7 +43,7 @@ Everything lives under `~/Development`, in Brian's own macOS account:
 | `~/Development/pear/quarantine/` | Everything `Scripts/pear-trash` and salvage moved aside |
 | `~/Development/pear/www/` | The status page, `status.json` and run log tails |
 | `~/Development/pear/settings.json` | The owner's settings of pear. See *Settings*. |
-| `~/Development/pear/state/` | Run records, run history, the requests to Copilot, the restarts of CI jobs, the PR Builds, pear-robot's `gh` and git config, and the mirror |
+| `~/Development/pear/state/` | Run records, run history, the requests to Copilot, the restarts of CI jobs, the PR Builds, the shipped builds, pear-robot's `gh` and git config, and the mirror |
 
 ## Commands
 
@@ -189,7 +189,7 @@ Last in each tick, `StatusReport` writes the files that the status page reads. A
 
 - **`state/history/<date>.jsonl`** gets one line for each run that `pear` judged, in the file of the day when it ended, in the time zone of the Mac. A run whose supervisor died has no end time, so it goes into the file of the day of the tick. `pear` only adds lines. It never changes or removes one, and it adds no run that a file already has. If a crash left half a line, the half line stays, and the next line starts on a line of its own. The first tick with this code adds every judged run that is already in `state/runs`.
 - **`www/runs/<run>.txt`** has the last 200 lines of each running log, and of a run that ended in this tick. They are the same parts as in a comment: what the worker said, the names of its tools and the result, read from the last 1 MB of the log. A note at the end says when the log on the Mac has more lines. `pear` never removes these files.
-- **`www/status.json`** is the type `StatusFile` in `PearCore`, with `schemaVersion` 1. The page and the later Pear applet decode it. Its parts are `settings` (every value of *Settings* in `values`, or the reason that pear cannot use the file in `problem`), `now` (the time of the tick and each running worker, with its model and last line), `waitingOnBrian` (each ticket and PR with `needs:brian`, with the `reason` `question`, and each PR that waits for the owner's approval, with the `reason` `approval`), `pullRequests` (the stage of each open PR of `pear-robot`, its review rounds, CI and auto-merge), `queue` (ready tickets in the order in which `pear` takes them, tickets in Ready with open blockers, and stuck tickets with the first paragraph of pear-robot's newest comment), `shipping` (empty until issue #24), `history` (the runs of the last seven days, newest first) and `ciRestarts` (the CI jobs that `pear` started again on the same days, newest first, from `state/ci-restarts.jsonl`). A field with no value is left out. `OrchardKit/Tests/PearCoreTests/Fixtures/status.json` has an example of each part.
+- **`www/status.json`** is the type `StatusFile` in `PearCore`, with `schemaVersion` 1. The page and the later Pear applet decode it. Its parts are `settings` (every value of *Settings* in `values`, or the reason that pear cannot use the file in `problem`), `now` (the time of the tick and each running worker, with its model and last line), `waitingOnBrian` (each ticket and PR with `needs:brian`, with the `reason` `question`, and each PR that waits for the owner's approval, with the `reason` `approval`), `pullRequests` (the stage of each open PR of `pear-robot`, its review rounds, CI and auto-merge), `queue` (ready tickets in the order in which `pear` takes them, tickets in Ready with open blockers, and stuck tickets with the first paragraph of pear-robot's newest comment), `shipping` (when pear last asked in `checkedAt`, the newest Release build on TestFlight with the tickets that pear marked as shipped in `lastBuild`, and the runs of Release, Release Mac and PR Build that started this month in `thisMonth`; see *Shipped builds*), `history` (the runs of the last seven days, newest first) and `ciRestarts` (the CI jobs that `pear` started again on the same days, newest first, from `state/ci-restarts.jsonl`). A field with no value is left out. `OrchardKit/Tests/PearCoreTests/Fixtures/status.json` has an example of each part.
 
 The tail and the status file go to a temporary name first, then replace the old file, so the page never reads half a file. Each text in them, also the titles from GitHub, has `~` for the home folder, `[email]` for an email address and `[token]` for a GitHub token. The model is the one that `claude` names when it starts, so a run that fell back from Fable shows Opus.
 
@@ -517,6 +517,25 @@ asc xcode-cloud build-runs builds --run-id <run> --paginate --output json
 ```
 
 A commit that a run built counts as built, so it gets no second build. If `asc` cannot say which commit a run built, the tick prints `Failed:` and waits: the PR gets no comment on that run and no new build until the next tick reads the commit. If that never works (for example, the run was deleted in Xcode Cloud), start the build in App Store Connect; the hold ends when the PR closes. When TestFlight is done with every build of the run, `pear` comments once on the PR: "TestFlight processed build 42 of commit …" with the commit that the run built, or that TestFlight could not process it. When that commit is not the one `pear` asked for, the comment says so; the commit that `pear` asked for is not tried again, so push again or start it by hand. When `pear` could not read the commit, the comment names the run instead. The comment line in `state/pr-builds.jsonl` keeps the built commit. This also happens after a new push or after the label is gone. A build run that fails before TestFlight gets a build has no comment, and the tick asks for its builds until the PR closes. A dry run prints the start and the comment as `Plan:` and sends nothing.
+
+### Shipped builds
+
+In mode `run`, each tick records what reached TestFlight, before it writes the status file. It asks at most once every 15 minutes (`PearConfig.shippingInterval`), and writes the time of the check into `state/shipping.json` first, so a check that fails also waits.
+
+1. One GraphQL query reads, with the Project's own filter, the closed tickets whose Status is not Shipped, and the open epics with their sub-issues. Only issues of the repo by a trusted author count. For each ticket it reads the PR that closed it and that PR's merge commit.
+2. Only when one of those tickets has a merge commit does pear ask Xcode Cloud. It finds the workflows Release and Release Mac by name and PR Build by its id, and reads one page of the newest runs of each:
+
+   ```
+   asc xcode-cloud workflows list --app net.brianpartridge.orchard --paginate --output json
+   asc xcode-cloud build-runs list --workflow-id <id> --sort -number --limit 200 --output json
+   asc xcode-cloud build-runs builds --run-id <run> --paginate --output json
+   ```
+
+3. The last build is the newest finished Release run, of the last three, that has a build TestFlight processed. GitHub's compare API says whether each merge commit is in the history of the commit that the run built.
+4. Each ticket in the build gets one comment, "Shipped in build N.", then the Status Shipped. A ticket that already has pear-robot's comment gets only the Status, so a failed Status costs no second comment. If the comment fails, the Status waits, and the ticket comes back in the next check.
+5. An open epic closes as completed when each sub-issue is closed and shipped, or closed as not planned or a duplicate. pear closes no epic when GitHub cut off a list, because a cut-off list can hide an unshipped ticket.
+
+`state/shipping.json` keeps the last build with its tickets and the start times of the runs of each workflow. The status file counts the runs that started in this month, in the Mac's time zone; `isAtLeast` says that every run on the page is from this month and Xcode Cloud has older ones. A failed Release build still gets the P0 issue from the watchdog; this check does not look at failures.
 
 ## The sandbox
 

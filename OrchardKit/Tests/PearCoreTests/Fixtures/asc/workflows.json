@@ -1,0 +1,42 @@
+{
+  "data": [
+    {
+      "type": "ciWorkflows",
+      "id": "a1c0ffee-0000-4000-8000-000000000001",
+      "attributes": {
+        "name": "Release",
+        "description": "Each change of main to TestFlight",
+        "isEnabled": true,
+        "isLockedForEditing": false,
+        "clean": false,
+        "containerFilePath": "Orchard.xcworkspace",
+        "lastModifiedDate": "2026-12-20T18:00:00.000+0000"
+      }
+    },
+    {
+      "type": "ciWorkflows",
+      "id": "a1c0ffee-0000-4000-8000-000000000002",
+      "attributes": {
+        "name": "Release Mac",
+        "isEnabled": true
+      }
+    },
+    {
+      "type": "ciWorkflows",
+      "id": "b3f28684-6932-46dc-ad16-8551f3962cdb",
+      "attributes": {
+        "name": "PR Build",
+        "isEnabled": true
+      }
+    }
+  ],
+  "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/ciProducts/0000/workflows"
+  },
+  "meta": {
+    "paging": {
+      "total": 3,
+      "limit": 50
+    }
+  }
+}
