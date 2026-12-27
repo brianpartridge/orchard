@@ -149,11 +149,16 @@ import os
           waitForMidnight(),
           .run { [timeZoneChanges] send in
             // The wait for midnight starts again at each midnight and each
-            // change, outside this effect, so it ends here with Today.
+            // change, outside this effect, so it ends here with Today. This
+            // runs after the old task wakes from its cancellation, so it
+            // assumes that Today does not disappear and appear again in one
+            // update. As the root of a navigation stack, it does not.
             defer { Task.cancel(id: CancelID.midnight) }
             for await _ in timeZoneChanges.changes() {
               await send(.timeZoneChanged)
             }
+            // A stream that finishes, such as the client's default, must not
+            // end the wait for midnight while Today is on screen.
             try await Task.never()
           }
         )

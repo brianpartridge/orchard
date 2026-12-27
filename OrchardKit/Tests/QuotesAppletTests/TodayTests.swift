@@ -340,6 +340,9 @@ struct TodayTests {
       $0.page?.day = self.day("2026-12-13")
       $0.page?.entry = TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
     }
+
+    // London's midnight passes, and the wait for it is gone.
+    await clock.advance(by: .seconds(9 * 3_600))
     await task.cancel()
   }
 
