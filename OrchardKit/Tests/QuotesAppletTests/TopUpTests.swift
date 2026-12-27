@@ -185,7 +185,18 @@ struct TopUpTests {
       DeliverySettings(isOn: true, time: #require(DeliveryTime(hour: 7, minute: 30))),
       forKey: DeliverySettings.key
     )
-    await store.send(.deliverySettingsChanged).finish()
+    await store.send(.settings(.delegate(.deliverySettingsChanged)))
+    // Today reloads too. The window keeps its days, so today's new row gets the next id.
+    await store.receive(\.today.deliverySettingsChanged)
+    await store.receive(\.today.loaded) {
+      $0.today.page = TodayFeature.Page(
+        day: try #require(QuoteDay("2026-12-11")),
+        isToday: true,
+        isMorningQuoteOn: true,
+        entry: TodayFeature.Entry(deliveryID: UUID(14), quote: self.persuasion, isFavorite: false)
+      )
+    }
+    await store.finish()
 
     #expect(center.pending.count == 14)
     #expect(center.pending.map(\.dateComponents?.hour) == Array(repeating: 7, count: 14))
@@ -235,7 +246,17 @@ struct TopUpTests {
     let store = makeStore()
     await store.send(.view(.task)).finish()
     await store.send(.view(.scenePhaseChanged(.active))).finish()
-    await store.send(.deliverySettingsChanged).finish()
+    await store.send(.settings(.delegate(.deliverySettingsChanged)))
+    await store.receive(\.today.deliverySettingsChanged)
+    await store.receive(\.today.loaded) {
+      $0.today.page = TodayFeature.Page(
+        day: try #require(QuoteDay("2026-12-11")),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(14), quote: self.persuasion, isFavorite: false)
+      )
+    }
+    await store.finish()
     try await refresh()
 
     #expect(center.pending.isEmpty)

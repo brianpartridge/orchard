@@ -55,6 +55,8 @@ import os
     /// The clock passed midnight while Today was on screen.
     case dayEnded
     case delegate(Delegate)
+    /// Settings saved `settings.v1`, so the note about the morning quote may change.
+    case deliverySettingsChanged
     /// The favourite of `deliveryID` was not saved, so it goes back to `isFavorite`.
     case favoriteNotSaved(deliveryID: Delivery.ID, isFavorite: Bool)
     /// The root changed `linkedDay`, for a link.
@@ -105,7 +107,7 @@ import os
       case .dayEnded, .timeZoneChanged:
         return .merge(load(state.linkedDay), waitForMidnight())
 
-      case .linkedDayChanged:
+      case .linkedDayChanged, .deliverySettingsChanged:
         return load(state.linkedDay)
 
       case .delegate:

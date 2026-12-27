@@ -25,6 +25,9 @@
     "History" : {
       "comment" : "Quotes: the toolbar button on Today and the title of the list of past quotes."
     },
+    "Morning quote" : {
+      "comment" : "Quotes: the switch in Settings that turns the morning notification on or off."
+    },
     "Morning quote is off" : {
       "comment" : "Quotes: the note on Today when the morning notification is off."
     },
@@ -36,6 +39,15 @@
     },
     "No quotes yet" : {
       "comment" : "Quotes: the title on History when no day has a quote."
+    },
+    "Notifications are off for Orchard, so the morning quote cannot arrive. You can allow them in iOS Settings." : {
+      "comment" : "Quotes: the note in Settings when the user said no to notifications."
+    },
+    "Open iOS Settings" : {
+      "comment" : "Quotes: the button in Settings that opens Orchard's notification settings in iOS."
+    },
+    "Orchard asks for permission to send notifications, so that a quote can arrive each morning." : {
+      "comment" : "Quotes: the one sentence under the morning quote switch that says why Orchard asks for permission."
     },
     "Quote of the day" : {
       "comment" : "Quotes: the title of the morning notification."
@@ -57,6 +69,9 @@
     },
     "Tap Favourite on a quote to keep it here." : {
       "comment" : "Quotes: the message on History when the favourites filter is on and no day is a favourite. Favourite is the button on Today."
+    },
+    "Time" : {
+      "comment" : "Quotes: the label of the time of the morning notification in Settings."
     },
     "Today" : {
       "comment" : "Quotes: the title of the quote of the day."
