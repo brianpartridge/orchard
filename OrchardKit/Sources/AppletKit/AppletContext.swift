@@ -6,7 +6,7 @@ import DependenciesMacros
 public struct AppletContext: Sendable {
   /// The id of the applet whose scope this is.
   public var id: @Sendable () -> AppletID = { "unimplemented" }
-  /// Shows "Link not recognised", for a link whose route parsed but whose
+  /// Shows "Link not recognized", for a link whose route parsed but whose
   /// item the applet cannot find.
   public var reportUnrecognizedLink: @Sendable () -> Void
   /// Asks the user for permission to show notifications. Call it only when the

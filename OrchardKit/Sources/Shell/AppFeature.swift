@@ -16,7 +16,7 @@ import os
     /// screen. Each request carries its number, and the host skips one that
     /// is older than a request it already ran.
     var presentationChanges = 0
-    /// Whether the "Link not recognised" banner shows.
+    /// Whether the "Link not recognized" banner shows.
     var isShowingUnrecognizedLink = false
   }
 

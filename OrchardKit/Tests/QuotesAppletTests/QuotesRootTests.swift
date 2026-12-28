@@ -91,7 +91,7 @@ struct QuotesRootTests {
   }
 
   @Test
-  func theSessionDoesNotRecogniseAnUnknownLink() {
+  func theSessionDoesNotRecognizeAnUnknownLink() {
     let session = QuotesApplet.makeSession()
 
     #expect(!session.open(URLRequestData(path: "nope")))

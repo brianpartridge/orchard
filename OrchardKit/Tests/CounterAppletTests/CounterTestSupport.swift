@@ -47,7 +47,7 @@ extension CounterScreenTests {
   ///   - databaseStatus: Whether Counter's database opened. By default, `.open`.
   ///   - database: The database of the store. By default, ``database``.
   ///   - edit: The sheet that is open at the start.
-  ///   - reportUnrecognizedLink: Runs each time the shell would show "Link not recognised".
+  ///   - reportUnrecognizedLink: Runs each time the shell would show "Link not recognized".
   @MainActor
   func makeStore(
     databaseStatus: CounterDatabaseStatus = .open,

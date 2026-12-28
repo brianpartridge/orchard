@@ -19,7 +19,7 @@ description: Designing, implementing and testing orchard:// deep links for an ap
 1. Each applet has a `Route` enum in `Routes.swift` and a parser-printer built with swift-url-routing, so the same definition parses incoming URLs and prints URLs for notifications and sharing.
 2. The shell parses the host into an `AppletID` and gives the rest to the applet's router.
 3. The router turns a `Route` into an action on the applet's root store. Navigation happens in reducers, never in views.
-4. An unrecognised link or an unknown id opens the applet's root (or the launcher) and shows the "Link not recognised" banner. Never crash, never guess.
+4. An unrecognized link or an unknown id opens the applet's root (or the launcher) and shows the "Link not recognized" banner. Never crash, never guess.
 5. Notifications store their link in `userInfo["orchard.link"]`, printed from a `Route`.
 
 ## Links never destroy data
@@ -29,6 +29,6 @@ A link may open, navigate, create, or apply a small, reversible change such as i
 ## Tests
 
 - Round-trip every route: `parse(print(route)) == route`, with fixed UUIDs and dates.
-- Malformed input: an unknown path, a bad UUID and a missing value each map to "not recognised".
+- Malformed input: an unknown path, a bad UUID and a missing value each map to "not recognized".
 - A `TestStore` test per route proves the right screen opens or the right action runs.
 - List every route in the applet's `README.md`.

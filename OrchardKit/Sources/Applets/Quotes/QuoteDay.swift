@@ -160,7 +160,7 @@ extension QuoteDay: Codable {
 
 extension QuoteDay {
   /// Converts a path component such as `2026-12-11` to a day and back. A day
-  /// that does not exist, or any other form, is not recognised.
+  /// that does not exist, or any other form, is not recognized.
   struct LinkConversion: Conversion {
     struct NotADay: Error {}
 

@@ -71,7 +71,7 @@ struct QuotesRouteTests {
   }
 
   @Test(arguments: ["nope", "nope/extra", "root", "history/extra", "settings/extra"])
-  func anUnknownPathIsNotRecognised(path: String) {
+  func anUnknownPathIsNotRecognized(path: String) {
     #expect(throws: (any Error).self) {
       try QuotesRoute.router.parse(URLRequestData(path: path))
     }

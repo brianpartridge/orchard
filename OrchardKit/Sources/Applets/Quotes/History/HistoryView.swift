@@ -35,7 +35,7 @@ struct HistoryView: View {
     Picker(selection: $store.isFavoritesOnly.sending(\.view.favoritesOnlyChanged)) {
       Text("All", bundle: .module, comment: "Quotes: the History filter that shows every past day.")
         .tag(false)
-      Text("Favourites", bundle: .module, comment: "Quotes: the History filter that shows only favourites.")
+      Text("Favorites", bundle: .module, comment: "Quotes: the History filter that shows only favorites.")
         .tag(true)
     } label: {
       Text("Show", bundle: .module, comment: "Quotes: the label of the filter of the History list.")
@@ -63,16 +63,16 @@ struct HistoryView: View {
     case .noFavorites:
       EmptyState(
         Text(
-          "No favourites yet",
+          "No favorites yet",
           bundle: .module,
-          comment: "Quotes: the title on History when the favourites filter is on and no day is a favourite."
+          comment: "Quotes: the title on History when the favorites filter is on and no day is a favorite."
         ),
         systemImage: "heart",
         message: Text(
-          "Tap Favourite on a quote to keep it here.",
+          "Tap Favorite on a quote to keep it here.",
           bundle: .module,
           comment:
-            "Quotes: the message on History when the favourites filter is on and no day is a favourite. Favourite is the button on Today."
+            "Quotes: the message on History when the favorites filter is on and no day is a favorite. Favorite is the button on Today."
         )
       )
     case nil:
@@ -110,10 +110,10 @@ struct HistoryView: View {
             .foregroundStyle(.tint)
             .accessibilityLabel(
               Text(
-                "Favourite",
+                "Favorite",
                 bundle: .module,
                 comment:
-                  "Quotes: the button on Today that keeps a quote as a favourite, and what VoiceOver says for the heart on a favourite day in History."
+                  "Quotes: the button on Today that keeps a quote as a favorite, and what VoiceOver says for the heart on a favorite day in History."
               )
             )
         }

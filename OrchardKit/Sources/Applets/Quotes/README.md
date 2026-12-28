@@ -12,7 +12,7 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 
 `Today/TodayFeature.swift` and `TodayView.swift`. It shows the quote of today, or of a past day that a link opened:
 
-- The quote, its author and its work, with Favourite and Share. Share sends the quote in quotation marks, a dash and the author. Favourite saves `isFavorite` on the day's row at once. If the save fails, the heart goes back.
+- The quote, its author and its work, with Favorite and Share. Share sends the quote in quotation marks, a dash and the author. Favorite saves `isFavorite` on the day's row at once. If the save fails, the heart goes back.
 - A past day has its date as the title. Today has the title "Today".
 - When the morning quote is off, a note under the quote says so, with a link to Settings. The quote shows either way.
 - When today has no row yet, such as when the morning quote is off, Today makes it, with the day's quote and its delivery time. A past day never gets a row here, because a link opens only a day that has one.
@@ -23,9 +23,9 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 
 `History/HistoryFeature.swift` and `HistoryView.swift`. It lists the quotes of past days, newest first:
 
-- Each row has the date, the first two lines of the quote, the author, and a heart when the day is a favourite.
-- The list reads `Delivery.history(through:)` with today in the time zone of the device, so the rows of future days, which the window of notifications already made, never show. A segmented control at the top picks All or Favourites. Favourites adds `isFavorite` to the same query.
-- Each filter has its own empty state: "No quotes yet" with All, and "No favourites yet" with Favourites.
+- Each row has the date, the first two lines of the quote, the author, and a heart when the day is a favorite.
+- The list reads `Delivery.history(through:)` with today in the time zone of the device, so the rows of future days, which the window of notifications already made, never show. A segmented control at the top picks All or Favorites. Favorites adds `isFavorite` to the same query.
+- Each filter has its own empty state: "No quotes yet" with All, and "No favorites yet" with Favorites.
 - A tap on a row goes back to Today on that day, as a day link does, but with no look-up and no write: the list has only delivered days. A tap on today follows today.
 - History loads when it appears, when the filter changes, at each midnight, when the time zone changes, and when Orchard comes back to the foreground. The wait for midnight works as on Today, with `QuoteDay.nextStart(after:in:)`. If a load fails, the list on screen stays, and the filter goes back to the one of that list. If the first load fails, History shows the empty state of its filter, as Today shows "No quote for this day".
 - The filter is kept in `RootFeature.State.history` while History is closed, until Quotes closes.
@@ -60,7 +60,7 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 | `orchard://quotes/history` | `QuotesRoute.history` | History, over Today |
 | `orchard://quotes/settings` | `QuotesRoute.settings` | Settings, over Today |
 
-Any other path is not recognised, so the shell shows the "Link not recognised" banner. So is a day that does not exist, such as `day/2026-02-30`, or a day in another form, such as `day/2026-2-3`.
+Any other path is not recognized, so the shell shows the "Link not recognized" banner. So is a day that does not exist, such as `day/2026-02-30`, or a day in another form, such as `day/2026-2-3`.
 
 `QuoteDay` is a day of the Gregorian calendar, in the user's time zone. Its text form, such as `2026-12-11`, is the same in links and in the `date` column.
 
@@ -99,7 +99,7 @@ The code is in `Scheduling/`.
 
 - **Settings.** `DeliverySettings` is `settings.v1` in Quotes' key-value suite: `isOn` (default off) and `time`, an hour and a minute (default 08:00). A stored time outside the day does not decode, so the store keeps it aside and Quotes uses the default.
 - **The window.** `DeliveryPlanner.window(at:time:calendar:timeZone:)` is pure. It gives the next 14 deliveries: from today when today's time is still ahead, otherwise from tomorrow. Each has its day, the moment it is due (`scheduledAt`), and the trigger's date components: year, month, day, hour and minute, with no time zone, so the trigger follows the device. The local time stays the same across a daylight-saving change. A time that the change skips moves forward by the gap, such as 02:30 to 03:30. A time that happens twice fires the first time.
-- **The scheduler.** `DeliveryScheduler.fillWindow()` brings the pending notifications in line with the settings, and is safe to run any number of times. Off cancels every pending `daily.` notification of Quotes, and nothing else. On cancels the days that left the window first, so the budget of 14 is never passed. Then, for each day, it saves the day's `deliveries` row, and then schedules its notification. A pending notification that is already right is left as it is. It schedules nothing when the database is not open, or for a day with no quote. A row whose day leaves the window stays. When a later time or a move west brings back a day whose notification the system still shows as delivered, that day keeps its row and gets no second notification. If the user cleared the delivered notification, the day can get a second one. A day whose notification was only cancelled, by Off or by an earlier time, is scheduled again.
+- **The scheduler.** `DeliveryScheduler.fillWindow()` brings the pending notifications in line with the settings, and is safe to run any number of times. Off cancels every pending `daily.` notification of Quotes, and nothing else. On cancels the days that left the window first, so the budget of 14 is never passed. Then, for each day, it saves the day's `deliveries` row, and then schedules its notification. A pending notification that is already right is left as it is. It schedules nothing when the database is not open, or for a day with no quote. A row whose day leaves the window stays. When a later time or a move west brings back a day whose notification the system still shows as delivered, that day keeps its row and gets no second notification. If the user cleared the delivered notification, the day can get a second one. A day whose notification was only canceled, by Off or by an earlier time, is scheduled again.
 - **Each notification** has the id `daily.<date>`, which the client turns into `quotes.daily.2026-12-11`. Its title is "Quote of the day", its text is the quote and its author, and its link is `orchard://quotes/day/<date>`, printed from `QuotesRoute`, so a tap opens its day.
 
 ### When the window fills
@@ -114,7 +114,7 @@ Notifications keep the text they had when they were scheduled, so Quotes tops up
 | The delivery settings change | Settings sends `.delegate(.deliverySettingsChanged)` after it saves `settings.v1`. A new time waits until the picker stays still for half a second. |
 | The background refresh | `QuotesApplet.refresh(task: "refresh")`. The shell runs it in Quotes' scope with no session, so it works while Orchard is not open. It changes only Quotes' notifications, rows and shuffle. |
 
-In the root, a new top-up cancels the one before. `DeliveryScheduler.fillWindow()` also runs one call at a time in the process, through `TopUpTurn`, so a top-up of the screen and the background refresh at once give one window. A call that was cancelled while it waited does nothing. When a top-up fails, Quotes logs it, and the next moment tries again.
+In the root, a new top-up cancels the one before. `DeliveryScheduler.fillWindow()` also runs one call at a time in the process, through `TopUpTurn`, so a top-up of the screen and the background refresh at once give one window. A call that was canceled while it waited does nothing. When a top-up fails, Quotes logs it, and the next moment tries again.
 
 ## Data kept
 
@@ -135,11 +135,11 @@ The `deliveries` table has one row for each date, and follows CloudKit's rules (
 | `openedAt` | `TEXT` | `NULL` until the user first opens the quote |
 | `isFavorite` | `INTEGER` | Default 0 |
 
-CloudKit allows no `UNIQUE` constraint, so `Delivery.save(date:scheduledAt:in:quoteID:)` keeps one row for each date. In one transaction, it looks up the date. A date with a row keeps its quote, its favourite and its opened time, and gets the new `scheduledAt`. Only a new date asks for a quote.
+CloudKit allows no `UNIQUE` constraint, so `Delivery.save(date:scheduledAt:in:quoteID:)` keeps one row for each date. In one transaction, it looks up the date. A date with a row keeps its quote, its favorite and its opened time, and gets the new `scheduledAt`. Only a new date asks for a quote.
 
 `Delivery.history(through:)` is the list of History: every date up to today, newest first. The rows of future days exist, because the notifications are scheduled ahead, and it leaves them out.
 
-There is no `deletedAt`, `createdAt` or `updatedAt`. The user never adds or deletes a delivery. The applet makes one for each date, and the user only changes its favourite.
+There is no `deletedAt`, `createdAt` or `updatedAt`. The user never adds or deletes a delivery. The applet makes one for each date, and the user only changes its favorite.
 
 ### When the database opens
 

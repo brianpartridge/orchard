@@ -44,7 +44,7 @@ extension Delivery {
     try Delivery.where { $0.date.eq(date) }.fetchOne(db)
   }
 
-  /// Makes `id` a favourite, or not.
+  /// Makes `id` a favorite, or not.
   static func setFavorite(_ isFavorite: Bool, id: Delivery.ID, in db: Database) throws {
     try Delivery.find(id).update { $0.isFavorite = isFavorite }.execute(db)
   }
@@ -53,7 +53,7 @@ extension Delivery {
   /// write transaction, so the look-up and the write cannot interleave with
   /// another save.
   ///
-  /// A date that has a row keeps its id, its quote, its favourite and its
+  /// A date that has a row keeps its id, its quote, its favorite and its
   /// opened time. Only `scheduledAt` changes. `quoteID` is called only for a
   /// new date.
   static func save(

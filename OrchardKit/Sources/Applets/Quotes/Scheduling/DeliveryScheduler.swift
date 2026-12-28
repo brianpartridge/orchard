@@ -33,7 +33,7 @@ enum DeliveryScheduler {
   /// notification needs its row first, or for a day that has no quote.
   ///
   /// Calls run one at a time in this process, so two at once give one
-  /// window. A call that is cancelled while it waits for its turn does nothing.
+  /// window. A call that is canceled while it waits for its turn does nothing.
   static func fillWindow() async throws {
     try await turn.run { try await fill() }
   }
