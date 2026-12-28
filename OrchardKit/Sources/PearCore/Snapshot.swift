@@ -102,7 +102,7 @@ extension Snapshot {
       "PR #\($0.number) waits for you: the author of an open thread is not trusted"
     }
     lines += cancelledJobs
-    lines += pullRequests.filter { $0.waitsForApproval(of: config.gateLogin) }.map {
+    lines += pullRequests.filter { $0.waitsForApproval(config: config) }.map {
       "PR #\($0.number) waits for your approval"
     }
     lines += truncated.map { "Not complete: GitHub has more \($0) than pear reads" }

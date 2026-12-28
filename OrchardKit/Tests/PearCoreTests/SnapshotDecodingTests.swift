@@ -519,6 +519,36 @@ import Testing
     #expect(!snapshotQuery.contains(" latestReviews(first:"))
   }
 
+  @Test func readsTheChangedFilesOfEachOpenPR() {
+    #expect(snapshotQuery.contains("files(first: 30) { pageInfo { hasNextPage } nodes { path changeType } }"))
+  }
+
+  /// A cut-off list is unknown, and a change that pear does not know has none. A cut-off list is
+  /// not in `truncated`, because only a spec or plan PR needs the files.
+  @Test func decodesTheChangedFilesOfAnOpenPR() throws {
+    let snapshot = try recordedSnapshot()
+
+    #expect(
+      snapshot.pullRequests.first?.changedFiles == [
+        PullRequest.ChangedFile(path: "OrchardKit/Package.swift", change: .modified),
+        PullRequest.ChangedFile(path: "docs/old.md", change: nil),
+      ]
+    )
+    #expect(snapshot.pullRequests.last?.changedFiles == nil)
+    #expect(snapshot.truncated == [])
+  }
+
+  /// GitHub can give no list of files. Then nobody knows them, and the rest of the snapshot counts.
+  @Test func noListOfFilesIsUnknown() throws {
+    let snapshot = try recordedSnapshot(
+      replacing: #""files":{"pageInfo":{"hasNextPage":false},"nodes":[{"path":"OrchardKit/Package.swift""#,
+      with: #""files":null,"other":{"nodes":[{"path":"OrchardKit/Package.swift""#
+    )
+
+    #expect(snapshot.pullRequests.map(\.number) == [62, 64])
+    #expect(snapshot.pullRequests.first?.changedFiles == nil)
+  }
+
   @Test func saysWhenGitHubHasMoreLatestReviews() throws {
     let snapshot = try recordedSnapshot(
       replacing: #""latestReviews":{"pageInfo":{"hasNextPage":false}"#,

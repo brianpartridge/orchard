@@ -50,6 +50,7 @@ public enum Dispatcher {
     }
     planner.restartJobsWithoutRunner()
     planner.continueRunningTickets(settings)
+    planner.passApprovedSpecsAndPlans()
     planner.endSessionsOfClosedTickets()
     planner.startReadyTickets(settings)
     planner.freeDesignedTickets()
@@ -514,6 +515,27 @@ private struct Planner {
     if prReview == .failure { return .critic }
     // pear turns on auto-merge itself, so no role has work: see `canTurnOnAutoMerge`.
     return nil
+  }
+
+  /// Sets `pear/pr-review` to success on the head commit of each spec or plan PR that the owner
+  /// approved, and turns on auto-merge, with no worker. His approval is the review of such a PR, so
+  /// no critic and no Copilot reviews it, and it takes no place. A draft, an open thread,
+  /// `needs:brian`, `pear:stuck` or a cut-off list that the rules read stops it. A PR that closes a
+  /// ticket is never one, so it keeps its review.
+  mutating func passApprovedSpecsAndPlans() {
+    for pullRequest in snapshot.pullRequests where pullRequest.isSpecOrPlan(config) {
+      guard !incomplete.contains(pullRequest.number), !pullRequest.isDraft,
+        pullRequest.isApproved(by: config.gateLogin), pullRequest.openThreadCount == 0,
+        pullRequest.untrustedThreadCount == 0,
+        pullRequest.labels.isDisjoint(with: [Label.needsBrian, Label.stuck])
+      else { continue }
+      var passed = pullRequest
+      if pullRequest.statuses[Status.prReview]?.state != .success {
+        actions.append(.passOwnerApproval(pullRequest: pullRequest.number, sha: pullRequest.headSHA))
+        passed.statuses[Status.prReview] = PullRequest.CommitStatus(state: .success, createdAt: now)
+      }
+      if canTurnOnAutoMerge(passed) { actions.append(turnOnAutoMerge(pullRequest)) }
+    }
   }
 
   /// The PR reviewer passed the head commit, no thread is open, and auto-merge is off. CI can

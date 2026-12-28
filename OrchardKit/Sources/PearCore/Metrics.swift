@@ -122,7 +122,7 @@ extension TrackedTicket {
     let labels = ticket.labels.union(pullRequest?.labels ?? [])
     if labels.contains(Label.needsBrian) || labels.contains(Label.stuck) { return true }
     guard let pullRequest else { return false }
-    return pullRequest.untrustedThreadCount > 0 || pullRequest.waitsForApproval(of: config.gateLogin)
+    return pullRequest.untrustedThreadCount > 0 || pullRequest.waitsForApproval(config: config)
   }
 
   /// A round for each commit with a result of `pear/pr-review`, as `StatusFile` counts them. A

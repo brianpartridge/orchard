@@ -122,6 +122,27 @@ public struct PullRequest: Equatable, Sendable {
   public var reviews: [Review] = []
   /// The newest review of each person that is not a plain comment, from everyone. In no order.
   public var latestReviews: [LatestReview] = []
+  /// Each file that the PR changes, from GitHub. Nothing when GitHub cut off the list, so that
+  /// nobody knows every file.
+  public var changedFiles: [ChangedFile]? = nil
+
+  /// A file that a PR changes.
+  public struct ChangedFile: Equatable, Sendable {
+    /// GitHub's `PatchStatus`.
+    public enum Change: String, Equatable, Sendable {
+      case added = "ADDED"
+      case modified = "MODIFIED"
+      case deleted = "DELETED"
+      case renamed = "RENAMED"
+      case copied = "COPIED"
+      /// Its type changed, such as a file that became a link.
+      case changed = "CHANGED"
+    }
+
+    public var path: String
+    /// Nothing for a change that pear does not know.
+    public var change: Change?
+  }
 
   /// `lint` or `test` did not end yet, or did not report. GitHub refuses a restart until then.
   var ciRuns: Bool {
@@ -134,16 +155,39 @@ public struct PullRequest: Equatable, Sendable {
     latestReviews.contains { $0.author == login && $0.state == .approved && $0.sha == headSHA }
   }
 
-  /// Everything passed and auto-merge is on, so GitHub would merge the PR, unless it needs the
-  /// approval of `owner`, who did not approve the head commit.
+  /// A spec PR or a plan PR, whose review is the owner's approval: a worker opened it from a branch
+  /// of this repo named `pear/spec-` or `pear/plan-`, it closes no issue of this repo, and it only
+  /// adds or changes Markdown files in `docs/specs/` or `docs/plans/`, not in a folder inside them.
+  /// A deleted, renamed or copied file, or a list of files that GitHub cut off, makes it a PR like
+  /// any other, which no review passes.
+  func isSpecOrPlan(_ config: PearConfig) -> Bool {
+    guard isFromWorker(config), MergedDocument.kind(branch: headBranch) != nil, closingIssues.isEmpty,
+      let changedFiles, !changedFiles.isEmpty
+    else { return false }
+    return changedFiles.allSatisfy { file in
+      guard file.change == .added || file.change == .modified else { return false }
+      return ["docs/specs/", "docs/plans/"].contains { folder in
+        let name = file.path.dropFirst(folder.count)
+        return file.path.hasPrefix(folder) && name.hasSuffix(".md") && name.count > ".md".count
+          && !name.contains("/")
+      }
+    }
+  }
+
+  /// GitHub waits for the approval of the owner, who did not approve the head commit.
   ///
-  /// Only a PR that changes a code-owned path needs it, and pear cannot tell which ones do. With
-  /// the ruleset of `main`, GitHub gives no `reviewDecision`. GitHub merges the others at once,
-  /// so they wait here only until then.
-  func waitsForApproval(of owner: String) -> Bool {
-    !isDraft && autoMergeIsOn && CheckState.ci(checks) == .success
-      && statuses[Status.prReview]?.state == .success
-      && openThreadCount == 0 && untrustedThreadCount == 0 && !isApproved(by: owner)
+  /// A spec or plan PR waits for it once it is out of draft, with no open thread and no
+  /// `needs:brian` or `pear:stuck`, because the approval is its review.
+  ///
+  /// Any other PR waits for it when everything passed and auto-merge is on. Only a PR that changes
+  /// a code-owned path needs it, and pear cannot tell which ones do. With the ruleset of `main`,
+  /// GitHub gives no `reviewDecision`. GitHub merges the others at once, so they wait here only
+  /// until then.
+  func waitsForApproval(config: PearConfig) -> Bool {
+    guard !isDraft, openThreadCount == 0, untrustedThreadCount == 0, !isApproved(by: config.gateLogin)
+    else { return false }
+    if isSpecOrPlan(config) { return labels.isDisjoint(with: [Label.needsBrian, Label.stuck]) }
+    return autoMergeIsOn && CheckState.ci(checks) == .success && statuses[Status.prReview]?.state == .success
   }
 
   /// What CI and the PR reviewer said about one commit.

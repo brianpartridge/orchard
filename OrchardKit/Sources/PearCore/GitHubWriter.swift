@@ -121,7 +121,12 @@ struct GitHubWriter {
       ? "Copilot reviewed this commit, and none of its threads is open" : "A thread of Copilot is open"
   }
 
-  /// Sets the gate, for a commit that Copilot or the critic reviewed. Only pear sets it.
+  /// The description of `pear/pr-review` for the head commit of a spec or plan PR that the owner
+  /// approved.
+  static let ownerApprovalDescription = "The owner approved this spec or plan commit"
+
+  /// Sets the gate, for a commit that Copilot or the critic reviewed, or that the owner approved.
+  /// Only pear sets it.
   func setPRReviewStatus(_ state: CheckState, sha: String, description: String) async throws {
     try await gh(
       ["api", "--silent", "-X", "POST", "repos/\(config.owner)/\(config.repo)/statuses/\(sha)"]

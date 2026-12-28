@@ -300,9 +300,9 @@ The shepherd fixes PR review feedback on the same PR, and every push sends it ba
 | --- | --- | --- | --- | --- |
 | 1 | Capture | Brian | An Idea issue exists in `orchard-inbox` | Inbox |
 | 2 | Shape | Shaper (Fable) with Brian | Questions asked as issue comments are answered; a spec PR is open | Shaping |
-| 3 | Spec gate | Brian | Brian approves the spec PR and it merges | Spec review |
+| 3 | Spec gate | Brian | Brian approves the spec PR's head commit; his approval is its review, so `pear` sets `pear/pr-review`, turns on auto-merge, and it merges | Spec review |
 | 4 | Plan | Planner (Fable) | A plan PR lists every ticket with acceptance criteria, test plan, modules, size, risk and blockers | Planning |
-| 5 | Plan gate | Brian | Brian approves the plan PR; on merge the planner files the issues | Plan review |
+| 5 | Plan gate | Brian | Brian approves the plan PR's head commit; his approval is its review, as at the spec gate; on merge the planner files the issues | Plan review |
 | 6 | Design | Designer (Opus + Figma) | New applets and large flows only: frames in Figma, links to them on the epic | Design |
 | 7 | Design gate | Brian | Brian adds `approved:design` (feedback goes in Figma comments) | Design review |
 | 8 | Implement | Implementer (Opus), own worktree | Draft PR open, `make verify` green | In progress |

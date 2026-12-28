@@ -333,6 +333,28 @@ import Testing
     #expect(statusFile([], [asking]).waitingOnBrian.map(\.reason) == [.question])
   }
 
+  /// The approval of the owner is the review of a spec or plan PR, so it waits for him with no
+  /// `pear/pr-review`, no CI and no auto-merge.
+  @Test func aSpecPRWaitsForTheApprovalOfTheOwner() {
+    let approved = specPullRequest {
+      $0.latestReviews = [PullRequest.LatestReview(author: "brianpartridge", state: .approved, sha: "aaa")]
+    }
+
+    #expect(
+      statusFile([], [specPullRequest()]).waitingOnBrian == [
+        StatusFile.WaitingItem(
+          kind: .pullRequest,
+          number: 200,
+          title: "Spec: coffee",
+          url: "https://github.com/brianpartridge/orchard/pull/200",
+          since: nil,
+          reason: .approval
+        )
+      ]
+    )
+    #expect(statusFile([], [approved]).waitingOnBrian == [])
+  }
+
   @Test func queueIsInDispatchOrder() {
     let file = statusFile([
       readyTicket(5) { $0.priority = .p2 },

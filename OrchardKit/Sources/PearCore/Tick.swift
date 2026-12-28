@@ -587,6 +587,12 @@ private struct Executor {
         sha: sha,
         description: GitHubWriter.copilotStatusDescription(state)
       )
+    case .passOwnerApproval(_, let sha):
+      try await github.setPRReviewStatus(
+        .success,
+        sha: sha,
+        description: GitHubWriter.ownerApprovalDescription
+      )
     case .publishVerdict(let verdict, let id, let number, let sha):
       try await publish(verdict, run: id, pullRequest: number, sha: sha)
     case .explainCopilotFallback(let text, let number, let sha):
@@ -975,7 +981,7 @@ private struct Executor {
       numbers = Set([request.ticket, request.pullRequest].compactMap(\.self))
     case .addLabel(_, let number), .removeLabel(_, let number), .comment(_, let number),
       .setStatus(_, let number), .requestCopilotReview(let number, _), .setPRReviewStatus(_, let number, _),
-      .publishVerdict(_, _, let number, _),
+      .passOwnerApproval(let number, _), .publishVerdict(_, _, let number, _),
       .explainCopilotFallback(_, let number, _), .turnOnAutoMerge(let number, _),
       .restartCIJobs(let number, _, _, _), .startPRBuild(let number, _),
       .commentOnPRBuild(_, let number, _, _), .mentionBrian(_, let number),
