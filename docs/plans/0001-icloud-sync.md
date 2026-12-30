@@ -17,7 +17,7 @@ Quotes copies Counter's sync code into its own module, as it copied Counter's da
 
 The planner read the source of SQLiteData 1.13.0 for this plan. Each fact about the engine below comes from that source.
 
-### The contract (T1)
+### The contract (#212)
 
 | Addition | Shape |
 | --- | --- |
@@ -56,18 +56,18 @@ The explicit sync: the root calls `syncChanges()` once when it appears, and repo
 | Not synced yet | The applet never reported a status, for example because it has not opened since the update |
 | The applet's last saved status | Up to date, Waiting for iCloud, iCloud is full, Sync could not start (the data on this device is safe), The data on this device could not open, or Could not sync (Orchard tries again the next time the applet opens) |
 
-### The iCloud account and silent pushes (T3)
+### The iCloud account and silent pushes (#214)
 
 - `Platform` gets `CloudAccountClient`, the dependency `\.cloudAccount`: `isEnabledInThisBuild()`, `status(container:)` and `changes()`. The live value reads `OrchardCloudKit` in `Info.plist`, asks `CKContainer(identifier:).accountStatus()`, and turns `.CKAccountChanged` into an `AsyncStream`. When the build has no CloudKit, or the key is missing, it touches no CloudKit API and the status is Not known. The test value has no CloudKit.
 - The account row shows Available, Signed out (`noAccount`), Restricted, or Not known (`couldNotDetermine`, `temporarilyUnavailable`).
 - `Platform` gets `RemoteNotifications.register()`, inside `#if os(iOS)`, which calls `UIApplication.shared.registerForRemoteNotifications()`. The shell calls it once after launch, when an applet in the registry syncs and the build has CloudKit. It needs no permission, shows nothing, starts no engine and opens no applet.
 
-### How an applet syncs (T5, T10)
+### How an applet syncs (#216, #221)
 
 In `prepareDependencies(_:)`, in this order:
 
-1. Open and migrate the database, as today. Quotes backs up first when a migration is pending (T7).
-2. Write the day's automatic backup (T4, T8).
+1. Open and migrate the database, as today. Quotes backs up first when a migration is pending (#218).
+2. Write the day's automatic backup (#215, #219).
 3. When the database is open and `\.cloudAccount.isEnabledInThisBuild()` is true, create the `SyncEngine` for the synced table only, as a private table, because sharing is a non-goal. Pass the container from the manifest, the applet's delegate, and `\.appletLogger`.
 4. Keep the engine in the applet's own dependency, `\.counterSync` or `\.quotesSync`. Never use `\.defaultSyncEngine`: it has no live value, and SQLiteData means it to be one engine for the whole app.
 5. When `init` throws, the applet still opens. Its dependency keeps the failure, and the root reports `failed(.couldNotStart)`.
@@ -81,9 +81,9 @@ The applet's sync client is a `@DependencyClient` in `Applets/<Name>/Sync/`. It 
 
 CloudKit's sync engine reports an account change that happened while the app was closed when it next starts. So an applet that was closed asks at its next open. Brian checks this on a device.
 
-**The question (T6, T11).** The applet's root shows one alert when it appears with an open question, or at once when one arrives. Keep is the default and closes the question. Remove asks again. After the second Remove, `removeLocalData()` writes `Backups/account-change/before-removal.sqlite`, then calls `deleteLocalData()`. That stops the engine, removes the local rows of the synced table for real without sending deletes to iCloud, and starts again with the account the device has now. If the backup fails, nothing is removed and the question stays open.
+**The question (#217, #222).** The applet's root shows one alert when it appears with an open question, or at once when one arrives. Keep is the default and closes the question. Remove asks again. After the second Remove, `removeLocalData()` writes `Backups/account-change/before-removal.sqlite`, then calls `deleteLocalData()`. That stops the engine, removes the local rows of the synced table for real without sending deletes to iCloud, and starts again with the account the device has now. If the backup fails, nothing is removed and the question stays open.
 
-### Backups (T4, T7, T8)
+### Backups (#215, #218, #219)
 
 **Automatic.** At most one a day, in the device's calendar and time zone, when the applet opens, after the migrations and before the engine starts. The background refresh of Quotes opens it too.
 
@@ -98,11 +98,11 @@ CloudKit's sync engine reports an account change that happened while the app was
 
 **Account change.** `Backups/account-change/when-asked.sqlite` and `before-removal.sqlite`, through `partial` and `move(_:over:)`. Each replaces the one of the same kind.
 
-**`AppletFiles.move(_ source: String, over destination: String)`** (T4) renames one file inside the sandbox in one step, with the `rename(2)` helper that `write` already uses. The file that was at `destination` is not kept, as with `write`. Both paths follow the sandbox rules.
+**`AppletFiles.move(_ source: String, over destination: String)`** (#215) renames one file inside the sandbox in one step, with the `rename(2)` helper that `write` already uses. The file that was at `destination` is not kept, as with `write`. Both paths follow the sandbox rules.
 
 Export in Settings, Data zips the whole sandbox, so it already includes every backup. That is how the spec restores one: no screen.
 
-### Quotes favorites (T7, T9)
+### Quotes favorites (#218, #220)
 
 Version 2 adds this table. The migration is `v2: create favorites`.
 
@@ -117,11 +117,11 @@ CREATE TABLE "favorites" (
 ) STRICT
 ```
 
-- The same migration copies each favorite: one row for each day of `deliveries` with `isFavorite`, with that day's `quoteID` and `date`. `isFavorite` stays, and nothing reads or writes it after T7.
+- The same migration copies each favorite: one row for each day of `deliveries` with `isFavorite`, with that day's `quoteID` and `date`. `isFavorite` stays, and nothing reads or writes it after #218.
 - A quote is a favorite when any of its rows has no `deletedAt`, on every day that shows it.
 - **Add:** in one transaction, the quote's newest row by `createdAt` gets no `deletedAt`, the day shown as `date`, and a new `updatedAt`. A quote with no row gets a new one.
 - **Remove:** every row of the quote that has no `deletedAt` gets `deletedAt` and `updatedAt`. Nothing deletes a row.
-- **Favorites in History (T9):** one entry for each favorite quote, newest first by the newest `date` of its rows without `deletedAt`, then by quote id. A row whose quote is not in the bundled list is left out of the list and kept.
+- **Favorites in History (#220):** one entry for each favorite quote, newest first by the newest `date` of its rows without `deletedAt`, then by quote id. A row whose quote is not in the bundled list is left out of the list and kept.
 
 ### What syncs
 
@@ -132,7 +132,7 @@ CREATE TABLE "favorites" (
 
 SQLiteData merges each field on its own: the newest edit of a field wins. So two offline changes to one count do not add up, as the spec says. At the first sync, the engine uploads every row of a new synced table and removes none. Two devices then have the counters of both. Two counters can have the same `position`. The list orders by position, then id, so the order is stable.
 
-### The local Mac build (T2)
+### The local Mac build (#213)
 
 `make build-mac` signs the app ad hoc. macOS refuses to start such an app when it has the iCloud or push entitlement. So that build uses `App/OrchardLocal.entitlements`, which has neither, and sets `ORCHARD_CLOUDKIT=NO`. `Info.plist` gets `OrchardCloudKit` = `$(ORCHARD_CLOUDKIT)`, which is `YES` in `Shared.xcconfig`. CloudKit ends an app that uses a container that its entitlements do not list. So with `NO`, the applets create no engine, and the shell asks no account status.
 
@@ -154,7 +154,7 @@ Brian can change any of these in review.
 8. **The local Mac build has no iCloud.** Sync works only in builds that Xcode Cloud or Xcode signs with a profile.
 9. **The app registers for silent pushes after launch** when an applet syncs. Spec 0000 gives the registration to the shell.
 10. **Keep after a change of account keeps the rows on this device.** The planner did not prove from the source what SQLiteData does with them after the switch: they may upload to the new account. The alert promises only that they stay on this device. Brian checks it on a device.
-11. **The tickets use American spelling.** #196 corrects the texts on screen that exist. T9 waits for it, because it changes the same texts.
+11. **The tickets use American spelling.** #196 corrects the texts on screen that exist. #220 waits for it, because it changes the same texts.
 
 ## Open questions
 
@@ -162,17 +162,17 @@ None.
 
 ## Brian's prerequisites
 
-**Before you approve T2:**
+**Before you approve #213:**
 
 - [ ] In Certificates, Identifiers & Profiles, create the iCloud containers `iCloud.net.brianpartridge.orchard.counter` and `iCloud.net.brianpartridge.orchard.quotes`.
-- [ ] Edit the App ID `net.brianpartridge.orchard`: turn on iCloud with CloudKit and assign both containers, and turn on Push Notifications. The Mac Catalyst build uses the same App ID. Without these, Xcode Cloud cannot sign the first build of `main` after T2 merges.
+- [ ] Edit the App ID `net.brianpartridge.orchard`: turn on iCloud with CloudKit and assign both containers, and turn on Push Notifications. The Mac Catalyst build uses the same App ID. Without these, Xcode Cloud cannot sign the first build of `main` after #213 merges.
 
-**Before T5 and T10 merge:**
+**Before #216 and #221 merge:**
 
 - [ ] Deploy each applet's schema to Production when its PR asks, as the `release` skill says. The PR stays in draft until you answer.
 - [ ] Never reset the Development environment of either container while a device with real data uses it. A reset deletes the zone, and then the local rows.
 
-**After T11 ships, on an iPhone and the Mac:**
+**After #222 ships, on an iPhone and the Mac:**
 
 - [ ] After the update, each device has every counter and every favorite that it had.
 - [ ] A counter that you add, change, move, delete or restore on the iPhone looks the same on the Mac after a sync.
@@ -186,26 +186,26 @@ None.
 
 ## Tickets
 
-"Owned" marks a PR that changes a code-owned path and needs Brian's approval. Risk follows the `plan-tickets` skill. As in plan 0000, the planner reads "touches persistence" as "creates or changes a stored format, or syncs". T9 reads and writes favorites through the queries of T7 and changes no stored format, so it is `low`.
+"Owned" marks a PR that changes a code-owned path and needs Brian's approval. Risk follows the `plan-tickets` skill. As in plan 0000, the planner reads "touches persistence" as "creates or changes a stored format, or syncs". #220 reads and writes favorites through the queries of #218 and changes no stored format, so it is `low`.
 
 | Issue | Title | Size | Risk | Modules | Blocked by | Owned |
 | --- | --- | --- | --- | --- | --- | --- |
-| T1 | The sync contract and the host | M | high | AppletKit, Shell, AppletRegistry | none | no |
-| T2 | iCloud and push in the app | M | high | App, CI, AppletRegistry | T1 | yes |
-| T3 | Settings, Data: iCloud and sync status | M | high | Platform, Shell | T1 | no |
-| T4 | Counter: daily backups | M | high | Platform, CounterApplet | none | no |
-| T5 | Counter: sync the counters | M | high | CounterApplet | T1, T2, T3, T4 | no |
-| T6 | Counter: ask after an iCloud account change | S | high | CounterApplet | T5 | no |
-| T7 | Quotes: the favorites table | M | high | QuotesApplet | T4 | no |
-| T8 | Quotes: daily backups | S | high | QuotesApplet | T7 | no |
-| T9 | Quotes: History lists favorite quotes | M | low | QuotesApplet | T7, #196 | no |
-| T10 | Quotes: sync the favorites | M | high | QuotesApplet | T5, T8 | no |
-| T11 | Quotes: ask after an iCloud account change | S | high | QuotesApplet | T6, T10 | no |
-| T12 | applet-persistence: Counter and Quotes sync | S | high | AgentRules | none | yes |
+| #212 | The sync contract and the host | M | high | AppletKit, Shell, AppletRegistry | none | no |
+| #213 | iCloud and push in the app | M | high | App, CI, AppletRegistry | #212 | yes |
+| #214 | Settings, Data: iCloud and sync status | M | high | Platform, Shell | #212 | no |
+| #215 | Counter: daily backups | M | high | Platform, CounterApplet | none | no |
+| #216 | Counter: sync the counters | M | high | CounterApplet | #212, #213, #214, #215 | no |
+| #217 | Counter: ask after an iCloud account change | S | high | CounterApplet | #216 | no |
+| #218 | Quotes: the favorites table | M | high | QuotesApplet | #215 | no |
+| #219 | Quotes: daily backups | S | high | QuotesApplet | #218 | no |
+| #220 | Quotes: History lists favorite quotes | M | low | QuotesApplet | #218, #196 | no |
+| #221 | Quotes: sync the favorites | M | high | QuotesApplet | #216, #219 | no |
+| #222 | Quotes: ask after an iCloud account change | S | high | QuotesApplet | #217, #221 | no |
+| #223 | applet-persistence: Counter and Quotes sync | S | high | AgentRules | none | yes |
 
-Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `platform` for T1, `shell` for T2, T3 and T12, `counter` for T4 to T6, and `quotes` for T7 to T11. T3, T6, T9 and T11 get `ui:small`.
+Priorities: #212 to #217 and #223 are P1. #218 to #222 are P2. The Applet field is `platform` for #212, `shell` for #213, #214 and #223, `counter` for #215 to #217, and `quotes` for #218 to #222. #214, #217, #220 and #222 get `ui:small`.
 
-### T1. The sync contract and the host
+### #212. The sync contract and the host
 
 - **Summary:** Add what an applet that syncs tells the shell: the `.cloudSync` capability, the note for the move-aside confirmation, its sync status, and the hook that stops its engine before the shell drops its scope.
 - **Acceptance criteria:**
@@ -220,7 +220,7 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
   - `setSyncStatus` is a `@Sendable` closure, so the applet calls it from any isolation.
   - Use the words of the spec in names: `cloudSync`, `upToDate`, `waitingForICloud`.
 
-### T2. iCloud and push in the app
+### #213. iCloud and push in the app
 
 - **Summary:** Give the app what CloudKit needs: the iCloud entitlement with both containers, push, and the background mode for silent pushes. Keep the local Mac build able to start without them.
 - **Acceptance criteria:**
@@ -235,10 +235,10 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
   - Write the keys as Xcode's Signing & Capabilities editor writes them: `com.apple.developer.icloud-services` with `CloudKit`, `com.apple.developer.icloud-container-identifiers`, and `aps-environment` with `development`. The export for TestFlight sets production. If the Mac Catalyst build needs another key for push, add what the editor adds.
   - `OrchardLocal.entitlements` keeps the App Sandbox and user-selected files. Add `CODE_SIGN_ENTITLEMENTS=App/OrchardLocal.entitlements ORCHARD_CLOUDKIT=NO` to `MAC_SETTINGS`. The `Makefile` is code-owned.
   - The check follows `infoPlistListsEveryTask()`: a pure function of the manifests and the parsed files that returns the problems, and one test on the real files, found from `#filePath`.
-  - No applet syncs yet, so the real files pass with any containers. The check starts to matter in T5.
+  - No applet syncs yet, so the real files pass with any containers. The check starts to matter in #216.
   - If the iOS simulator build in CI asks for a profile because of these entitlements, stop and ask. Do not remove them.
 
-### T3. Settings, Data: iCloud and sync status
+### #214. Settings, Data: iCloud and sync status
 
 - **Summary:** Show the iCloud account and the status of each applet that syncs in Settings, Data. Say on the move-aside confirmation what comes back from iCloud. Register for CloudKit's silent pushes after launch.
 - **Acceptance criteria:**
@@ -254,9 +254,9 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
   - Call `RemoteNotifications.register()` from the effect of `.launched`, not from `OrchardShell.init`.
   - Put the text of each status and problem in Shell's catalog, with the words in *Status rules*.
   - The section shows on the Data screen only, when `applet` is `nil`. The info sheet uses the same reducer, so it gets the new confirmation text but no iCloud section.
-  - Use test applets with `.cloudSync` in `ShellTests`. No real applet syncs until T5.
+  - Use test applets with `.cloudSync` in `ShellTests`. No real applet syncs until #216.
 
-### T4. Counter: daily backups
+### #215. Counter: daily backups
 
 - **Summary:** Counter writes one backup of its database a day when it opens, and keeps the newest 7. `Platform` gets the rename that a backup needs.
 - **Acceptance criteria:**
@@ -268,10 +268,10 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
 - **Notes:**
   - The rules are in *Backups*. Export already zips every file of the sandbox (`ExportTests.theZipHasEveryFile()`), so the zip has the backups with no change to `Shell`. The code goes in `Applets/Counter/Persistence/CounterBackups.swift`. Make the copy with GRDB's `backup(to:)` into a `DatabaseQueue` at the path of `partial.sqlite` from `\.appletFiles`.
   - The day is the text form of the device's day, from `\.date`, `\.calendar` and `\.timeZone`.
-  - Write the code so that the account-change backups of T5 and T6 use it too.
+  - Write the code so that the account-change backups of #216 and #217 use it too.
   - Update the *Data kept* part of Counter's `README.md`.
 
-### T5. Counter: sync the counters
+### #216. Counter: sync the counters
 
 - **Summary:** Counter syncs its `counters` table with `iCloud.net.brianpartridge.orchard.counter`. Its delegate keeps every row after an account change, and Counter reports its sync status to the shell.
 - **Acceptance criteria:**
@@ -288,12 +288,12 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
   - Follow *How an applet syncs*. The code goes in `Applets/Counter/Sync/`.
   - The test value of `\.cloudAccount` has no CloudKit, so every other test makes no engine, also one that sets `\.context` to `.live`. A test that wants an engine turns it on and keeps the test context, where SQLiteData uses its own CloudKit in memory.
   - `onlyCountersSync()` reads SQLiteData's `SyncMetadata` after an insert: the triggers of the engine write a row there for each synced row.
-  - The open question is `accountQuestion.v1` in Counter's suite. T6 asks it.
+  - The open question is `accountQuestion.v1` in Counter's suite. #217 asks it.
   - The edits of Counter already set `updatedAt`, so no reducer changes.
   - The *CloudKit schema* section lists the record type `counters` with its fields. Then follow the `release` skill: ask "Is this schema final, and is it in Production now?", and add `needs:brian`.
   - Update Counter's `README.md` (the iCloud sync row, and a part on what syncs, the newest edit of each field, and the backups) and its row in `docs/applets.md`.
 
-### T6. Counter: ask after an iCloud account change
+### #217. Counter: ask after an iCloud account change
 
 - **Summary:** After a change of the iCloud account, Counter asks once whether to keep its counters on this device or remove them. Keep is the default. Remove needs a second confirmation and a second backup.
 - **Acceptance criteria:**
@@ -308,7 +308,7 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
   - Use these words. Title: "You signed out of iCloud", or "The iCloud account changed" for a change of account. Message: "Your counters are still on this device. The copy in iCloud does not change." The second alert: "Remove all counters from this device?", with "Counter keeps a backup in its data, which you can export in Settings, Data." and the buttons Remove and Cancel. A failure: "Could not remove the counters", with "Nothing was removed. Your counters are still on this device."
   - The PR says what changes on screen.
 
-### T7. Quotes: the favorites table
+### #218. Quotes: the favorites table
 
 - **Summary:** Quotes schema version 2 adds the `favorites` table, with a backup first, and copies each favorite into it. Today and History read and write favorites there, so a favorite belongs to the quote, not to the day.
 - **Acceptance criteria:**
@@ -321,13 +321,13 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
 - **Test plan:** `QuotesMigrationTests`: `versionTwoCopiesEachFavorite()` from `QuotesV1`, `versionTwoKeepsItsRows()`, `theBackupHasTheOldRows()`, `aFailedBackupStopsTheMigration()`, `aNewDatabaseNeedsNoBackup()`. `QuotesSchemaTests`: the existing tests, now with version 2. `FavoriteTests`: `aQuoteIsAFavoriteWhenAnyRowIsLive()`, `addingRestoresTheNewestRow()`, `addingAQuoteWithNoRowInsertsOne()`, `removingDeletesEveryRowSoftly()`, `twoRowsForOneQuoteAreOneFavorite()`. `TodayTests`: `aFavoriteSavesToTheQuote()`, `aFavoriteQuoteHasItsHeartOnALaterDay()`. `HistoryTests`: `theFilterShowsDaysWithAFavoriteQuote()`.
 - **Notes:**
   - The table, the migration and the rules are in *Quotes favorites*. Copy with `INSERT … SELECT … FROM "deliveries" WHERE "isFavorite"`, and let `uuid()` give the ids.
-  - The backup follows *Backups*, with `move(_:over:)` from T4. Write it so that T8 uses the same code.
+  - The backup follows *Backups*, with `move(_:over:)` from #215. Write it so that #219 uses the same code.
   - Compare the applied migrations from the read-only check with the migrator, as the code does now, to know that a migration is pending.
   - `ShippedSchemas/QuotesV2.swift` has a favorite whose quote this build does not have, a deleted favorite, and two rows for one quote.
-  - History's filter still lists days: the days whose quote is a favorite. T9 changes it.
+  - History's filter still lists days: the days whose quote is a favorite. #220 changes it.
   - Update the *Data kept* part of Quotes' `README.md`.
 
-### T8. Quotes: daily backups
+### #219. Quotes: daily backups
 
 - **Summary:** Quotes writes one backup of its database a day when it opens, and keeps the newest 7, as Counter does.
 - **Acceptance criteria:**
@@ -335,9 +335,9 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
   - [ ] With 7 backups, a new one replaces the oldest. A backup with no rows in `favorites`, deleted ones included, is `-empty` and never replaces one with rows.
   - [ ] A failed copy leaves the older backups as they were, and Quotes still opens.
 - **Test plan:** `QuotesBackupTests`, with a fixed date, calendar and time zone: `theFirstOpenOfADayWritesABackup()`, `aSecondOpenThatDayWritesNone()`, `theEighthDayReplacesTheOldest()`, `noFavoritesNeverReplacesABackupWithFavorites()`, `deletedFavoritesCountAsRows()`, `aFailedCopyKeepsTheOlderBackups()`, `theRefreshWritesTheDaysBackup()`.
-- **Notes:** Follow Counter's `CounterBackups.swift` and the rules in *Backups*, with the backup code of T7. Only `favorites` counts, because only it syncs: `deliveries` has a row for every day.
+- **Notes:** Follow Counter's `CounterBackups.swift` and the rules in *Backups*, with the backup code of #218. Only `favorites` counts, because only it syncs: `deliveries` has a row for every day.
 
-### T9. Quotes: History lists favorite quotes
+### #220. Quotes: History lists favorite quotes
 
 - **Summary:** History's Favorites lists each favorite quote once, the newest first, also a quote that this device never delivered. A tap shows that quote on Today, with its date.
 - **Acceptance criteria:**
@@ -353,7 +353,7 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
   - It waits for #196, which changes the texts of History.
   - The PR says what changes on screen. Update the History part of Quotes' `README.md`.
 
-### T10. Quotes: sync the favorites
+### #221. Quotes: sync the favorites
 
 - **Summary:** Quotes syncs only its `favorites` table with `iCloud.net.brianpartridge.orchard.quotes`, as Counter syncs its counters. Each device keeps its own days, shuffle, settings and notifications.
 - **Acceptance criteria:**
@@ -368,20 +368,20 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
   - Copy Counter's `Sync/` into `Applets/Quotes/Sync/`, with `\.quotesSync` and `accountQuestion.v1` in Quotes' suite.
   - `aFavoriteFromAnotherDeviceLeavesTheDaysAlone()` inserts a favorite row with a new id, as the engine would, and checks that `deliveries` and the quote of each day are as they were.
   - The background refresh prepares the scope with no session. The engine then syncs, and the status is reported when the root next appears.
-  - The *CloudKit schema* section lists the record type `favorites` with its fields. Follow the `release` skill, as in T5.
+  - The *CloudKit schema* section lists the record type `favorites` with its fields. Follow the `release` skill, as in #216.
   - Update Quotes' `README.md` and its row in `docs/applets.md`: favorites only.
 
-### T11. Quotes: ask after an iCloud account change
+### #222. Quotes: ask after an iCloud account change
 
 - **Summary:** After a change of the iCloud account, Quotes asks once whether to keep its favorites on this device or remove them, as Counter does.
 - **Acceptance criteria:**
-  - [ ] The alerts, the default, the second confirmation and the second backup work as in T6.
+  - [ ] The alerts, the default, the second confirmation and the second backup work as in #217.
   - [ ] Remove removes only the favorites. The days and their quotes stay.
   - [ ] When the backup fails, nothing is removed, and the question stays open.
 - **Test plan:** `QuotesAccountQuestionTests`, with `TestStore` and a fake client: `anOpenQuestionShowsOnAppear()`, `keepClosesTheQuestionAndChangesNothing()`, `removeAsksAgain()`, `cancelInTheSecondAlertKeeps()`, `removeBacksUpThenRemoves()`, `aFailedBackupRemovesNothing()`, `aQuestionWhileOpenShowsAtOnce()`, `aClosedQuestionDoesNotShowAgain()`. `QuotesSyncTests`: `removalWritesTheSecondBackupFirst()`, `removalKeepsTheDays()`.
-- **Notes:** Copy T6 into Quotes' root. The words are T6's, with favorites for counters and Quotes for Counter. The second alert says: "Your favorites go from this device. The quotes of past days stay. Quotes keeps a backup in its data, which you can export in Settings, Data." The PR says what changes on screen.
+- **Notes:** Copy #217 into Quotes' root. The words are #217's, with favorites for counters and Quotes for Counter. The second alert says: "Your favorites go from this device. The quotes of past days stay. Quotes keeps a backup in its data, which you can export in Settings, Data." The PR says what changes on screen.
 
-### T12. applet-persistence: Counter and Quotes sync
+### #223. applet-persistence: Counter and Quotes sync
 
 - **Summary:** The `applet-persistence` skill says that no applet syncs. Correct it, and add the decisions of this plan, so that the workers of the sync tickets follow them.
 - **Acceptance criteria:**
@@ -389,36 +389,36 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
   - [ ] It says where the engine lives (the applet's own dependency, never `\.defaultSyncEngine`), that `scopeWillEnd()` stops it, that the status goes through `AppletContext.setSyncStatus(_:)`, the rules of `Backups/automatic/` and `Backups/account-change/`, and that the local Mac build has no CloudKit.
   - [ ] Its review checklist has these points.
 - **Test plan:** Brian reads the diff. `make lint` passes.
-- **Notes:** **Brian starts this in a normal session,** because workers may not edit `.claude/`. Assign it to him. Take the words from *Approach*. Point to the code of Counter only after T5 merges. Until then, point to this plan.
+- **Notes:** **Brian starts this in a normal session,** because workers may not edit `.claude/`. Assign it to him. Take the words from *Approach*. Point to the code of Counter only after #216 merges. Until then, point to this plan.
 
 ## Coverage
 
 | Spec | Requirement | Where |
 | --- | --- | --- |
-| Scope | iCloud and push entitlements, the remote-notification mode | T2, T3 |
-| Scope | `.cloudSync(container:)` in the manifest | T1 |
-| Scope | Counter syncs `counters` | T5 |
-| Scope | Quotes syncs favorites in a new table, and each device keeps its own quote of the day | T7, T10 |
-| Scope | Settings, Data shows the account and the sync status | T1, T3 |
-| Scope | Data stays safe after an account change, and automatic backups | T4, T5, T6, T8, T10, T11 |
-| Screens | Settings, Data rows. Orchard starts no applet to get a status | T3 |
-| Screens | Move data aside says that only this device resets | T1, T3 |
-| Screens | History, Favorites from every device, each quote once | T9 |
-| Screens | The question after an account change: Keep by default, Remove confirmed twice | T6, T11 |
-| Screens | No account: no error, no prompt | T3, T5, T10 |
-| Data | `favorites` in version 2, the copy, the backup first, `isFavorite` kept | T7 |
-| Data | `Backups/automatic/`, one a day, the newest 7 | T4, T8 |
-| Data | Soft deletes: counters as today, favorites with `deletedAt` | T7 |
-| Data | The first sync uploads and removes none | T5, T10 |
-| Data | A delegate with its own account change method, a backup before a local delete, no engine on a backup | T4, T5, T6, T10, T11 |
-| Data | One container for each applet | T1, T2, *Brian's prerequisites* |
-| Data | A favorite belongs to the quote; two rows are one favorite; unknown quotes stay | T7, T9 |
-| Data | The newest edit of each field wins | SQLiteData. T5 and T10 write it in the READMEs |
-| Notifications | Silent pushes, with no permission | T2, T3 |
-| Notifications | An applet syncs while it is open in the process | T5, T10 |
+| Scope | iCloud and push entitlements, the remote-notification mode | #213, #214 |
+| Scope | `.cloudSync(container:)` in the manifest | #212 |
+| Scope | Counter syncs `counters` | #216 |
+| Scope | Quotes syncs favorites in a new table, and each device keeps its own quote of the day | #218, #221 |
+| Scope | Settings, Data shows the account and the sync status | #212, #214 |
+| Scope | Data stays safe after an account change, and automatic backups | #215, #216, #217, #219, #221, #222 |
+| Screens | Settings, Data rows. Orchard starts no applet to get a status | #214 |
+| Screens | Move data aside says that only this device resets | #212, #214 |
+| Screens | History, Favorites from every device, each quote once | #220 |
+| Screens | The question after an account change: Keep by default, Remove confirmed twice | #217, #222 |
+| Screens | No account: no error, no prompt | #214, #216, #221 |
+| Data | `favorites` in version 2, the copy, the backup first, `isFavorite` kept | #218 |
+| Data | `Backups/automatic/`, one a day, the newest 7 | #215, #219 |
+| Data | Soft deletes: counters as today, favorites with `deletedAt` | #218 |
+| Data | The first sync uploads and removes none | #216, #221 |
+| Data | A delegate with its own account change method, a backup before a local delete, no engine on a backup | #215, #216, #217, #221, #222 |
+| Data | One container for each applet | #212, #213, *Brian's prerequisites* |
+| Data | A favorite belongs to the quote; two rows are one favorite; unknown quotes stay | #218, #220 |
+| Data | The newest edit of each field wins | SQLiteData. #216 and #221 write it in the READMEs |
+| Notifications | Silent pushes, with no permission | #213, #214 |
+| Notifications | An applet syncs while it is open in the process | #216, #221 |
 | Notifications | No new budget and no new task | Nothing to build |
 | Assumptions | The privacy manifest | *Privacy manifest*: no change |
-| Assumptions | The `applet-persistence` skill | T12 |
+| Assumptions | The `applet-persistence` skill | #223 |
 
 | Acceptance criterion of the spec | Tests | Device check |
 | --- | --- | --- |
@@ -438,24 +438,24 @@ Priorities: T1 to T6 and T12 are P1. T7 to T11 are P2. The Applet field is `plat
 
 - Create one epic, "iCloud sync for Counter and Quotes", with links to the spec and this plan, and 12 sub-issues in the order of the table.
 - Every ticket starts in Ready. No ticket needs design. pear waits for the blockers itself.
-- T9 is also blocked by #196, which exists.
-- Assign T12 to Brian. pear skips a ticket with an assignee.
+- #220 is also blocked by #196, which exists.
+- Assign #223 to Brian. pear skips a ticket with an assignee.
 - Use `--body-file` for every body.
 
 ## Risks
 
-- **The default delegate deletes every local row.** An engine with no delegate, or one that keeps the default method, deletes the synced rows on a sign out. T5 and T10 implement the method, and a test signs out and counts the rows.
+- **The default delegate deletes every local row.** An engine with no delegate, or one that keeps the default method, deletes the synced rows on a sign out. #216 and #221 implement the method, and a test signs out and counts the rows.
 - **A deleted zone deletes local rows for real.** Nothing can stop it: a reset of the Development environment, a delete in the CloudKit Console, or iCloud's own purge. The daily backups keep up to 7 days, and an empty backup never replaces one with rows. Brian never resets Development while a device with real data uses it.
 - **A hard delete in a synced table deletes the row on every device.** The lint already bans `.delete()` and `DELETE FROM` in applets. Only `deleteLocalData()` removes rows, after two confirmations and a backup, and it sends no deletes.
-- **The schema in Production is permanent.** A wrong field stays for ever, and a missing one makes saves fail in TestFlight. The PRs of T5 and T10 stay in draft until Brian deploys, as the `release` skill says.
+- **The schema in Production is permanent.** A wrong field stays for ever, and a missing one makes saves fail in TestFlight. The PRs of #216 and #221 stay in draft until Brian deploys, as the `release` skill says.
 - **An engine that keeps running after a reset** could write into data that moved aside, or run beside a second engine. `scopeWillEnd()` stops it. A write that is already running lands in the file that moved, so nothing is lost.
-- **The local Mac build.** Without T2's separate entitlements and flag, it would not start, or CloudKit would end it when Counter opens.
-- **The simulator build in CI may want a profile** for the new entitlements. T2 stops and asks if it does.
+- **The local Mac build.** Without #213's separate entitlements and flag, it would not start, or CloudKit would end it when Counter opens.
+- **The simulator build in CI may want a profile** for the new entitlements. #213 stops and asks if it does.
 - **The status can be stale.** SQLiteData does not say how many changes wait. A sync that the engine starts on its own can fail without the applet knowing, until the next open.
 - **Keep after a change of account** may upload this device's rows to the new account (assumption 10). It loses nothing. Brian checks it.
 - **An account change while the applet is closed** relies on CloudKit's sync engine to report it at the next start. Brian checks it on a device. If it does not, a later ticket can compare the account itself.
 - **A silent push to an applet that is not open** does nothing, as the spec says. The engine fetches when the applet opens.
-- **Quotes and Counter hold two copies of the sync code.** A fix in one must go to the other. The reviewers of T10 and T11 compare them with Counter's.
+- **Quotes and Counter hold two copies of the sync code.** A fix in one must go to the other. The reviewers of #221 and #222 compare them with Counter's.
 
 ## Later
 
