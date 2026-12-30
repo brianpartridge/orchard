@@ -65,14 +65,14 @@ struct HistoryView: View {
         Text(
           "No favorites yet",
           bundle: .module,
-          comment: "Quotes: the title on History when the favorites filter is on and no day is a favorite."
+          comment: "Quotes: the title on History when the favorites filter is on and no quote is a favorite."
         ),
         systemImage: "heart",
         message: Text(
           "Tap Favorite on a quote to keep it here.",
           bundle: .module,
           comment:
-            "Quotes: the message on History when the favorites filter is on and no day is a favorite. Favorite is the button on Today."
+            "Quotes: the message on History when the favorites filter is on and no quote is a favorite. Favorite is the button on Today."
         )
       )
     case nil:
@@ -89,7 +89,7 @@ struct HistoryView: View {
 
   private func row(_ entry: HistoryFeature.Entry) -> some View {
     Button {
-      send(.dayTapped(entry.day))
+      send(.entryTapped(entry.id))
     } label: {
       HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
         VStack(alignment: .leading, spacing: Spacing.xSmall) {

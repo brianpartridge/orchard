@@ -115,7 +115,7 @@ struct QuotesSettingsTests {
       day: try #require(QuoteDay("2026-12-11")),
       isToday: true,
       isMorningQuoteOn: isMorningQuoteOn,
-      entry: TodayFeature.Entry(deliveryID: todaysRowID, quote: persuasion, isFavorite: false)
+      entry: TodayFeature.Entry(quote: persuasion, isFavorite: false)
     )
   }
 

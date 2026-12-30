@@ -10,10 +10,11 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 
 ### Today
 
-`Today/TodayFeature.swift` and `TodayView.swift`. It shows the quote of today, or of a past day that a link opened:
+`Today/TodayFeature.swift` and `TodayView.swift`. It shows the quote of today, of a past day that a link opened, or of a favorite that History opened. `TodayFeature.State.linkedDay` says which: `nil` for today, `.day` or `.favorite`.
 
 - The quote, its author and its work, with Favorite and Share. Share sends the quote in quotation marks, a dash and the author. The heart shows whether the quote is a favorite, so a favorite quote has its heart on every day that shows it. Favorite saves to `favorites` at once (see *Data kept*). If the save fails, the heart goes back.
-- A past day has its date as the title. Today has the title "Today".
+- A past day and a favorite have their date as the title, also a favorite of today. Today has the title "Today".
+- A favorite shows its quote whether a day of this device has it or not, and Today makes no row for it. Its heart removes the favorite, and a second tap adds it again with the favorite's date. Midnight, a new time zone and the foreground leave a favorite as it is. A link replaces it, as it replaces a past day.
 - When the morning quote is off, a note under the quote says so, with a link to Settings. The quote shows either way.
 - When today has no row yet, such as when the morning quote is off, Today makes it, with the day's quote and its delivery time. A past day never gets a row here, because a link opens only a day that has one.
 - Today loads again at each midnight in the time zone of the device, when the time zone changes, and when Orchard comes back to the foreground. Each wait for midnight starts from `\.date` and `\.timeZone` at that moment and sleeps on `\.continuousClock`. So a wait that ends late, after the device slept, does not move the next midnight, and a change of the time zone starts a new wait for the new zone's midnight. The wait ends when Today goes away. Tests move the day with a test clock.
@@ -21,12 +22,12 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 
 ### History
 
-`History/HistoryFeature.swift` and `HistoryView.swift`. It lists the quotes of past days, newest first:
+`History/HistoryFeature.swift` and `HistoryView.swift`. A segmented control at the top picks All or Favorites:
 
-- Each row has the date, the first two lines of the quote, the author, and a heart when the day's quote is a favorite.
-- The list reads `Delivery.history(through:)` with today in the time zone of the device, so the rows of future days, which the window of notifications already made, never show. A segmented control at the top picks All or Favorites. Favorites keeps the days whose quote is a favorite, from `Favorite.quoteIDs(in:)`.
-- Each filter has its own empty state: "No quotes yet" with All, and "No favorites yet" with Favorites.
-- A tap on a row goes back to Today on that day, as a day link does, but with no look-up and no write: the list has only delivered days. A tap on today follows today.
+- Each row has a date, the first two lines of the quote, the author, and a heart when the quote is a favorite.
+- **All** lists the days of this device, newest first. It reads `Delivery.history(through:)` with today in the time zone of the device, so the rows of future days, which the window of notifications already made, never show. A tap goes back to Today on that day, as a day link does, but with no look-up and no write: the list has only delivered days. A tap on today follows today.
+- **Favorites** lists each favorite quote once, also one that this device never delivered, from `Favorite.newestFirst(in:)`: by the newest `date` of the quote's rows without `deletedAt`, newest first, then by quote id. The row shows that date. A favorite whose quote this build does not have, such as one from a newer build on another device, is left out, and its rows stay. A tap goes back to Today on that quote, with the favorite's date as the title.
+- Each filter has its own empty state: "No quotes yet" with All, and "No favorites yet" with Favorites when no quote is a favorite.
 - History loads when it appears, when the filter changes, at each midnight, when the time zone changes, and when Orchard comes back to the foreground. The wait for midnight works as on Today, with `QuoteDay.nextStart(after:in:)`. If a load fails, the list on screen stays, and the filter goes back to the one of that list. If the first load fails, History shows the empty state of its filter, as Today shows "No quote for this day".
 - The filter is kept in `RootFeature.State.history` while History is closed, until Quotes closes.
 

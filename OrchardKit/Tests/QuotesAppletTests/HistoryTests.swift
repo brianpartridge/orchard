@@ -59,25 +59,62 @@ struct HistoryTests {
 
   /// What History shows for the row `delivery(id, date, quote: quote)`.
   func entry(_ id: Int, _ date: String, quote: Int? = nil, isFavorite: Bool = false) -> HistoryFeature.Entry {
-    HistoryFeature.Entry(id: UUID(id), day: day(date), quote: self.quote(quote ?? id), isFavorite: isFavorite)
+    HistoryFeature.Entry(
+      id: .day(UUID(id)),
+      day: day(date),
+      quote: self.quote(quote ?? id),
+      isFavorite: isFavorite
+    )
   }
 
-  /// A favorite of `quote(quote)`, deleted when `isDeleted` is true.
-  func favorite(_ id: Int, quote: Int, isDeleted: Bool = false) throws -> Favorite {
+  /// What Favorites shows for `quote(quote)`, with the newest date of its favorites.
+  func favoriteEntry(quote: Int, _ date: String) -> HistoryFeature.Entry {
+    HistoryFeature.Entry(
+      id: .favorite(quoteID: "quote-\(quote)"),
+      day: day(date),
+      quote: self.quote(quote),
+      isFavorite: true
+    )
+  }
+
+  /// A favorite of the quote `quoteID` on `date`, deleted when `isDeleted` is true.
+  func favorite(
+    _ id: Int,
+    quoteID: String,
+    date: String = "2026-12-01",
+    isDeleted: Bool = false
+  ) throws -> Favorite {
     Favorite(
       id: UUID(100 + id),
-      quoteID: "quote-\(quote)",
-      date: "2026-12-01",
-      createdAt: try .utc("2026-12-01T13:05:00.000"),
-      updatedAt: try .utc("2026-12-01T13:05:00.000"),
-      deletedAt: isDeleted ? try .utc("2026-12-02T13:05:00.000") : nil
+      quoteID: quoteID,
+      date: date,
+      createdAt: try .utc("\(date)T13:05:00.000"),
+      updatedAt: try .utc("\(date)T13:05:00.000"),
+      deletedAt: isDeleted ? try .utc("2026-12-11T13:05:00.000") : nil
     )
+  }
+
+  /// A favorite of `quote(quote)` on `date`, deleted when `isDeleted` is true.
+  func favorite(_ id: Int, quote: Int, date: String = "2026-12-01", isDeleted: Bool = false) throws
+    -> Favorite
+  {
+    try favorite(id, quoteID: "quote-\(quote)", date: date, isDeleted: isDeleted)
   }
 
   func seed(_ deliveries: Delivery...) throws {
     try database.write { db in
       try Delivery.insert { deliveries }.execute(db)
     }
+  }
+
+  func seed(_ favorites: Favorite...) throws {
+    try database.write { db in
+      try Favorite.insert { favorites }.execute(db)
+    }
+  }
+
+  func storedFavorites() throws -> [Favorite] {
+    try database.read { try Favorite.order(by: \.id).fetchAll($0) }
   }
 
   func all() throws -> [Delivery] {
@@ -182,21 +219,20 @@ struct HistoryTests {
   }
 
   @Test
-  func theFilterShowsDaysWithAFavoriteQuote() async throws {
-    // The quote of 9 December comes back on 11 December. Quote 2 was a
-    // favorite and is not any more. Quote 4 is a favorite on a future day.
+  func favoritesListEachQuoteOnce() async throws {
+    // The quote of 9 December comes back on 11 December, and each day made it
+    // a favorite, so it has two rows. Quote 2 was a favorite and is not any more.
     try seed(
       try delivery(1, "2026-12-09"),
       try delivery(2, "2026-12-10"),
-      try delivery(3, "2026-12-11", quote: 1),
-      try delivery(4, "2026-12-12")
+      try delivery(3, "2026-12-11", quote: 1)
     )
     let favorites = [
-      try favorite(1, quote: 1),
-      try favorite(2, quote: 2, isDeleted: true),
-      try favorite(3, quote: 4),
+      try favorite(1, quote: 1, date: "2026-12-09"),
+      try favorite(2, quote: 1, date: "2026-12-11"),
+      try favorite(3, quote: 2, date: "2026-12-10", isDeleted: true),
     ]
-    try await database.write { db in try Favorite.insert { favorites }.execute(db) }
+    try seed(favorites[0], favorites[1], favorites[2])
     let store = makeStore(
       HistoryFeature.State(
         entries: [
@@ -209,15 +245,13 @@ struct HistoryTests {
     await store.send(.view(.favoritesOnlyChanged(true))) {
       $0.isFavoritesOnly = true
     }
-    // Each day of a favorite quote shows. A future day stays hidden.
+    // One row for the quote, with the newest date of its rows.
     await store.receive(\.loaded) {
-      $0.entries = [
-        self.entry(3, "2026-12-11", quote: 1, isFavorite: true),
-        self.entry(1, "2026-12-09", isFavorite: true),
-      ]
+      $0.entries = [self.favoriteEntry(quote: 1, "2026-12-11")]
       $0.entriesAreFavoritesOnly = true
     }
 
+    // All still lists each day.
     await store.send(.view(.favoritesOnlyChanged(false))) {
       $0.isFavoritesOnly = false
     }
@@ -230,13 +264,78 @@ struct HistoryTests {
     }
 
     // The filter only reads.
-    let stored = try await database.read { try Favorite.order(by: \.id).fetchAll($0) }
-    #expect(stored == favorites)
+    #expect(try storedFavorites() == favorites)
+  }
+
+  @Test
+  func favoritesAreNewestFirst() async throws {
+    // Quotes 1 and 2 have the same date, so the quote id decides. The newest
+    // row of quote 4 is deleted, so its live row gives its date.
+    try seed(
+      try favorite(1, quote: 2, date: "2026-12-05"),
+      try favorite(2, quote: 1, date: "2026-12-05"),
+      try favorite(3, quote: 3, date: "2026-12-08"),
+      try favorite(4, quote: 4, date: "2026-12-03"),
+      try favorite(5, quote: 4, date: "2026-12-10", isDeleted: true)
+    )
+    let store = makeStore()
+
+    await store.send(.view(.favoritesOnlyChanged(true))) {
+      $0.isFavoritesOnly = true
+    }
+    await store.receive(\.loaded) {
+      $0.entries = [
+        self.favoriteEntry(quote: 3, "2026-12-08"),
+        self.favoriteEntry(quote: 1, "2026-12-05"),
+        self.favoriteEntry(quote: 2, "2026-12-05"),
+        self.favoriteEntry(quote: 4, "2026-12-03"),
+      ]
+      $0.entriesAreFavoritesOnly = true
+    }
+  }
+
+  @Test
+  func aFavoriteWithNoDayHereIsListed() async throws {
+    // Another device, a day ahead, made quote 5 a favorite. This device never delivered it.
+    try seed(try delivery(1, "2026-12-11"))
+    try seed(try favorite(1, quote: 5, date: "2026-12-12"))
+    let store = makeStore()
+
+    await store.send(.view(.favoritesOnlyChanged(true))) {
+      $0.isFavoritesOnly = true
+    }
+    await store.receive(\.loaded) {
+      $0.entries = [self.favoriteEntry(quote: 5, "2026-12-12")]
+      $0.entriesAreFavoritesOnly = true
+    }
+  }
+
+  @Test
+  func anUnknownQuoteIsLeftOutAndKept() async throws {
+    // A newer build on another device has a quote that this build does not.
+    let favorites = [
+      try favorite(1, quoteID: "quote-from-a-newer-build", date: "2026-12-10"),
+      try favorite(2, quote: 2, date: "2026-12-09"),
+    ]
+    try seed(favorites[0], favorites[1])
+    let store = makeStore()
+
+    await store.send(.view(.favoritesOnlyChanged(true))) {
+      $0.isFavoritesOnly = true
+    }
+    await store.receive(\.loaded) {
+      $0.entries = [self.favoriteEntry(quote: 2, "2026-12-09")]
+      $0.entriesAreFavoritesOnly = true
+    }
+
+    #expect(try storedFavorites() == favorites)
   }
 
   @Test
   func theFilterWithNoFavoritesHasItsOwnEmptyState() async throws {
+    // The day's quote was a favorite, and is not any more.
     try seed(try delivery(1, "2026-12-11"))
+    try seed(try favorite(1, quote: 1, date: "2026-12-11", isDeleted: true))
     let store = makeStore(HistoryFeature.State(entries: [entry(1, "2026-12-11")]))
     #expect(store.state.emptyState == nil)
 
@@ -327,10 +426,10 @@ struct HistoryTests {
       $0.keyValueStore = quotesKeyValueStore()
     }
 
-    await store.send(.history(.view(.dayTapped(day("2026-12-09")))))
+    await store.send(.history(.view(.entryTapped(.day(UUID(1))))))
     await store.receive(\.history.delegate.dayTapped) {
       $0.destination = nil
-      $0.today.linkedDay = self.day("2026-12-09")
+      $0.today.linkedDay = .day(self.day("2026-12-09"))
     }
     await store.receive(\.today.linkedDayChanged)
     await store.receive(\.today.loaded) {
@@ -338,7 +437,7 @@ struct HistoryTests {
         day: self.day("2026-12-09"),
         isToday: false,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(1), quote: self.quote(1), isFavorite: false)
+        entry: TodayFeature.Entry(quote: self.quote(1), isFavorite: false)
       )
     }
 
@@ -353,7 +452,8 @@ struct HistoryTests {
       initialState: RootFeature.State(
         databaseStatus: .open,
         destination: .history,
-        today: TodayFeature.State(linkedDay: day("2026-12-09"))
+        history: HistoryFeature.State(entries: [entry(2, "2026-12-11")]),
+        today: TodayFeature.State(linkedDay: .day(day("2026-12-09")))
       )
     ) {
       RootFeature()
@@ -363,7 +463,7 @@ struct HistoryTests {
     }
 
     // A link to today follows today, so Today moves on at midnight.
-    await store.send(.history(.view(.dayTapped(day("2026-12-11")))))
+    await store.send(.history(.view(.entryTapped(.day(UUID(2))))))
     await store.receive(\.history.delegate.dayTapped) {
       $0.destination = nil
       $0.today.linkedDay = nil
@@ -374,8 +474,50 @@ struct HistoryTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(2), quote: self.quote(2), isFavorite: false)
+        entry: TodayFeature.Entry(quote: self.quote(2), isFavorite: false)
       )
     }
+  }
+
+  @Test
+  func aTapOnAFavoriteOpensItsQuote() async throws {
+    // No day of this device has quote 4.
+    try seed(try delivery(2, "2026-12-11"))
+    try seed(try favorite(1, quote: 4, date: "2026-12-01"))
+    let store = TestStore(
+      initialState: RootFeature.State(
+        databaseStatus: .open,
+        destination: .history,
+        history: HistoryFeature.State(
+          isFavoritesOnly: true,
+          entries: [favoriteEntry(quote: 4, "2026-12-01")],
+          entriesAreFavoritesOnly: true
+        )
+      )
+    ) {
+      RootFeature()
+    } withDependencies: {
+      dependencies(&$0)
+      $0.keyValueStore = quotesKeyValueStore()
+    }
+
+    await store.send(.history(.view(.entryTapped(.favorite(quoteID: "quote-4")))))
+    await store.receive(\.history.delegate.favoriteTapped) {
+      $0.destination = nil
+      $0.today.linkedDay = .favorite(quoteID: "quote-4", date: self.day("2026-12-01"))
+    }
+    await store.receive(\.today.linkedDayChanged)
+    await store.receive(\.today.loaded) {
+      $0.today.page = TodayFeature.Page(
+        day: self.day("2026-12-01"),
+        isToday: false,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(quote: self.quote(4), isFavorite: true)
+      )
+    }
+
+    // Today shows the favorite's date, and makes no row for it.
+    #expect(store.state.today.page?.pastDate == (try .utc("2026-12-01T00:00:00.000")))
+    #expect(try all() == [try delivery(2, "2026-12-11")])
   }
 }

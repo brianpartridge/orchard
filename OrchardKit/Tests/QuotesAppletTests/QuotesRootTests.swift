@@ -1,4 +1,7 @@
 import ComposableArchitecture
+import Foundation
+import Platform
+import SQLiteData
 import Testing
 import URLRouting
 
@@ -62,6 +65,53 @@ struct QuotesRootTests {
     await store.send(.today(.view(.settingsLinkTapped)))
     await store.receive(\.today.delegate.settingsLinkTapped) {
       $0.destination = .settings
+    }
+  }
+
+  @Test
+  func aFavoriteTapClosesHistory() async throws {
+    let quote = Quote(
+      id: "quote-1",
+      text: "Quote 1",
+      author: "Author 1",
+      work: "Work 1",
+      year: 1900,
+      source: ""
+    )
+    let date = try #require(QuoteDay("2026-12-01"))
+    let database = try migratedDatabase()
+    let now = try Date.utc("2026-12-12T04:00:00.000")
+    let pastDay = try #require(QuoteDay("2026-12-09"))
+    let store = TestStore(
+      initialState: RootFeature.State(
+        databaseStatus: .open,
+        destination: .history,
+        today: TodayFeature.State(linkedDay: .day(pastDay))
+      )
+    ) {
+      RootFeature()
+    } withDependencies: {
+      $0.defaultDatabase = database
+      $0.keyValueStore = quotesKeyValueStore()
+      $0.date.now = now
+      $0.calendar = Calendar(identifier: .gregorian)
+      $0.timeZone = .gmt
+      $0.quoteProvider.quotes = { [quote] }
+    }
+
+    // The favorite replaces the past day on Today.
+    await store.send(.history(.delegate(.favoriteTapped(quoteID: "quote-1", date: date)))) {
+      $0.destination = nil
+      $0.today.linkedDay = .favorite(quoteID: "quote-1", date: date)
+    }
+    await store.receive(\.today.linkedDayChanged)
+    await store.receive(\.today.loaded) {
+      $0.today.page = TodayFeature.Page(
+        day: date,
+        isToday: false,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(quote: quote, isFavorite: false)
+      )
     }
   }
 

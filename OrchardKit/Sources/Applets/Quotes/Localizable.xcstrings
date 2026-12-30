@@ -32,7 +32,7 @@
       "comment" : "Quotes: the note on Today when the morning notification is off."
     },
     "No favorites yet" : {
-      "comment" : "Quotes: the title on History when the favorites filter is on and no day is a favorite."
+      "comment" : "Quotes: the title on History when the favorites filter is on and no quote is a favorite."
     },
     "No quote for this day" : {
       "comment" : "Quotes: the title on Today when the day has no quote."
@@ -68,7 +68,7 @@
       "comment" : "Quotes: the label of the filter of the History list."
     },
     "Tap Favorite on a quote to keep it here." : {
-      "comment" : "Quotes: the message on History when the favorites filter is on and no day is a favorite. Favorite is the button on Today."
+      "comment" : "Quotes: the message on History when the favorites filter is on and no quote is a favorite. Favorite is the button on Today."
     },
     "Time" : {
       "comment" : "Quotes: the label of the time of the morning notification in Settings."

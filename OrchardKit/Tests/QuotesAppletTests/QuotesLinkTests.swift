@@ -54,7 +54,7 @@ struct QuotesLinkTests {
       day: day(date),
       isToday: isToday,
       isMorningQuoteOn: false,
-      entry: TodayFeature.Entry(deliveryID: UUID(id), quote: quote(id), isFavorite: false)
+      entry: TodayFeature.Entry(quote: quote(id), isFavorite: false)
     )
   }
 
@@ -94,7 +94,7 @@ struct QuotesLinkTests {
       $0.destination = nil
     }
     await store.receive(\.dayOpened) {
-      $0.today.linkedDay = self.day("2026-12-10")
+      $0.today.linkedDay = .day(self.day("2026-12-10"))
     }
     await store.receive(\.today.linkedDayChanged)
     await store.receive(\.today.loaded) {
@@ -149,7 +149,7 @@ struct QuotesLinkTests {
   func aDayWithNoQuoteGoesBackToToday() async throws {
     try seed(try delivery(1, "2026-12-12"))
     let store = makeStore(
-      RootFeature.State(databaseStatus: .open, today: TodayFeature.State(linkedDay: day("2026-12-10")))
+      RootFeature.State(databaseStatus: .open, today: TodayFeature.State(linkedDay: .day(day("2026-12-10"))))
     )
 
     await store.send(.open(.day(day("2026-12-01")))) {
@@ -171,7 +171,7 @@ struct QuotesLinkTests {
 
     await store.send(.open(.day(day("2026-12-10"))))
     await store.receive(\.dayOpened) {
-      $0.today.linkedDay = self.day("2026-12-10")
+      $0.today.linkedDay = .day(self.day("2026-12-10"))
     }
     await store.receive(\.today.linkedDayChanged)
     await store.receive(\.today.loaded) {
@@ -182,7 +182,7 @@ struct QuotesLinkTests {
     let later = makeStore(now: now.addingTimeInterval(3_600))
     await later.send(.open(.day(day("2026-12-10"))))
     await later.receive(\.dayOpened) {
-      $0.today.linkedDay = self.day("2026-12-10")
+      $0.today.linkedDay = .day(self.day("2026-12-10"))
     }
     await later.receive(\.today.linkedDayChanged)
     await later.receive(\.today.loaded) {
@@ -235,12 +235,31 @@ struct QuotesLinkTests {
       RootFeature.State(
         databaseStatus: .open,
         destination: .history,
-        today: TodayFeature.State(linkedDay: day("2026-12-10"))
+        today: TodayFeature.State(linkedDay: .day(day("2026-12-10")))
       )
     )
 
     await store.send(.open(.root)) {
       $0.destination = nil
+      $0.today.linkedDay = nil
+    }
+    await store.receive(\.today.linkedDayChanged)
+    await store.receive(\.today.loaded) {
+      $0.today.page = self.page(1, "2026-12-12", isToday: true)
+    }
+  }
+
+  @Test
+  func theRootLinkReplacesAFavorite() async throws {
+    try seed(try delivery(1, "2026-12-12"))
+    let store = makeStore(
+      RootFeature.State(
+        databaseStatus: .open,
+        today: TodayFeature.State(linkedDay: .favorite(quoteID: "quote-2", date: day("2026-12-01")))
+      )
+    )
+
+    await store.send(.open(.root)) {
       $0.today.linkedDay = nil
     }
     await store.receive(\.today.linkedDayChanged)

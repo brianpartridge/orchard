@@ -5,15 +5,15 @@ import SQLiteData
 import SwiftUI
 import os
 
-/// The quotes of past days, newest first, with a filter for favorites. A
-/// tap opens that day on Today.
+/// The quotes of past days, newest first, or each favorite quote once. A tap
+/// opens that day, or that favorite, on Today.
 @Reducer struct HistoryFeature {
   @ObservableState struct State: Equatable {
-    /// The filter: whether the list shows only favorites.
+    /// The filter: whether the list shows the favorite quotes instead of the days.
     var isFavoritesOnly = false
-    /// The days that the list shows, newest first. `nil` until the first load ends.
+    /// What the list shows, newest first. `nil` until the first load ends.
     var entries: IdentifiedArrayOf<Entry>?
-    /// Whether `entries` has only favorites. It differs from the filter
+    /// Whether `entries` has the favorite quotes. It differs from the filter
     /// while the list of a new filter loads.
     var entriesAreFavoritesOnly = false
 
@@ -28,21 +28,28 @@ import os
   enum EmptyState: Equatable {
     /// No day has a quote yet.
     case noDays
-    /// The filter is on, and no past day has a favorite quote.
+    /// The filter is on, and no quote is a favorite.
     case noFavorites
   }
 
-  /// One past day in the list.
+  /// One row of the list: a past day of this device, or a favorite quote.
   struct Entry: Equatable, Identifiable, Sendable {
-    /// The id of the day's row.
-    var id: Delivery.ID
+    enum ID: Hashable, Sendable {
+      /// A day of this device, with the id of its row in `deliveries`.
+      case day(Delivery.ID)
+      /// A favorite quote, with its id. This device may never have delivered it.
+      case favorite(quoteID: String)
+    }
+
+    var id: ID
+    /// The day of the row, or the newest date of the favorite.
     var day: QuoteDay
     var quote: Quote
-    /// Whether the day's quote is a favorite.
+    /// Whether the quote is a favorite.
     var isFavorite: Bool
 
-    /// The day's midnight in UTC, which a format in UTC shows as that day in
-    /// any calendar.
+    /// The midnight of `day` in UTC, which a format in UTC shows as that day
+    /// in any calendar.
     var date: Date? {
       day.start(in: .gmt)
     }
@@ -63,11 +70,13 @@ import os
     enum Delegate {
       /// The user wants to read `day` on Today.
       case dayTapped(QuoteDay)
+      /// The user wants to read the favorite quote `quoteID` on Today, with `date`.
+      case favoriteTapped(quoteID: String, date: QuoteDay)
     }
 
     @CasePathable
     enum View {
-      case dayTapped(QuoteDay)
+      case entryTapped(Entry.ID)
       case favoritesOnlyChanged(Bool)
       case scenePhaseChanged(ScenePhase)
       /// History appeared. Its work ends when History goes away.
@@ -115,8 +124,14 @@ import os
         state.isFavoritesOnly = state.entriesAreFavoritesOnly
         return .none
 
-      case .view(.dayTapped(let day)):
-        return .send(.delegate(.dayTapped(day)))
+      case .view(.entryTapped(let id)):
+        guard let entry = state.entries?[id: id] else { return .none }
+        switch id {
+        case .day:
+          return .send(.delegate(.dayTapped(entry.day)))
+        case .favorite(let quoteID):
+          return .send(.delegate(.favoriteTapped(quoteID: quoteID, date: entry.day)))
+        }
 
       case .view(.favoritesOnlyChanged(let isFavoritesOnly)):
         state.isFavoritesOnly = isFavoritesOnly
@@ -161,30 +176,55 @@ import os
     .cancellable(id: CancelID.midnight, cancelInFlight: true)
   }
 
-  /// Loads every day up to today, or only the days whose quote is a favorite.
-  /// A day after today has a row when its notification is scheduled, but no
-  /// quote yet.
+  /// Loads every day up to today, or each favorite quote once.
   private func load(isFavoritesOnly: Bool) -> Effect<Action> {
     let today = QuoteDay(date.now, in: timeZone).description
     return .run { [database, quoteProvider] send in
-      let (rows, favorites) = try await database.read { db in
-        (try Delivery.history(through: today).fetchAll(db), try Favorite.quoteIDs(in: db))
-      }
       let quotes = Dictionary(try quoteProvider.quotes().map { ($0.id, $0) }) { first, _ in first }
-      // Quotes never leave the bundled list, so each row finds its quote. A
-      // row that does not, or whose date does not read, is left out.
-      let entries = rows.compactMap { row -> Entry? in
-        let isFavorite = favorites.contains(row.quoteID)
-        guard !isFavoritesOnly || isFavorite else { return nil }
-        guard let day = QuoteDay(row.date), let quote = quotes[row.quoteID] else { return nil }
-        return Entry(id: row.id, day: day, quote: quote, isFavorite: isFavorite)
-      }
-      await send(.loaded(IdentifiedArray(uniqueElements: entries), isFavoritesOnly: isFavoritesOnly))
+      let entries =
+        isFavoritesOnly
+        ? try await Self.favorites(quotes: quotes, in: database)
+        : try await Self.days(through: today, quotes: quotes, in: database)
+      await send(.loaded(entries, isFavoritesOnly: isFavoritesOnly))
     } catch: { [logger] error, send in
       guard !(error is CancellationError) else { return }
       logger.error("Could not load the history: \(String(describing: error), privacy: .public)")
       await send(.loadFailed(isFavoritesOnly: isFavoritesOnly))
     }
     .cancellable(id: CancelID.load, cancelInFlight: true)
+  }
+
+  /// Every day of this device up to `today`, newest first. A day after today
+  /// has a row when its notification is scheduled, but no quote yet.
+  private static func days(
+    through today: String,
+    quotes: [Quote.ID: Quote],
+    in database: any DatabaseReader
+  ) async throws -> IdentifiedArrayOf<Entry> {
+    let (rows, favorites) = try await database.read { db in
+      (try Delivery.history(through: today).fetchAll(db), try Favorite.quoteIDs(in: db))
+    }
+    // Quotes never leave the bundled list, so each row finds its quote. A
+    // row that does not, or whose date does not read, is left out.
+    let entries = rows.compactMap { row -> Entry? in
+      guard let day = QuoteDay(row.date), let quote = quotes[row.quoteID] else { return nil }
+      return Entry(id: .day(row.id), day: day, quote: quote, isFavorite: favorites.contains(row.quoteID))
+    }
+    return IdentifiedArray(uniqueElements: entries)
+  }
+
+  /// Each favorite quote once, by the newest date of its rows, newest first.
+  /// A quote that this build does not have, such as one from a newer build on
+  /// another device, or a date that does not read, is left out, and its rows stay.
+  private static func favorites(
+    quotes: [Quote.ID: Quote],
+    in database: any DatabaseReader
+  ) async throws -> IdentifiedArrayOf<Entry> {
+    let favorites = try await database.read { db in try Favorite.newestFirst(in: db) }
+    let entries = favorites.compactMap { favorite -> Entry? in
+      guard let day = QuoteDay(favorite.date), let quote = quotes[favorite.quoteID] else { return nil }
+      return Entry(id: .favorite(quoteID: favorite.quoteID), day: day, quote: quote, isFavorite: true)
+    }
+    return IdentifiedArray(uniqueElements: entries)
   }
 }

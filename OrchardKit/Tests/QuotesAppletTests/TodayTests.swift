@@ -114,7 +114,7 @@ struct TodayTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: quote, isFavorite: false)
+        entry: TodayFeature.Entry(quote: quote, isFavorite: false)
       )
     }
     await task.cancel()
@@ -150,7 +150,7 @@ struct TodayTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: true,
-        entry: TodayFeature.Entry(deliveryID: UUID(7), quote: self.copperfield, isFavorite: false)
+        entry: TodayFeature.Entry(quote: self.copperfield, isFavorite: false)
       )
     }
 
@@ -167,7 +167,7 @@ struct TodayTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: quote, isFavorite: false)
+        entry: TodayFeature.Entry(quote: quote, isFavorite: false)
       )
     }
     let days = try rows()
@@ -193,7 +193,7 @@ struct TodayTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: quote, isFavorite: true)
+        entry: TodayFeature.Entry(quote: quote, isFavorite: true)
       )
     }
 
@@ -235,7 +235,7 @@ struct TodayTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(7), quote: self.copperfield, isFavorite: true)
+        entry: TodayFeature.Entry(quote: self.copperfield, isFavorite: true)
       )
     }
 
@@ -252,7 +252,7 @@ struct TodayTests {
 
   @Test
   func shareSendsTheQuoteAndItsAuthor() {
-    let entry = TodayFeature.Entry(deliveryID: UUID(0), quote: persuasion, isFavorite: false)
+    let entry = TodayFeature.Entry(quote: persuasion, isFavorite: false)
 
     #expect(entry.shareText == "“We none of us expect to be in smooth water all our days.” — Jane Austen")
   }
@@ -267,7 +267,7 @@ struct TodayTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: first, isFavorite: false)
+        entry: TodayFeature.Entry(quote: first, isFavorite: false)
       )
     }
 
@@ -281,7 +281,7 @@ struct TodayTests {
         day: self.day("2026-12-12"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
+        entry: TodayFeature.Entry(quote: second, isFavorite: false)
       )
     }
 
@@ -291,7 +291,7 @@ struct TodayTests {
     await store.receive(\.dayEnded)
     await store.receive(\.loaded) {
       $0.page?.day = self.day("2026-12-13")
-      $0.page?.entry = TodayFeature.Entry(deliveryID: UUID(2), quote: first, isFavorite: false)
+      $0.page?.entry = TodayFeature.Entry(quote: first, isFavorite: false)
     }
     await task.cancel()
 
@@ -310,7 +310,7 @@ struct TodayTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: first, isFavorite: false)
+        entry: TodayFeature.Entry(quote: first, isFavorite: false)
       )
     }
 
@@ -321,7 +321,7 @@ struct TodayTests {
     await store.receive(\.dayEnded)
     await store.receive(\.loaded) {
       $0.page?.day = self.day("2026-12-12")
-      $0.page?.entry = TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
+      $0.page?.entry = TodayFeature.Entry(quote: second, isFavorite: false)
     }
 
     // The next midnight is 15 hours after 09:00, not a whole day.
@@ -330,7 +330,7 @@ struct TodayTests {
     await store.receive(\.dayEnded)
     await store.receive(\.loaded) {
       $0.page?.day = self.day("2026-12-13")
-      $0.page?.entry = TodayFeature.Entry(deliveryID: UUID(2), quote: first, isFavorite: false)
+      $0.page?.entry = TodayFeature.Entry(quote: first, isFavorite: false)
     }
     await task.cancel()
   }
@@ -345,7 +345,7 @@ struct TodayTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: first, isFavorite: false)
+        entry: TodayFeature.Entry(quote: first, isFavorite: false)
       )
     }
 
@@ -359,7 +359,7 @@ struct TodayTests {
         day: self.day("2026-12-12"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
+        entry: TodayFeature.Entry(quote: second, isFavorite: false)
       )
     }
     await task.cancel()
@@ -380,7 +380,7 @@ struct TodayTests {
         day: self.day("2026-12-12"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: first, isFavorite: false)
+        entry: TodayFeature.Entry(quote: first, isFavorite: false)
       )
     }
 
@@ -395,7 +395,7 @@ struct TodayTests {
     await store.receive(\.dayEnded)
     await store.receive(\.loaded) {
       $0.page?.day = self.day("2026-12-13")
-      $0.page?.entry = TodayFeature.Entry(deliveryID: UUID(1), quote: second, isFavorite: false)
+      $0.page?.entry = TodayFeature.Entry(quote: second, isFavorite: false)
     }
 
     // London's midnight passes, and the wait for it is gone.
@@ -412,7 +412,7 @@ struct TodayTests {
           day: day("2026-12-11"),
           isToday: true,
           isMorningQuoteOn: true,
-          entry: TodayFeature.Entry(deliveryID: UUID(0), quote: persuasion, isFavorite: false)
+          entry: TodayFeature.Entry(quote: persuasion, isFavorite: false)
         )
       ),
       database: try DatabaseQueue()
@@ -442,7 +442,7 @@ struct TodayTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(0), quote: quote, isFavorite: false)
+        entry: TodayFeature.Entry(quote: quote, isFavorite: false)
       )
     }
   }
@@ -456,7 +456,7 @@ struct TodayTests {
       scheduledAt: try .utc("2026-12-09T13:00:00.000")
     )
     try await database.write { db in try Delivery.insert { past }.execute(db) }
-    let store = makeStore(TodayFeature.State(linkedDay: day("2026-12-09")))
+    let store = makeStore(TodayFeature.State(linkedDay: .day(day("2026-12-09"))))
 
     await store.send(.linkedDayChanged)
     await store.receive(\.loaded) {
@@ -464,13 +464,148 @@ struct TodayTests {
         day: self.day("2026-12-09"),
         isToday: false,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(9), quote: self.copperfield, isFavorite: false)
+        entry: TodayFeature.Entry(quote: self.copperfield, isFavorite: false)
       )
     }
 
     #expect(store.state.page?.pastDate == (try .utc("2026-12-09T00:00:00.000")))
     // A past day gets no row of its own, and today gets none until Today shows it.
     #expect(try rows() == [past])
+  }
+
+  /// A favorite of Copperfield on 1 December, from another device: no day
+  /// of this device has the quote.
+  func copperfieldFavorite() throws -> Favorite {
+    Favorite(
+      id: UUID(5),
+      quoteID: copperfield.id,
+      date: "2026-12-01",
+      createdAt: try .utc("2026-12-01T13:05:00.000"),
+      updatedAt: try .utc("2026-12-01T13:05:00.000")
+    )
+  }
+
+  /// What Today shows for `copperfieldFavorite()`.
+  func copperfieldFavoritePage(isFavorite: Bool = true) -> TodayFeature.Page {
+    TodayFeature.Page(
+      day: day("2026-12-01"),
+      isToday: false,
+      isMorningQuoteOn: false,
+      entry: TodayFeature.Entry(quote: copperfield, isFavorite: isFavorite)
+    )
+  }
+
+  @Test
+  func aFavoriteShowsItsQuoteAndDate() async throws {
+    let favorite = try copperfieldFavorite()
+    try await database.write { db in try Favorite.insert { favorite }.execute(db) }
+    let store = makeStore(
+      TodayFeature.State(linkedDay: .favorite(quoteID: copperfield.id, date: day("2026-12-01")))
+    )
+
+    await store.send(.linkedDayChanged)
+    await store.receive(\.loaded) {
+      $0.page = self.copperfieldFavoritePage()
+    }
+
+    #expect(store.state.page?.pastDate == (try .utc("2026-12-01T00:00:00.000")))
+  }
+
+  @Test
+  func aFavoriteDatedTodayStillShowsItsDate() async throws {
+    let store = makeStore(
+      TodayFeature.State(linkedDay: .favorite(quoteID: copperfield.id, date: day("2026-12-11")))
+    )
+
+    await store.send(.linkedDayChanged)
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: false,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(quote: self.copperfield, isFavorite: false)
+      )
+    }
+
+    #expect(store.state.page?.pastDate == (try .utc("2026-12-11T00:00:00.000")))
+  }
+
+  @Test
+  func aFavoriteMakesNoRow() async throws {
+    let favorite = try copperfieldFavorite()
+    try await database.write { db in try Favorite.insert { favorite }.execute(db) }
+    let store = makeStore(
+      TodayFeature.State(linkedDay: .favorite(quoteID: copperfield.id, date: day("2026-12-01")))
+    )
+
+    let task = await store.send(.view(.task))
+    await store.receive(\.loaded) {
+      $0.page = self.copperfieldFavoritePage()
+    }
+    await task.cancel()
+
+    // Neither the favorite's date nor today gets a row.
+    #expect(try rows().isEmpty)
+    #expect(try favorites() == [favorite])
+  }
+
+  @Test
+  func theHeartOfAFavoriteRemovesAndAddsIt() async throws {
+    let favorite = try copperfieldFavorite()
+    try await database.write { db in try Favorite.insert { favorite }.execute(db) }
+    let store = makeStore(
+      TodayFeature.State(
+        linkedDay: .favorite(quoteID: copperfield.id, date: day("2026-12-01")),
+        page: copperfieldFavoritePage()
+      )
+    )
+
+    await store.send(.view(.favoriteButtonTapped)) {
+      $0.page?.entry?.isFavorite = false
+    }
+    await store.finish()
+    var removed = favorite
+    removed.updatedAt = lateEvening
+    removed.deletedAt = lateEvening
+    #expect(try favorites() == [removed])
+
+    // The same row comes back, with the favorite's date.
+    await store.send(.view(.favoriteButtonTapped)) {
+      $0.page?.entry?.isFavorite = true
+    }
+    await store.finish()
+    var restored = favorite
+    restored.updatedAt = lateEvening
+    #expect(try favorites() == [restored])
+    #expect(try rows().isEmpty)
+  }
+
+  @Test
+  func midnightLeavesAFavoriteAlone() async throws {
+    let favorite = try copperfieldFavorite()
+    try await database.write { db in try Favorite.insert { favorite }.execute(db) }
+    let store = makeStore(
+      TodayFeature.State(linkedDay: .favorite(quoteID: copperfield.id, date: day("2026-12-01")))
+    )
+    let task = await store.send(.view(.task))
+    await store.receive(\.loaded) {
+      $0.page = self.copperfieldFavoritePage()
+    }
+
+    // Midnight in New York is one hour later. A new time zone and the
+    // foreground leave the favorite too.
+    await clock.advance(by: .seconds(3_600))
+    await store.receive(\.dayEnded)
+    timeZoneChanges.continuation.yield()
+    await store.receive(\.timeZoneChanged)
+    await store.send(.view(.scenePhaseChanged(.active)))
+
+    // The wait for midnight goes on, so the next midnight comes too.
+    await clock.advance(by: .seconds(86_400))
+    await store.receive(\.dayEnded)
+    await task.cancel()
+
+    #expect(try rows().isEmpty)
   }
 
   @Test

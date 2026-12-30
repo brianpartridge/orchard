@@ -193,7 +193,7 @@ struct TopUpTests {
         day: try #require(QuoteDay("2026-12-11")),
         isToday: true,
         isMorningQuoteOn: true,
-        entry: TodayFeature.Entry(deliveryID: UUID(14), quote: self.persuasion, isFavorite: false)
+        entry: TodayFeature.Entry(quote: self.persuasion, isFavorite: false)
       )
     }
     await store.finish()
@@ -253,7 +253,7 @@ struct TopUpTests {
         day: try #require(QuoteDay("2026-12-11")),
         isToday: true,
         isMorningQuoteOn: false,
-        entry: TodayFeature.Entry(deliveryID: UUID(14), quote: self.persuasion, isFavorite: false)
+        entry: TodayFeature.Entry(quote: self.persuasion, isFavorite: false)
       )
     }
     await store.finish()

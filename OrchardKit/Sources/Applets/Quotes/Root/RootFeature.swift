@@ -118,6 +118,15 @@ import os
         state.destination = nil
         return .merge(.cancel(id: CancelID.dayLink), show(dayToShow(for: day), in: &state))
 
+      case .history(.delegate(.favoriteTapped(let quoteID, let date))):
+        // A favorite needs no day of this device. An older day link stops, so
+        // it cannot replace the favorite.
+        state.destination = nil
+        return .merge(
+          .cancel(id: CancelID.dayLink),
+          show(.favorite(quoteID: quoteID, date: date), in: &state)
+        )
+
       case .history:
         return .none
 
@@ -160,15 +169,16 @@ import os
 
   /// What Today shows for a delivered `day`: `nil` for today, so Today moves
   /// on at midnight, and the day itself for a past day.
-  private func dayToShow(for day: QuoteDay) -> QuoteDay? {
-    day == QuoteDay(now, in: timeZone) ? nil : day
+  private func dayToShow(for day: QuoteDay) -> TodayFeature.Linked? {
+    day == QuoteDay(now, in: timeZone) ? nil : .day(day)
   }
 
-  /// Today shows `day`, or today for `nil`. The day changes at once, so a
-  /// later link always sees it. Today then loads the day it has at that time.
-  private func show(_ day: QuoteDay?, in state: inout State) -> Effect<Action> {
-    guard state.today.linkedDay != day else { return .none }
-    state.today.linkedDay = day
+  /// Today shows `linked`, or today for `nil`. It changes at once, so a later
+  /// link always sees it, and a link replaces a favorite as it replaces a
+  /// past day. Today then loads what it has at that time.
+  private func show(_ linked: TodayFeature.Linked?, in state: inout State) -> Effect<Action> {
+    guard state.today.linkedDay != linked else { return .none }
+    state.today.linkedDay = linked
     return .send(.today(.linkedDayChanged))
   }
 
