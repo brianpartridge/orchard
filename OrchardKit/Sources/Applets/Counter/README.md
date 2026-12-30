@@ -66,3 +66,16 @@ Counter opens the file in `prepareDependencies(_:)`, the first time something op
 - a migration fails. Each migration runs in its own transaction.
 
 The user can then export the data, or move it aside, in Settings, Data. Version 1 has nothing to back up before it migrates. The ticket that adds version 2 adds the backup.
+
+### Daily backups
+
+After the migrations, Counter writes one backup a day in `Backups/automatic/` in its sandbox directory. The code is in `Persistence/CounterBackups.swift`.
+
+- The first open of a day writes `<day>.sqlite`, such as `2026-12-27.sqlite`, and a later open on that day writes nothing. The day is in the device's time zone, and the name is in ISO 8601 whatever the device's calendar, so names sort by day.
+- A database with no counters, deleted ones included, gets `<day>-empty.sqlite`.
+- Counter keeps 7. With fewer, the new backup gets a new name. With 7, it replaces the oldest. An `-empty` backup replaces only the oldest `-empty` one: when there is none, Counter writes no backup that day.
+- Files with other names are never replaced and never counted. Names carry the day, so no code reads file dates.
+- The copy is SQLite's online backup into `Backups/automatic/partial.sqlite`, then a rename to its name in one step (`AppletFiles.move(_:over:)`). A copy that fails leaves every older backup as it was. Counter logs it and still opens.
+- A database that did not open gets no backup.
+
+A backup opens as a database with the same rows. Export in Settings, Data zips the whole sandbox directory, backups included. That is how to restore one.

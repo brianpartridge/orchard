@@ -17,9 +17,11 @@ public enum CounterApplet: Applet {
     tint: .orange
   )
 
-  /// Opens Counter's database and runs its migrations, once for each process.
+  /// Opens Counter's database and runs its migrations, then writes the day's
+  /// backup, once for each process.
   public static func prepareDependencies(_ dependencies: inout DependencyValues) {
     dependencies.openCounterDatabase()
+    dependencies.writeCounterAutomaticBackup()
   }
 
   /// The root's first state, with what `prepareDependencies(_:)` found.
