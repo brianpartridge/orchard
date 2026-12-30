@@ -17,7 +17,17 @@ ORCHARD_GIT_SHA = local
 
 DEVELOPMENT_TEAM = 9KPG7E3KNT
 CODE_SIGN_STYLE = Automatic
-CODE_SIGN_ENTITLEMENTS = App/Orchard.entitlements
+
+// Whether the app has iCloud and push, in Info.plist as OrchardCloudKit. CloudKit
+// ends an app that uses a container that its entitlements do not list, so the
+// entitlements follow this switch. `make build-mac` sets NO: macOS refuses to start
+// an ad hoc signed app with iCloud or push. A setting on the xcodebuild command line
+// applies to every package target too, so it sets only this one. YES or NO only:
+// any other value signs the app with no entitlements, not even the App Sandbox.
+ORCHARD_CLOUDKIT = YES
+ORCHARD_ENTITLEMENTS_YES = App/Orchard.entitlements
+ORCHARD_ENTITLEMENTS_NO = App/OrchardLocal.entitlements
+CODE_SIGN_ENTITLEMENTS = $(ORCHARD_ENTITLEMENTS_$(ORCHARD_CLOUDKIT))
 
 // iPhone, iPad, and Mac Catalyst with "Optimize Interface for Mac" (family 6).
 SDKROOT = iphoneos

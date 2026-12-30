@@ -96,16 +96,7 @@ struct RegistryTests {
 
   @Test
   func infoPlistListsEveryTask() throws {
-    // OrchardKit/Tests/AppletRegistryTests/RegistryTests.swift -> the repo.
-    let repo = URL(filePath: #filePath)
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-    let data = try Data(contentsOf: repo.appending(path: "App/Info.plist"))
-    let plist = try #require(
-      try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-    )
+    let plist = try propertyList(at: "App/Info.plist")
 
     #expect(
       AppletManifest.infoPlistViolations(
@@ -295,6 +286,136 @@ struct RegistryTests {
     let manifests = [manifest(id: "counter", cloudCopyNote: "Your counters come back from iCloud.")]
 
     #expect(AppletManifest.violations(in: manifests) == [.cloudCopyNoteWithoutSync("counter")])
+  }
+
+  @Test
+  func entitlementsListEveryContainer() throws {
+    let entitlements = try propertyList(at: "App/Orchard.entitlements")
+    let plist = try propertyList(at: "App/Info.plist")
+
+    #expect(
+      AppletManifest.entitlementsViolations(
+        in: AppletRegistry.all.map(\.manifest),
+        iCloudServices: entitlements["com.apple.developer.icloud-services"] as? [String] ?? [],
+        iCloudContainers: entitlements["com.apple.developer.icloud-container-identifiers"] as? [String]
+          ?? [],
+        pushEnvironment: entitlements["aps-environment"] as? String,
+        backgroundModes: plist["UIBackgroundModes"] as? [String] ?? []
+      ) == []
+    )
+  }
+
+  @Test
+  func findsAContainerThatTheEntitlementsLack() {
+    let manifests = [counterThatSyncs, quotesThatSyncs]
+
+    #expect(
+      AppletManifest.entitlementsViolations(
+        in: manifests,
+        iCloudServices: ["CloudKit"],
+        iCloudContainers: ["iCloud.net.brianpartridge.orchard.counter"],
+        pushEnvironment: "development",
+        backgroundModes: ["fetch", "remote-notification"]
+      ) == [.containerNotEntitled("iCloud.net.brianpartridge.orchard.quotes")]
+    )
+  }
+
+  @Test
+  func findsMissingCloudKit() {
+    #expect(
+      AppletManifest.entitlementsViolations(
+        in: [counterThatSyncs],
+        iCloudServices: [],
+        iCloudContainers: ["iCloud.net.brianpartridge.orchard.counter"],
+        pushEnvironment: "development",
+        backgroundModes: ["remote-notification"]
+      ) == [.missingCloudKit]
+    )
+  }
+
+  @Test
+  func findsMissingPush() {
+    #expect(
+      AppletManifest.entitlementsViolations(
+        in: [counterThatSyncs],
+        iCloudServices: ["CloudKit"],
+        iCloudContainers: ["iCloud.net.brianpartridge.orchard.counter"],
+        pushEnvironment: nil,
+        backgroundModes: ["remote-notification"]
+      ) == [.missingPush]
+    )
+  }
+
+  @Test
+  func findsAMissingRemoteNotificationMode() {
+    #expect(
+      AppletManifest.entitlementsViolations(
+        in: [counterThatSyncs],
+        iCloudServices: ["CloudKit"],
+        iCloudContainers: ["iCloud.net.brianpartridge.orchard.counter"],
+        pushEnvironment: "development",
+        backgroundModes: ["fetch"]
+      ) == [.missingBackgroundMode("remote-notification")]
+    )
+  }
+
+  @Test
+  func acceptsMatchingEntitlements() {
+    #expect(
+      AppletManifest.entitlementsViolations(
+        in: [counterThatSyncs, quotesThatSyncs],
+        iCloudServices: ["CloudKit"],
+        iCloudContainers: [
+          "iCloud.net.brianpartridge.orchard.counter",
+          "iCloud.net.brianpartridge.orchard.quotes",
+        ],
+        pushEnvironment: "production",
+        backgroundModes: ["fetch", "remote-notification"]
+      ) == []
+    )
+  }
+
+  @Test
+  func needsNothingWhenNoAppletSyncs() {
+    #expect(
+      AppletManifest.entitlementsViolations(
+        in: [manifest(id: "counter"), manifest(id: "quotes")],
+        iCloudServices: [],
+        iCloudContainers: [],
+        pushEnvironment: nil,
+        backgroundModes: []
+      ) == []
+    )
+  }
+
+  private var counterThatSyncs: AppletManifest {
+    manifest(
+      id: "counter",
+      capabilities: [.cloudSync(container: "iCloud.net.brianpartridge.orchard.counter")],
+      cloudCopyNote: "Your counters come back from iCloud."
+    )
+  }
+
+  private var quotesThatSyncs: AppletManifest {
+    manifest(
+      id: "quotes",
+      capabilities: [.cloudSync(container: "iCloud.net.brianpartridge.orchard.quotes")],
+      cloudCopyNote: "Your favorites come back from iCloud."
+    )
+  }
+
+  /// The property list at `path` in the repo.
+  private func propertyList(at path: String) throws -> [String: Any] {
+    // OrchardKit/Tests/AppletRegistryTests/RegistryTests.swift -> the repo.
+    let repo = URL(filePath: #filePath)
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+    let data = try Data(contentsOf: repo.appending(path: path))
+    return try #require(
+      try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+    )
   }
 
   private func manifest(
