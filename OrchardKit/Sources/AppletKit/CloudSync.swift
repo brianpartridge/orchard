@@ -4,7 +4,7 @@ extension AppletManifest {
 
   /// The one container that the applet `id` may sync with:
   /// `iCloud.net.brianpartridge.orchard.<id>`.
-  public static func cloudContainer(for id: AppletID) -> String {
+  static func cloudContainer(for id: AppletID) -> String {
     "\(cloudContainerPrefix).\(id.rawValue)"
   }
 

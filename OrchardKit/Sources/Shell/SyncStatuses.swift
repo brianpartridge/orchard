@@ -59,10 +59,26 @@ final class SyncStatuses: Sendable {
           logger.error("Could not save the sync statuses: \(String(describing: error), privacy: .public)")
         }
       }
-      let statuses = current(state)
-      for continuation in state.continuations.values {
-        continuation.yield(statuses)
-      }
+      publish(to: state)
+    }
+  }
+
+  /// Gives the statuses now to every listener. Call it inside the lock, so
+  /// listeners get the statuses in the order of the changes.
+  private func publish(to state: State) {
+    let statuses = current(state)
+    for continuation in state.continuations.values {
+      continuation.yield(statuses)
+    }
+  }
+
+  /// Ends the `syncing` of the applet `id`, so its saved status shows again.
+  /// The shell calls it when it stops the applet's engine, because the applet
+  /// reports nothing after that.
+  func endSyncing(for id: AppletID) {
+    state.withValue { state in
+      guard state.syncing.remove(id.rawValue) != nil else { return }
+      publish(to: state)
     }
   }
 

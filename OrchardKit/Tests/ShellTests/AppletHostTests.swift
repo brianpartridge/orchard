@@ -342,6 +342,21 @@ import URLRouting
     #expect(log.events == ["prepare tally"])
   }
 
+  @Test func aResetEndsSyncing() async throws {
+    let host = makeHost()
+    try await host.withScope(of: "tally") {
+      @Dependency(\.appletContext) var context
+      context.setSyncStatus(.upToDate)
+      context.setSyncStatus(.syncing)
+    }
+    var listener = host.syncStatuses.changes().makeAsyncIterator()
+    #expect(await listener.next() == ["tally": .syncing])
+
+    try host.reset("tally")
+
+    #expect(await listener.next() == ["tally": .upToDate])
+  }
+
   @Test func failedBackgroundWorkDoesNotBlockReset() async throws {
     let host = makeHost()
     struct Failure: Error {}

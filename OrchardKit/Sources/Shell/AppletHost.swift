@@ -25,8 +25,9 @@ final class AppletHost {
   /// `\.appletHost`, so that read must not be inside an override that only
   /// one feature means to have.
   private let base: DependencyValues.Continuation
-  /// The prepared scope of each applet that opened in this process.
-  private var scopes: [AppletID: DependencyValues.Continuation] = [:]
+  /// The prepared scope of each applet that opened in this process, with the
+  /// applet that it belongs to, so that ``reset(_:)`` always reaches its hook.
+  private var scopes: [AppletID: PreparedScope] = [:]
   private var sessions: [AppletID: AppletSession<AnyView>] = [:]
   /// How many ``withScope(of:_:)`` calls of each applet have not returned yet.
   private var running: [AppletID: Int] = [:]
@@ -155,9 +156,11 @@ final class AppletHost {
     guard running[id, default: 0] == 0 else {
       throw AppletHostError.busy(id)
     }
-    if let scope = scopes[id], let applet = try? applet(id) {
-      scope.yield { applet.scopeWillEnd() }
+    if let prepared = scopes[id] {
+      prepared.dependencies.yield { prepared.applet.scopeWillEnd() }
     }
+    // The applet's engine has stopped, so it no longer syncs.
+    syncStatuses.endSyncing(for: id)
     sessions[id] = nil
     scopes[id] = nil
   }
@@ -213,7 +216,7 @@ final class AppletHost {
   /// reads through `@Dependency`, belongs to the applet too.
   private func scope(of applet: AnyApplet) -> DependencyValues.Continuation {
     let id = applet.manifest.id
-    if let scope = scopes[id] { return scope }
+    if let prepared = scopes[id] { return prepared.dependencies }
     let scope = base.yield {
       withDependencies {
         $0.scope(to: applet.manifest)
@@ -259,7 +262,7 @@ final class AppletHost {
         }
       }
     }
-    scopes[id] = scope
+    scopes[id] = PreparedScope(applet: applet, dependencies: scope)
     return scope
   }
 
@@ -274,6 +277,13 @@ final class AppletHost {
       )
     }
   }
+}
+
+/// The dependency scope of an applet that opened, and the applet itself.
+@MainActor
+private struct PreparedScope {
+  let applet: AnyApplet
+  let dependencies: DependencyValues.Continuation
 }
 
 /// What ``AppletHost/present(_:change:keepingShownOnFailure:)`` left on screen.
