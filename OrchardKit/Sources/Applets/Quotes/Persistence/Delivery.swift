@@ -49,8 +49,8 @@ extension Delivery {
   /// write transaction, so the look-up and the write cannot interleave with
   /// another save.
   ///
-  /// A date that has a row keeps its id, its quote and its opened time. Only `scheduledAt` changes. `quoteID` is called only for a
-  /// new date.
+  /// A date that has a row keeps its id, its quote and its opened time. Only
+  /// `scheduledAt` changes. `quoteID` is called only for a new date.
   static func save(
     date: String,
     scheduledAt: Date,

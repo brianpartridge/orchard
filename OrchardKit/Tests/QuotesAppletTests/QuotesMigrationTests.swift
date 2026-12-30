@@ -121,7 +121,7 @@ import Testing
   @Test func versionTwoKeepsItsRows() throws {
     try ShippedSchema.quotesV2.write(to: file, configuration: QuotesDatabase.configuration)
 
-    let database = try openFile(at: file)
+    let database = try openFile(at: file, files: .live(paths: paths))
 
     #expect(try storedDays(in: database) == storedShippedDays)
     let favorites = try database.read { try Favorite.order(by: \.id).fetchAll($0) }
