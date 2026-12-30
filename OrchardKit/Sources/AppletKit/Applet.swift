@@ -28,12 +28,24 @@ public protocol Applet {
   /// work stops at once and leaves its data whole, for example by writing in
   /// one transaction. A run that throws counts as failed.
   static func refresh(task: String) async throws
+
+  /// Stops what the applet runs on its own in its scope, such as a sync
+  /// engine, because the shell is about to drop the scope.
+  ///
+  /// The shell calls it once, inside the scope, before it moves the applet's
+  /// data aside or exports it, and only when no background work of the applet
+  /// runs. Then it drops the scope, and the next open prepares a new one. Work
+  /// that keeps running after this could write into data that moved aside.
+  /// Stop before it returns, and report no sync status after it.
+  static func scopeWillEnd()
 }
 
 extension Applet {
   public static func prepareDependencies(_ dependencies: inout DependencyValues) {}
 
   public static func refresh(task: String) async throws {}
+
+  public static func scopeWillEnd() {}
 }
 
 /// An open applet: its root view, and the way to give it a link.
@@ -58,11 +70,13 @@ public struct AnyApplet {
   private let prepare: @MainActor (inout DependencyValues) -> Void
   private let session: @MainActor () -> AppletSession<AnyView>
   private let backgroundRefresh: @MainActor (String) async throws -> Void
+  private let endScope: @MainActor () -> Void
 
   public init<A: Applet>(_ applet: A.Type) {
     manifest = A.manifest
     prepare = { A.prepareDependencies(&$0) }
     backgroundRefresh = { try await A.refresh(task: $0) }
+    endScope = { A.scopeWillEnd() }
     session = {
       let session = A.makeSession()
       return AppletSession(rootView: AnyView(session.rootView), open: session.open)
@@ -79,5 +93,9 @@ public struct AnyApplet {
 
   public func refresh(task: String) async throws {
     try await backgroundRefresh(task)
+  }
+
+  public func scopeWillEnd() {
+    endScope()
   }
 }

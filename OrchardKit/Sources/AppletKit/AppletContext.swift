@@ -21,6 +21,10 @@ public struct AppletContext: Sendable {
   /// shows the sum of every applet's count. Zero or less shows none. The
   /// count stays until the applet sets another.
   public var setBadgeCount: @Sendable (_ count: Int) -> Void
+  /// Sets the applet's newest sync status, from any isolation. Settings, Data
+  /// shows it. The shell saves every status except `syncing`, so an applet
+  /// that is not open shows the last status that it settled on.
+  public var setSyncStatus: @Sendable (_ status: AppletSyncStatus) -> Void
 }
 
 extension AppletContext: TestDependencyKey {

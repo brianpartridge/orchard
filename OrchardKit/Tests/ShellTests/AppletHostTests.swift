@@ -251,7 +251,11 @@ import URLRouting
     #expect(host.view(for: "notes") == nil)
     try host.open("notes")
 
-    #expect(log.events == ["prepare notes", "session notes", "prepare notes", "session notes"])
+    #expect(
+      log.events == [
+        "prepare notes", "session notes", "end notes notes.sqlite", "prepare notes", "session notes",
+      ]
+    )
   }
 
   @Test func resetIsRefusedWhileBackgroundWorkRuns() async throws {
@@ -280,6 +284,78 @@ import URLRouting
     try await work.value
     try host.reset("notes")
     #expect(host.view(for: "notes") == nil)
+  }
+
+  @Test func resetCallsTheHookInsideTheScope() throws {
+    let host = makeHost()
+    try host.open("notes")
+
+    try host.reset("notes")
+
+    #expect(log.events == ["prepare notes", "session notes", "end notes notes.sqlite"])
+  }
+
+  @Test func resettingAnAppletThatIsNotPreparedCallsNoHook() throws {
+    let host = makeHost()
+
+    try host.reset("notes")
+
+    #expect(log.events.isEmpty)
+    #expect(!sandboxExists("notes"))
+  }
+
+  @Test func aBusyResetCallsNoHook() async throws {
+    let host = makeHost()
+    let (started, startedContinuation) = AsyncStream<Void>.makeStream()
+    let (release, releaseContinuation) = AsyncStream<Void>.makeStream()
+    let work = Task {
+      // A `withScope` that throws early must fail the test, not hang it.
+      defer { startedContinuation.finish() }
+      try await host.withScope(of: "notes") {
+        startedContinuation.yield()
+        for await _ in release { break }
+      }
+    }
+    for await _ in started { break }
+
+    #expect(throws: AppletHostError.busy("notes")) {
+      try host.reset("notes")
+    }
+
+    releaseContinuation.yield()
+    try await work.value
+    #expect(log.events == ["prepare notes"])
+  }
+
+  @Test func theContextSavesTheAppletsStatus() async throws {
+    let host = makeHost()
+
+    try await host.withScope(of: "tally") {
+      @Dependency(\.appletContext) var context
+      context.setSyncStatus(.failed(.couldNotStart))
+    }
+
+    // A relaunch: a new host with the same suites, and no applet open.
+    let relaunched = makeHost()
+    var listener = relaunched.syncStatuses.changes().makeAsyncIterator()
+    #expect(await listener.next() == ["tally": .failed(.couldNotStart)])
+    #expect(log.events == ["prepare tally"])
+  }
+
+  @Test func aResetEndsSyncing() async throws {
+    let host = makeHost()
+    try await host.withScope(of: "tally") {
+      @Dependency(\.appletContext) var context
+      context.setSyncStatus(.upToDate)
+      context.setSyncStatus(.syncing)
+    }
+    var listener = host.syncStatuses.changes().makeAsyncIterator()
+    #expect(await listener.next() == ["tally": .syncing])
+
+    try host.reset("tally")
+
+    var after = host.syncStatuses.changes().makeAsyncIterator()
+    #expect(await after.next() == ["tally": .upToDate])
   }
 
   @Test func failedBackgroundWorkDoesNotBlockReset() async throws {
@@ -340,6 +416,14 @@ private enum NotesApplet: Applet {
       store.send(.open(link.path.joined(separator: "/")))
       return true
     }
+  }
+
+  /// Records the id and the database file of the scope that it runs in.
+  static func scopeWillEnd() {
+    @Dependency(\.hostLog) var log
+    @Dependency(\.appletContext) var context
+    @Dependency(\.notebook) var notebook
+    log.record("end \(context.id()) \(notebook.file?.lastPathComponent ?? "no file")")
   }
 }
 

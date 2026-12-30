@@ -25,8 +25,9 @@ final class AppletHost {
   /// `\.appletHost`, so that read must not be inside an override that only
   /// one feature means to have.
   private let base: DependencyValues.Continuation
-  /// The prepared scope of each applet that opened in this process.
-  private var scopes: [AppletID: DependencyValues.Continuation] = [:]
+  /// The prepared scope of each applet that opened in this process, with the
+  /// applet that it belongs to, so that ``reset(_:)`` always reaches its hook.
+  private var scopes: [AppletID: PreparedScope] = [:]
   private var sessions: [AppletID: AppletSession<AnyView>] = [:]
   /// How many ``withScope(of:_:)`` calls of each applet have not returned yet.
   private var running: [AppletID: Int] = [:]
@@ -39,18 +40,20 @@ final class AppletHost {
   nonisolated let linkReports = LinkReports()
   /// What applets set through `AppletContext.setBadgeCount(_:)`, in the shell's suite.
   nonisolated let badges: BadgeCounts
+  /// What applets set through `AppletContext.setSyncStatus(_:)`, in the shell's suite.
+  nonisolated let syncStatuses: SyncStatuses
 
   /// - Parameter registry: Every applet that the host can open. It is read
   ///   when an applet first opens, never at launch.
   nonisolated init(registry: @escaping @MainActor @Sendable () -> [AnyApplet]) {
     self.registry = registry
     self.base = withEscapedDependencies { $0 }
-    self.badges = withDependencies {
+    (self.badges, self.syncStatuses) = withDependencies {
       $0.scopeToShell()
     } operation: {
       @Dependency(\.keyValueStore) var store
       @Dependency(\.appletLogger) var logger
-      return BadgeCounts(store: store, logger: logger)
+      return (BadgeCounts(store: store, logger: logger), SyncStatuses(store: store, logger: logger))
     }
   }
 
@@ -133,6 +136,11 @@ final class AppletHost {
   /// applet added to it, such as an open database. The next open prepares it
   /// again. Settings calls this before it moves the data aside or exports it.
   ///
+  /// When the applet has a scope, its `scopeWillEnd()` runs once inside it
+  /// first, so that the applet stops what runs on its own there, such as a
+  /// sync engine. An applet with no scope is not prepared for it. It also
+  /// ends the applet's `syncing`, so its saved status shows again.
+  ///
   /// Platform keeps the applet's `UserDefaults` suite object for the whole
   /// process, so that Sharing stays in step. So whoever moves the applet's
   /// settings aside does it through that suite, not by moving its file.
@@ -149,6 +157,11 @@ final class AppletHost {
     guard running[id, default: 0] == 0 else {
       throw AppletHostError.busy(id)
     }
+    if let prepared = scopes[id] {
+      prepared.dependencies.yield { prepared.applet.scopeWillEnd() }
+    }
+    // The applet's engine has stopped, so it no longer syncs.
+    syncStatuses.endSyncing(for: id)
     sessions[id] = nil
     scopes[id] = nil
   }
@@ -204,7 +217,7 @@ final class AppletHost {
   /// reads through `@Dependency`, belongs to the applet too.
   private func scope(of applet: AnyApplet) -> DependencyValues.Continuation {
     let id = applet.manifest.id
-    if let scope = scopes[id] { return scope }
+    if let prepared = scopes[id] { return prepared.dependencies }
     let scope = base.yield {
       withDependencies {
         $0.scope(to: applet.manifest)
@@ -235,6 +248,9 @@ final class AppletHost {
           },
           setBadgeCount: { [badges] count in
             badges.set(count, for: id)
+          },
+          setSyncStatus: { [syncStatuses] status in
+            syncStatuses.set(status, for: id)
           }
         )
       } operation: {
@@ -247,7 +263,7 @@ final class AppletHost {
         }
       }
     }
-    scopes[id] = scope
+    scopes[id] = PreparedScope(applet: applet, dependencies: scope)
     return scope
   }
 
@@ -262,6 +278,13 @@ final class AppletHost {
       )
     }
   }
+}
+
+/// The dependency scope of an applet that opened, and the applet itself.
+@MainActor
+private struct PreparedScope {
+  let applet: AnyApplet
+  let dependencies: DependencyValues.Continuation
 }
 
 /// What ``AppletHost/present(_:change:keepingShownOnFailure:)`` left on screen.
