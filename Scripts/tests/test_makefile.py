@@ -144,13 +144,19 @@ class Flags(Sandbox):
     def test_local_mac_build_has_no_icloud(self) -> None:
         # macOS refuses to start an ad hoc signed app with iCloud or push.
         self.make("build-mac")
-        calls = self.recorded()
-        self.assertIn("CODE_SIGN_ENTITLEMENTS=App/OrchardLocal.entitlements", calls)
-        self.assertIn("ORCHARD_CLOUDKIT=NO", calls)
+        mac = self.recorded()
+        self.assertIn("ORCHARD_CLOUDKIT=NO", mac)
+        # On the command line it would apply to every package target too.
+        self.assertNotIn("CODE_SIGN_ENTITLEMENTS", mac)
         self.make("build")
         ios = self.recorded().splitlines()[-1]
-        self.assertNotIn("CODE_SIGN_ENTITLEMENTS", ios)
         self.assertNotIn("ORCHARD_CLOUDKIT", ios)
+
+        settings = (ROOT / "App" / "Config" / "Shared.xcconfig").read_text().splitlines()
+        self.assertIn("ORCHARD_CLOUDKIT = YES", settings)
+        self.assertIn("ORCHARD_ENTITLEMENTS_YES = App/Orchard.entitlements", settings)
+        self.assertIn("ORCHARD_ENTITLEMENTS_NO = App/OrchardLocal.entitlements", settings)
+        self.assertIn("CODE_SIGN_ENTITLEMENTS = $(ORCHARD_ENTITLEMENTS_$(ORCHARD_CLOUDKIT))", settings)
 
         with open(ROOT / "App" / "Orchard.entitlements", "rb") as file:
             real = plistlib.load(file)
