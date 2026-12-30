@@ -45,7 +45,8 @@ extension Favorite {
       .order { ($0.date.max().desc(), $0.quoteID) }
       .select { ($0.quoteID, $0.date.max()) }
       .fetchAll(db)
-      .map { (quoteID: $0, date: $1 ?? "") }
+      // Each group has a row, so `max` always has a date.
+      .compactMap { quoteID, date in date.map { (quoteID: quoteID, date: $0) } }
   }
 
   /// Makes the quote `quoteID` a favorite on the day `date`. Call it inside
