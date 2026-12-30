@@ -30,40 +30,13 @@ import Testing
   var file: URL { paths.sandbox.appending(component: "counter.sqlite") }
 
   init() throws {
-    // A space, as in the real "Application Support", so paths and URIs must encode it.
-    let root = try temporaryFolder()
-    paths = AppletPaths(
-      id: CounterApplet.manifest.id,
-      roots: StorageRoots(
-        applicationSupport: root.appending(component: "Application Support", directoryHint: .isDirectory),
-        caches: root.appending(component: "Caches", directoryHint: .isDirectory),
-        temporary: root.appending(component: "tmp", directoryHint: .isDirectory)
-      )
-    )
-    try FileManager.default.createDirectory(at: paths.sandbox, withIntermediateDirectories: true)
+    paths = try temporaryCounterPaths()
   }
 
-  /// Runs Counter's `prepareDependencies(_:)` in a scope like the shell's, and
-  /// returns what it set.
-  ///
-  /// The context is live, because in a test context SQLiteData's
-  /// `defaultDatabase(path:)` ignores the path. It reads the context of the
-  /// scope around the call, so the shell's part is a scope of its own.
   func openCounter(files: AppletFiles? = nil) -> (
     status: CounterDatabaseStatus, database: (any DatabaseWriter)?
   ) {
-    withDependencies {
-      $0.context = .live
-      $0.appletFiles = files ?? .live(paths: paths)
-    } operation: {
-      withDependencies {
-        CounterApplet.prepareDependencies(&$0)
-      } operation: {
-        @Dependency(\.counterDatabaseStatus) var status
-        @Dependency(\.defaultDatabase) var database
-        return (status, status == .open ? database : nil)
-      }
-    }
+    CounterAppletTests.openCounter(paths: paths, files: files)
   }
 
   /// Makes Counter's database in a folder of its own with `write`, and puts
@@ -158,6 +131,7 @@ import Testing
       files: AppletFiles(
         read: { _ in throw AppletFilesError.notScoped },
         write: { _, _ in throw AppletFilesError.notScoped },
+        move: { _, _ in throw AppletFilesError.notScoped },
         list: { _ in throw AppletFilesError.notScoped },
         moveAside: { _, _ in throw AppletFilesError.notScoped },
         url: { _ in throw AppletFilesError.outsideSandbox("counter.sqlite") }
