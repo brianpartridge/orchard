@@ -16,7 +16,7 @@ import Testing
   /// A new migration needs its own file in `ShippedSchemas`, and a merged one never changes.
   @Test func everyMigrationMakesItsShippedSchema() throws {
     let problems = try shippedSchemaProblems(
-      [.quotesV1],
+      [.quotesV1, .quotesV2],
       migrator: QuotesMigrations.migrator,
       configuration: QuotesDatabase.configuration
     )
@@ -32,6 +32,11 @@ import Testing
         .fetchAll(db)
     }
     #expect(columns == ["id", "date", "quoteID", "scheduledAt", "openedAt", "isFavorite"])
+    let favoriteColumns = try database.read { db in
+      try #sql(#"SELECT "name" FROM pragma_table_info('favorites') ORDER BY "cid""#, as: String.self)
+        .fetchAll(db)
+    }
+    #expect(favoriteColumns == ["id", "quoteID", "date", "createdAt", "updatedAt", "deletedAt"])
   }
 
   @Test func aDeliveryWithNoIDGetsALowerCaseUUID() throws {

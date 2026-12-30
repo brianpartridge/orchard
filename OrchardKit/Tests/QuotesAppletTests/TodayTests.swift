@@ -78,6 +78,10 @@ struct TodayTests {
     try database.read { try Delivery.order(by: \.date).fetchAll($0) }
   }
 
+  func favorites() throws -> [Favorite] {
+    try database.read { try Favorite.order(by: \.id).fetchAll($0) }
+  }
+
   func day(_ text: String) -> QuoteDay {
     QuoteDay(text)!
   }
@@ -135,8 +139,7 @@ struct TodayTests {
       id: UUID(7),
       date: "2026-12-11",
       quoteID: copperfield.id,
-      scheduledAt: try .utc("2026-12-11T13:00:00.000"),
-      isFavorite: true
+      scheduledAt: try .utc("2026-12-11T13:00:00.000")
     )
     try await database.write { db in try Delivery.insert { row }.execute(db) }
     let store = makeStore()
@@ -147,7 +150,7 @@ struct TodayTests {
         day: self.day("2026-12-11"),
         isToday: true,
         isMorningQuoteOn: true,
-        entry: TodayFeature.Entry(deliveryID: UUID(7), quote: self.copperfield, isFavorite: true)
+        entry: TodayFeature.Entry(deliveryID: UUID(7), quote: self.copperfield, isFavorite: false)
       )
     }
 
@@ -155,7 +158,7 @@ struct TodayTests {
   }
 
   @Test
-  func favoriteSaves() async throws {
+  func aFavoriteSavesToTheQuote() async throws {
     let store = makeStore()
     await store.send(.linkedDayChanged)
     let quote = try quote(of: "2026-12-11")
@@ -167,14 +170,22 @@ struct TodayTests {
         entry: TodayFeature.Entry(deliveryID: UUID(0), quote: quote, isFavorite: false)
       )
     }
+    let days = try rows()
 
     await store.send(.view(.favoriteButtonTapped)) {
       $0.page?.entry?.isFavorite = true
     }
     await store.finish()
-    #expect(try rows().map(\.isFavorite) == [true])
+    let added = Favorite(
+      id: UUID(1),
+      quoteID: quote.id,
+      date: "2026-12-11",
+      createdAt: lateEvening,
+      updatedAt: lateEvening
+    )
+    #expect(try favorites() == [added])
 
-    // After a relaunch, Today reads the favorite from the row.
+    // After a relaunch, Today reads the favorite of the quote.
     let relaunched = makeStore()
     await relaunched.send(.linkedDayChanged)
     await relaunched.receive(\.loaded) {
@@ -190,7 +201,53 @@ struct TodayTests {
       $0.page?.entry?.isFavorite = false
     }
     await relaunched.finish()
-    #expect(try rows().map(\.isFavorite) == [false])
+    var removed = added
+    removed.deletedAt = lateEvening
+    #expect(try favorites() == [removed])
+    // The day's row does not change.
+    #expect(try rows() == days)
+  }
+
+  @Test
+  func aFavoriteQuoteHasItsHeartOnALaterDay() async throws {
+    let favorite = Favorite(
+      id: UUID(5),
+      quoteID: copperfield.id,
+      date: "2026-12-01",
+      createdAt: try .utc("2026-12-01T13:05:00.000"),
+      updatedAt: try .utc("2026-12-01T13:05:00.000")
+    )
+    let today = Delivery(
+      id: UUID(7),
+      date: "2026-12-11",
+      quoteID: copperfield.id,
+      scheduledAt: try .utc("2026-12-11T13:00:00.000")
+    )
+    try await database.write { db in
+      try Favorite.insert { favorite }.execute(db)
+      try Delivery.insert { today }.execute(db)
+    }
+    let store = makeStore()
+
+    await store.send(.linkedDayChanged)
+    await store.receive(\.loaded) {
+      $0.page = TodayFeature.Page(
+        day: self.day("2026-12-11"),
+        isToday: true,
+        isMorningQuoteOn: false,
+        entry: TodayFeature.Entry(deliveryID: UUID(7), quote: self.copperfield, isFavorite: true)
+      )
+    }
+
+    // A tap removes the favorite of the quote, which another day made.
+    await store.send(.view(.favoriteButtonTapped)) {
+      $0.page?.entry?.isFavorite = false
+    }
+    await store.finish()
+    var removed = favorite
+    removed.updatedAt = lateEvening
+    removed.deletedAt = lateEvening
+    #expect(try favorites() == [removed])
   }
 
   @Test

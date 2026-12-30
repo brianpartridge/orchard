@@ -30,40 +30,13 @@ import Testing
   var file: URL { paths.sandbox.appending(component: "quotes.sqlite") }
 
   init() throws {
-    // A space, as in the real "Application Support", so paths and URIs must encode it.
-    let root = try temporaryFolder()
-    paths = AppletPaths(
-      id: QuotesApplet.manifest.id,
-      roots: StorageRoots(
-        applicationSupport: root.appending(component: "Application Support", directoryHint: .isDirectory),
-        caches: root.appending(component: "Caches", directoryHint: .isDirectory),
-        temporary: root.appending(component: "tmp", directoryHint: .isDirectory)
-      )
-    )
-    try FileManager.default.createDirectory(at: paths.sandbox, withIntermediateDirectories: true)
+    paths = try temporaryQuotesPaths()
   }
 
-  /// Runs Quotes' `prepareDependencies(_:)` in a scope like the shell's, and
-  /// returns what it set.
-  ///
-  /// The context is live, because in a test context SQLiteData's
-  /// `defaultDatabase(path:)` ignores the path. It reads the context of the
-  /// scope around the call, so the shell's part is a scope of its own.
   func openQuotes(files: AppletFiles? = nil) -> (
     status: QuotesDatabaseStatus, database: (any DatabaseWriter)?
   ) {
-    withDependencies {
-      $0.context = .live
-      $0.appletFiles = files ?? .live(paths: paths)
-    } operation: {
-      withDependencies {
-        QuotesApplet.prepareDependencies(&$0)
-      } operation: {
-        @Dependency(\.quotesDatabaseStatus) var status
-        @Dependency(\.defaultDatabase) var database
-        return (status, status == .open ? database : nil)
-      }
-    }
+    QuotesAppletTests.openQuotes(paths: paths, files: files)
   }
 
   /// Makes Quotes' database in a folder of its own with `write`, and puts
@@ -118,6 +91,8 @@ import Testing
     #expect(opened.status == .open)
     let dates = try opened.database?.read { try Delivery.all.fetchAll($0).map(\.date) }
     #expect(dates == ["2026-12-11"])
+    // No migration was pending, so there is no backup.
+    #expect(try !sandboxFiles().contains("Backups"))
   }
 
   @Test(arguments: Layout.allCases)

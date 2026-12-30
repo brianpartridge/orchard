@@ -25,13 +25,12 @@ import Testing
     }
   }
 
-  func delivery(_ id: Int, _ date: String, isFavorite: Bool = false) throws -> Delivery {
+  func delivery(_ id: Int, _ date: String) throws -> Delivery {
     Delivery(
       id: UUID(id),
       date: date,
       quoteID: "quote-\(id)",
-      scheduledAt: try .utc("\(date)T08:00:00.000"),
-      isFavorite: isFavorite
+      scheduledAt: try .utc("\(date)T08:00:00.000")
     )
   }
 
@@ -56,11 +55,7 @@ import Testing
     let first = try save("2026-12-11", scheduledAt: try .utc("2026-12-11T08:00:00.000"), quoteID: "austen-01")
     let opened = try Date.utc("2026-12-11T08:05:00.500")
     try database.write { db in
-      try Delivery.find(first.id).update {
-        $0.isFavorite = true
-        $0.openedAt = #bind(opened)
-      }
-      .execute(db)
+      try Delivery.find(first.id).update { $0.openedAt = #bind(opened) }.execute(db)
     }
 
     let second = try save(
@@ -75,17 +70,16 @@ import Testing
       date: "2026-12-11",
       quoteID: "austen-01",
       scheduledAt: try .utc("2026-12-11T09:30:00.000"),
-      openedAt: opened,
-      isFavorite: true
+      openedAt: opened
     )
     #expect(rows == [expected])
     #expect(second == expected)
   }
 
-  @Test func updatingKeepsTheFavorite() throws {
-    let favorite = try delivery(1, "2026-12-11", isFavorite: true)
+  @Test func updatingKeepsTheQuote() throws {
+    let row = try delivery(1, "2026-12-11")
     try database.write { db in
-      try Delivery.insert { favorite }.execute(db)
+      try Delivery.insert { row }.execute(db)
     }
 
     let saved = try database.write { db in
@@ -95,10 +89,8 @@ import Testing
       }
     }
 
-    #expect(saved.isFavorite)
     #expect(saved.quoteID == "quote-1")
     let stored = try database.read { try Delivery.find(UUID(1)).fetchOne($0) }
-    #expect(stored?.isFavorite == true)
     #expect(stored?.quoteID == "quote-1")
   }
 

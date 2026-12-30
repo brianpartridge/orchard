@@ -47,19 +47,31 @@ struct HistoryTests {
     QuoteDay(text)!
   }
 
-  func delivery(_ id: Int, _ date: String, isFavorite: Bool = false) throws -> Delivery {
+  /// The row of `date`, with the quote `quote(quote)`, or `quote(id)` by default.
+  func delivery(_ id: Int, _ date: String, quote: Int? = nil) throws -> Delivery {
     Delivery(
       id: UUID(id),
       date: date,
-      quoteID: "quote-\(id)",
-      scheduledAt: try .utc("\(date)T13:00:00.000"),
-      isFavorite: isFavorite
+      quoteID: "quote-\(quote ?? id)",
+      scheduledAt: try .utc("\(date)T13:00:00.000")
     )
   }
 
-  /// What History shows for the row `delivery(id, date)`.
-  func entry(_ id: Int, _ date: String, isFavorite: Bool = false) -> HistoryFeature.Entry {
-    HistoryFeature.Entry(id: UUID(id), day: day(date), quote: quote(id), isFavorite: isFavorite)
+  /// What History shows for the row `delivery(id, date, quote: quote)`.
+  func entry(_ id: Int, _ date: String, quote: Int? = nil, isFavorite: Bool = false) -> HistoryFeature.Entry {
+    HistoryFeature.Entry(id: UUID(id), day: day(date), quote: self.quote(quote ?? id), isFavorite: isFavorite)
+  }
+
+  /// A favorite of `quote(quote)`, deleted when `isDeleted` is true.
+  func favorite(_ id: Int, quote: Int, isDeleted: Bool = false) throws -> Favorite {
+    Favorite(
+      id: UUID(100 + id),
+      quoteID: "quote-\(quote)",
+      date: "2026-12-01",
+      createdAt: try .utc("2026-12-01T13:05:00.000"),
+      updatedAt: try .utc("2026-12-01T13:05:00.000"),
+      deletedAt: isDeleted ? try .utc("2026-12-02T13:05:00.000") : nil
+    )
   }
 
   func seed(_ deliveries: Delivery...) throws {
@@ -170,17 +182,25 @@ struct HistoryTests {
   }
 
   @Test
-  func theFilterShowsFavorites() async throws {
+  func theFilterShowsDaysWithAFavoriteQuote() async throws {
+    // The quote of 9 December comes back on 11 December. Quote 2 was a
+    // favorite and is not any more. Quote 4 is a favorite on a future day.
     try seed(
-      try delivery(1, "2026-12-09", isFavorite: true),
+      try delivery(1, "2026-12-09"),
       try delivery(2, "2026-12-10"),
-      try delivery(3, "2026-12-11", isFavorite: true),
-      try delivery(4, "2026-12-12", isFavorite: true)
+      try delivery(3, "2026-12-11", quote: 1),
+      try delivery(4, "2026-12-12")
     )
+    let favorites = [
+      try favorite(1, quote: 1),
+      try favorite(2, quote: 2, isDeleted: true),
+      try favorite(3, quote: 4),
+    ]
+    try await database.write { db in try Favorite.insert { favorites }.execute(db) }
     let store = makeStore(
       HistoryFeature.State(
         entries: [
-          entry(3, "2026-12-11", isFavorite: true), entry(2, "2026-12-10"),
+          entry(3, "2026-12-11", quote: 1, isFavorite: true), entry(2, "2026-12-10"),
           entry(1, "2026-12-09", isFavorite: true),
         ]
       )
@@ -189,10 +209,11 @@ struct HistoryTests {
     await store.send(.view(.favoritesOnlyChanged(true))) {
       $0.isFavoritesOnly = true
     }
-    // The favorite of a future day stays hidden too.
+    // Each day of a favorite quote shows. A future day stays hidden.
     await store.receive(\.loaded) {
       $0.entries = [
-        self.entry(3, "2026-12-11", isFavorite: true), self.entry(1, "2026-12-09", isFavorite: true),
+        self.entry(3, "2026-12-11", quote: 1, isFavorite: true),
+        self.entry(1, "2026-12-09", isFavorite: true),
       ]
       $0.entriesAreFavoritesOnly = true
     }
@@ -202,14 +223,15 @@ struct HistoryTests {
     }
     await store.receive(\.loaded) {
       $0.entries = [
-        self.entry(3, "2026-12-11", isFavorite: true), self.entry(2, "2026-12-10"),
+        self.entry(3, "2026-12-11", quote: 1, isFavorite: true), self.entry(2, "2026-12-10"),
         self.entry(1, "2026-12-09", isFavorite: true),
       ]
       $0.entriesAreFavoritesOnly = false
     }
 
     // The filter only reads.
-    #expect(try all().map(\.isFavorite) == [true, false, true, true])
+    let stored = try await database.read { try Favorite.order(by: \.id).fetchAll($0) }
+    #expect(stored == favorites)
   }
 
   @Test

@@ -32,16 +32,76 @@ func temporaryFolder() throws -> URL {
   return folder
 }
 
+/// Quotes' folders in a new temporary folder, with the sandbox made.
+func temporaryQuotesPaths() throws -> AppletPaths {
+  // A space, as in the real "Application Support", so paths and URIs must encode it.
+  let root = try temporaryFolder()
+  let paths = AppletPaths(
+    id: "quotes",
+    roots: StorageRoots(
+      applicationSupport: root.appending(component: "Application Support", directoryHint: .isDirectory),
+      caches: root.appending(component: "Caches", directoryHint: .isDirectory),
+      temporary: root.appending(component: "tmp", directoryHint: .isDirectory)
+    )
+  )
+  try FileManager.default.createDirectory(at: paths.sandbox, withIntermediateDirectories: true)
+  return paths
+}
+
+/// Runs Quotes' `prepareDependencies(_:)` in a scope like the shell's, and
+/// returns what it set.
+///
+/// The context is live, because in a test context SQLiteData's
+/// `defaultDatabase(path:)` ignores the path. It reads the context of the
+/// scope around the call, so the shell's part is a scope of its own.
+///
+/// - Parameters:
+///   - paths: Quotes' folders. The files are in its sandbox, unless `files` is set.
+///   - files: The files that Quotes gets instead.
+@MainActor
+func openQuotes(paths: AppletPaths, files: AppletFiles? = nil) -> (
+  status: QuotesDatabaseStatus, database: (any DatabaseWriter)?
+) {
+  withDependencies {
+    $0.context = .live
+    $0.appletFiles = files ?? .live(paths: paths)
+  } operation: {
+    withDependencies {
+      QuotesApplet.prepareDependencies(&$0)
+    } operation: {
+      @Dependency(\.quotesDatabaseStatus) var status
+      @Dependency(\.defaultDatabase) var database
+      return (status, status == .open ? database : nil)
+    }
+  }
+}
+
+/// The files of `paths`, except that every move fails, so every backup fails.
+func filesWhereMovesFail(paths: AppletPaths) -> AppletFiles {
+  let live = AppletFiles.live(paths: paths)
+  return AppletFiles(
+    read: { try live.read($0) },
+    write: { try live.write($0, to: $1) },
+    move: { _, _ in throw POSIXError(.EIO) },
+    list: { try live.list($0) },
+    moveAside: { try live.moveAside($0, reason: $1) },
+    url: { try live.url(for: $0) }
+  )
+}
+
 /// Opens the file at `url` as Quotes does.
 ///
 /// In a test context, SQLiteData's `defaultDatabase(path:)` makes a temporary
 /// database and ignores the path. These tests are about the file, so the
 /// context is live.
-func openFile(at url: URL) throws -> any DatabaseWriter {
+///
+/// - Parameter files: The sandbox for a backup before a migration. By default
+///   there is none, and a test that needs a backup fails.
+func openFile(at url: URL, files: AppletFiles = .unscoped) throws -> any DatabaseWriter {
   try withDependencies {
     $0.context = .live
   } operation: {
-    try QuotesDatabase.open(at: url)
+    try QuotesDatabase.open(at: url, files: files)
   }
 }
 
