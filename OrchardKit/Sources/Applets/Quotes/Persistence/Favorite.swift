@@ -36,6 +36,19 @@ extension Favorite {
     Set(try live.select(\.quoteID).fetchAll(db))
   }
 
+  /// Each favorite quote once, with the newest `date` of its rows that have no
+  /// `deletedAt`: the newest first, then by quote id. A quote that this build
+  /// does not have is in it too.
+  static func newestFirst(in db: Database) throws -> [(quoteID: String, date: String)] {
+    try live
+      .group(by: \.quoteID)
+      .order { ($0.date.max().desc(), $0.quoteID) }
+      .select { ($0.quoteID, $0.date.max()) }
+      .fetchAll(db)
+      // Each group has a row, so `max` always has a date.
+      .compactMap { quoteID, date in date.map { (quoteID: quoteID, date: $0) } }
+  }
+
   /// Makes the quote `quoteID` a favorite on the day `date`. Call it inside
   /// one write transaction, so the look-up and the write cannot interleave
   /// with another write.

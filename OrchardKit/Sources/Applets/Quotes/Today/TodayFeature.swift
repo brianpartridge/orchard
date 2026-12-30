@@ -6,38 +6,48 @@ import SQLiteData
 import SwiftUI
 import os
 
-/// The quote of one day, with its favorite and share. It shows today, or a
-/// past day that a link opened.
+/// One quote, with its favorite and share. It shows today, a past day that a
+/// link opened, or a favorite quote that History opened.
 @Reducer struct TodayFeature {
   @ObservableState struct State: Equatable {
-    /// The past day that a link opened. `nil` shows today.
-    var linkedDay: QuoteDay?
+    /// What a link or History opened. `nil` shows today.
+    var linkedDay: Linked?
     /// What the screen shows. `nil` until the first load ends.
     var page: Page?
   }
 
-  /// What Today shows for its day.
+  /// What Today shows in place of today.
+  enum Linked: Equatable, Sendable {
+    /// A past day that a link opened. It has a row in `deliveries`.
+    case day(QuoteDay)
+    /// The favorite quote `quoteID`, with the date of the favorite. No day of
+    /// this device needs to have it, and Today makes no row for it.
+    case favorite(quoteID: String, date: QuoteDay)
+  }
+
+  /// What Today shows.
   struct Page: Equatable, Sendable {
+    /// The day, or the date of a favorite.
     var day: QuoteDay
-    /// Whether `day` is today. A past day shows its date in the title.
+    /// Whether Today shows today. Otherwise the title is the date of `day`.
     var isToday: Bool
     /// Whether the morning notification is on. When it is off, Today says so
     /// and links to Settings.
     var isMorningQuoteOn: Bool
-    /// The day's quote. `nil` when the day has none, such as when the list of
-    /// quotes is empty.
+    /// The quote. `nil` when there is none, such as when the list of quotes is
+    /// empty, or this build does not have the quote of a favorite.
     var entry: Entry?
 
-    /// The date of a past day, for the title: its midnight in UTC, which a
-    /// format in UTC shows as that day in any calendar. `nil` for today.
+    /// The date of a past day or a favorite, for the title: its midnight in
+    /// UTC, which a format in UTC shows as that day in any calendar. `nil`
+    /// for today.
     var pastDate: Date? {
       isToday ? nil : day.start(in: .gmt)
     }
   }
 
-  /// The quote of the day and its row.
+  /// The quote that Today shows.
   struct Entry: Equatable, Sendable {
-    var deliveryID: Delivery.ID
     var quote: Quote
     /// Whether the quote is a favorite, on any day that shows it.
     var isFavorite: Bool
@@ -58,9 +68,9 @@ import os
     case delegate(Delegate)
     /// Settings saved `settings.v1`, so the note about the morning quote may change.
     case deliverySettingsChanged
-    /// The favorite of `deliveryID` was not saved, so it goes back to `isFavorite`.
-    case favoriteNotSaved(deliveryID: Delivery.ID, isFavorite: Bool)
-    /// The root changed `linkedDay`, for a link.
+    /// The favorite of the quote `quoteID` was not saved, so it goes back to `isFavorite`.
+    case favoriteNotSaved(quoteID: Quote.ID, isFavorite: Bool)
+    /// The root changed `linkedDay`, for a link or a tap in History.
     case linkedDayChanged
     case loaded(Page)
     /// The device's time zone changed while Today was on screen.
@@ -107,7 +117,8 @@ import os
     Reduce { state, action in
       switch action {
       case .dayEnded, .timeZoneChanged:
-        return .merge(load(state.linkedDay), waitForMidnight())
+        // The wait goes on under a favorite, for when a link goes back to today.
+        return .merge(reloadUnlessFavorite(state.linkedDay), waitForMidnight())
 
       case .linkedDayChanged, .deliverySettingsChanged:
         return load(state.linkedDay)
@@ -115,8 +126,8 @@ import os
       case .delegate:
         return .none
 
-      case .favoriteNotSaved(let deliveryID, let isFavorite):
-        guard state.page?.entry?.deliveryID == deliveryID else { return .none }
+      case .favoriteNotSaved(let quoteID, let isFavorite):
+        guard state.page?.entry?.quote.id == quoteID else { return .none }
         state.page?.entry?.isFavorite = isFavorite
         return .none
 
@@ -142,14 +153,14 @@ import os
         } catch: { [logger] error, send in
           guard !(error is CancellationError) else { return }
           logger.error("Could not save the favorite: \(String(describing: error), privacy: .public)")
-          await send(.favoriteNotSaved(deliveryID: entry.deliveryID, isFavorite: entry.isFavorite))
+          await send(.favoriteNotSaved(quoteID: entry.quote.id, isFavorite: entry.isFavorite))
         }
         .cancellable(id: CancelID.favorite, cancelInFlight: true)
 
       case .view(.scenePhaseChanged(let phase)):
         // Orchard came back to the foreground, maybe on a new day.
         guard phase == .active else { return .none }
-        return load(state.linkedDay)
+        return reloadUnlessFavorite(state.linkedDay)
 
       case .view(.settingsLinkTapped):
         return .send(.delegate(.settingsLinkTapped))
@@ -192,16 +203,34 @@ import os
     .cancellable(id: CancelID.midnight, cancelInFlight: true)
   }
 
-  /// Loads the quote of `day`, or of today for `nil`.
+  /// Loads `linked` again, except a favorite: midnight, a new time zone and
+  /// the foreground change nothing on its page.
+  private func reloadUnlessFavorite(_ linked: Linked?) -> Effect<Action> {
+    if case .favorite = linked { return .none }
+    return load(linked)
+  }
+
+  /// Loads what `linked` names, or today for `nil`.
   ///
   /// Today gets its row here if the scheduler has not made it yet, such as
   /// when the morning quote is off. A past day gets no row: a link opens only
-  /// a day that has one.
-  private func load(_ day: QuoteDay?) -> Effect<Action> {
+  /// a day that has one. A favorite gets no row either: it shows its quote,
+  /// with its date, whether a day of this device has it or not.
+  private func load(_ linked: Linked?) -> Effect<Action> {
     let now = date.now
     let today = QuoteDay(now, in: timeZone)
-    let shown = day ?? today
-    let isToday = shown == today
+    let shown: QuoteDay
+    let isToday: Bool
+    let favoriteQuoteID: String?
+    switch linked {
+    case nil:
+      (shown, isToday, favoriteQuoteID) = (today, true, nil)
+    case .day(let day):
+      (shown, isToday, favoriteQuoteID) = (day, day == today, nil)
+    case .favorite(let quoteID, let date):
+      // The title is always the favorite's date, so midnight leaves it alone.
+      (shown, isToday, favoriteQuoteID) = (date, false, quoteID)
+    }
     let settings = keyValueStore.value(forKey: DeliverySettings.key, default: DeliverySettings())
     let scheduledAt =
       DeliveryPlanner.delivery(on: now, at: settings.time, calendar: calendar, timeZone: timeZone)?
@@ -209,18 +238,19 @@ import os
     return .run { [database, quoteProvider] send in
       // The quote and the id of a new row come from dependencies, and the
       // write runs on the database's own queue.
-      let row = try await withEscapedDependencies { dependencies in
+      let shownQuote = try await withEscapedDependencies { dependencies in
         try await database.write { db in
           try dependencies.yield {
-            try Self.row(of: shown, isToday: isToday, scheduledAt: scheduledAt, in: db).map {
-              (delivery: $0, isFavorite: try Favorite.isFavorite(quoteID: $0.quoteID, in: db))
-            }
+            let quoteID =
+              try favoriteQuoteID
+              ?? Self.row(of: shown, isToday: isToday, scheduledAt: scheduledAt, in: db)?.quoteID
+            return try quoteID.map { (id: $0, isFavorite: try Favorite.isFavorite(quoteID: $0, in: db)) }
           }
         }
       }
-      let entry = try row.flatMap { row in
-        try quoteProvider.quotes().first { $0.id == row.delivery.quoteID }.map {
-          Entry(deliveryID: row.delivery.id, quote: $0, isFavorite: row.isFavorite)
+      let entry = try shownQuote.flatMap { shownQuote in
+        try quoteProvider.quotes().first { $0.id == shownQuote.id }.map {
+          Entry(quote: $0, isFavorite: shownQuote.isFavorite)
         }
       }
       await send(
