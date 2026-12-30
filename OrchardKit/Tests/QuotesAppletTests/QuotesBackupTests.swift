@@ -220,6 +220,42 @@ import Testing
     #expect(try backupNames() == ["2026-12-26.sqlite", "2026-12-27-empty.sqlite"])
   }
 
+  @Test func otherFilesAreNeverReplaced() throws {
+    try makeDatabase { try insertFavorite($0) }
+    try makeBackups(
+      "2026-01-01-copy.sqlite",
+      "2026-1-2.sqlite",
+      "notes.txt",
+      "2026-12-21.sqlite",
+      "2026-12-22.sqlite",
+      "2026-12-23.sqlite",
+      "2026-12-24.sqlite",
+      "2026-12-25.sqlite",
+      "2026-12-26.sqlite"
+    )
+
+    _ = openQuotes(paths: paths)
+    _ = openQuotes(paths: paths, now: try date("2026-12-28T08:00:00.000"))
+
+    #expect(
+      try backupNames() == [
+        "2026-01-01-copy.sqlite",
+        "2026-1-2.sqlite",
+        "2026-12-22.sqlite",
+        "2026-12-23.sqlite",
+        "2026-12-24.sqlite",
+        "2026-12-25.sqlite",
+        "2026-12-26.sqlite",
+        "2026-12-27.sqlite",
+        "2026-12-28.sqlite",
+        "notes.txt",
+      ]
+    )
+    #expect(try text(of: "2026-01-01-copy.sqlite") == "2026-01-01-copy.sqlite")
+    #expect(try text(of: "2026-1-2.sqlite") == "2026-1-2.sqlite")
+    #expect(try text(of: "notes.txt") == "notes.txt")
+  }
+
   @Test func deletedFavoritesCountAsRows() throws {
     try makeDatabase { try insertFavorite($0, deleted: true) }
 
