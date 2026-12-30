@@ -107,7 +107,8 @@ func temporaryCounterPaths() throws -> AppletPaths {
 enum TestDevice {
   static let now = Date(timeIntervalSince1970: 1_798_426_800)  // 2026-12-28T03:00:00Z
   static let day = "2026-12-27"
-  static let timeZone = TimeZone(identifier: "America/Los_Angeles")!
+  /// With GMT instead, `theDayIsInTheDevicesTimeZone()` fails.
+  static let timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .gmt
   static let calendar = Calendar(identifier: .gregorian)
 }
 
