@@ -1,6 +1,7 @@
 import CloudKit
 import Dependencies
 import Foundation
+import os
 
 /// How the iCloud account of this device stands, for CloudKit.
 public enum CloudAccountStatus: Equatable, Sendable {
@@ -91,13 +92,17 @@ struct CloudKitAccount: Sendable {
   var status: @Sendable (_ container: String) async -> CloudAccountStatus
   var changes: @Sendable () -> AsyncStream<Void>
 
-  /// CloudKit itself. A status that CloudKit cannot give is not known.
+  /// CloudKit itself. A status that CloudKit cannot give is not known, and
+  /// its error is logged, so a signing or container problem can be told apart.
   static var system: CloudKitAccount {
     CloudKitAccount(
       status: { container in
         do {
           return CloudAccountStatus(try await CKContainer(identifier: container).accountStatus())
         } catch {
+          Logger(subsystem: StorageNames.bundleID, category: "_cloudAccount").error(
+            "Could not read the iCloud account status of \(container, privacy: .public): \(String(describing: error), privacy: .public)"
+          )
           return .notKnown
         }
       },

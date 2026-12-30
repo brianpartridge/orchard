@@ -478,13 +478,9 @@ struct SyncingApplet: Equatable, Identifiable, Sendable {
   var id: AppletID
   var displayName: LocalizedStringResource
   var symbol: String
+}
 
-  init(id: AppletID, displayName: LocalizedStringResource, symbol: String) {
-    self.id = id
-    self.displayName = displayName
-    self.symbol = symbol
-  }
-
+extension SyncingApplet {
   init(_ manifest: AppletManifest) {
     self.init(id: manifest.id, displayName: manifest.displayName, symbol: manifest.symbol)
   }
