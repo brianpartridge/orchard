@@ -36,6 +36,7 @@ public protocol Applet {
   /// data aside or exports it, and only when no background work of the applet
   /// runs. Then it drops the scope, and the next open prepares a new one. Work
   /// that keeps running after this could write into data that moved aside.
+  /// Stop before it returns, and report no sync status after it.
   static func scopeWillEnd()
 }
 

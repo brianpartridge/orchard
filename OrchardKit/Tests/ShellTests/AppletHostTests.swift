@@ -354,7 +354,8 @@ import URLRouting
 
     try host.reset("tally")
 
-    #expect(await listener.next() == ["tally": .upToDate])
+    var after = host.syncStatuses.changes().makeAsyncIterator()
+    #expect(await after.next() == ["tally": .upToDate])
   }
 
   @Test func failedBackgroundWorkDoesNotBlockReset() async throws {

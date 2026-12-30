@@ -138,7 +138,8 @@ final class AppletHost {
   ///
   /// When the applet has a scope, its `scopeWillEnd()` runs once inside it
   /// first, so that the applet stops what runs on its own there, such as a
-  /// sync engine. An applet with no scope is not prepared for it.
+  /// sync engine. An applet with no scope is not prepared for it. It also
+  /// ends the applet's `syncing`, so its saved status shows again.
   ///
   /// Platform keeps the applet's `UserDefaults` suite object for the whole
   /// process, so that Sharing stays in step. So whoever moves the applet's

@@ -13,8 +13,8 @@ import os
 /// An applet sets its status through its `AppletContext`, from any isolation.
 /// Every status except `syncing` is saved at once, so Settings, Data shows the
 /// last settled status of an applet that is not open. `syncing` stays in
-/// memory, in place of the saved status, until the applet settles again, so a
-/// relaunch never shows it. Each listener of ``changes()`` gets the statuses
+/// memory, in place of the saved status, until the applet settles again or
+/// the shell resets it, so a relaunch never shows it. Each listener of ``changes()`` gets the statuses
 /// when it starts, and after each change.
 final class SyncStatuses: Sendable {
   /// The key of the statuses in the shell's suite.
