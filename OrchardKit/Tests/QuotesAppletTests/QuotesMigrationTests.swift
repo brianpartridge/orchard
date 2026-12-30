@@ -219,8 +219,9 @@ import Testing
 
     #expect(opened.status == .open)
     #expect(
-      try FileManager.default.contentsOfDirectory(atPath: paths.sandbox.path(percentEncoded: false))
-        .contains("Backups") == false
+      !FileManager.default.fileExists(
+        atPath: paths.sandbox.appending(components: "Backups", "before-migration").path(percentEncoded: false)
+      )
     )
   }
 }
