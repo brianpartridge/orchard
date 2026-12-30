@@ -4,8 +4,14 @@ import Foundation
 @_spi(AppletHost) import Platform
 import os
 
-/// Settings, Data: every applet's sandbox with its size, its export, and the
-/// move aside of its data, then every quarantine entry, with its export.
+/// Settings, Data: when an applet syncs, the iCloud account and the sync
+/// status of each applet that syncs, then every applet's sandbox with its
+/// size, its export, and the move aside of its data, then every quarantine
+/// entry, with its export.
+///
+/// The iCloud rows follow the account and the statuses that the applets
+/// report while the screen shows. They come from CloudKit and the shell's
+/// suite, so they prepare no applet either. The info sheet has no iCloud rows.
 ///
 /// The list has each applet of this build, also a hidden one, and each
 /// sandbox whose applet is not in this build, as retired. It reads only names
@@ -26,20 +32,31 @@ import os
     /// drops the lists of an older load, so one that ends late cannot bring
     /// back data that moved aside, and a test can show it without timing.
     var loads = 0
+    /// The iCloud account and each applet that syncs, or `nil` before they
+    /// are read, when no applet syncs, and when ``applet`` is set.
+    var iCloud: ICloudSection?
     @Presents var alert: AlertState<Action.Alert>?
   }
 
   enum Action: ViewAction {
+    /// The account's status, read when the screen appears or after the
+    /// account changed.
+    case accountStatusRead(CloudAccountStatus)
     case alert(PresentationAction<Alert>)
     case entryExportFailed(QuarantineRow.ID, ExportFailure)
     case entryExportFinished(QuarantineRow.ID, URL)
     case exportFailed(AppletID, ExportFailure)
     case exportFinished(AppletID, URL)
+    /// The applets that sync, with the account's first status and the
+    /// statuses that the applets reported, by raw id.
+    case iCloudRead([SyncingApplet], account: CloudAccountStatus, reported: [String: AppletSyncStatus])
     case movedAside(AppletID)
     case moveAsideFailed(AppletID, MoveAsideFailure)
     /// The lists of load number `load`. `entries` is `nil` when the
     /// quarantine could not be listed.
     case rowsLoaded([DataRow], entries: [QuarantineRow]?, load: Int)
+    /// The statuses that the applets reported, by raw id.
+    case syncStatusesChanged([String: AppletSyncStatus])
     case view(View)
 
     @CasePathable
@@ -66,11 +83,16 @@ import os
 
   @Dependency(\.appletHost) var host
   @Dependency(\.appletLogger) var logger
+  @Dependency(\.cloudAccount) var cloudAccount
   @Dependency(\.storageRoots) var roots
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .accountStatusRead(let account):
+        state.iCloud?.account = account
+        return .none
+
       case .alert(.presented(.moveAsideConfirmed(let id))):
         guard let row = state.rows[id: id], row.canMoveAside else { return .none }
         state.rows[id: id]?.isMovingAside = true
@@ -95,6 +117,14 @@ import os
 
       case .exportFinished(let id, let archive):
         state.rows[id: id]?.export = .ready(archive)
+        return .none
+
+      case .iCloudRead(let applets, let account, let reported):
+        state.iCloud = ICloudSection(
+          account: account,
+          applets: IdentifiedArray(uniqueElements: applets),
+          reported: reported
+        )
         return .none
 
       case .movedAside(let id):
@@ -135,6 +165,10 @@ import os
         )
         return .none
 
+      case .syncStatusesChanged(let statuses):
+        state.iCloud?.reported = statuses
+        return .none
+
       case .view(.exportEntryTapped(let id)):
         guard let row = state.entries[id: id], row.export != .exporting else { return .none }
         state.entries[id: id]?.export = .exporting
@@ -151,7 +185,18 @@ import os
         return .none
 
       case .view(.task):
-        return load(&state)
+        // Only the Data screen shows the iCloud rows.
+        guard state.applet == nil else { return load(&state) }
+        // The iCloud rows start after the first lists, in the same effect, so
+        // the screen and a test see one order. A later load does not cancel
+        // these first lists, so `rowsLoaded` drops them when they end late.
+        state.loads += 1
+        return .run { [host, load = state.loads] send in
+          let syncing = await host.manifests.filter(\.syncsWithICloud)
+          await send(await lists(applet: nil, load: load))
+          guard !syncing.isEmpty else { return }
+          await watchICloud(syncing, send: send)
+        }
       }
     }
     .ifLet(\.$alert, action: \.alert)
@@ -170,10 +215,44 @@ import os
         TextState("Cancel", bundle: .module)
       }
     } message: {
-      TextState(
-        "All of its data and settings move to the quarantine in Settings, Data, where you can still export them. \(name) then starts empty.",
-        bundle: .module
-      )
+      if let note = row.cloudCopyNote {
+        TextState(
+          "All of its data and settings move to the quarantine in Settings, Data, where you can still export them. This resets only the copy on this device, and \(name) starts empty. \(String(localized: note))",
+          bundle: .module
+        )
+      } else {
+        TextState(
+          "All of its data and settings move to the quarantine in Settings, Data, where you can still export them. \(name) then starts empty.",
+          bundle: .module
+        )
+      }
+    }
+  }
+
+  /// Reads the account and the statuses of `applets`, the applets that sync,
+  /// then follows both while the screen shows. It reads only the shell's
+  /// suite and CloudKit, so it prepares no applet and opens no file in a
+  /// sandbox.
+  private func watchICloud(_ applets: [AppletManifest], send: Send<Action>) async {
+    // The account is the same for each container.
+    guard let container = applets.first?.cloudContainers.first else { return }
+    // Both start before the first read, so no change between is lost.
+    let accountChanges = cloudAccount.changes()
+    var statuses = host.syncStatuses.changes().makeAsyncIterator()
+    // The first element of the statuses is the statuses now.
+    let reported = await statuses.next() ?? [:]
+    let account = await cloudAccount.status(container)
+    await send(.iCloudRead(applets.map(SyncingApplet.init), account: account, reported: reported))
+    await withTaskGroup { [cloudAccount] group in
+      group.addTask {
+        for await _ in accountChanges {
+          await send(.accountStatusRead(await cloudAccount.status(container)))
+        }
+      }
+      while let changed = await statuses.next() {
+        await send(.syncStatusesChanged(changed))
+      }
+      group.cancelAll()
     }
   }
 
@@ -182,33 +261,37 @@ import os
   /// so only the lists of the newest load show.
   private func load(_ state: inout State) -> Effect<Action> {
     state.loads += 1
-    return .run { [host, logger, roots, applet = state.applet, load = state.loads] send in
-      let manifests = await host.manifests
-      let sandboxes: [SandboxSize]?
-      do {
-        sandboxes = try DataInventory(roots: roots).sandboxes()
-      } catch {
-        logger.error("Could not list the sandboxes: \(String(describing: error), privacy: .public)")
-        sandboxes = nil
-      }
-      let entries: [QuarantineEntry]?
-      do {
-        entries = try QuarantineInventory(roots: roots).entries()
-      } catch {
-        logger.error("Could not list the quarantine: \(String(describing: error), privacy: .public)")
-        entries = nil
-      }
-      let rows = DataRow.rows(manifests: manifests, sandboxes: sandboxes)
-      let quarantineRows = entries.map { QuarantineRow.rows(manifests: manifests, entries: $0) }
-      await send(
-        .rowsLoaded(
-          rows.filter { applet == nil || $0.id == applet },
-          entries: quarantineRows.map { $0.filter { applet == nil || $0.entry.applet == applet } },
-          load: load
-        )
-      )
+    return .run { [applet = state.applet, load = state.loads] send in
+      await send(await lists(applet: applet, load: load))
     }
     .cancellable(id: CancelID.load, cancelInFlight: true)
+  }
+
+  /// Reads the sandboxes and the quarantine entries, only of `applet` when it
+  /// is set, as the lists of load number `load`.
+  private func lists(applet: AppletID?, load: Int) async -> Action {
+    let manifests = await host.manifests
+    let sandboxes: [SandboxSize]?
+    do {
+      sandboxes = try DataInventory(roots: roots).sandboxes()
+    } catch {
+      logger.error("Could not list the sandboxes: \(String(describing: error), privacy: .public)")
+      sandboxes = nil
+    }
+    let entries: [QuarantineEntry]?
+    do {
+      entries = try QuarantineInventory(roots: roots).entries()
+    } catch {
+      logger.error("Could not list the quarantine: \(String(describing: error), privacy: .public)")
+      entries = nil
+    }
+    let rows = DataRow.rows(manifests: manifests, sandboxes: sandboxes)
+    let quarantineRows = entries.map { QuarantineRow.rows(manifests: manifests, entries: $0) }
+    return .rowsLoaded(
+      rows.filter { applet == nil || $0.id == applet },
+      entries: quarantineRows.map { $0.filter { applet == nil || $0.entry.applet == applet } },
+      load: load
+    )
   }
 
   /// Resets the applet `id`, so that nothing of it writes, and moves its data
@@ -302,6 +385,8 @@ struct DataRow: Equatable, Identifiable, Sendable {
   var displayName: LocalizedStringResource?
   var symbol: String?
   var isHidden = false
+  /// What comes back from iCloud after a move aside, when the applet syncs.
+  var cloudCopyNote: LocalizedStringResource?
   var size: Size = .noData
   var export: Export = .none
   var isMovingAside = false
@@ -347,6 +432,7 @@ struct DataRow: Equatable, Identifiable, Sendable {
         displayName: manifest.displayName,
         symbol: manifest.symbol,
         isHidden: manifest.visibility == .hidden,
+        cloudCopyNote: manifest.syncsWithICloud ? manifest.cloudCopyNote : nil,
         size: sandboxes == nil ? .unknown : sizes[manifest.id] ?? .noData
       )
     }
@@ -361,6 +447,85 @@ extension DataRow.Size {
   /// The size of a sandbox that exists: unknown when it could not be read.
   init(_ byteCount: Int64?) {
     self = byteCount.map(Self.bytes) ?? .unknown
+  }
+}
+
+/// The iCloud section of the Data screen: the account, and a line for each
+/// applet that syncs.
+struct ICloudSection: Equatable, Sendable {
+  var account: CloudAccountStatus
+  /// Each applet that syncs, in the registry's order.
+  var applets: IdentifiedArrayOf<SyncingApplet>
+  /// The newest status that each applet reported, by raw id. An applet that
+  /// never reported has none.
+  var reported: [String: AppletSyncStatus] = [:]
+
+  /// Each applet's line, with what it shows now.
+  var rows: [SyncRow] {
+    applets.map { applet in
+      SyncRow(
+        id: applet.id,
+        displayName: applet.displayName,
+        symbol: applet.symbol,
+        status: SyncRow.Status(reported: reported[applet.id.rawValue], account: account)
+      )
+    }
+  }
+}
+
+/// An applet that syncs, as the iCloud section names it.
+struct SyncingApplet: Equatable, Identifiable, Sendable {
+  var id: AppletID
+  var displayName: LocalizedStringResource
+  var symbol: String
+
+  init(id: AppletID, displayName: LocalizedStringResource, symbol: String) {
+    self.id = id
+    self.displayName = displayName
+    self.symbol = symbol
+  }
+
+  init(_ manifest: AppletManifest) {
+    self.init(id: manifest.id, displayName: manifest.displayName, symbol: manifest.symbol)
+  }
+}
+
+/// One applet's line in the iCloud section.
+struct SyncRow: Equatable, Identifiable, Sendable {
+  var id: AppletID
+  var displayName: LocalizedStringResource
+  var symbol: String
+  var status: Status
+
+  /// What the line says.
+  enum Status: Equatable, Sendable {
+    case waitingForICloud
+    case syncing
+    case notSyncedYet
+    case upToDate
+    case failed(SyncProblem)
+
+    /// The first rule that matches: with no available account, Waiting for
+    /// iCloud, whatever the applet said last, so nothing shows an error. Then
+    /// Syncing, which the shell never saves, so only an applet that reported
+    /// it in this process shows it. Then Not synced yet, for an applet that
+    /// never reported. Otherwise the status that it reported last.
+    init(reported: AppletSyncStatus?, account: CloudAccountStatus) {
+      guard account == .available else {
+        self = .waitingForICloud
+        return
+      }
+      guard let reported else {
+        self = .notSyncedYet
+        return
+      }
+      switch reported.resolved {
+      case .upToDate: self = .upToDate
+      case .syncing: self = .syncing
+      case .failed(let problem): self = .failed(problem)
+      case .waitingForICloud, .unknown: self = .waitingForICloud
+      }
+    }
   }
 }
 

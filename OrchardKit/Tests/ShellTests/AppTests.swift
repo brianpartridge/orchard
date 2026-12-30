@@ -187,6 +187,93 @@ import Testing
     #expect(host.view(for: "weather") == nil)
   }
 
+  // MARK: - Silent pushes
+
+  /// A store of the app with `herbs`, which syncs, before launch. Its shell
+  /// notifications give no tap and no badge count.
+  func launchStore(
+    host: AppletHost,
+    account: TestCloudAccount,
+    registrations: LockIsolated<Int>
+  ) -> TestStoreOf<AppFeature> {
+    TestStore(initialState: AppFeature.State()) {
+      AppFeature()
+    } withDependencies: {
+      $0.appletHost = host
+      $0.cloudAccount = account.client
+      $0.currentPlatform = .iPhone
+      $0.remoteNotifications = RemoteNotifications {
+        registrations.withValue { $0 += 1 }
+      }
+      $0.shellNotifications.taps = { AsyncStream { $0.finish() } }
+      $0.shellNotifications.setBadgeCount = { _ in }
+      $0.scopeToShell()
+    }
+  }
+
+  /// Launches `store` until the first badge counts show, after the
+  /// registration, then stops listening.
+  func launch(_ store: TestStoreOf<AppFeature>) async {
+    let launching = await store.send(.launched)
+    await store.receive(\.badgeCountsChanged, [:])
+    await launching.cancel()
+  }
+
+  let syncingHost = AppletHost {
+    [AnyApplet(GardenApplet.self), AnyApplet(HerbsApplet.self)]
+  }
+
+  @Test func launchRegistersForPushWhenAnAppletSyncs() async {
+    let registrations = LockIsolated(0)
+    let store = launchStore(
+      host: syncingHost,
+      account: TestCloudAccount(.available),
+      registrations: registrations
+    )
+
+    await launch(store)
+
+    #expect(registrations.value == 1)
+  }
+
+  @Test func launchDoesNotRegisterWithoutCloudKit() async {
+    let registrations = LockIsolated(0)
+    let store = launchStore(
+      host: syncingHost,
+      account: TestCloudAccount(.notKnown, isEnabled: false),
+      registrations: registrations
+    )
+
+    await launch(store)
+
+    #expect(registrations.value == 0)
+  }
+
+  @Test func launchDoesNotRegisterWhenNoAppletSyncs() async {
+    let registrations = LockIsolated(0)
+    let store = launchStore(host: host, account: TestCloudAccount(.available), registrations: registrations)
+
+    await launch(store)
+
+    #expect(registrations.value == 0)
+  }
+
+  @Test func launchReadsNoAccountStatus() async {
+    let account = TestCloudAccount(.available)
+    let log = HostLog()
+    let host = withDependencies {
+      $0.hostLog = log
+    } operation: {
+      AppletHost { [AnyApplet(HerbsApplet.self), AnyApplet(HarvestApplet.self)] }
+    }
+    let store = launchStore(host: host, account: account, registrations: LockIsolated(0))
+
+    await launch(store)
+
+    #expect(account.containersAsked.isEmpty)
+    #expect(log.events.isEmpty)
+  }
+
   @Test func aLateResultDoesNotReopenAClosedApplet() async {
     // The user closed the applet in change 2, which has not run yet.
     let store = makeStore(AppFeature.State(presentationChanges: 2))

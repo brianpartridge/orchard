@@ -4,11 +4,20 @@
     "About" : {
       "comment" : "The Settings page with Orchard's version, build and commit."
     },
+    "Account" : {
+      "comment" : "Data screen: the iCloud account of this device."
+    },
     "Actions" : {
       "comment" : "Data screen: the menu of what can be done with the data."
     },
     "All of its data and settings move to the quarantine in Settings, Data, where you can still export them. %@ then starts empty." : {
       "comment" : "Data screen: the message of the alert that asks before an applet's data moves aside. The argument is the applet's name."
+    },
+    "All of its data and settings move to the quarantine in Settings, Data, where you can still export them. This resets only the copy on this device, and %@ starts empty. %@" : {
+      "comment" : "Data screen: the message of the alert that asks before the data of an applet that syncs with iCloud moves aside. The first argument is the applet's name, the second what comes back from iCloud."
+    },
+    "Available" : {
+      "comment" : "Data screen: an iCloud account is signed in."
     },
     "Build" : {
       "comment" : "About: the label of the build number."
@@ -37,6 +46,9 @@
     "Could not move the data aside" : {
       "comment" : "Data screen: the title of the alert when the data did not move aside."
     },
+    "Could not sync" : {
+      "comment" : "Data screen: the applet's last sync failed."
+    },
     "Data" : {
       "comment" : "The Settings page that lists each applet's data."
     },
@@ -60,6 +72,12 @@
     },
     "Hidden" : {
       "comment" : "Data screen: the applet has no tile in the launcher."
+    },
+    "iCloud" : {
+      "comment" : "Data screen: the heading of the iCloud account and sync status."
+    },
+    "iCloud is full" : {
+      "comment" : "Data screen: the user's iCloud storage is full."
     },
     "Info" : {
       "comment" : "The sheet with an applet's info and data."
@@ -85,6 +103,12 @@
     "No data" : {
       "comment" : "Data screen: the applet has never kept anything."
     },
+    "Not known" : {
+      "comment" : "Data screen: the iCloud account status cannot be read."
+    },
+    "Not synced yet" : {
+      "comment" : "Data screen: the applet has not reported a sync yet."
+    },
     "Nothing has been moved aside." : {
       "comment" : "Data screen: the quarantine has no entries."
     },
@@ -101,6 +125,9 @@
     "Orchard keeps all data that was moved aside. Export makes a zip of it." : {
       "comment" : "Footer of the quarantine on the Data screen in Settings."
     },
+    "Orchard tries again the next time the applet opens." : {
+      "comment" : "Data screen: under Could not sync."
+    },
     "Orchard Version" : {
       "comment" : "Applet info: the label of Orchard's version."
     },
@@ -112,6 +139,9 @@
     },
     "Reason unknown" : {
       "comment" : "Data screen: the record of why this data was moved aside cannot be read."
+    },
+    "Restricted" : {
+      "comment" : "Data screen: a device policy keeps iCloud from Orchard."
     },
     "Retired" : {
       "comment" : "Data screen: this build has no applet for this data."
@@ -125,11 +155,26 @@
     "Share" : {
       "comment" : "Data screen: shares the zip that Export made."
     },
+    "Signed out" : {
+      "comment" : "Data screen: no iCloud account is signed in."
+    },
     "Size unknown" : {
       "comment" : "Data screen: the applet's data could not be read."
     },
+    "Sync could not start" : {
+      "comment" : "Data screen: the applet's sync did not start."
+    },
+    "Syncing" : {
+      "comment" : "Data screen: the applet sends or fetches changes now."
+    },
     "The applet is working in the background. Try again in a moment." : {
       "comment" : "Data screen: the message of the alert when the applet's background work stops an export or a move aside."
+    },
+    "The data on this device could not open" : {
+      "comment" : "Data screen: the applet's data did not open, so nothing syncs."
+    },
+    "The data on this device is safe." : {
+      "comment" : "Data screen: under Sync could not start."
     },
     "The quarantine could not be read. Nothing in it was changed." : {
       "comment" : "Data screen: the list of the quarantine could not be read."
@@ -143,8 +188,14 @@
     "Unpin" : {
       "comment" : "Menu item that unpins an applet's tile."
     },
+    "Up to date" : {
+      "comment" : "Data screen: the applet's last sync ended with no error."
+    },
     "Version" : {
       "comment" : "About: the label of Orchard's version."
+    },
+    "Waiting for iCloud" : {
+      "comment" : "Data screen: the applet syncs when iCloud is available."
     }
   },
   "version" : "1.0"

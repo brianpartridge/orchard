@@ -240,6 +240,293 @@ import Testing
     }
   }
 
+  // MARK: - iCloud
+
+  let log = HostLog()
+
+  static let herbs = SyncingApplet(id: "herbs", displayName: "Herbs", symbol: "camera.macro")
+  static let harvest = SyncingApplet(id: "harvest", displayName: "Harvest", symbol: "basket")
+
+  /// The lines of `syncingHost()` with no sandboxes.
+  static let syncingRows: IdentifiedArrayOf<DataRow> = [
+    DataRow(id: "garden", displayName: "Garden", symbol: "leaf"),
+    DataRow(
+      id: "herbs",
+      displayName: "Herbs",
+      symbol: "camera.macro",
+      cloudCopyNote: "Your herbs come back from iCloud."
+    ),
+    DataRow(
+      id: "harvest",
+      displayName: "Harvest",
+      symbol: "basket",
+      cloudCopyNote: "Your harvests come back from iCloud. The weights of past days do not come back."
+    ),
+  ]
+
+  /// A host with `garden`, which does not sync, then `herbs` and `harvest`, which do.
+  func syncingHost() -> AppletHost {
+    withDependencies {
+      $0.storageRoots = roots
+      $0.hostLog = log
+    } operation: {
+      AppletHost {
+        [AnyApplet(GardenApplet.self), AnyApplet(HerbsApplet.self), AnyApplet(HarvestApplet.self)]
+      }
+    }
+  }
+
+  func makeStore(
+    _ state: DataFeature.State = DataFeature.State(),
+    host: AppletHost,
+    account: TestCloudAccount
+  ) -> TestStoreOf<DataFeature> {
+    TestStore(initialState: state) {
+      DataFeature()
+    } withDependencies: {
+      $0.appletHost = host
+      $0.storageRoots = roots
+      $0.cloudAccount = account.client
+    }
+  }
+
+  /// Shows the Data screen of `store`, with the lines of `syncingHost()`.
+  func showSyncingScreen(_ store: TestStoreOf<DataFeature>) async -> TestStoreTask {
+    let task = await store.send(.view(.task)) {
+      $0.loads = 1
+    }
+    await store.receive(\.rowsLoaded) {
+      $0.rows = Self.syncingRows
+    }
+    return task
+  }
+
+  @Test func showsTheAccountAndEachSyncingApplet() async {
+    let host = syncingHost()
+    host.syncStatuses.set(.upToDate, for: "herbs")
+    host.syncStatuses.set(.failed(.iCloudFull), for: "harvest")
+    let account = TestCloudAccount(.available)
+    let store = makeStore(host: host, account: account)
+
+    let task = await showSyncingScreen(store)
+    await store.receive(\.iCloudRead) {
+      $0.iCloud = ICloudSection(
+        account: .available,
+        applets: [Self.herbs, Self.harvest],
+        reported: ["herbs": .upToDate, "harvest": .failed(.iCloudFull)]
+      )
+    }
+    await task.cancel()
+
+    #expect(
+      store.state.iCloud?.rows == [
+        SyncRow(id: "herbs", displayName: "Herbs", symbol: "camera.macro", status: .upToDate),
+        SyncRow(id: "harvest", displayName: "Harvest", symbol: "basket", status: .failed(.iCloudFull)),
+      ]
+    )
+    // One read, with the container of the first applet that syncs.
+    #expect(account.containersAsked == ["iCloud.net.brianpartridge.orchard.herbs"])
+  }
+
+  @Test func hidesICloudWhenNoAppletSyncs() async {
+    let account = TestCloudAccount(.available)
+    let store = makeStore(host: host, account: account)
+
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [
+        DataRow(id: "garden", displayName: "Garden", symbol: "leaf"),
+        DataRow(id: "weather", displayName: "Weather", symbol: "cloud"),
+        DataRow(id: "timer", displayName: "Timer", symbol: "timer"),
+        DataRow(id: "lights", displayName: "Lights", symbol: "lightbulb"),
+        DataRow(id: "compass", displayName: "Compass", symbol: "safari", isHidden: true),
+      ]
+    }
+    await store.finish()
+
+    #expect(store.state.iCloud == nil)
+    #expect(account.containersAsked.isEmpty)
+  }
+
+  @Test func theInfoSheetHasNoICloudSection() async {
+    let account = TestCloudAccount(.available)
+    let store = makeStore(DataFeature.State(applet: "herbs"), host: syncingHost(), account: account)
+
+    await store.send(.view(.task)) {
+      $0.loads = 1
+    }
+    await store.receive(\.rowsLoaded) {
+      $0.rows = [Self.syncingRows[id: "herbs"]!]
+    }
+    await store.finish()
+
+    #expect(store.state.iCloud == nil)
+    #expect(account.containersAsked.isEmpty)
+  }
+
+  @Test func noAccountShowsWaitingForICloud() async {
+    let host = syncingHost()
+    host.syncStatuses.set(.failed(.couldNotSync), for: "herbs")
+    host.syncStatuses.set(.syncing, for: "harvest")
+    let store = makeStore(host: host, account: TestCloudAccount(.signedOut))
+
+    let task = await showSyncingScreen(store)
+    await store.receive(\.iCloudRead) {
+      $0.iCloud = ICloudSection(
+        account: .signedOut,
+        applets: [Self.herbs, Self.harvest],
+        reported: ["herbs": .failed(.couldNotSync), "harvest": .syncing]
+      )
+    }
+    await task.cancel()
+
+    #expect(store.state.iCloud?.rows.map(\.status) == [.waitingForICloud, .waitingForICloud])
+  }
+
+  @Test func anAccountThatIsNotKnownShowsWaitingForICloud() async {
+    let host = syncingHost()
+    host.syncStatuses.set(.upToDate, for: "herbs")
+    let store = makeStore(host: host, account: TestCloudAccount(.notKnown))
+
+    let task = await showSyncingScreen(store)
+    await store.receive(\.iCloudRead) {
+      $0.iCloud = ICloudSection(
+        account: .notKnown,
+        applets: [Self.herbs, Self.harvest],
+        reported: ["herbs": .upToDate]
+      )
+    }
+    await task.cancel()
+
+    #expect(store.state.iCloud?.rows.map(\.status) == [.waitingForICloud, .waitingForICloud])
+  }
+
+  @Test func anAppletThatNeverReportedShowsNotSyncedYet() async {
+    let host = syncingHost()
+    host.syncStatuses.set(.upToDate, for: "harvest")
+    let store = makeStore(host: host, account: TestCloudAccount(.available))
+
+    let task = await showSyncingScreen(store)
+    await store.receive(\.iCloudRead) {
+      $0.iCloud = ICloudSection(
+        account: .available,
+        applets: [Self.herbs, Self.harvest],
+        reported: ["harvest": .upToDate]
+      )
+    }
+    await task.cancel()
+
+    #expect(store.state.iCloud?.rows.map(\.status) == [.notSyncedYet, .upToDate])
+  }
+
+  @Test func aStatusFromANewerBuildShowsWaitingForICloud() async {
+    let host = syncingHost()
+    // As a newer build saved it.
+    host.syncStatuses.set(.unknown("pausedForBattery"), for: "herbs")
+    let store = makeStore(host: host, account: TestCloudAccount(.available))
+
+    let task = await showSyncingScreen(store)
+    await store.receive(\.iCloudRead) {
+      $0.iCloud = ICloudSection(
+        account: .available,
+        applets: [Self.herbs, Self.harvest],
+        reported: ["herbs": .unknown("pausedForBattery")]
+      )
+    }
+    await task.cancel()
+
+    #expect(store.state.iCloud?.rows.map(\.status) == [.waitingForICloud, .notSyncedYet])
+  }
+
+  @Test func aReportUpdatesTheRow() async {
+    let host = syncingHost()
+    let store = makeStore(host: host, account: TestCloudAccount(.available))
+    let task = await showSyncingScreen(store)
+    await store.receive(\.iCloudRead) {
+      $0.iCloud = ICloudSection(account: .available, applets: [Self.herbs, Self.harvest])
+    }
+
+    host.syncStatuses.set(.syncing, for: "herbs")
+    await store.receive(\.syncStatusesChanged) {
+      $0.iCloud?.reported = ["herbs": .syncing]
+    }
+    #expect(store.state.iCloud?.rows.map(\.status) == [.syncing, .notSyncedYet])
+
+    host.syncStatuses.set(.failed(.couldNotStart), for: "herbs")
+    await store.receive(\.syncStatusesChanged) {
+      $0.iCloud?.reported = ["herbs": .failed(.couldNotStart)]
+    }
+    await task.cancel()
+
+    #expect(store.state.iCloud?.rows.map(\.status) == [.failed(.couldNotStart), .notSyncedYet])
+  }
+
+  @Test func anAccountChangeUpdatesTheRow() async {
+    let host = syncingHost()
+    host.syncStatuses.set(.upToDate, for: "herbs")
+    let account = TestCloudAccount(.available)
+    let store = makeStore(host: host, account: account)
+    let task = await showSyncingScreen(store)
+    await store.receive(\.iCloudRead) {
+      $0.iCloud = ICloudSection(
+        account: .available,
+        applets: [Self.herbs, Self.harvest],
+        reported: ["herbs": .upToDate]
+      )
+    }
+
+    account.change(to: .signedOut)
+    await store.receive(\.accountStatusRead) {
+      $0.iCloud?.account = .signedOut
+    }
+    #expect(store.state.iCloud?.rows.map(\.status) == [.waitingForICloud, .waitingForICloud])
+
+    account.change(to: .available)
+    await store.receive(\.accountStatusRead) {
+      $0.iCloud?.account = .available
+    }
+    await task.cancel()
+
+    #expect(store.state.iCloud?.rows.map(\.status) == [.upToDate, .notSyncedYet])
+  }
+
+  @Test func readingStatusesPreparesNoApplet() async {
+    let host = syncingHost()
+    host.syncStatuses.set(.upToDate, for: "herbs")
+    let account = TestCloudAccount(.available)
+    let store = makeStore(host: host, account: account)
+
+    let task = await showSyncingScreen(store)
+    await store.receive(\.iCloudRead) {
+      $0.iCloud = ICloudSection(
+        account: .available,
+        applets: [Self.herbs, Self.harvest],
+        reported: ["herbs": .upToDate]
+      )
+    }
+    host.syncStatuses.set(.upToDate, for: "harvest")
+    await store.receive(\.syncStatusesChanged) {
+      $0.iCloud?.reported = ["herbs": .upToDate, "harvest": .upToDate]
+    }
+    account.change(to: .restricted)
+    await store.receive(\.accountStatusRead) {
+      $0.iCloud?.account = .restricted
+    }
+    await task.cancel()
+
+    // No applet was prepared, no session was made, and no sandbox was created.
+    #expect(log.events.isEmpty)
+    #expect(host.view(for: "herbs") == nil)
+    #expect(host.view(for: "harvest") == nil)
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: roots.applicationSupport.appending(component: "Applets").path(percentEncoded: false)
+      )
+    )
+  }
+
   @Test func noSandboxesListsEveryAppletWithNoData() async {
     let store = makeStore()
 

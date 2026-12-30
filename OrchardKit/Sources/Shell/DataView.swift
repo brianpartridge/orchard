@@ -1,5 +1,7 @@
+import AppletKit
 import ComposableArchitecture
 import DesignSystem
+import Platform
 import SwiftUI
 
 @ViewAction(for: DataFeature.self)
@@ -8,6 +10,9 @@ struct DataView: View {
 
   var body: some View {
     List {
+      if let iCloud = store.iCloud {
+        ICloudSectionView(section: iCloud)
+      }
       Section {
         ForEach(store.rows) { row in
           DataRowView(row: row) {
@@ -65,6 +70,121 @@ struct DataView: View {
     .inlineTitle()
     .alert($store.scope(\.alert, action: \.alert))
     .task { await send(.task).finish() }
+  }
+}
+
+/// The iCloud account, then each applet that syncs with its status.
+private struct ICloudSectionView: View {
+  let section: ICloudSection
+
+  var body: some View {
+    Section {
+      LabeledContent {
+        accountStatus
+      } label: {
+        Label {
+          Text("Account", bundle: .module, comment: "Data screen: the iCloud account of this device.")
+        } icon: {
+          Image(systemName: "icloud")
+        }
+      }
+      ForEach(section.rows) { row in
+        SyncRowView(row: row)
+      }
+    } header: {
+      Text(
+        "iCloud",
+        bundle: .module,
+        comment: "Data screen: the heading of the iCloud account and sync status."
+      )
+    }
+  }
+
+  @ViewBuilder private var accountStatus: some View {
+    switch section.account {
+    case .available:
+      Text("Available", bundle: .module, comment: "Data screen: an iCloud account is signed in.")
+    case .signedOut:
+      Text("Signed out", bundle: .module, comment: "Data screen: no iCloud account is signed in.")
+    case .restricted:
+      Text("Restricted", bundle: .module, comment: "Data screen: a device policy keeps iCloud from Orchard.")
+    case .notKnown:
+      Text("Not known", bundle: .module, comment: "Data screen: the iCloud account status cannot be read.")
+    }
+  }
+}
+
+/// One applet that syncs, with its status and, for a problem, what it means.
+private struct SyncRowView: View {
+  let row: SyncRow
+
+  var body: some View {
+    LabeledContent {
+      VStack(alignment: .trailing, spacing: Spacing.xxSmall) {
+        status
+        if let detail {
+          detail
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .multilineTextAlignment(.trailing)
+    } label: {
+      Label {
+        Text(row.displayName)
+      } icon: {
+        Image(systemName: row.symbol)
+      }
+    }
+  }
+
+  @ViewBuilder private var status: some View {
+    switch row.status {
+    case .waitingForICloud:
+      Text(
+        "Waiting for iCloud",
+        bundle: .module,
+        comment: "Data screen: the applet syncs when iCloud is available."
+      )
+    case .syncing:
+      Text("Syncing", bundle: .module, comment: "Data screen: the applet sends or fetches changes now.")
+    case .notSyncedYet:
+      Text("Not synced yet", bundle: .module, comment: "Data screen: the applet has not reported a sync yet.")
+    case .upToDate:
+      Text("Up to date", bundle: .module, comment: "Data screen: the applet's last sync ended with no error.")
+    case .failed(.iCloudFull):
+      Text("iCloud is full", bundle: .module, comment: "Data screen: the user's iCloud storage is full.")
+    case .failed(.couldNotStart):
+      Text("Sync could not start", bundle: .module, comment: "Data screen: the applet's sync did not start.")
+    case .failed(.dataUnavailable):
+      Text(
+        "The data on this device could not open",
+        bundle: .module,
+        comment: "Data screen: the applet's data did not open, so nothing syncs."
+      )
+    case .failed(.couldNotSync):
+      Text("Could not sync", bundle: .module, comment: "Data screen: the applet's last sync failed.")
+    }
+  }
+
+  /// What a problem means, under its status.
+  private var detail: Text? {
+    switch row.status {
+    case .failed(.couldNotStart):
+      Text(
+        "The data on this device is safe.",
+        bundle: .module,
+        comment: "Data screen: under Sync could not start."
+      )
+    case .failed(.couldNotSync):
+      Text(
+        "Orchard tries again the next time the applet opens.",
+        bundle: .module,
+        comment: "Data screen: under Could not sync."
+      )
+    default:
+      nil
+    }
   }
 }
 
