@@ -39,18 +39,20 @@ final class AppletHost {
   nonisolated let linkReports = LinkReports()
   /// What applets set through `AppletContext.setBadgeCount(_:)`, in the shell's suite.
   nonisolated let badges: BadgeCounts
+  /// What applets set through `AppletContext.setSyncStatus(_:)`, in the shell's suite.
+  nonisolated let syncStatuses: SyncStatuses
 
   /// - Parameter registry: Every applet that the host can open. It is read
   ///   when an applet first opens, never at launch.
   nonisolated init(registry: @escaping @MainActor @Sendable () -> [AnyApplet]) {
     self.registry = registry
     self.base = withEscapedDependencies { $0 }
-    self.badges = withDependencies {
+    (self.badges, self.syncStatuses) = withDependencies {
       $0.scopeToShell()
     } operation: {
       @Dependency(\.keyValueStore) var store
       @Dependency(\.appletLogger) var logger
-      return BadgeCounts(store: store, logger: logger)
+      return (BadgeCounts(store: store, logger: logger), SyncStatuses(store: store, logger: logger))
     }
   }
 
@@ -133,6 +135,10 @@ final class AppletHost {
   /// applet added to it, such as an open database. The next open prepares it
   /// again. Settings calls this before it moves the data aside or exports it.
   ///
+  /// When the applet has a scope, its `scopeWillEnd()` runs once inside it
+  /// first, so that the applet stops what runs on its own there, such as a
+  /// sync engine. An applet with no scope is not prepared for it.
+  ///
   /// Platform keeps the applet's `UserDefaults` suite object for the whole
   /// process, so that Sharing stays in step. So whoever moves the applet's
   /// settings aside does it through that suite, not by moving its file.
@@ -148,6 +154,9 @@ final class AppletHost {
   func reset(_ id: AppletID) throws {
     guard running[id, default: 0] == 0 else {
       throw AppletHostError.busy(id)
+    }
+    if let scope = scopes[id], let applet = try? applet(id) {
+      scope.yield { applet.scopeWillEnd() }
     }
     sessions[id] = nil
     scopes[id] = nil
@@ -235,6 +244,9 @@ final class AppletHost {
           },
           setBadgeCount: { [badges] count in
             badges.set(count, for: id)
+          },
+          setSyncStatus: { [syncStatuses] status in
+            syncStatuses.set(status, for: id)
           }
         )
       } operation: {
