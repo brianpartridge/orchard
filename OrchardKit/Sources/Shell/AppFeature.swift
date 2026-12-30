@@ -26,7 +26,8 @@ import os
     /// The banner's time is up.
     case bannerTimerEnded
     /// The shell exists, before launch ends. It listens for notification
-    /// taps and badge counts from now on. Only ``OrchardShell`` sends it, once.
+    /// taps and badge counts from now on, and registers for CloudKit's silent
+    /// pushes when an applet syncs. Only ``OrchardShell`` sends it, once.
     case launched
     case launcher(LauncherFeature.Action)
     /// A link, or the item it names, was not recognised.
@@ -60,7 +61,9 @@ import os
 
   @Dependency(\.appletHost) var host
   @Dependency(\.appletLogger) var logger
+  @Dependency(\.cloudAccount) var cloudAccount
   @Dependency(\.continuousClock) var clock
+  @Dependency(\.remoteNotifications) var remoteNotifications
   @Dependency(\.shellNotifications) var notifications
 
   var body: some Reducer<State, Action> {
@@ -88,8 +91,16 @@ import os
               await send(.notificationTapped(tap))
             }
           },
-          .run { [host, logger, notifications] send in
-            let known = Set(await host.manifests.map(\.id.rawValue))
+          .run { [cloudAccount, host, logger, notifications, remoteNotifications] send in
+            let manifests = await host.manifests
+            // CloudKit's silent pushes need the registration, when an applet
+            // syncs and the build has CloudKit. It reads only the manifests
+            // and `Info.plist`: no account status, and no applet opens. It
+            // runs before the first badge counts, so it has run once they show.
+            if cloudAccount.isEnabledInThisBuild(), manifests.contains(where: \.syncsWithICloud) {
+              await remoteNotifications.register()
+            }
+            let known = Set(manifests.map(\.id.rawValue))
             // One change at a time, so an older sum never replaces a newer one.
             for await counts in badgeCounts {
               await send(.badgeCountsChanged(counts))

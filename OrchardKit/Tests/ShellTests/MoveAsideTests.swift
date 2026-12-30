@@ -246,6 +246,48 @@ import Testing
     await store.send(.rowsLoaded([garden], entries: [], load: 1))
   }
 
+  @Test func aSyncingAppletSaysWhatComesBack() async {
+    let herbs = DataRow(
+      id: "herbs",
+      displayName: "Herbs",
+      symbol: "camera.macro",
+      cloudCopyNote: "Your herbs come back from iCloud.",
+      size: .bytes(1)
+    )
+    let store = TestStore(initialState: DataFeature.State(rows: [herbs])) {
+      DataFeature()
+    }
+
+    await store.send(.view(.moveAsideTapped("herbs"))) {
+      $0.alert = DataFeature.moveAsideAlert(for: herbs)
+    }
+
+    #expect(
+      store.state.alert?.message.map { String(state: $0) }
+        == "All of its data and settings move to the quarantine in Settings, Data, where you can still export them. This resets only the copy on this device, and Herbs starts empty. Your herbs come back from iCloud."
+    )
+  }
+
+  @Test func anAppletThatDoesNotSyncKeepsItsText() async {
+    let store = makeStore(host: makeHost())
+
+    await store.send(.view(.moveAsideTapped("garden"))) {
+      $0.alert = DataFeature.moveAsideAlert(for: garden)
+    }
+
+    #expect(
+      store.state.alert?.message.map { String(state: $0) }
+        == "All of its data and settings move to the quarantine in Settings, Data, where you can still export them. Garden then starts empty."
+    )
+  }
+
+  @Test func theInfoSheetSaysWhatComesBack() {
+    // The info sheet's lines come from the manifests too.
+    let rows = DataRow.rows(manifests: [HerbsApplet.manifest, GardenApplet.manifest], sandboxes: [])
+
+    #expect(rows.map(\.cloudCopyNote) == ["Your herbs come back from iCloud.", nil])
+  }
+
   @Test func anAppletWithNoDataCannotMoveAside() async {
     let store = TestStore(
       initialState: DataFeature.State(rows: [DataRow(id: "garden", displayName: "Garden", symbol: "leaf")])
