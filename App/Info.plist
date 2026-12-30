@@ -25,11 +25,14 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
+	<key>OrchardCloudKit</key>
+	<string>$(ORCHARD_CLOUDKIT)</string>
 	<key>OrchardGitSHA</key>
 	<string>$(ORCHARD_GIT_SHA)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>remote-notification</string>
 	</array>
 </dict>
 </plist>

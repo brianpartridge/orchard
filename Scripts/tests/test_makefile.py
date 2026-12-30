@@ -7,6 +7,7 @@ Stub programs stand in for Xcode, so no test builds anything.
 from __future__ import annotations
 
 import os
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -139,6 +140,31 @@ class Flags(Sandbox):
         self.assertIn("ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-w1", self.recorded())
         self.assertIn("ORCHARD_URL_SCHEME=orchard-smoke-w1", self.recorded())
         self.assertIn("CODE_SIGN_IDENTITY=-", self.recorded())
+
+    def test_local_mac_build_has_no_icloud(self) -> None:
+        # macOS refuses to start an ad hoc signed app with iCloud or push.
+        self.make("build-mac")
+        calls = self.recorded()
+        self.assertIn("CODE_SIGN_ENTITLEMENTS=App/OrchardLocal.entitlements", calls)
+        self.assertIn("ORCHARD_CLOUDKIT=NO", calls)
+        self.make("build")
+        ios = self.recorded().splitlines()[-1]
+        self.assertNotIn("CODE_SIGN_ENTITLEMENTS", ios)
+        self.assertNotIn("ORCHARD_CLOUDKIT", ios)
+
+        with open(ROOT / "App" / "Orchard.entitlements", "rb") as file:
+            real = plistlib.load(file)
+        with open(ROOT / "App" / "OrchardLocal.entitlements", "rb") as file:
+            local = plistlib.load(file)
+        cloud = {
+            "com.apple.developer.icloud-services",
+            "com.apple.developer.icloud-container-identifiers",
+            "aps-environment",
+        }
+        self.assertTrue(cloud <= real.keys())
+        # Every other entitlement stays the same, so the local build stays in a sandbox.
+        self.assertEqual(local, {key: value for key, value in real.items() if key not in cloud})
+        self.assertTrue(local["com.apple.security.app-sandbox"])
 
     def test_verify_never_starts_a_simulator(self) -> None:
         commands = self.make("--dry-run", "verify").stdout

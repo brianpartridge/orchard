@@ -19,6 +19,12 @@ DEVELOPMENT_TEAM = 9KPG7E3KNT
 CODE_SIGN_STYLE = Automatic
 CODE_SIGN_ENTITLEMENTS = App/Orchard.entitlements
 
+// Whether the entitlements list the iCloud containers, in Info.plist as
+// OrchardCloudKit. CloudKit ends an app that uses a container that its
+// entitlements do not list. `make build-mac` uses App/OrchardLocal.entitlements,
+// which has no iCloud, and sets NO, so no applet starts a sync engine.
+ORCHARD_CLOUDKIT = YES
+
 // iPhone, iPad, and Mac Catalyst with "Optimize Interface for Mac" (family 6).
 SDKROOT = iphoneos
 SUPPORTED_PLATFORMS = iphoneos iphonesimulator
