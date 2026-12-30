@@ -23,7 +23,8 @@ struct RegistryTests {
     #expect(String(localized: counter.displayName) == "Counter")
     #expect(counter.symbol == "plus.forwardslash.minus")
     #expect(counter.tint == .orange)
-    #expect(counter.capabilities == [])
+    #expect(counter.capabilities == [.cloudSync(container: "iCloud.net.brianpartridge.orchard.counter")])
+    #expect(counter.cloudCopyNote.map { String(localized: $0) } == "Your counters come back from iCloud.")
     #expect(counter.platforms == [.iPhone, .iPad, .mac])
     #expect(counter.visibility == .visible)
   }

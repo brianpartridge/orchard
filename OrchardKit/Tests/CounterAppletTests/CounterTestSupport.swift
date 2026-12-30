@@ -1,9 +1,41 @@
 import ComposableArchitecture
 import Foundation
-import Platform
+@_spi(AppletHost) import Platform
 import SQLiteData
 
 @testable import CounterApplet
+
+/// Counter's own key-value store, as the shell gives it, in a new temporary suite.
+func counterKeyValueStore() -> KeyValueStore {
+  withDependencies {
+    $0.scope(to: "counter")
+  } operation: {
+    @Dependency(\.keyValueStore) var store
+    return store
+  }
+}
+
+/// The files of `paths`, except that every move fails, so every backup fails.
+func filesWhereMovesFail(paths: AppletPaths) -> AppletFiles {
+  let live = AppletFiles.live(paths: paths)
+  return AppletFiles(
+    read: { try live.read($0) },
+    write: { try live.write($0, to: $1) },
+    move: { _, _ in throw POSIXError(.EIO) },
+    list: { try live.list($0) },
+    moveAside: { try live.moveAside($0, reason: $1) },
+    url: { try live.url(for: $0) }
+  )
+}
+
+extension CloudAccountClient {
+  /// A build with CloudKit and an account. Nothing here reaches CloudKit.
+  static let withCloudKit = CloudAccountClient(
+    isEnabledInThisBuild: { true },
+    status: { _ in .available },
+    changes: { .finished }
+  )
+}
 
 /// A suite that tests Counter's screens on an in-memory database. It gets
 /// rows to seed, a root store and a way to read every row back.

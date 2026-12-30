@@ -57,6 +57,9 @@
     },
     "Your counters are safe" : {
       "comment" : "Counter: the title when Counter cannot open its data."
+    },
+    "Your counters come back from iCloud." : {
+      "comment" : "Counter: the end of the confirmation in Settings, Data before Counter's data moves aside. It says what comes back."
     }
   },
   "version" : "1.0"

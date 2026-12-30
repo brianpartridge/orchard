@@ -17,6 +17,10 @@ enum CounterBackups {
   /// How many automatic backups Counter keeps.
   static let automaticKept = 7
 
+  /// The backup that the sync delegate writes when the iCloud account changes,
+  /// before it asks the user. A new one replaces it.
+  static let whenAskedPath = "Backups/account-change/when-asked.sqlite"
+
   /// Copies `database` to `path` in the sandbox, through `partial.sqlite` in
   /// the folder of `path`. A backup that was at `path` is replaced. Each kind
   /// of backup that keeps one file, such as one before a risky step, uses this.
