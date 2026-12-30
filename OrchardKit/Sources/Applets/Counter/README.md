@@ -71,7 +71,7 @@ The user can then export the data, or move it aside, in Settings, Data. Version 
 
 After the migrations, Counter writes one backup a day in `Backups/automatic/` in its sandbox directory. The code is in `Persistence/CounterBackups.swift`.
 
-- The first open of a day writes `<day>.sqlite`, such as `2026-12-27.sqlite`, and a later open on that day writes nothing. The day is in the device's calendar and time zone, and the name is in ISO 8601.
+- The first open of a day writes `<day>.sqlite`, such as `2026-12-27.sqlite`, and a later open on that day writes nothing. The day is in the device's time zone, and the name is in ISO 8601 whatever the device's calendar, so names sort by day.
 - A database with no counters, deleted ones included, gets `<day>-empty.sqlite`.
 - Counter keeps 7. With fewer, the new backup gets a new name. With 7, it replaces the oldest. An `-empty` backup replaces only the oldest `-empty` one: when there is none, Counter writes no backup that day.
 - Files with other names are never replaced and never counted. Names carry the day, so no code reads file dates.

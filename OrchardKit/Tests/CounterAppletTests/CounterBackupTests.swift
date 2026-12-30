@@ -7,7 +7,7 @@ import Testing
 @testable import CounterApplet
 
 /// Counter writes one backup of its database a day when it opens, and keeps
-/// the newest 7. The device's day is ``TestDevice/day``.
+/// the newest 7. The device's day is 2026-12-27, from ``TestDevice``.
 @MainActor
 @Suite struct CounterBackupTests {
   let paths: AppletPaths
@@ -84,14 +84,15 @@ import Testing
 
   @Test func aSecondOpenThatDayWritesNone() throws {
     try makeDatabase { try insertCounter($0) }
-    _ = openCounter(paths: paths)
-    let first = try Data(contentsOf: backups.appending(component: "2026-12-27.sqlite"))
+    let first = try #require(openCounter(paths: paths).database)
+    try first.write { try insertCounter($0, id: 2, title: "Tea") }
 
     let opened = openCounter(paths: paths, now: try date("2026-12-28T07:59:59.000"))
 
     #expect(opened.status == .open)
+    #expect(try opened.database?.read { try Counter.all.fetchCount($0) } == 2)
     #expect(try backupNames() == ["2026-12-27.sqlite"])
-    #expect(try Data(contentsOf: backups.appending(component: "2026-12-27.sqlite")) == first)
+    #expect(try counters(inBackup: "2026-12-27.sqlite").map(\.title) == ["Coffee"])
   }
 
   @Test func theNextDayWritesANewBackup() throws {
@@ -320,7 +321,7 @@ import Testing
   ])
   func theDayIsInTheDevicesTimeZone(now: String, day: String) throws {
     #expect(
-      CounterBackups.day(of: try date(now), calendar: TestDevice.calendar, timeZone: TestDevice.timeZone)
+      CounterBackups.day(of: try date(now), timeZone: TestDevice.timeZone)
         == day
     )
   }

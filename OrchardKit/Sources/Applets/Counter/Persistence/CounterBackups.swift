@@ -34,7 +34,7 @@ enum CounterBackups {
   /// one: when there is none, Counter skips the day's backup. Deleted counters
   /// count. Files with other names are never replaced and never counted.
   ///
-  /// - Parameter day: The day, such as `2026-12-27`, from ``day(of:calendar:timeZone:)``.
+  /// - Parameter day: The day, such as `2026-12-27`, from ``day(of:timeZone:)``.
   /// - Returns: The path of the new backup, or `nil` when Counter wrote none.
   @discardableResult
   static func writeAutomatic(
@@ -43,7 +43,8 @@ enum CounterBackups {
     files: AppletFiles
   ) throws -> String? {
     let partial = partialPath(in: automaticFolder)
-    // Makes the folder, so that it lists.
+    // Makes the folder, so that it lists. It is new only when there is no
+    // backup yet, and then this writes one.
     _ = try files.url(for: partial)
     let backups = try files.list(automaticFolder).compactMap(AutomaticBackup.init(path:))
     guard !backups.contains(where: { $0.day == day }) else { return nil }
@@ -61,15 +62,13 @@ enum CounterBackups {
     return path
   }
 
-  /// The name of the day of `date`, such as `2026-12-27`. The device's
-  /// calendar and time zone say where the day starts. The name is in ISO 8601,
-  /// so names sort by day in every calendar.
-  static func day(of date: Date, calendar: Calendar, timeZone: TimeZone) -> String {
-    var calendar = calendar
-    calendar.timeZone = timeZone
-    return calendar.startOfDay(for: date).formatted(
-      Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
-    )
+  /// The name of the day of `date` in `timeZone`, such as `2026-12-27`.
+  ///
+  /// A day starts at midnight in every calendar, so only the time zone
+  /// decides which day it is. The name is in ISO 8601 whatever the device's
+  /// calendar, so names sort by day, also across the eras of the Japanese one.
+  static func day(of date: Date, timeZone: TimeZone) -> String {
+    date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())
   }
 
   private static func folder(of path: String) -> String {
@@ -123,13 +122,13 @@ struct AutomaticBackup: Comparable {
 }
 
 extension DependencyValues {
-  /// Writes the day's automatic backup of Counter's database, from `\.date`,
-  /// `\.calendar` and `\.timeZone`. A database that did not open gets none. A
-  /// backup that fails is logged, and Counter still opens.
+  /// Writes the day's automatic backup of Counter's database, from `\.date`
+  /// and `\.timeZone`. A database that did not open gets none. A backup that
+  /// fails is logged, and Counter still opens.
   func writeCounterAutomaticBackup() {
     guard counterDatabaseStatus == .open else { return }
     do {
-      let day = CounterBackups.day(of: date.now, calendar: calendar, timeZone: timeZone)
+      let day = CounterBackups.day(of: date.now, timeZone: timeZone)
       if let path = try CounterBackups.writeAutomatic(of: defaultDatabase, day: day, files: appletFiles) {
         appletLogger.info("Wrote the backup \(path, privacy: .public)")
       }

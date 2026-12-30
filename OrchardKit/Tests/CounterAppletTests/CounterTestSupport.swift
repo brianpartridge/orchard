@@ -102,14 +102,12 @@ func temporaryCounterPaths() throws -> AppletPaths {
   return paths
 }
 
-/// The device's day in tests of opening Counter: 27 December 2026 in Los
+/// The device in tests of opening Counter. Its day is 27 December 2026 in Los
 /// Angeles, which is already 28 December in UTC.
 enum TestDevice {
   static let now = Date(timeIntervalSince1970: 1_798_426_800)  // 2026-12-28T03:00:00Z
-  static let day = "2026-12-27"
   /// With GMT instead, `theDayIsInTheDevicesTimeZone()` fails.
   static let timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .gmt
-  static let calendar = Calendar(identifier: .gregorian)
 }
 
 /// Runs Counter's `prepareDependencies(_:)` in a scope like the shell's, and
@@ -122,7 +120,7 @@ enum TestDevice {
 /// - Parameters:
 ///   - paths: Counter's folders. The files are in its sandbox, unless `files` is set.
 ///   - files: The files that Counter gets instead.
-///   - now: The time on the device, in ``TestDevice``'s calendar and time zone.
+///   - now: The time on the device, in ``TestDevice``'s time zone.
 @MainActor
 func openCounter(
   paths: AppletPaths,
@@ -133,7 +131,6 @@ func openCounter(
     $0.context = .live
     $0.appletFiles = files ?? .live(paths: paths)
     $0.date.now = now
-    $0.calendar = TestDevice.calendar
     $0.timeZone = TestDevice.timeZone
   } operation: {
     withDependencies {
