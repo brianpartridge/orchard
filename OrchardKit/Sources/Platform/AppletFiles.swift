@@ -12,6 +12,7 @@ import Foundation
 public struct AppletFiles: Sendable {
   private var _read: @Sendable (_ path: String) throws -> Data
   private var _write: @Sendable (_ data: Data, _ path: String) throws -> Void
+  private var _move: @Sendable (_ source: String, _ destination: String) throws -> Void
   private var _list: @Sendable (_ directory: String) throws -> [String]
   private var _moveAside: @Sendable (_ path: String, _ reason: String) throws -> Void
   private var _url: @Sendable (_ path: String) throws -> URL
@@ -19,12 +20,14 @@ public struct AppletFiles: Sendable {
   public init(
     read: @escaping @Sendable (_ path: String) throws -> Data,
     write: @escaping @Sendable (_ data: Data, _ path: String) throws -> Void,
+    move: @escaping @Sendable (_ source: String, _ destination: String) throws -> Void,
     list: @escaping @Sendable (_ directory: String) throws -> [String],
     moveAside: @escaping @Sendable (_ path: String, _ reason: String) throws -> Void,
     url: @escaping @Sendable (_ path: String) throws -> URL
   ) {
     self._read = read
     self._write = write
+    self._move = move
     self._list = list
     self._moveAside = moveAside
     self._url = url
@@ -39,6 +42,14 @@ public struct AppletFiles: Sendable {
   /// replaces an existing one in one step.
   public func write(_ data: Data, to path: String) throws {
     try _write(data, path)
+  }
+
+  /// Renames the file at `source` to `destination` in one step, making the
+  /// folders on the way. The file that was at `destination` is replaced and
+  /// not kept, as with ``write(_:to:)``. A move that fails changes nothing at
+  /// either path.
+  public func move(_ source: String, over destination: String) throws {
+    try _move(source, destination)
   }
 
   /// The paths of the items in `directory`, sorted, each relative to the
@@ -81,6 +92,7 @@ extension AppletFiles {
     return AppletFiles(
       read: { try files.read($0) },
       write: { try files.write($0, to: $1) },
+      move: { try files.move($0, over: $1) },
       list: { try files.list($0) },
       moveAside: { try files.moveAside($0, reason: $1) },
       url: { try files.url(for: $0) }
@@ -96,6 +108,7 @@ extension AppletFiles {
     return AppletFiles(
       read: { _ in try fail() },
       write: { _, _ in try fail() },
+      move: { _, _ in try fail() },
       list: { _ in try fail() },
       moveAside: { _, _ in try fail() },
       url: { _ in try fail() }
@@ -143,6 +156,22 @@ private struct LiveAppletFiles: Sendable {
     try data.write(to: scratch, options: .withoutOverwriting)
     try synchronize(scratch)
     try replace(destination, with: scratch)
+  }
+
+  func move(_ source: String, over destination: String) throws {
+    let sourceURL = try url(of: components(of: source))
+    let destinationURL = try url(of: components(of: destination))
+    if isDirectory(sourceURL) { throw AppletFilesError.notAFile(source) }
+    if isDirectory(destinationURL) { throw AppletFilesError.notAFile(destination) }
+    // No folders for a file that is not there.
+    guard FileManager.default.fileExists(atPath: sourceURL.path(percentEncoded: false)) else {
+      throw POSIXError(.ENOENT)
+    }
+    try FileManager.default.createDirectory(
+      at: destinationURL.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try replace(destinationURL, with: sourceURL)
   }
 
   /// Flushes the file at `url` to storage, so a crash after the rename cannot

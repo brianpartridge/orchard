@@ -144,6 +144,94 @@ import Testing
     #expect(!exists(paths.quarantine))
   }
 
+  @Test func movingOverReplacesInOneStep() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let files = files(for: "counter")
+    try files.write(Data("old".utf8), to: "Backups/today.txt")
+    try files.write(Data("new".utf8), to: "Backups/partial.txt")
+    let held = roots.applicationSupport.appending(components: "Held", "today.txt")
+    try FileManager.default.createDirectory(
+      at: held.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    try FileManager.default.linkItem(
+      at: paths.sandbox.appending(components: "Backups", "today.txt"),
+      to: held
+    )
+
+    try files.move("Backups/partial.txt", over: "Backups/today.txt")
+
+    // A copy into the old file would change the file that the hard link still holds.
+    #expect(try String(contentsOf: held, encoding: .utf8) == "old")
+    #expect(try fileTree(at: paths.sandbox) == ["Backups/today.txt": "new"])
+    #expect(!exists(paths.quarantine))
+  }
+
+  @Test func movingOverMakesTheFoldersOnTheWay() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let files = files(for: "counter")
+    try files.write(Data("new".utf8), to: "partial.txt")
+
+    try files.move("partial.txt", over: "Backups/automatic/today.txt")
+
+    #expect(try fileTree(at: paths.sandbox) == ["Backups/automatic/today.txt": "new"])
+  }
+
+  @Test(arguments: [
+    "/etc/hosts",
+    "..",
+    "../quotes/quotes.sqlite",
+    "..\u{0}/quotes/quotes.sqlite",
+    "outside/secret.txt",
+    "secret-link",
+  ])
+  func movingOverRefusesPathsOutsideTheSandbox(path: String) throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let outside = roots.applicationSupport.appending(component: "Outside", directoryHint: .isDirectory)
+    try makeFile("secret.txt", in: outside, text: "secret")
+    try makeFile("inside.txt", in: paths.sandbox, text: "inside")
+    try FileManager.default.createSymbolicLink(
+      at: paths.sandbox.appending(component: "outside"),
+      withDestinationURL: outside
+    )
+    try FileManager.default.createSymbolicLink(
+      at: paths.sandbox.appending(component: "secret-link"),
+      withDestinationURL: outside.appending(component: "secret.txt")
+    )
+    let files = files(for: "counter")
+
+    #expect(throws: AppletFilesError.outsideSandbox(path)) { try files.move(path, over: "inside.txt") }
+    #expect(throws: AppletFilesError.outsideSandbox(path)) { try files.move("inside.txt", over: path) }
+    #expect(try fileTree(at: outside) == ["secret.txt": "secret"])
+    #expect(
+      try String(contentsOf: paths.sandbox.appending(component: "inside.txt"), encoding: .utf8) == "inside"
+    )
+  }
+
+  @Test func movingAMissingFileChangesNothing() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let files = files(for: "counter")
+    try files.write(Data("old".utf8), to: "Backups/today.txt")
+
+    #expect(throws: POSIXError(.ENOENT)) { try files.move("Backups/partial.txt", over: "Backups/today.txt") }
+    #expect(throws: POSIXError(.ENOENT)) {
+      try files.move("partial.txt", over: "Backups/automatic/today.txt")
+    }
+    #expect(try fileTree(at: paths.sandbox) == ["Backups/today.txt": "old"])
+    #expect(!exists(paths.sandbox.appending(components: "Backups", "automatic")))
+  }
+
+  @Test func movingAFolderOrOverAFolderChangesNothing() throws {
+    let paths = AppletPaths(id: appletID("counter"), roots: roots)
+    let files = files(for: "counter")
+    try files.write(Data("one".utf8), to: "notes/today.txt")
+    try files.write(Data("two".utf8), to: "partial.txt")
+
+    #expect(throws: AppletFilesError.notAFile("notes")) { try files.move("notes", over: "moved") }
+    #expect(throws: AppletFilesError.notAFile("notes")) { try files.move("partial.txt", over: "notes") }
+    #expect(try fileTree(at: paths.sandbox) == ["notes/today.txt": "one", "partial.txt": "two"])
+  }
+
   @Test func movingAsideKeepsTheFile() throws {
     let paths = AppletPaths(id: appletID("counter"), roots: roots)
     let files = files(for: "counter")
@@ -273,6 +361,7 @@ import Testing
       #expect(throws: AppletFilesError.notScoped) { try files.read("counter.json") }
       #expect(throws: AppletFilesError.notScoped) { try files.write(Data("1".utf8), to: "counter.json") }
       #expect(throws: AppletFilesError.notScoped) { try files.list() }
+      #expect(throws: AppletFilesError.notScoped) { try files.move("partial.json", over: "counter.json") }
       #expect(throws: AppletFilesError.notScoped) { try files.moveAside("counter.json", reason: "Test.") }
       #expect(throws: AppletFilesError.notScoped) { try files.url(for: "counter.json") }
     }

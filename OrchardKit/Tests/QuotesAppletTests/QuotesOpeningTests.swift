@@ -158,6 +158,7 @@ import Testing
       files: AppletFiles(
         read: { _ in throw AppletFilesError.notScoped },
         write: { _, _ in throw AppletFilesError.notScoped },
+        move: { _, _ in throw AppletFilesError.notScoped },
         list: { _ in throw AppletFilesError.notScoped },
         moveAside: { _, _ in throw AppletFilesError.notScoped },
         url: { _ in throw AppletFilesError.outsideSandbox("quotes.sqlite") }
