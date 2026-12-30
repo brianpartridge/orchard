@@ -31,7 +31,8 @@ struct CounterSyncClient: Sendable {
 enum CounterSyncEngineStatus: Equatable, Sendable {
   /// No engine: the build has no CloudKit, or the database did not open.
   case off
-  /// Counter made its engine. Outside tests, the engine starts at once.
+  /// Counter made its engine. SQLiteData starts it at once, unless its
+  /// context is a test one.
   case created
   /// The engine's `init` threw. Counter still opens, and its data is safe.
   case failedToStart

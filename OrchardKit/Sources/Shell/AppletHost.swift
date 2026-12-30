@@ -88,9 +88,9 @@ final class AppletHost {
   /// Ends the session of the applet `id`. Its scope stays, so the next open
   /// makes a new session with the same dependencies.
   ///
-  /// It also ends the applet's `syncing`: the root that watched its engine
-  /// goes with the session, so nothing would settle it, and an applet that is
-  /// not open never shows it.
+  /// It also ends the applet's `syncing`: closing removes the applet's root,
+  /// which watched its engine, so nothing would settle it, and an applet that
+  /// is not open never shows it.
   func close(_ id: AppletID) {
     sessions[id] = nil
     syncStatuses.endSyncing(for: id)

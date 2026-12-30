@@ -14,7 +14,7 @@ import os
 /// Every status except `syncing` is saved at once, so Settings, Data shows the
 /// last settled status of an applet that is not open. `syncing` stays in
 /// memory, in place of the saved status, until the applet settles again or
-/// the shell resets it, so a relaunch never shows it. Each listener of ``changes()`` gets the statuses
+/// the shell closes or resets it, so a relaunch never shows it. Each listener of ``changes()`` gets the statuses
 /// when it starts, and after each change.
 final class SyncStatuses: Sendable {
   /// The key of the statuses in the shell's suite.
@@ -73,8 +73,8 @@ final class SyncStatuses: Sendable {
   }
 
   /// Ends the `syncing` of the applet `id`, so its saved status shows again.
-  /// The shell calls it when it stops the applet's engine, because the applet
-  /// reports nothing after that.
+  /// The shell calls it when it closes the applet or stops its engine,
+  /// because the applet reports nothing after that.
   func endSyncing(for id: AppletID) {
     state.withValue { state in
       guard state.syncing.remove(id.rawValue) != nil else { return }
