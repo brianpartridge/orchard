@@ -12,6 +12,10 @@ public struct AppletManifest: Sendable {
   /// The launcher hides the applet on a platform that is not here.
   public var platforms: Set<AppletPlatform>
   public var visibility: AppletVisibility
+  /// What comes back from iCloud after the user moves the applet's data
+  /// aside, for the confirmation in Settings, Data. Every applet with
+  /// `.cloudSync` has one, and no other applet does.
+  public var cloudCopyNote: LocalizedStringResource?
 
   public init(
     id: AppletID,
@@ -20,7 +24,8 @@ public struct AppletManifest: Sendable {
     tint: Color,
     capabilities: [AppletCapability] = [],
     platforms: Set<AppletPlatform> = Set(AppletPlatform.allCases),
-    visibility: AppletVisibility = .visible
+    visibility: AppletVisibility = .visible,
+    cloudCopyNote: LocalizedStringResource? = nil
   ) {
     self.id = id
     self.displayName = displayName
@@ -29,6 +34,7 @@ public struct AppletManifest: Sendable {
     self.capabilities = capabilities
     self.platforms = platforms
     self.visibility = visibility
+    self.cloudCopyNote = cloudCopyNote
   }
 
   /// How many pending local notifications the applet may keep. With no
@@ -48,6 +54,10 @@ public enum AppletCapability: Hashable, Sendable {
   /// A background refresh task named `net.brianpartridge.orchard.<id>.<task>`.
   /// The whole app may have at most `AppletManifest.refreshTaskLimit` of them.
   case backgroundRefresh(task: String)
+  /// The applet syncs its data with the CloudKit container `container`,
+  /// which is `iCloud.net.brianpartridge.orchard.<id>`. An applet has at most
+  /// one.
+  case cloudSync(container: String)
 }
 
 public enum AppletPlatform: Hashable, Sendable, CaseIterable {
@@ -87,6 +97,17 @@ extension AppletManifest {
     /// Every applet together names more background tasks than
     /// `refreshTaskLimit`. The system would never run the extra ones.
     case refreshTasksOverLimit(total: Int)
+    /// A `.cloudSync` container that is not
+    /// `iCloud.net.brianpartridge.orchard.<id>`. Each applet keeps its data
+    /// in its own container.
+    case badContainer(AppletID, String)
+    /// An applet declares `.cloudSync` more than once.
+    case repeatedCloudSync(AppletID)
+    /// An applet syncs, and has no `cloudCopyNote` for the move-aside
+    /// confirmation.
+    case missingCloudCopyNote(AppletID)
+    /// An applet has a `cloudCopyNote`, and does not sync.
+    case cloudCopyNoteWithoutSync(AppletID)
   }
 
   /// Every rule that `manifests` break together, in the order of the manifests.
@@ -121,6 +142,7 @@ extension AppletManifest {
         }
         identifiers.insert(manifest.backgroundTaskIdentifier(task))
       }
+      violations += cloudSyncViolations(of: manifest)
     }
     if total > notificationLimit {
       violations.append(.notificationBudgetsOverLimit(total: total))

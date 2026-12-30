@@ -223,7 +223,92 @@ struct RegistryTests {
     #expect(AppletManifest.violations(in: manifests) == [])
   }
 
-  private func manifest(id: AppletID, capabilities: [AppletCapability] = []) -> AppletManifest {
-    AppletManifest(id: id, displayName: "Test", symbol: "app", tint: .gray, capabilities: capabilities)
+  @Test
+  func acceptsASyncWithItsOwnContainerAndANote() {
+    let manifests = [
+      manifest(
+        id: "counter",
+        capabilities: [.cloudSync(container: "iCloud.net.brianpartridge.orchard.counter")],
+        cloudCopyNote: "Your counters come back from iCloud."
+      ),
+      manifest(id: "quotes"),
+    ]
+
+    #expect(AppletManifest.violations(in: manifests) == [])
+    #expect(manifests.map(\.syncsWithICloud) == [true, false])
+  }
+
+  @Test
+  func findsAContainerOfAnotherApplet() {
+    let manifests = [
+      manifest(
+        id: "counter",
+        capabilities: [.cloudSync(container: "iCloud.net.brianpartridge.orchard.quotes")],
+        cloudCopyNote: "Your counters come back from iCloud."
+      ),
+      manifest(
+        id: "quotes",
+        capabilities: [.cloudSync(container: "iCloud.net.brianpartridge.orchard")],
+        cloudCopyNote: "Your favorites come back from iCloud."
+      ),
+    ]
+
+    #expect(
+      AppletManifest.violations(in: manifests) == [
+        .badContainer("counter", "iCloud.net.brianpartridge.orchard.quotes"),
+        .badContainer("quotes", "iCloud.net.brianpartridge.orchard"),
+      ]
+    )
+  }
+
+  @Test
+  func findsASecondCloudSync() {
+    let manifests = [
+      manifest(
+        id: "counter",
+        capabilities: [
+          .cloudSync(container: "iCloud.net.brianpartridge.orchard.counter"),
+          .cloudSync(container: "iCloud.net.brianpartridge.orchard.counter"),
+          .cloudSync(container: "iCloud.net.brianpartridge.orchard.counter"),
+        ],
+        cloudCopyNote: "Your counters come back from iCloud."
+      )
+    ]
+
+    #expect(AppletManifest.violations(in: manifests) == [.repeatedCloudSync("counter")])
+  }
+
+  @Test
+  func findsASyncWithoutANote() {
+    let manifests = [
+      manifest(
+        id: "counter",
+        capabilities: [.cloudSync(container: "iCloud.net.brianpartridge.orchard.counter")]
+      )
+    ]
+
+    #expect(AppletManifest.violations(in: manifests) == [.missingCloudCopyNote("counter")])
+  }
+
+  @Test
+  func findsANoteWithoutSync() {
+    let manifests = [manifest(id: "counter", cloudCopyNote: "Your counters come back from iCloud.")]
+
+    #expect(AppletManifest.violations(in: manifests) == [.cloudCopyNoteWithoutSync("counter")])
+  }
+
+  private func manifest(
+    id: AppletID,
+    capabilities: [AppletCapability] = [],
+    cloudCopyNote: LocalizedStringResource? = nil
+  ) -> AppletManifest {
+    AppletManifest(
+      id: id,
+      displayName: "Test",
+      symbol: "app",
+      tint: .gray,
+      capabilities: capabilities,
+      cloudCopyNote: cloudCopyNote
+    )
   }
 }

@@ -40,6 +40,21 @@ struct AnyAppletTests {
     #expect(session.open(URLRequestData(path: "Hello from the applet")))
     #expect(!session.open(URLRequestData(path: "Hello")))
   }
+
+  @Test
+  func forwardsScopeWillEnd() {
+    let applet = AnyApplet(GreetingApplet.self)
+    let ended = LockIsolated<[String]>([])
+
+    withDependencies {
+      applet.prepareDependencies(&$0)
+      $0.endedScopes = ended
+    } operation: {
+      applet.scopeWillEnd()
+    }
+
+    #expect(ended.value == ["Hello from the applet"])
+  }
 }
 
 /// An applet that adds a dependency of its own and builds its session from it.
@@ -62,15 +77,31 @@ private enum GreetingApplet: Applet {
       link.path.joined(separator: "/") == greeting
     }
   }
+
+  /// Records the greeting of the scope that it runs in.
+  static func scopeWillEnd() {
+    @Dependency(\.greeting) var greeting
+    @Dependency(\.endedScopes) var ended
+    ended.withValue { $0.append(greeting) }
+  }
 }
 
 private enum GreetingKey: TestDependencyKey {
   static let testValue = "Hello from the test"
 }
 
+private enum EndedScopesKey: TestDependencyKey {
+  static var testValue: LockIsolated<[String]> { LockIsolated([]) }
+}
+
 extension DependencyValues {
   fileprivate var greeting: String {
     get { self[GreetingKey.self] }
     set { self[GreetingKey.self] = newValue }
+  }
+
+  fileprivate var endedScopes: LockIsolated<[String]> {
+    get { self[EndedScopesKey.self] }
+    set { self[EndedScopesKey.self] = newValue }
   }
 }
