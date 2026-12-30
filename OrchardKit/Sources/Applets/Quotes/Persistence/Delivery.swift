@@ -18,7 +18,8 @@ struct Delivery: Identifiable, Equatable, Sendable {
   var scheduledAt: Date
   /// When the user first opened the quote. `nil` until then.
   var openedAt: Date?
-  var isFavorite = false
+  // The table still has the column `isFavorite` from version 1. Favorites are
+  // in `favorites` since version 2, so nothing reads or writes it.
 }
 
 extension Delivery {
@@ -44,17 +45,11 @@ extension Delivery {
     try Delivery.where { $0.date.eq(date) }.fetchOne(db)
   }
 
-  /// Makes `id` a favorite, or not.
-  static func setFavorite(_ isFavorite: Bool, id: Delivery.ID, in db: Database) throws {
-    try Delivery.find(id).update { $0.isFavorite = isFavorite }.execute(db)
-  }
-
   /// Saves the delivery of `date` and returns its row. Call it inside one
   /// write transaction, so the look-up and the write cannot interleave with
   /// another save.
   ///
-  /// A date that has a row keeps its id, its quote, its favorite and its
-  /// opened time. Only `scheduledAt` changes. `quoteID` is called only for a
+  /// A date that has a row keeps its id, its quote and its opened time. Only `scheduledAt` changes. `quoteID` is called only for a
   /// new date.
   static func save(
     date: String,

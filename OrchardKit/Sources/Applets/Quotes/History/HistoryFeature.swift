@@ -28,7 +28,7 @@ import os
   enum EmptyState: Equatable {
     /// No day has a quote yet.
     case noDays
-    /// The filter is on, and no past day is a favorite.
+    /// The filter is on, and no past day has a favorite quote.
     case noFavorites
   }
 
@@ -38,6 +38,7 @@ import os
     var id: Delivery.ID
     var day: QuoteDay
     var quote: Quote
+    /// Whether the day's quote is a favorite.
     var isFavorite: Bool
 
     /// The day's midnight in UTC, which a format in UTC shows as that day in
@@ -160,22 +161,23 @@ import os
     .cancellable(id: CancelID.midnight, cancelInFlight: true)
   }
 
-  /// Loads every day up to today, or only the favorites. A day after today
-  /// has a row when its notification is scheduled, but no quote yet.
+  /// Loads every day up to today, or only the days whose quote is a favorite.
+  /// A day after today has a row when its notification is scheduled, but no
+  /// quote yet.
   private func load(isFavoritesOnly: Bool) -> Effect<Action> {
     let today = QuoteDay(date.now, in: timeZone).description
     return .run { [database, quoteProvider] send in
-      let rows = try await database.read { db in
-        try Delivery.history(through: today)
-          .where { if isFavoritesOnly { $0.isFavorite } }
-          .fetchAll(db)
+      let (rows, favorites) = try await database.read { db in
+        (try Delivery.history(through: today).fetchAll(db), try Favorite.quoteIDs(in: db))
       }
       let quotes = Dictionary(try quoteProvider.quotes().map { ($0.id, $0) }) { first, _ in first }
       // Quotes never leave the bundled list, so each row finds its quote. A
       // row that does not, or whose date does not read, is left out.
       let entries = rows.compactMap { row -> Entry? in
+        let isFavorite = favorites.contains(row.quoteID)
+        guard !isFavoritesOnly || isFavorite else { return nil }
         guard let day = QuoteDay(row.date), let quote = quotes[row.quoteID] else { return nil }
-        return Entry(id: row.id, day: day, quote: quote, isFavorite: row.isFavorite)
+        return Entry(id: row.id, day: day, quote: quote, isFavorite: isFavorite)
       }
       await send(.loaded(IdentifiedArray(uniqueElements: entries), isFavoritesOnly: isFavoritesOnly))
     } catch: { [logger] error, send in

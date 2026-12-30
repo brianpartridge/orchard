@@ -12,7 +12,7 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 
 `Today/TodayFeature.swift` and `TodayView.swift`. It shows the quote of today, or of a past day that a link opened:
 
-- The quote, its author and its work, with Favorite and Share. Share sends the quote in quotation marks, a dash and the author. Favorite saves `isFavorite` on the day's row at once. If the save fails, the heart goes back.
+- The quote, its author and its work, with Favorite and Share. Share sends the quote in quotation marks, a dash and the author. The heart shows whether the quote is a favorite, so a favorite quote has its heart on every day that shows it. Favorite saves to `favorites` at once (see *Data kept*). If the save fails, the heart goes back.
 - A past day has its date as the title. Today has the title "Today".
 - When the morning quote is off, a note under the quote says so, with a link to Settings. The quote shows either way.
 - When today has no row yet, such as when the morning quote is off, Today makes it, with the day's quote and its delivery time. A past day never gets a row here, because a link opens only a day that has one.
@@ -23,8 +23,8 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 
 `History/HistoryFeature.swift` and `HistoryView.swift`. It lists the quotes of past days, newest first:
 
-- Each row has the date, the first two lines of the quote, the author, and a heart when the day is a favorite.
-- The list reads `Delivery.history(through:)` with today in the time zone of the device, so the rows of future days, which the window of notifications already made, never show. A segmented control at the top picks All or Favorites. Favorites adds `isFavorite` to the same query.
+- Each row has the date, the first two lines of the quote, the author, and a heart when the day's quote is a favorite.
+- The list reads `Delivery.history(through:)` with today in the time zone of the device, so the rows of future days, which the window of notifications already made, never show. A segmented control at the top picks All or Favorites. Favorites keeps the days whose quote is a favorite, from `Favorite.quoteIDs(in:)`.
 - Each filter has its own empty state: "No quotes yet" with All, and "No favorites yet" with Favorites.
 - A tap on a row goes back to Today on that day, as a day link does, but with no look-up and no write: the list has only delivered days. A tap on today follows today.
 - History loads when it appears, when the filter changes, at each midnight, when the time zone changes, and when Orchard comes back to the foreground. The wait for midnight works as on Today, with `QuoteDay.nextStart(after:in:)`. If a load fails, the list on screen stays, and the filter goes back to the one of that list. If the first load fails, History shows the empty state of its filter, as Today shows "No quote for this day".
@@ -123,8 +123,13 @@ In the root, a new top-up cancels the one before. `DeliveryScheduler.fillWindow(
 | Version | Migration | Shipped schema |
 | --- | --- | --- |
 | 1 | `v1: create deliveries` | `OrchardKit/Tests/QuotesAppletTests/ShippedSchemas/QuotesV1.swift` |
+| 2 | `v2: create favorites` | `OrchardKit/Tests/QuotesAppletTests/ShippedSchemas/QuotesV2.swift` |
 
-The `deliveries` table has one row for each date, and follows CloudKit's rules (`applet-persistence` skill):
+Both tables follow CloudKit's rules (`applet-persistence` skill).
+
+### `deliveries`
+
+The table has one row for each date:
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -133,13 +138,30 @@ The `deliveries` table has one row for each date, and follows CloudKit's rules (
 | `quoteID` | `TEXT` | The id of the quote in the bundled list. Default `''`. It never changes once the row exists. |
 | `scheduledAt` | `TEXT` | When the notification is due. UTC, `yyyy-MM-dd HH:mm:ss.SSS`, with a `strftime` default. |
 | `openedAt` | `TEXT` | `NULL` until the user first opens the quote |
-| `isFavorite` | `INTEGER` | Default 0 |
+| `isFavorite` | `INTEGER` | Default 0. The favorite of the day in version 1. Version 2 copied it to `favorites`, and nothing reads or writes it since. |
 
-CloudKit allows no `UNIQUE` constraint, so `Delivery.save(date:scheduledAt:in:quoteID:)` keeps one row for each date. In one transaction, it looks up the date. A date with a row keeps its quote, its favorite and its opened time, and gets the new `scheduledAt`. Only a new date asks for a quote.
+CloudKit allows no `UNIQUE` constraint, so `Delivery.save(date:scheduledAt:in:quoteID:)` keeps one row for each date. In one transaction, it looks up the date. A date with a row keeps its quote and its opened time, and gets the new `scheduledAt`. Only a new date asks for a quote.
 
 `Delivery.history(through:)` is the list of History: every date up to today, newest first. The rows of future days exist, because the notifications are scheduled ahead, and it leaves them out.
 
-There is no `deletedAt`, `createdAt` or `updatedAt`. The user never adds or deletes a delivery. The applet makes one for each date, and the user only changes its favorite.
+There is no `deletedAt`, `createdAt` or `updatedAt`. The user never adds, changes or deletes a delivery. The applet makes one for each date.
+
+### `favorites`
+
+A favorite belongs to the quote, not to the day. The code is in `Persistence/Favorite.swift`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | A lower-case UUID. `uuid()` gives one to a row inserted with none. |
+| `quoteID` | `TEXT` | The id of the quote in the bundled list. Default `''`. It can name a quote that this build does not have. |
+| `date` | `TEXT` | The day on which the quote last became a favorite, such as `2026-12-11`. Default `''`. |
+| `createdAt`, `updatedAt` | `TEXT` | UTC, `yyyy-MM-dd HH:mm:ss.SSS`, with a `strftime` default |
+| `deletedAt` | `TEXT` | `NULL` while the row is live |
+
+- A quote is a favorite when any of its rows has no `deletedAt`, on every day that shows it. One quote can have more than one row, such as after a sync of two devices, and it is still one favorite.
+- **Add** (`Favorite.add`): in one transaction, the quote's newest row by `createdAt` gets no `deletedAt`, the day shown as `date`, and a new `updatedAt`. The id decides between two rows made at the same time. A quote with no row gets a new one.
+- **Remove** (`Favorite.remove`): every row of the quote that has no `deletedAt` gets `deletedAt` and `updatedAt`. Nothing deletes a row.
+- The migration to version 2 copied each favorite day of version 1: one row for each row of `deliveries` with `isFavorite`, with that day's `quoteID` and `date`.
 
 ### When the database opens
 
@@ -147,6 +169,9 @@ Quotes opens the file in `prepareDependencies(_:)`, the first time something ope
 
 - the file is not a database, or SQLite's `quick_check` finds damage;
 - the file has a migration that this build does not know, such as one from a PR build that never merged;
+- the backup before a migration fails (see below);
 - a migration fails. Each migration runs in its own transaction.
 
-The user can then export the data, or move it aside, in Settings, Data. Version 1 has nothing to back up before it migrates. The ticket that adds version 2 adds the backup.
+The user can then export the data, or move it aside, in Settings, Data.
+
+**The backup before a migration.** When the read-only check finds a file with a row in any table, and a migration of the migrator that the file does not have, Quotes copies the file to `Backups/before-migration/quotes.sqlite` before it migrates. The copy is SQLite's online backup into `Backups/before-migration/partial.sqlite`, then `AppletFiles.move(_:over:)` to its name, so it replaces the backup of the migration before only when it is complete. When the copy fails, Quotes does not migrate. A new database, or one with no rows, gets no backup. The code is `QuotesBackups.copy(_:to:files:)` in `Persistence/QuotesBackups.swift`. Export in Settings, Data includes every file in `Backups/`.

@@ -39,6 +39,7 @@ import os
   struct Entry: Equatable, Sendable {
     var deliveryID: Delivery.ID
     var quote: Quote
+    /// Whether the quote is a favorite, on any day that shows it.
     var isFavorite: Bool
 
     /// What Share sends: the quote and its author.
@@ -100,6 +101,7 @@ import os
   @Dependency(\.quoteProvider) var quoteProvider
   @Dependency(\.timeZone) var timeZone
   @Dependency(\.timeZoneChanges) var timeZoneChanges
+  @Dependency(\.uuid) var uuid
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
@@ -123,12 +125,19 @@ import os
         return .none
 
       case .view(.favoriteButtonTapped):
-        guard let entry = state.page?.entry else { return .none }
+        guard let page = state.page, let entry = page.entry else { return .none }
         let isFavorite = !entry.isFavorite
         state.page?.entry?.isFavorite = isFavorite
-        return .run { [database] _ in
+        let now = date.now
+        return .run { [database, uuid] _ in
           try await database.write { db in
-            try Delivery.setFavorite(isFavorite, id: entry.deliveryID, in: db)
+            if isFavorite {
+              try Favorite.add(quoteID: entry.quote.id, date: page.day.description, now: now, in: db) {
+                uuid()
+              }
+            } else {
+              try Favorite.remove(quoteID: entry.quote.id, now: now, in: db)
+            }
           }
         } catch: { [logger] error, send in
           guard !(error is CancellationError) else { return }
@@ -200,16 +209,18 @@ import os
     return .run { [database, quoteProvider] send in
       // The quote and the id of a new row come from dependencies, and the
       // write runs on the database's own queue.
-      let delivery = try await withEscapedDependencies { dependencies in
+      let row = try await withEscapedDependencies { dependencies in
         try await database.write { db in
           try dependencies.yield {
-            try Self.row(of: shown, isToday: isToday, scheduledAt: scheduledAt, in: db)
+            try Self.row(of: shown, isToday: isToday, scheduledAt: scheduledAt, in: db).map {
+              (delivery: $0, isFavorite: try Favorite.isFavorite(quoteID: $0.quoteID, in: db))
+            }
           }
         }
       }
-      let entry = try delivery.flatMap { delivery in
-        try quoteProvider.quotes().first { $0.id == delivery.quoteID }.map {
-          Entry(deliveryID: delivery.id, quote: $0, isFavorite: delivery.isFavorite)
+      let entry = try row.flatMap { row in
+        try quoteProvider.quotes().first { $0.id == row.delivery.quoteID }.map {
+          Entry(deliveryID: row.delivery.id, quote: $0, isFavorite: row.isFavorite)
         }
       }
       await send(
