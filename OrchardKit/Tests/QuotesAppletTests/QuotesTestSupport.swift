@@ -48,6 +48,14 @@ func temporaryQuotesPaths() throws -> AppletPaths {
   return paths
 }
 
+/// The device in tests of opening Quotes. Its day is 27 December 2026 in Los
+/// Angeles, which is already 28 December in UTC.
+enum TestDevice {
+  static let now = Date(timeIntervalSince1970: 1_798_426_800)  // 2026-12-28T03:00:00Z
+  /// With GMT instead, `theDayIsInTheDevicesTimeZone()` fails.
+  static let timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .gmt
+}
+
 /// Runs Quotes' `prepareDependencies(_:)` in a scope like the shell's, and
 /// returns what it set.
 ///
@@ -58,13 +66,16 @@ func temporaryQuotesPaths() throws -> AppletPaths {
 /// - Parameters:
 ///   - paths: Quotes' folders. The files are in its sandbox, unless `files` is set.
 ///   - files: The files that Quotes gets instead.
+///   - now: The time on the device, in ``TestDevice``'s time zone.
 @MainActor
-func openQuotes(paths: AppletPaths, files: AppletFiles? = nil) -> (
+func openQuotes(paths: AppletPaths, files: AppletFiles? = nil, now: Date = TestDevice.now) -> (
   status: QuotesDatabaseStatus, database: (any DatabaseWriter)?
 ) {
   withDependencies {
     $0.context = .live
     $0.appletFiles = files ?? .live(paths: paths)
+    $0.date.now = now
+    $0.timeZone = TestDevice.timeZone
   } operation: {
     withDependencies {
       QuotesApplet.prepareDependencies(&$0)

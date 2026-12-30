@@ -91,8 +91,12 @@ import Testing
     #expect(opened.status == .open)
     let dates = try opened.database?.read { try Delivery.all.fetchAll($0).map(\.date) }
     #expect(dates == ["2026-12-11"])
-    // No migration was pending, so there is no backup.
-    #expect(try !sandboxFiles().contains("Backups"))
+    // No migration was pending, so there is no backup before one.
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: paths.sandbox.appending(components: "Backups", "before-migration").path(percentEncoded: false)
+      )
+    )
   }
 
   @Test(arguments: Layout.allCases)

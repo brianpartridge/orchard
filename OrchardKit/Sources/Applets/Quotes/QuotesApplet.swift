@@ -30,9 +30,11 @@ public enum QuotesApplet: Applet {
     ]
   )
 
-  /// Opens Quotes' database and runs its migrations, once for each process.
+  /// Opens Quotes' database and runs its migrations, then writes the day's
+  /// backup, once for each process. The background refresh opens Quotes too.
   public static func prepareDependencies(_ dependencies: inout DependencyValues) {
     dependencies.openQuotesDatabase()
+    dependencies.writeQuotesAutomaticBackup()
   }
 
   /// The root's first state, with what `prepareDependencies(_:)` found.

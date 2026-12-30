@@ -175,3 +175,16 @@ Quotes opens the file in `prepareDependencies(_:)`, the first time something ope
 The user can then export the data, or move it aside, in Settings, Data.
 
 **The backup before a migration.** When the read-only check finds a file with a row in any table, and a migration of the migrator that the file does not have, Quotes copies the file to `Backups/before-migration/quotes.sqlite` before it migrates. The copy is SQLite's online backup into `Backups/before-migration/partial.sqlite`, then `AppletFiles.move(_:over:)` to its name, so it replaces the backup of the migration before only when it is complete. When the copy fails, Quotes does not migrate. A new database, or one with no rows, gets no backup. The code is `QuotesBackups.copy(_:to:files:)` in `Persistence/QuotesBackups.swift`. Export in Settings, Data includes every file in `Backups/`.
+
+### Daily backups
+
+After the migrations, Quotes writes one backup a day in `Backups/automatic/` in its sandbox directory. The code is `QuotesBackups.writeAutomatic(of:day:files:)` in `Persistence/QuotesBackups.swift`.
+
+- The first open of a day writes `<day>.sqlite`, such as `2026-12-27.sqlite`, and a later open on that day writes nothing. The background refresh opens Quotes too, so it can write the day's backup. The day is in the device's time zone, and the name is in ISO 8601 whatever the device's calendar, so names sort by day.
+- A database with no row in `favorites`, deleted ones included, gets `<day>-empty.sqlite`. Only `favorites` counts, because only it will sync: `deliveries` has a row for every day.
+- Quotes keeps 7. With fewer, the new backup gets a new name. With 7, it replaces the oldest. An `-empty` backup replaces only the oldest `-empty` one: when there is none, Quotes writes no backup that day.
+- Files with other names are never replaced and never counted. Names carry the day, so no code reads file dates.
+- The copy is SQLite's online backup into `Backups/automatic/partial.sqlite`, then a rename to its name in one step (`AppletFiles.move(_:over:)`). A copy that fails leaves every older backup as it was. Quotes logs it and still opens.
+- A database that did not open gets no backup.
+
+A backup opens as a database with the same rows, `deliveries` included. Export in Settings, Data zips the whole sandbox directory, backups included. That is how to restore one.
