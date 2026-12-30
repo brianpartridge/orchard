@@ -134,11 +134,11 @@ import os
     #expect(try syncedRecordTypes(in: database) == ["counters", "counters", "counters", "counters"])
   }
 
-  @Test func theEngineRunsWhenTheBuildHasCloudKit() {
+  @Test func anEngineIsMadeWhenTheBuildHasCloudKit() {
     let opened = prepareCounter(cloudAccount: .withCloudKit)
 
     #expect(opened.status == .open)
-    #expect(opened.sync.engineStatus() == .running)
+    #expect(opened.sync.engineStatus() == .created)
   }
 
   @Test func noEngineWithoutCloudKit() {

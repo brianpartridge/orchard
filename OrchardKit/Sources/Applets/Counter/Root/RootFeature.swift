@@ -162,8 +162,9 @@ import os
   }
 
   /// Reports the status that a database or an engine that is not there gives.
-  /// With a running engine, it syncs once and watches the engine until the
-  /// list goes or the engine stops. A build without CloudKit reports nothing.
+  /// With an engine, it syncs once and watches the engine until the list goes
+  /// or the engine stops. With the database open, a build without CloudKit
+  /// reports nothing.
   private func startSync(_ state: inout State) -> Effect<Action> {
     guard state.databaseStatus == .open else {
       state.sync.problem = .dataUnavailable
@@ -175,7 +176,7 @@ import os
     case .failedToStart:
       state.sync.problem = .couldNotStart
       return reportSyncStatus(&state)
-    case .running:
+    case .created:
       return .merge(
         .run { [counterSync] send in
           for await isSynchronizing in counterSync.isSynchronizing() {

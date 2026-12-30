@@ -18,11 +18,11 @@ import Testing
     database = try migratedDatabase()
   }
 
-  /// A client whose engine runs, and whose streams have ended, so that only
-  /// what a test sets happens.
+  /// A client with an engine, whose streams have ended, so that only what a
+  /// test sets happens.
   func runningClient() -> CounterSyncClient {
     CounterSyncClient(
-      engineStatus: { .running },
+      engineStatus: { .created },
       isSynchronizing: { .finished },
       isQuotaExceeded: { .finished },
       syncChanges: {},

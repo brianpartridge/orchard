@@ -49,7 +49,7 @@ final class CounterSyncDelegate: SyncEngineDelegate {
   /// Writes `Backups/account-change/when-asked.sqlite`, then saves the
   /// question and sends it. A backup that fails is logged, and the question is
   /// still saved. No row is deleted either way.
-  func accountChanged(_ change: CounterAccountQuestion.Change) {
+  private func accountChanged(_ change: CounterAccountQuestion.Change) {
     do {
       try CounterBackups.copy(database, to: CounterBackups.whenAskedPath, files: files)
       logger.info("Wrote the backup \(CounterBackups.whenAskedPath, privacy: .public)")

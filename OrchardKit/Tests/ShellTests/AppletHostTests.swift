@@ -358,6 +358,42 @@ import URLRouting
     #expect(await after.next() == ["tally": .upToDate])
   }
 
+  @Test func closingEndsSyncing() async throws {
+    let host = makeHost()
+    try host.open("tally")
+    try await host.withScope(of: "tally") {
+      @Dependency(\.appletContext) var context
+      context.setSyncStatus(.upToDate)
+      context.setSyncStatus(.syncing)
+    }
+
+    host.close("tally")
+
+    var listener = host.syncStatuses.changes().makeAsyncIterator()
+    #expect(await listener.next() == ["tally": .upToDate])
+  }
+
+  @Test func closingAllEndsTheSyncingOfEachClosedApplet() async throws {
+    let host = makeHost()
+    try host.open("notes")
+    try host.open("tally")
+    try await host.withScope(of: "notes") {
+      @Dependency(\.appletContext) var context
+      context.setSyncStatus(.upToDate)
+      context.setSyncStatus(.syncing)
+    }
+    try await host.withScope(of: "tally") {
+      @Dependency(\.appletContext) var context
+      context.setSyncStatus(.upToDate)
+      context.setSyncStatus(.syncing)
+    }
+
+    host.closeAll(except: "tally")
+
+    var listener = host.syncStatuses.changes().makeAsyncIterator()
+    #expect(await listener.next() == ["notes": .upToDate, "tally": .syncing])
+  }
+
   @Test func failedBackgroundWorkDoesNotBlockReset() async throws {
     let host = makeHost()
     struct Failure: Error {}

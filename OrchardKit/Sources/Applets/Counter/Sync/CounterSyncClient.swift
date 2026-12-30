@@ -10,7 +10,7 @@ import SQLiteData
 /// whole app.
 @DependencyClient
 struct CounterSyncClient: Sendable {
-  /// Whether the engine runs, and when not, why.
+  /// Whether Counter has an engine, and when not, why.
   var engineStatus: @Sendable () -> CounterSyncEngineStatus = { .off }
   /// Whether the engine sends or fetches changes, now and at each change. It
   /// ends when the engine stops.
@@ -27,12 +27,12 @@ struct CounterSyncClient: Sendable {
   var stop: @Sendable () -> Void
 }
 
-/// Whether Counter's sync engine runs.
+/// Whether Counter has a sync engine.
 enum CounterSyncEngineStatus: Equatable, Sendable {
   /// No engine: the build has no CloudKit, or the database did not open.
   case off
-  /// The engine runs.
-  case running
+  /// Counter made its engine. Outside tests, the engine starts at once.
+  case created
   /// The engine's `init` threw. Counter still opens, and its data is safe.
   case failedToStart
 }
@@ -49,19 +49,16 @@ extension CounterSyncClient {
   )
 
   /// An engine that did not start. Nothing syncs.
-  static let failedToStart = CounterSyncClient(
-    engineStatus: { .failedToStart },
-    isSynchronizing: { .finished },
-    isQuotaExceeded: { .finished },
-    syncChanges: {},
-    accountQuestions: { .finished },
-    stop: {}
-  )
+  static let failedToStart = {
+    var client = CounterSyncClient.off
+    client.engineStatus = { .failedToStart }
+    return client
+  }()
 
   /// The engine `engine`, with its delegate `delegate`.
   static func live(engine: SyncEngine, delegate: CounterSyncDelegate) -> CounterSyncClient {
     CounterSyncClient(
-      engineStatus: { .running },
+      engineStatus: { .created },
       isSynchronizing: {
         Observations.untilFinished {
           engine.isRunning ? .next(engine.isSynchronizing) : .finish
@@ -70,8 +67,13 @@ extension CounterSyncClient {
       },
       isQuotaExceeded: { delegate.quotaExceeded.stream() },
       syncChanges: {
-        try await engine.syncChanges()
-        // A sync that ends after `stop()` reports nothing.
+        // A sync that ends after `stop()`, with or without an error, reports nothing.
+        do {
+          try await engine.syncChanges()
+        } catch {
+          guard engine.isRunning else { throw CancellationError() }
+          throw error
+        }
         guard engine.isRunning else { throw CancellationError() }
       },
       accountQuestions: { delegate.questions.stream() },
