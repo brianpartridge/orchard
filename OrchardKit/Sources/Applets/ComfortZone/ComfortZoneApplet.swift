@@ -18,6 +18,12 @@ public enum ComfortZoneApplet: Applet {
     tint: .green
   )
 
+  /// Opens Comfort Zone's database and runs its migrations, once for each
+  /// process. Version 1 has nothing to back up before it migrates.
+  public static func prepareDependencies(_ dependencies: inout DependencyValues) {
+    dependencies.openComfortZoneDatabase()
+  }
+
   /// The root's first state.
   static func initialState() -> RootFeature.State {
     RootFeature.State()

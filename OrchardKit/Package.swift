@@ -81,7 +81,9 @@ let package = Package(
       name: "ComfortZoneApplet",
       dependencies: [
         "AppletKit",
+        "Platform",
         .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+        .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "URLRouting", package: "swift-url-routing"),
       ],
       path: "Sources/Applets/ComfortZone",
@@ -90,7 +92,12 @@ let package = Package(
     ),
     .testTarget(
       name: "ComfortZoneAppletTests",
-      dependencies: ["ComfortZoneApplet"],
+      dependencies: [
+        "ComfortZoneApplet",
+        "OrchardTestSupport",
+        "Platform",
+        .product(name: "SQLiteData", package: "sqlite-data"),
+      ],
       swiftSettings: swiftSettings
     ),
     .target(
