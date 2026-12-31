@@ -17,6 +17,9 @@ public struct AppletContext: Sendable {
   public var requestNotificationPermission: @Sendable () async -> Bool = { false }
   /// Opens Orchard's notification settings, for a user who said no.
   public var openSystemSettings: @Sendable () async -> Void
+  /// Opens Orchard's page in the Settings app, where the user allows what
+  /// Orchard may use, such as Home data.
+  public var openAppSettings: @Sendable () async -> Void
   /// Sets the applet's own badge count. Its tile shows it, and the app icon
   /// shows the sum of every applet's count. Zero or less shows none. The
   /// count stays until the applet sets another.
