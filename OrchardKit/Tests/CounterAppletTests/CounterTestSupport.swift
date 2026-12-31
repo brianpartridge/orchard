@@ -28,6 +28,22 @@ func filesWhereMovesFail(paths: AppletPaths) -> AppletFiles {
   )
 }
 
+extension CounterSyncClient {
+  /// A client with an engine, whose streams have ended, with no open question,
+  /// and whose other endpoints do nothing. A test sets what it needs.
+  static let runningWithNothingToDo = CounterSyncClient(
+    engineStatus: { .created },
+    isSynchronizing: { .finished },
+    isQuotaExceeded: { .finished },
+    syncChanges: {},
+    accountQuestions: { .finished },
+    openQuestion: { nil },
+    closeQuestion: {},
+    removeLocalData: {},
+    stop: {}
+  )
+}
+
 extension CloudAccountClient {
   /// A build with CloudKit and an account. Nothing here reaches CloudKit.
   static let withCloudKit = CloudAccountClient(

@@ -11,10 +11,13 @@
       "comment" : "Counter: the button that opens the sheet for a new counter."
     },
     "Cancel" : {
-      "comment" : "Counter: closes the sheet and saves nothing."
+      "comment" : "Counter: closes the sheet or the alert, and changes nothing."
     },
     "Coffee" : {
       "comment" : "Counter: an example title in the empty title field."
+    },
+    "Could not remove the counters" : {
+      "comment" : "Counter: the title of the alert when the counters could not be removed from this device."
     },
     "Counter" : {
       "comment" : "The name of the Counter applet, on its tile, and the title of the list of counters."
@@ -22,8 +25,14 @@
     "Counter could not open its data, so it left the data unchanged. In Settings, Data, you can export it, or move the data aside and start empty." : {
       "comment" : "Counter: the message when Counter cannot open its data. Settings is Orchard's Settings screen."
     },
+    "Counter keeps a backup in its data, which you can export in Settings, Data." : {
+      "comment" : "Counter: the message of the alert that asks again before it removes the counters. Settings is Orchard's Settings screen."
+    },
     "Delete" : {
       "comment" : "Counter: moves a counter to Recently Deleted, where it can be restored."
+    },
+    "Keep on This Device" : {
+      "comment" : "Counter: keeps the counters on this device after a change of the iCloud account."
     },
     "New Counter" : {
       "comment" : "Counter: the title of the sheet that adds a counter."
@@ -34,8 +43,20 @@
     "No deleted counters" : {
       "comment" : "Counter: Recently Deleted when no counter is deleted."
     },
+    "Nothing was removed. Your counters are still on this device." : {
+      "comment" : "Counter: the message of the alert when the counters could not be removed from this device."
+    },
     "Recently Deleted" : {
       "comment" : "Counter: the title of the screen with the deleted counters, and the label of its toolbar button."
+    },
+    "Remove" : {
+      "comment" : "Counter: removes every counter from this device, after a backup."
+    },
+    "Remove all counters from this device?" : {
+      "comment" : "Counter: the title of the alert that asks again before it removes the counters from this device."
+    },
+    "Remove from This Device…" : {
+      "comment" : "Counter: asks again before it removes the counters from this device after a change of the iCloud account."
     },
     "Rename" : {
       "comment" : "Counter: the VoiceOver action that renames a counter."
@@ -52,11 +73,20 @@
     "Subtract 1" : {
       "comment" : "Counter: the button that takes 1 from a count."
     },
+    "The iCloud account changed" : {
+      "comment" : "Counter: the title of the alert after another iCloud account signed in."
+    },
     "Title" : {
       "comment" : "Counter: the field for a counter's title."
     },
+    "You signed out of iCloud" : {
+      "comment" : "Counter: the title of the alert after the user signed out of iCloud."
+    },
     "Your counters are safe" : {
       "comment" : "Counter: the title when Counter cannot open its data."
+    },
+    "Your counters are still on this device. The copy in iCloud does not change." : {
+      "comment" : "Counter: the message of the alert after a change of the iCloud account."
     },
     "Your counters come back from iCloud." : {
       "comment" : "Counter: the end of the confirmation in Settings, Data before Counter's data moves aside. It says what comes back."

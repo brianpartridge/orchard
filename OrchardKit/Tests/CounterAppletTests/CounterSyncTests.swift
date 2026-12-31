@@ -17,6 +17,9 @@ import os
   let suite: KeyValueStore
   var file: URL { paths.sandbox.appending(component: CounterDatabase.path) }
   var whenAsked: URL { paths.sandbox.appending(components: "Backups", "account-change", "when-asked.sqlite") }
+  var beforeRemoval: URL {
+    paths.sandbox.appending(components: "Backups", "account-change", "before-removal.sqlite")
+  }
 
   init() throws {
     paths = try temporaryCounterPaths()
@@ -347,6 +350,72 @@ import os
     delegate.finish()
 
     #expect(await Array(whileFull) == [true, false])
+  }
+
+  @Test func removalWritesTheSecondBackupFirst() async throws {
+    let database = try openDatabase(write: Self.insertThreeCounters)
+    let before = try rows(of: database)
+    let (engine, delegate) = try makeSync(for: database)
+    try await engine.start()
+    let client = CounterSyncClient.live(engine: engine, delegate: delegate)
+
+    try await client.removeLocalData()
+
+    let backup = try DatabaseQueue(path: beforeRemoval.path(percentEncoded: false))
+    #expect(before.count == 3)
+    #expect(try rows(of: backup) == before)
+    #expect(try rows(of: database) == [])
+    // The engine started again, for the account that the device has now.
+    #expect(engine.isRunning)
+  }
+
+  @Test func aFailedSecondBackupRemovesNothing() async throws {
+    let database = try openDatabase(write: Self.insertThreeCounters)
+    let before = try rows(of: database)
+    let (engine, delegate) = try makeSync(for: database, files: filesWhereMovesFail(paths: paths))
+    try await engine.start()
+    let client = CounterSyncClient.live(engine: engine, delegate: delegate)
+
+    await #expect(throws: POSIXError.self) { try await client.removeLocalData() }
+
+    #expect(!FileManager.default.fileExists(atPath: beforeRemoval.path(percentEncoded: false)))
+    #expect(try rows(of: database) == before)
+    #expect(engine.isRunning)
+  }
+
+  @Test func aClosedQuestionIsNotOpenAnyMore() async throws {
+    let database = try openDatabase()
+    let (engine, delegate) = try makeSync(for: database)
+    let client = CounterSyncClient.live(engine: engine, delegate: delegate)
+    await changeAccount(
+      .signOut(previousUser: CKRecord.ID(recordName: "previous")),
+      engine: engine,
+      delegate: delegate
+    )
+    #expect(client.openQuestion() == CounterAccountQuestion(change: .signOut))
+
+    try client.closeQuestion()
+
+    #expect(client.openQuestion() == nil)
+    #expect(savedQuestion() == nil)
+  }
+
+  @Test func aQuestionAfterAClosedOneOpensAgain() async throws {
+    let database = try openDatabase()
+    let (engine, delegate) = try makeSync(for: database)
+    let client = CounterSyncClient.live(engine: engine, delegate: delegate)
+    try client.closeQuestion()
+
+    await changeAccount(
+      .switchAccounts(
+        previousUser: CKRecord.ID(recordName: "previous"),
+        currentUser: CKRecord.ID(recordName: "current")
+      ),
+      engine: engine,
+      delegate: delegate
+    )
+
+    #expect(client.openQuestion() == CounterAccountQuestion(change: .switchAccounts))
   }
 
   @Test func scopeWillEndStopsTheEngine() async throws {

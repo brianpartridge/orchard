@@ -19,6 +19,9 @@ import os
     @Presents var edit: EditFeature.State?
     /// Recently Deleted, pushed from the trash button.
     @Presents var recentlyDeleted: RecentlyDeletedFeature.State?
+    /// The question after a change of the iCloud account, its second
+    /// confirmation, or the failure of a removal.
+    @Presents var alert: AlertState<Action.Alert>?
     /// What Counter knows about its sync, for the status it reports.
     var sync = CounterSyncState()
 
@@ -33,6 +36,7 @@ import os
   }
 
   enum Action: ViewAction {
+    case alert(PresentationAction<Alert>)
     case edit(PresentationAction<EditFeature.Action>)
     /// A link named this counter, and it is in the list.
     case linkedCounterFound(Counter.ID)
@@ -42,13 +46,31 @@ import os
     case sync(Sync)
     case view(View)
 
+    /// The buttons of the alerts after a change of the iCloud account.
+    @CasePathable
+    enum Alert: Equatable {
+      /// Keep on This Device, or Cancel in the second alert. The question
+      /// closes, and nothing changes.
+      case keepTapped
+      /// Remove from This Device… in the first alert. Counter asks again.
+      case removeTapped
+      /// Remove in the second alert. Counter backs up, then removes the counters.
+      case removeConfirmed
+    }
+
     /// What the sync engine said.
     @CasePathable
     enum Sync: Equatable {
+      /// A question after a change of the iCloud account waits for an answer.
+      case accountQuestionOpened(CounterAccountQuestion)
       /// The explicit sync ended with this status.
       case finished(AppletSyncStatus)
       /// iCloud became full, or no longer is.
       case quotaExceededChanged(Bool)
+      /// The removal failed, most likely in its backup, so the question stays open.
+      case removalFailed
+      /// Counter removed the counters from this device, and the engine started again.
+      case removalFinished
       /// The engine started or stopped sending or fetching changes.
       case synchronizingChanged(Bool)
     }
@@ -74,6 +96,11 @@ import os
     }
   }
 
+  enum CancelID {
+    /// The work that watches whether the engine sends or fetches changes.
+    case synchronizing
+  }
+
   @Dependency(\.appletContext) var appletContext
   @Dependency(\.appletLogger) var logger
   @Dependency(\.counterSync) var counterSync
@@ -84,6 +111,33 @@ import os
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .alert(.presented(.keepTapped)):
+        return .run { [counterSync, logger] _ in
+          closeQuestion(counterSync, logger: logger)
+        }
+
+      case .alert(.presented(.removeTapped)):
+        state.alert = .confirmRemoval
+        return .none
+
+      case .alert(.presented(.removeConfirmed)):
+        return .run { [counterSync, logger] send in
+          do {
+            try await counterSync.removeLocalData()
+          } catch {
+            logger.error(
+              "Could not remove the counters from this device: \(String(describing: error), privacy: .public)"
+            )
+            await send(.sync(.removalFailed))
+            return
+          }
+          closeQuestion(counterSync, logger: logger)
+          await send(.sync(.removalFinished))
+        }
+
+      case .alert:
+        return .none
+
       case .edit:
         return .none
 
@@ -98,6 +152,21 @@ import os
 
       case .recentlyDeleted:
         return .none
+
+      case .sync(.accountQuestionOpened(let question)):
+        // An alert that shows stays. The question is saved, so it asks at the next open.
+        guard state.alert == nil else { return .none }
+        state.alert = .accountQuestion(question)
+        return .none
+
+      case .sync(.removalFailed):
+        state.alert = .removalFailed
+        return .none
+
+      case .sync(.removalFinished):
+        // The removal stopped the engine and started it again, which ended
+        // the work that watched it.
+        return watchSynchronizing()
 
       case .sync(.finished(let status)):
         state.sync.lastSync = status
@@ -159,12 +228,13 @@ import os
     .ifLet(\.$recentlyDeleted, action: \.recentlyDeleted) {
       RecentlyDeletedFeature()
     }
+    .ifLet(\.$alert, action: \.alert)
   }
 
   /// Reports the status that a database or an engine that is not there gives.
-  /// With an engine, it syncs once and watches the engine until the list goes
-  /// or the engine stops. With the database open, a build without CloudKit
-  /// reports nothing.
+  /// With an engine, it syncs once, asks an open account question, and
+  /// watches the engine until the list goes or the engine stops. With the
+  /// database open, a build without CloudKit reports and asks nothing.
   private func startSync(_ state: inout State) -> Effect<Action> {
     guard state.databaseStatus == .open else {
       state.sync.problem = .dataUnavailable
@@ -179,10 +249,16 @@ import os
     case .created:
       return .merge(
         .run { [counterSync] send in
-          for await isSynchronizing in counterSync.isSynchronizing() {
-            await send(.sync(.synchronizingChanged(isSynchronizing)))
+          // The stream starts first, so that no question between the two is lost.
+          let questions = counterSync.accountQuestions()
+          if let question = counterSync.openQuestion() {
+            await send(.sync(.accountQuestionOpened(question)))
+          }
+          for await question in questions {
+            await send(.sync(.accountQuestionOpened(question)))
           }
         },
+        watchSynchronizing(),
         .run { [counterSync] send in
           for await isQuotaExceeded in counterSync.isQuotaExceeded() {
             await send(.sync(.quotaExceededChanged(isQuotaExceeded)))
@@ -201,6 +277,17 @@ import os
         }
       )
     }
+  }
+
+  /// Watches whether the engine sends or fetches changes, until the list
+  /// goes or the engine stops. A new watch replaces the one before.
+  private func watchSynchronizing() -> Effect<Action> {
+    .run { [counterSync] send in
+      for await isSynchronizing in counterSync.isSynchronizing() {
+        await send(.sync(.synchronizingChanged(isSynchronizing)))
+      }
+    }
+    .cancellable(id: CancelID.synchronizing, cancelInFlight: true)
   }
 
   /// Gives the shell the status from ``CounterSyncState/status``, when it changed.
@@ -301,5 +388,15 @@ import os
     } catch: { [logger] error, _ in
       logger.error("Could not change a count: \(String(describing: error), privacy: .public)")
     }
+  }
+}
+
+/// Closes the account question for good. When that fails, it is logged, and
+/// the question asks again at the next open.
+private func closeQuestion(_ counterSync: CounterSyncClient, logger: Logger) {
+  do {
+    try counterSync.closeQuestion()
+  } catch {
+    logger.error("Could not close the account question: \(String(describing: error), privacy: .public)")
   }
 }
