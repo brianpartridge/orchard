@@ -61,7 +61,9 @@ struct RegistryTests {
     let comfortZone = try #require(AppletRegistry.all.first { $0.manifest.id == "comfortzone" }).manifest
 
     #expect(
-      AppletRegistry.all.prefix(4).map(\.manifest.id) == ["counter", "quotes", "homekitbrowser", "comfortzone"]
+      AppletRegistry.all.prefix(4).map(\.manifest.id) == [
+        "counter", "quotes", "homekitbrowser", "comfortzone",
+      ]
     )
     #expect(String(localized: comfortZone.displayName) == "Comfort Zone")
     #expect(comfortZone.symbol == "sofa.fill")
