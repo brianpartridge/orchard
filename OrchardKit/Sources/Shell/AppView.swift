@@ -97,12 +97,7 @@ private struct AppletScreen: View {
   }
 
   private var closeLabel: Text {
-    Text(
-      "Close \(name)",
-      bundle: .module,
-      comment:
-        "The File menu item and the Mac's title bar button that close the open applet. The argument is the applet's name."
-    )
+    Text(verbatim: CloseCommands.title(for: name))
   }
 
   private func swipeLabel(isPastThreshold: Bool) -> some View {
@@ -156,14 +151,7 @@ private struct PlatformClose: ViewModifier {
     #if targetEnvironment(macCatalyst)
       content
         .background {
-          TitleBarCloseButton(
-            title: String(
-              localized: "Close \(name)",
-              bundle: .module,
-              comment:
-                "The File menu item and the Mac's title bar button that close the open applet. The argument is the applet's name."
-            )
-          ) {
+          TitleBarCloseButton(title: CloseCommands.title(for: name)) {
             store.send(.view(.closeCommand))
           }
         }

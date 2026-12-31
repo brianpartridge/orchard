@@ -19,6 +19,17 @@ struct CloseCommands: Commands {
       CloseMenuItems(store: store, host: host)
     }
   }
+
+  /// "Close Counter", for every control that closes the open applet: the File
+  /// menu item, the Mac's title bar button, Esc and the VoiceOver action.
+  static func title(for name: String) -> String {
+    String(
+      localized: "Close \(name)",
+      bundle: .module,
+      comment:
+        "The File menu item, the Mac's title bar button and the VoiceOver action that close the open applet. The argument is the applet's name."
+    )
+  }
 }
 
 @ViewAction(for: AppFeature.self)
@@ -31,12 +42,7 @@ private struct CloseMenuItems: View {
       Button {
         send(.closeCommand)
       } label: {
-        Text(
-          "Close \(host.displayName(for: applet.id))",
-          bundle: .module,
-          comment:
-            "The File menu item and the Mac's title bar button that close the open applet. The argument is the applet's name."
-        )
+        Text(verbatim: CloseCommands.title(for: host.displayName(for: applet.id)))
       }
       .keyboardShortcut("w", modifiers: .command)
     }

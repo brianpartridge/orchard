@@ -26,7 +26,7 @@
       "comment" : "Data screen: the button that keeps the data where it is."
     },
     "Close %@" : {
-      "comment" : "The File menu item and the Mac's title bar button that close the open applet. The argument is the applet's name."
+      "comment" : "The File menu item, the Mac's title bar button and the VoiceOver action that close the open applet. The argument is the applet's name."
     },
     "Close Window" : {
       "comment" : "The File menu item that closes Orchard's window."
