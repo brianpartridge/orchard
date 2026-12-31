@@ -22,6 +22,9 @@ import os
     /// The question after a change of the iCloud account, its second
     /// confirmation, or the failure of a removal.
     @Presents var alert: AlertState<Action.Alert>?
+    /// Whether a removal that the user chose runs. Until it ends, the
+    /// question does not show again, so a second removal cannot start.
+    var isRemoving = false
     /// What Counter knows about its sync, for the status it reports.
     var sync = CounterSyncState()
 
@@ -131,6 +134,8 @@ import os
         return .none
 
       case .alert(.presented(.removeConfirmed)):
+        guard !state.isRemoving else { return .none }
+        state.isRemoving = true
         return .run { [counterSync, logger] send in
           do {
             try await counterSync.removeLocalData()
@@ -170,12 +175,14 @@ import os
         return .none
 
       case .sync(.accountQuestionOpened(let question)):
-        // An alert that shows stays. The question is saved, so it asks at the next open.
-        guard state.alert == nil else { return .none }
+        // An alert that shows stays, and a removal that runs answers the
+        // question. The question is saved, so it asks at the next open.
+        guard state.alert == nil, !state.isRemoving else { return .none }
         state.alert = .accountQuestion(question)
         return .none
 
       case .sync(.removalEnded(let outcome)):
+        state.isRemoving = false
         // Counter says only what it knows. When it cannot tell, the list
         // shows what is there, and the question asks again at the next open.
         if outcome == .nothingRemoved {

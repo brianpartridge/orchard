@@ -78,7 +78,8 @@ extension AlertState where Action == RootFeature.Action.Alert {
     }
   }
 
-  /// Says that the backup before a removal failed, so nothing was removed.
+  /// Says that a removal left every counter on this device, because the
+  /// backup or the delete failed.
   static var removalFailed: Self {
     AlertState {
       TextState(

@@ -64,6 +64,7 @@ import Testing
 
   func makeStore(
     alert: AlertState<RootFeature.Action.Alert>? = nil,
+    isRemoving: Bool = false,
     sync: CounterSyncClient
   ) -> TestStoreOf<RootFeature> {
     withDependencies {
@@ -71,6 +72,7 @@ import Testing
     } operation: {
       var state = RootFeature.State(databaseStatus: .open)
       state.alert = alert
+      state.isRemoving = isRemoving
       return TestStore(initialState: state) {
         RootFeature()
       } withDependencies: { [database, reported] in
@@ -175,8 +177,11 @@ import Testing
 
     await store.send(.alert(.presented(.removeConfirmed))) {
       $0.alert = nil
+      $0.isRemoving = true
     }
-    await store.receive(\.sync.removalEnded, .removed)
+    await store.receive(\.sync.removalEnded, .removed) {
+      $0.isRemoving = false
+    }
     await store.finish()
 
     // The removal writes the backup first, as `removalWritesTheSecondBackupFirst()` shows.
@@ -192,8 +197,11 @@ import Testing
 
     await store.send(.alert(.presented(.removeConfirmed))) {
       $0.alert = nil
+      $0.isRemoving = true
     }
-    await store.receive(\.sync.removalEnded, .removed)
+    await store.receive(\.sync.removalEnded, .removed) {
+      $0.isRemoving = false
+    }
     synchronizing.yield(true)
     await store.receive(\.sync.synchronizingChanged) {
       $0.sync.isSynchronizing = true
@@ -214,9 +222,11 @@ import Testing
 
     await store.send(.alert(.presented(.removeConfirmed))) {
       $0.alert = nil
+      $0.isRemoving = true
     }
     await store.receive(\.sync.removalEnded, .nothingRemoved) {
       $0.alert = .removalFailed
+      $0.isRemoving = false
     }
     synchronizing.yield(true)
     await store.receive(\.sync.synchronizingChanged) {
@@ -230,6 +240,49 @@ import Testing
     #expect(reported.value == [.syncing])
   }
 
+  @Test func aQuestionDuringARemovalDoesNotShow() async {
+    let question = CounterAccountQuestion(change: .signOut)
+    saved.setValue(question)
+    let (questions, asked) = AsyncStream<CounterAccountQuestion>.makeStream()
+    let (proceed, letRemovalEnd) = AsyncStream<Void>.makeStream()
+    var sync = client(questions: questions)
+    sync.removeLocalData = { [calls] in
+      calls.withValue { $0.append("removeLocalData") }
+      for await _ in proceed { break }
+    }
+    let store = makeStore(alert: .confirmRemoval, sync: sync)
+
+    await store.send(.alert(.presented(.removeConfirmed))) {
+      $0.alert = nil
+      $0.isRemoving = true
+    }
+    // The list appears again, with the question still saved, and a new question comes.
+    await store.send(.view(.task))
+    await store.receive(\.sync.accountQuestionOpened)
+    asked.yield(CounterAccountQuestion(change: .switchAccounts))
+    await store.receive(\.sync.accountQuestionOpened)
+    asked.finish()
+    letRemovalEnd.yield()
+    await store.receive(\.sync.removalEnded, .removed) {
+      $0.isRemoving = false
+    }
+    await store.finish()
+
+    #expect(calls.value == ["removeLocalData", "closeQuestion"])
+  }
+
+  @Test func aSecondRemoveDuringARemovalDoesNothing() async {
+    saved.setValue(CounterAccountQuestion(change: .signOut))
+    let store = makeStore(alert: .confirmRemoval, isRemoving: true, sync: client())
+
+    await store.send(.alert(.presented(.removeConfirmed))) {
+      $0.alert = nil
+    }
+    await store.finish()
+
+    #expect(calls.value == [])
+  }
+
   @Test func aRemovalWithAnUnknownOutcomeSaysNothing() async {
     let question = CounterAccountQuestion(change: .signOut)
     saved.setValue(question)
@@ -237,8 +290,11 @@ import Testing
 
     await store.send(.alert(.presented(.removeConfirmed))) {
       $0.alert = nil
+      $0.isRemoving = true
     }
-    await store.receive(\.sync.removalEnded, .unknown)
+    await store.receive(\.sync.removalEnded, .unknown) {
+      $0.isRemoving = false
+    }
     await store.finish()
 
     #expect(calls.value == ["removeLocalData"])
@@ -255,9 +311,11 @@ import Testing
 
     await store.send(.alert(.presented(.removeConfirmed))) {
       $0.alert = nil
+      $0.isRemoving = true
     }
     await store.receive(\.sync.removalEnded, .nothingRemoved) {
       $0.alert = .removalFailed
+      $0.isRemoving = false
     }
     await store.finish()
 
