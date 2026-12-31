@@ -33,8 +33,11 @@ enum ClimateConfiguration: StoredEnum, QueryBindable {
 
   /// The settings of a known configuration, or `nil` for one that this build
   /// does not know.
+  ///
+  /// The value is read again from its text first, so `unknown` with the text
+  /// of a known case has that case's fields, as `==` says.
   var fields: Fields? {
-    switch self {
+    switch ClimateConfiguration(rawValue: rawValue) {
     case .allOff: []
     case .fansOnly: [.fan]
     case .cool, .heatElectric: [.primaryTemperature, .fan]

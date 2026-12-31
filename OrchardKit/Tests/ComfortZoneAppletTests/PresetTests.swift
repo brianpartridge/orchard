@@ -206,6 +206,19 @@ import Testing
         now: now,
         in: db
       )
+      try Preset.add(
+        id: UUID(4),
+        name: "Chill",
+        climate: ClimateSetting(
+          configuration: .unknown("cool"),
+          primaryTemperature: 21,
+          secondaryTemperature: 18,
+          fanSpeed: .low,
+          oscillates: false
+        ),
+        now: now,
+        in: db
+      )
     }
 
     let rows = try database.read { try Preset.order(by: \.id).fetchAll($0) }
@@ -221,6 +234,16 @@ import Testing
         ),
         Preset(id: UUID(2), name: "Bright", lightsMode: .on, createdAt: now, updatedAt: now),
         Preset(id: UUID(3), name: "Dim", lightsMode: .dim, brightness: 30, createdAt: now, updatedAt: now),
+        Preset(
+          id: UUID(4),
+          name: "Chill",
+          climateMode: .cool,
+          primaryTemperature: 21,
+          fanSpeed: .low,
+          oscillates: false,
+          createdAt: now,
+          updatedAt: now
+        ),
       ]
     )
   }
