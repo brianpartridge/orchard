@@ -436,6 +436,28 @@ import os
     #expect(restarts.value == 1)
   }
 
+  @Test func aFailedDeleteThatCannotBeCountedSaysNothing() async throws {
+    let database = try openDatabase(write: Self.insertThreeCounters)
+    let before = try rows(of: database)
+    let delegate = makeDelegate(for: database)
+    let restarts = LockIsolated(0)
+
+    await #expect(throws: POSIXError.self) {
+      try await delegate.removeLocalData(
+        delete: {
+          // So that the count fails too. The test database is temporary.
+          try await database.write { try $0.execute(sql: "DROP TABLE \"counters\"") }
+          throw POSIXError(.EIO)
+        },
+        restartIfStopped: { restarts.withValue { $0 += 1 } }
+      )
+    }
+
+    #expect(restarts.value == 1)
+    let backup = try DatabaseQueue(path: beforeRemoval.path(percentEncoded: false))
+    #expect(try rows(of: backup) == before)
+  }
+
   @Test func theCountersAreCountedBeforeTheEngineStartsAgain() async throws {
     let database = try openDatabase(write: Self.insertThreeCounters)
     let delegate = makeDelegate(for: database)
