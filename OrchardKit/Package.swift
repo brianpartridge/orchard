@@ -20,6 +20,7 @@ let package = Package(
   products: [
     .library(name: "AppletKit", targets: ["AppletKit"]),
     .library(name: "AppletRegistry", targets: ["AppletRegistry"]),
+    .library(name: "ComfortZoneApplet", targets: ["ComfortZoneApplet"]),
     .library(name: "CounterApplet", targets: ["CounterApplet"]),
     .library(name: "DesignSystem", targets: ["DesignSystem"]),
     .library(name: "HomeKitBrowserApplet", targets: ["HomeKitBrowserApplet"]),
@@ -64,6 +65,7 @@ let package = Package(
       name: "AppletRegistry",
       dependencies: [
         "AppletKit",
+        "ComfortZoneApplet",
         "CounterApplet",
         "HomeKitBrowserApplet",
         "QuotesApplet",
@@ -73,6 +75,22 @@ let package = Package(
     .testTarget(
       name: "AppletRegistryTests",
       dependencies: ["AppletRegistry"],
+      swiftSettings: swiftSettings
+    ),
+    .target(
+      name: "ComfortZoneApplet",
+      dependencies: [
+        "AppletKit",
+        .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+        .product(name: "URLRouting", package: "swift-url-routing"),
+      ],
+      path: "Sources/Applets/ComfortZone",
+      exclude: ["README.md"],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "ComfortZoneAppletTests",
+      dependencies: ["ComfortZoneApplet"],
       swiftSettings: swiftSettings
     ),
     .target(

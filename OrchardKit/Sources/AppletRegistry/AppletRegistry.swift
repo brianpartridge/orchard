@@ -1,4 +1,5 @@
 import AppletKit
+import ComfortZoneApplet
 import CounterApplet
 import HomeKitBrowserApplet
 import QuotesApplet
@@ -13,5 +14,6 @@ public enum AppletRegistry {
     AnyApplet(CounterApplet.self),
     AnyApplet(QuotesApplet.self),
     AnyApplet(HomeKitBrowserApplet.self),
+    AnyApplet(ComfortZoneApplet.self),
   ]
 }
