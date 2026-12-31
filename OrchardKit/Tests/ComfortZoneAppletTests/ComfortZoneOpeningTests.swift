@@ -134,7 +134,8 @@ import Testing
         list: { _ in throw AppletFilesError.notScoped },
         moveAside: { _, _ in throw AppletFilesError.notScoped },
         url: { _ in throw AppletFilesError.outsideSandbox("comfortzone.sqlite") }
-      )
+      ),
+      statusBefore: .open
     )
 
     #expect(opened.status == .unavailable)

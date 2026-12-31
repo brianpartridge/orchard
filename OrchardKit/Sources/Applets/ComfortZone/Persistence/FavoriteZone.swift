@@ -39,7 +39,7 @@ extension FavoriteZone {
   /// newest row by `createdAt` gets no `deletedAt` and a new `updatedAt`. The
   /// id decides between two rows made at the same time. A zone with no row
   /// gets a new one, with the id from `newID`. It is a closure, unlike the id
-  /// of `Preset.add`, because only an insert takes an id from `\.uuid`.
+  /// of `Preset.add`, so a star that restores a row draws no id.
   static func star(
     home homeName: String,
     zone zoneName: String,

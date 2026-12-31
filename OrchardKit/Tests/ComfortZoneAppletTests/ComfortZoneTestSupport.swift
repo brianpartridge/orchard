@@ -39,13 +39,18 @@ func temporaryComfortZonePaths() throws -> AppletPaths {
 /// - Parameters:
 ///   - paths: Comfort Zone's folders. The files are in its sandbox, unless `files` is set.
 ///   - files: The files that Comfort Zone gets instead.
+///   - statusBefore: The status before it opens. In a live context it is
+///     `.unavailable`, so a test of a failure sets `.open` to see it change.
 @MainActor
-func openComfortZone(paths: AppletPaths, files: AppletFiles? = nil) -> (
-  status: ComfortZoneDatabaseStatus, database: (any DatabaseWriter)?
-) {
+func openComfortZone(
+  paths: AppletPaths,
+  files: AppletFiles? = nil,
+  statusBefore: ComfortZoneDatabaseStatus = .unavailable
+) -> (status: ComfortZoneDatabaseStatus, database: (any DatabaseWriter)?) {
   withDependencies {
     $0.context = .live
     $0.appletFiles = files ?? .live(paths: paths)
+    $0.comfortZoneDatabaseStatus = statusBefore
   } operation: {
     withDependencies {
       ComfortZoneApplet.prepareDependencies(&$0)
