@@ -50,6 +50,14 @@
       "parallelizable" : false,
       "target" : {
         "containerPath" : "container:OrchardKit",
+        "identifier" : "HomeKitClientTests",
+        "name" : "HomeKitClientTests"
+      }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:OrchardKit",
         "identifier" : "OrchardTestSupportTests",
         "name" : "OrchardTestSupportTests"
       }
