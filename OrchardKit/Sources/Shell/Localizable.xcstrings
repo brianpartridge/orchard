@@ -25,8 +25,11 @@
     "Cancel" : {
       "comment" : "Data screen: the button that keeps the data where it is."
     },
-    "Close" : {
-      "comment" : "The button that closes an applet and shows the launcher."
+    "Close %@" : {
+      "comment" : "The File menu item and the Mac's title bar button that close the open applet. The argument is the applet's name."
+    },
+    "Close Window" : {
+      "comment" : "The File menu item that closes Orchard's window."
     },
     "Commit" : {
       "comment" : "About: the label of the git commit of the build."
@@ -70,6 +73,9 @@
     "Exporting" : {
       "comment" : "Data screen: the zip is being made."
     },
+    "Got it" : {
+      "comment" : "The button that hides the tip about the swipe until the next open."
+    },
     "Hidden" : {
       "comment" : "Data screen: the applet has no tile in the launcher."
     },
@@ -81,6 +87,12 @@
     },
     "Info" : {
       "comment" : "The sheet with an applet's info and data."
+    },
+    "Keep swiping to close" : {
+      "comment" : "Over the launcher, while the swipe up has not reached the threshold."
+    },
+    "Let go to close %@" : {
+      "comment" : "Over the launcher, while the swipe up has passed the threshold. The argument is the applet's name."
     },
     "Link not recognized" : {
       "comment" : "Banner when Orchard cannot follow an orchard:// link, or cannot find what it names."
@@ -155,11 +167,20 @@
     "Share" : {
       "comment" : "Data screen: shares the zip that Export made."
     },
+    "Show the Close Tip Again" : {
+      "comment" : "Settings: shows the tip about the swipe that closes an applet on the next opens."
+    },
     "Signed out" : {
       "comment" : "Data screen: no iCloud account is signed in."
     },
     "Size unknown" : {
       "comment" : "Data screen: the applet's data could not be read."
+    },
+    "Swipe up again on Orchard's launcher to go to the Home Screen." : {
+      "comment" : "The tip about the swipe that closes an applet, under its title."
+    },
+    "Swipe up from the bottom to close %@" : {
+      "comment" : "The tip about the swipe that closes an applet. The argument is the applet's name."
     },
     "Sync could not start" : {
       "comment" : "Data screen: the applet's sync did not start."
@@ -178,6 +199,9 @@
     },
     "The quarantine could not be read. Nothing in it was changed." : {
       "comment" : "Data screen: the list of the quarantine could not be read."
+    },
+    "The tip shows the next time an applet opens." : {
+      "comment" : "Settings: under Show the Close Tip Again, after it was tapped."
     },
     "This applet has no data to export." : {
       "comment" : "Data screen: the message of the alert when the applet turned out to have no data."

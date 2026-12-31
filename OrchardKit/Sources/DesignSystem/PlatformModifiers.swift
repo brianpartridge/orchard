@@ -6,22 +6,6 @@ import SwiftUI
 // the package for the Mac host.
 
 extension View {
-  /// Presents `content` over the whole screen while `item` is not `nil`.
-  ///
-  /// A full-screen cover on iPhone, iPad and Mac Catalyst. A sheet on macOS,
-  /// which has no full-screen cover.
-  public func fullScreen<Item: Identifiable, Content: View>(
-    item: Binding<Item?>,
-    onDismiss: (() -> Void)? = nil,
-    @ViewBuilder content: @escaping (Item) -> Content
-  ) -> some View {
-    #if os(iOS)
-      fullScreenCover(item: item, onDismiss: onDismiss, content: content)
-    #else
-      sheet(item: item, onDismiss: onDismiss, content: content)
-    #endif
-  }
-
   /// Shows the navigation title in the bar, in the small style.
   ///
   /// macOS has only that style, so there it changes nothing.

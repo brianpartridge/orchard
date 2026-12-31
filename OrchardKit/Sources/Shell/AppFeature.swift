@@ -18,6 +18,9 @@ import os
     var presentationChanges = 0
     /// Whether the "Link not recognized" banner shows.
     var isShowingUnrecognizedLink = false
+    /// The swipe up from the bottom edge, while the finger is down.
+    var closeSwipe: CloseSwipe?
+    var closeTip = CloseTipFeature.State()
   }
 
   enum Action: ViewAction {
@@ -25,6 +28,7 @@ import os
     case badgeCountsChanged([String: Int])
     /// The banner's time is up.
     case bannerTimerEnded
+    case closeTip(CloseTipFeature.Action)
     /// The shell exists, before launch ends. It listens for notification
     /// taps and badge counts from now on, and registers for CloudKit's silent
     /// pushes when an applet syncs. Only ``OrchardShell`` sends it, once.
@@ -40,10 +44,15 @@ import os
 
     @CasePathable
     enum View: Equatable {
-      case closeButtonTapped
-      /// The presentation changed outside the store, as when the system
-      /// dismisses a sheet on macOS.
-      case openAppletChanged(OpenApplet?)
+      /// Every way to close the applet but the swipe: the Mac's title bar
+      /// button and File menu, ⌘W, Esc, and VoiceOver's scrub and action.
+      case closeCommand
+      /// The swipe up from the bottom edge moved.
+      case closeSwipeChanged(CloseSwipe)
+      /// The finger let go. Past the threshold, the applet closes.
+      case closeSwipeEnded(CloseSwipe)
+      /// The system took the swipe, as for a call. The applet stays.
+      case closeSwipeCancelled
       /// The system gave the app a link, also on a cold start.
       case openURL(URL)
       /// The app's window appeared. Its reports of unrecognised links last as
@@ -64,11 +73,16 @@ import os
   @Dependency(\.cloudAccount) var cloudAccount
   @Dependency(\.continuousClock) var clock
   @Dependency(\.remoteNotifications) var remoteNotifications
+  /// The shell's own suite, not an applet's.
+  @Dependency(\.keyValueStore) var shellSettings
   @Dependency(\.shellNotifications) var notifications
 
   var body: some Reducer<State, Action> {
     Scope(\.launcher, action: \.launcher) {
       LauncherFeature()
+    }
+    Scope(\.closeTip, action: \.closeTip) {
+      CloseTipFeature()
     }
     Reduce { state, action in
       switch action {
@@ -78,6 +92,9 @@ import os
 
       case .bannerTimerEnded:
         state.isShowingUnrecognizedLink = false
+        return .none
+
+      case .closeTip:
         return .none
 
       case .launched:
@@ -138,14 +155,28 @@ import os
         state.openApplet = id.map(OpenApplet.init)
         return .none
 
-      case .view(.openAppletChanged(.some)):
-        // Only the store opens an applet.
+      case .view(.closeCommand):
+        return close(&state)
+
+      case .view(.closeSwipeChanged(let swipe)):
+        guard state.openApplet != nil else { return .none }
+        state.closeSwipe = swipe
         return .none
 
-      case .view(.closeButtonTapped), .view(.openAppletChanged(.none)):
-        guard state.openApplet != nil else { return .none }
-        state.openApplet = nil
-        return present(nil, &state)
+      case .view(.closeSwipeEnded(let swipe)):
+        state.closeSwipe = nil
+        guard state.openApplet != nil, swipe.isPastThreshold else { return .none }
+        // Only the swipe stops the tip, because only it shows that the user knows it.
+        var progress = CloseTipProgress.load(from: shellSettings)
+        if !progress.hasClosedWithSwipe {
+          progress.hasClosedWithSwipe = true
+          progress.save(to: shellSettings, logger: logger)
+        }
+        return close(&state)
+
+      case .view(.closeSwipeCancelled):
+        state.closeSwipe = nil
+        return .none
 
       case .view(.openURL(let url)):
         return open(DeepLink(url: url), &state)
@@ -158,6 +189,15 @@ import os
         }
       }
     }
+  }
+
+  /// Closes the open applet and shows the launcher. Every way to close ends here.
+  private func close(_ state: inout State) -> Effect<Action> {
+    guard state.openApplet != nil else { return .none }
+    state.openApplet = nil
+    state.closeSwipe = nil
+    state.closeTip.isShowing = false
+    return present(nil, &state)
   }
 
   /// Follows a link. `nil` is a link that did not parse.
@@ -245,4 +285,26 @@ import os
 /// The applet that is open, by id.
 struct OpenApplet: Equatable, Identifiable, Sendable {
   var id: AppletID
+}
+
+/// How far the swipe up from the bottom edge has gone, in points.
+struct CloseSwipe: Equatable, Sendable {
+  /// How far up the finger moved from where it went down. Down is negative.
+  var distance: Double
+  /// The height of the screen.
+  var screenHeight: Double
+
+  /// The part of the screen height that the swipe must pass to close the applet.
+  static let threshold = 0.25
+
+  /// Whether letting go now closes the applet.
+  var isPastThreshold: Bool {
+    screenHeight > 0 && distance >= screenHeight * Self.threshold
+  }
+
+  /// How far the swipe has gone, from 0 to 1, where 1 is the whole height.
+  var progress: Double {
+    guard screenHeight > 0 else { return 0 }
+    return min(max(distance / screenHeight, 0), 1)
+  }
 }

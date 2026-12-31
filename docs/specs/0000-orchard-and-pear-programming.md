@@ -52,7 +52,7 @@ Orchard launches applets in-process from a home-screen-style launcher, and any a
 
 - A grid of applet tiles: SF Symbol, name, accent color, optional badge count.
 - Ordering: pinned first, then the others. Each group is in the fixed order in which the applets were added to the app; a new applet goes at the end, and opening an applet never moves a tile. Search appears once there are more than 12 applets.
-- Tapping a tile presents the applet full screen with a shell-owned close button. One applet is open at a time.
+- Tapping a tile presents the applet full screen. One applet is open at a time. The shell owns how an applet closes, and draws nothing over the applet at rest: a swipe up from the bottom edge on iPhone and iPad, and the title bar button, the File menu and Esc on the Mac.
 - Long press shows applet info: version, data size, and the data actions (export, move data aside).
 - Hidden applets (behind a feature flag) do not appear but keep their data and deep links.
 

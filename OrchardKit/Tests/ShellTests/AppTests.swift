@@ -66,10 +66,10 @@ import Testing
     #expect(host.view(for: "weather") != nil)
   }
 
-  @Test func closingReturnsToTheLauncher() async {
+  @Test func theCloseCommandClosesTheApplet() async {
     let store = await storeShowingGarden()
 
-    await store.send(\.view.closeButtonTapped) {
+    await store.send(\.view.closeCommand) {
       $0.openApplet = nil
       $0.presentationChanges = 2
     }
@@ -78,16 +78,75 @@ import Testing
     #expect(host.view(for: "garden") == nil)
   }
 
-  @Test func dismissingThePresentationClosesTheApplet() async {
+  @Test func theCloseCommandDoesNothingOnTheLauncher() async {
+    let store = makeStore()
+
+    await store.send(\.view.closeCommand)
+  }
+
+  // MARK: - The swipe up from the bottom edge
+
+  /// The screen of an iPhone, 800 points high: the threshold is 200 points.
+  func swipe(_ distance: Double) -> CloseSwipe {
+    CloseSwipe(distance: distance, screenHeight: 800)
+  }
+
+  @Test func aSwipePastTheThresholdClosesTheApplet() async {
     let store = await storeShowingGarden()
 
-    await store.send(\.view.openAppletChanged, nil) {
+    await store.send(\.view.closeSwipeChanged, swipe(120)) {
+      $0.closeSwipe = self.swipe(120)
+    }
+    #expect(store.state.closeSwipe?.isPastThreshold == false)
+    await store.send(\.view.closeSwipeChanged, swipe(210)) {
+      $0.closeSwipe = self.swipe(210)
+    }
+    #expect(store.state.closeSwipe?.isPastThreshold == true)
+    await store.send(\.view.closeSwipeEnded, swipe(210)) {
+      $0.closeSwipe = nil
       $0.openApplet = nil
       $0.presentationChanges = 2
     }
     await store.receive(\.presented)
 
     #expect(host.view(for: "garden") == nil)
+  }
+
+  @Test func aSwipeBeforeTheThresholdKeepsTheApplet() async {
+    let store = await storeShowingGarden()
+
+    await store.send(\.view.closeSwipeChanged, swipe(150)) {
+      $0.closeSwipe = self.swipe(150)
+    }
+    // No presentation change, so the applet keeps its session as it was.
+    await store.send(\.view.closeSwipeEnded, swipe(199)) {
+      $0.closeSwipe = nil
+    }
+
+    #expect(store.state.openApplet == OpenApplet(id: "garden"))
+    #expect(store.state.presentationChanges == 1)
+    #expect(host.view(for: "garden") != nil)
+  }
+
+  @Test func aCancelledSwipeKeepsTheApplet() async {
+    let store = await storeShowingGarden()
+
+    await store.send(\.view.closeSwipeChanged, swipe(300)) {
+      $0.closeSwipe = self.swipe(300)
+    }
+    await store.send(\.view.closeSwipeCancelled) {
+      $0.closeSwipe = nil
+    }
+
+    #expect(store.state.openApplet == OpenApplet(id: "garden"))
+    #expect(host.view(for: "garden") != nil)
+  }
+
+  @Test func aSwipeDoesNothingOnTheLauncher() async {
+    let store = makeStore()
+
+    await store.send(\.view.closeSwipeChanged, swipe(300))
+    await store.send(\.view.closeSwipeEnded, swipe(300))
   }
 
   @Test func anUnknownAppletDoesNotOpen() async {
@@ -118,7 +177,7 @@ import Testing
     // The close runs before the open or not at all.
     store.exhaustivity = .off
 
-    await store.send(\.view.closeButtonTapped)
+    await store.send(\.view.closeCommand)
     await store.send(\.launcher.delegate.open, "retired")
     await store.finish()
     await store.skipReceivedActions(strict: false)
@@ -132,7 +191,7 @@ import Testing
     // The close runs before the open or not at all.
     store.exhaustivity = .off
 
-    await store.send(\.view.closeButtonTapped)
+    await store.send(\.view.closeCommand)
     await store.send(\.launcher.delegate.open, "garden")
     await store.finish()
     await store.skipReceivedActions(strict: false)
@@ -178,7 +237,7 @@ import Testing
     store.exhaustivity = .off
 
     await store.send(\.launcher.delegate.open, "weather")
-    await store.send(\.view.closeButtonTapped)
+    await store.send(\.view.closeCommand)
     await store.finish()
     await store.skipReceivedActions(strict: false)
 
