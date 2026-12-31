@@ -15,10 +15,10 @@ A list of named counters, each with a decrement button, its value and an increme
 | Id | `counter` |
 | Tile | Counter, `plus.forwardslash.minus`, orange |
 | Platforms | iPhone, iPad and Mac |
-| Capabilities | None |
+| Capabilities | `.cloudSync(container: "iCloud.net.brianpartridge.orchard.counter")` |
 | Notification budget | 0 |
 | Background tasks | None |
-| iCloud sync | No |
+| iCloud sync | Yes: the `counters` table ([spec 0001](../../../../docs/specs/0001-icloud-sync.md)) |
 
 ## Routes
 
@@ -79,3 +79,15 @@ After the migrations, Counter writes one backup a day in `Backups/automatic/` in
 - A database that did not open gets no backup.
 
 A backup opens as a database with the same rows. Export in Settings, Data zips the whole sandbox directory, backups included. That is how to restore one.
+
+## iCloud sync
+
+Counter syncs its `counters` table with the CloudKit container `iCloud.net.brianpartridge.orchard.counter`, in the user's private database. The code is in `Sync/`.
+
+- **What syncs.** Every row of `counters`, deleted ones too, as the record type `counters`. Nothing else exists. The first sync uploads every row that this device has and removes none, so two devices then have the counters of both. Two counters can then have the same `position`: the list orders by position, then id, so the order is stable.
+- **The newest edit of each field wins.** SQLiteData merges each field on its own. So two offline changes to one count do not add up: the later one wins. Each edit of Counter sets `updatedAt`.
+- **When.** Counter creates its SQLiteData `SyncEngine` in `prepareDependencies(_:)`, after the migrations and the day's backup, only when the database opened and the build has CloudKit (`\.cloudAccount.isEnabledInThisBuild()`). The local Mac build from `make build-mac` has none. The engine lives in Counter's own dependency, `\.counterSync`, never in `\.defaultSyncEngine`. When its `init` throws, Counter still opens, and reports that sync could not start. `scopeWillEnd()` stops the engine before Settings moves the data aside or exports it.
+- **The status.** The list syncs once when it appears, and Counter reports to Settings, Data through `AppletContext.setSyncStatus(_:)`: Syncing while the engine sends or fetches; otherwise The data on this device could not open, Sync could not start, iCloud is full, Waiting for iCloud (no network, no account, or iCloud asks to wait), Could not sync, or Up to date. With no account or no network, every screen works as before.
+- **A change of the iCloud account.** SQLiteData's own method deletes every local row after a sign out or a switch of account. Counter's delegate (`CounterSyncDelegate`) deletes nothing: it writes `Backups/account-change/when-asked.sqlite` (a new one replaces it), keeps every row, and saves the open question as `accountQuestion.v1` in Counter's suite. When the backup fails, it logs it, and still saves the question. A sign in asks nothing.
+- **Backups.** The daily backups above keep up to 7 days, because a zone that iCloud deletes or purges deletes the local rows for real. A backup holds only `counter.sqlite`: the engine's state is in a second file next to it, `.<database name>.metadata-<container>.sqlite`, and stays out. Nothing opens a backup with a sync engine.
+- **Moving the data aside** moves the engine's state with it. Counter then starts empty, and the counters come back from iCloud.

@@ -19,6 +19,8 @@ import os
     @Presents var edit: EditFeature.State?
     /// Recently Deleted, pushed from the trash button.
     @Presents var recentlyDeleted: RecentlyDeletedFeature.State?
+    /// What Counter knows about its sync, for the status it reports.
+    var sync = CounterSyncState()
 
     init(databaseStatus: CounterDatabaseStatus) {
       self.databaseStatus = databaseStatus
@@ -37,7 +39,19 @@ import os
     /// A link opened Counter at `route`.
     case open(CounterRoute)
     case recentlyDeleted(PresentationAction<RecentlyDeletedFeature.Action>)
+    case sync(Sync)
     case view(View)
+
+    /// What the sync engine said.
+    @CasePathable
+    enum Sync: Equatable {
+      /// The explicit sync ended with this status.
+      case finished(AppletSyncStatus)
+      /// iCloud became full, or no longer is.
+      case quotaExceededChanged(Bool)
+      /// The engine started or stopped sending or fetching changes.
+      case synchronizingChanged(Bool)
+    }
 
     @CasePathable
     enum View: Equatable {
@@ -53,6 +67,8 @@ import os
       case recentlyDeletedButtonTapped
       /// The list scrolled to ``State/scrollTarget``.
       case scrolledToTarget
+      /// The list appeared. Counter syncs once, and watches the engine while it shows.
+      case task
       /// A tap on a counter's title renames it.
       case titleTapped(Counter.ID)
     }
@@ -60,6 +76,7 @@ import os
 
   @Dependency(\.appletContext) var appletContext
   @Dependency(\.appletLogger) var logger
+  @Dependency(\.counterSync) var counterSync
   @Dependency(\.date.now) var now
   @Dependency(\.defaultDatabase) var database
   @Dependency(\.uuid) var uuid
@@ -81,6 +98,21 @@ import os
 
       case .recentlyDeleted:
         return .none
+
+      case .sync(.finished(let status)):
+        state.sync.lastSync = status
+        return reportSyncStatus(&state)
+
+      case .sync(.quotaExceededChanged(let isQuotaExceeded)):
+        state.sync.isQuotaExceeded = isQuotaExceeded
+        return reportSyncStatus(&state)
+
+      case .sync(.synchronizingChanged(let isSynchronizing)):
+        state.sync.isSynchronizing = isSynchronizing
+        return reportSyncStatus(&state)
+
+      case .view(.task):
+        return startSync(&state)
 
       case .view(.addButtonTapped):
         state.edit = EditFeature.State()
@@ -126,6 +158,59 @@ import os
     }
     .ifLet(\.$recentlyDeleted, action: \.recentlyDeleted) {
       RecentlyDeletedFeature()
+    }
+  }
+
+  /// Reports the status that a database or an engine that is not there gives.
+  /// With an engine, it syncs once and watches the engine until the list goes
+  /// or the engine stops. With the database open, a build without CloudKit
+  /// reports nothing.
+  private func startSync(_ state: inout State) -> Effect<Action> {
+    guard state.databaseStatus == .open else {
+      state.sync.problem = .dataUnavailable
+      return reportSyncStatus(&state)
+    }
+    switch counterSync.engineStatus() {
+    case .off:
+      return .none
+    case .failedToStart:
+      state.sync.problem = .couldNotStart
+      return reportSyncStatus(&state)
+    case .created:
+      return .merge(
+        .run { [counterSync] send in
+          for await isSynchronizing in counterSync.isSynchronizing() {
+            await send(.sync(.synchronizingChanged(isSynchronizing)))
+          }
+        },
+        .run { [counterSync] send in
+          for await isQuotaExceeded in counterSync.isQuotaExceeded() {
+            await send(.sync(.quotaExceededChanged(isQuotaExceeded)))
+          }
+        },
+        .run { [counterSync, logger] send in
+          do {
+            try await counterSync.syncChanges()
+            await send(.sync(.finished(.upToDate)))
+          } catch is CancellationError {
+            // The list went, or the engine stopped. Nothing to report.
+          } catch {
+            logger.error("Could not sync: \(String(describing: error), privacy: .public)")
+            await send(.sync(.finished(.afterSync(failingWith: error))))
+          }
+        }
+      )
+    }
+  }
+
+  /// Gives the shell the status from ``CounterSyncState/status``, when it changed.
+  private func reportSyncStatus(_ state: inout State) -> Effect<Action> {
+    guard let status = state.sync.status, status != state.sync.reported else { return .none }
+    state.sync.reported = status
+    state.sync.reportCount += 1
+    let number = state.sync.reportCount
+    return .run { [appletContext, reports = state.sync.reports] _ in
+      reports.report(status, number: number, to: appletContext.setSyncStatus)
     }
   }
 

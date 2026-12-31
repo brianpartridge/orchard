@@ -14,14 +14,31 @@ public enum CounterApplet: Applet {
       comment: "The name of the Counter applet, on its tile, and the title of the list of counters."
     ),
     symbol: "plus.forwardslash.minus",
-    tint: .orange
+    tint: .orange,
+    capabilities: [.cloudSync(container: cloudContainer)],
+    cloudCopyNote: LocalizedStringResource(
+      "Your counters come back from iCloud.",
+      bundle: .atURL(Bundle.module.bundleURL),
+      comment:
+        "Counter: the end of the confirmation in Settings, Data before Counter's data moves aside. It says what comes back."
+    )
   )
 
-  /// Opens Counter's database and runs its migrations, then writes the day's
-  /// backup, once for each process.
+  /// The CloudKit container that Counter syncs its counters with.
+  nonisolated static let cloudContainer = "iCloud.net.brianpartridge.orchard.counter"
+
+  /// Opens Counter's database and runs its migrations, writes the day's
+  /// backup, then starts sync, once for each process.
   public static func prepareDependencies(_ dependencies: inout DependencyValues) {
     dependencies.openCounterDatabase()
     dependencies.writeCounterAutomaticBackup()
+    dependencies.startCounterSync()
+  }
+
+  /// Stops the sync engine, which ends the work that watches it.
+  public static func scopeWillEnd() {
+    @Dependency(\.counterSync) var counterSync
+    counterSync.stop()
   }
 
   /// The root's first state, with what `prepareDependencies(_:)` found.
