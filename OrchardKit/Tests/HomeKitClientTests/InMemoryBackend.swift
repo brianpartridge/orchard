@@ -27,6 +27,7 @@ final class InMemoryBackend: Sendable {
   let notifications: AsyncStream<NotificationCall>
 
   private let startCount = Mutex(0)
+  private let held = Mutex(Held())
   private let events: AsyncStream<HomeKitEvent>
   private let eventsContinuation: AsyncStream<HomeKitEvent>.Continuation
   private let readsContinuation: AsyncStream<UUID>.Continuation
@@ -46,6 +47,43 @@ final class InMemoryBackend: Sendable {
     eventsContinuation.yield(event)
   }
 
+  /// Makes each notification change of `id` wait for ``releaseNotifications()``,
+  /// as a slow accessory does.
+  func holdNotifications(of id: UUID) {
+    held.withLock { _ = $0.ids.insert(id) }
+  }
+
+  /// Lets each held notification change, and each later one, return.
+  func releaseNotifications() {
+    let waiting = held.withLock { held in
+      held.isReleased = true
+      defer { held.waiting = [] }
+      return held.waiting
+    }
+    for continuation in waiting {
+      continuation.resume()
+    }
+  }
+
+  private func waitIfHeld(_ id: UUID) async {
+    await withCheckedContinuation { continuation in
+      let isFree = held.withLock { held in
+        guard held.ids.contains(id), !held.isReleased else { return true }
+        held.waiting.append(continuation)
+        return false
+      }
+      if isFree {
+        continuation.resume()
+      }
+    }
+  }
+
+  private struct Held {
+    var ids: Set<UUID> = []
+    var isReleased = false
+    var waiting: [CheckedContinuation<Void, Never>] = []
+  }
+
   var backend: HomeKitBackend {
     HomeKitBackend(
       start: {
@@ -59,6 +97,7 @@ final class InMemoryBackend: Sendable {
       },
       setNotifications: { id, isOn in
         self.notificationsContinuation.yield(NotificationCall(id: id, isOn: isOn))
+        await self.waitIfHeld(id)
         if self.failingNotifications.withLock({ $0.contains(id) }) { throw Failure() }
       }
     )

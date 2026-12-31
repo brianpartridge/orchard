@@ -16,7 +16,7 @@ final class HomeKitHub: Sendable {
 
   private let backend: HomeKitBackend
   private let state = Mutex(State())
-  /// Each notification change and read, in the order that callers asked.
+  /// The work that callers asked for, which the hub's task starts.
   private let commands: AsyncStream<Command>
   private let commandsContinuation: AsyncStream<Command>.Continuation
   private let logger = Logger(subsystem: "net.brianpartridge.orchard", category: "_homekit")
@@ -65,7 +65,7 @@ final class HomeKitHub: Sendable {
         let count = state.watchCounts[id, default: 0] + 1
         state.watchCounts[id] = count
         if count == 1 {
-          commandsContinuation.yield(.setNotifications(id, isOn: true))
+          want(notifications: true, for: id, in: &state)
         }
         commandsContinuation.yield(.read(id, watcher: key))
       }
@@ -87,10 +87,23 @@ final class HomeKitHub: Sendable {
           state.watchCounts[id] = count
         } else {
           state.watchCounts[id] = nil
-          commandsContinuation.yield(.setNotifications(id, isOn: false))
+          want(notifications: false, for: id, in: &state)
         }
       }
     }
+  }
+
+  /// Records that the notification of `id` should be on or off, and starts a
+  /// change when none runs for `id`. A running change sees the new wish when
+  /// it ends.
+  private func want(notifications isOn: Bool, for id: UUID, in state: inout State) {
+    var notification = state.notifications[id, default: NotificationState()]
+    notification.isWanted = isOn
+    if !notification.isChanging {
+      notification.isChanging = true
+      commandsContinuation.yield(.changeNotifications(id))
+    }
+    state.notifications[id] = notification
   }
 
   /// Starts the backend on the first call, once, also when two first calls
@@ -115,9 +128,8 @@ final class HomeKitHub: Sendable {
       }
       for await command in commands {
         switch command {
-        case .setNotifications(let id, let isOn):
-          // One at a time, so that a notification goes off only after it went on.
-          await setNotifications(id, isOn)
+        case .changeNotifications(let id):
+          group.addTask { await self.changeNotifications(of: id) }
         case .read(let id, let watcher):
           group.addTask { await self.read(id, for: watcher) }
         }
@@ -155,27 +167,60 @@ final class HomeKitHub: Sendable {
     }
   }
 
-  private func setNotifications(_ id: UUID, _ isOn: Bool) async {
-    do {
-      try await backend.setNotifications(id, isOn)
-    } catch {
-      let error = error as NSError
-      logger.error(
-        "Could not turn notifications \(isOn ? "on" : "off", privacy: .public) for \(id.uuidString, privacy: .public): \(error.domain, privacy: .public) \(error.code, privacy: .public)"
-      )
+  /// Turns the notification of `id` on or off until it is as the watchers
+  /// want. Only one runs for each id, so a notification goes off only after
+  /// it went on, and a slow accessory holds up no other.
+  private func changeNotifications(of id: UUID) async {
+    while let isOn = nextNotificationChange(of: id) {
+      do {
+        try await backend.setNotifications(id, isOn)
+      } catch {
+        let error = error as NSError
+        logger.error(
+          "Could not turn notifications \(isOn ? "on" : "off", privacy: .public) for \(id.uuidString, privacy: .public): \(error.domain, privacy: .public) \(error.code, privacy: .public)"
+        )
+      }
+    }
+  }
+
+  /// The change that `id` needs next, or `nil` when it is as the watchers
+  /// want, which ends the change.
+  private func nextNotificationChange(of id: UUID) -> Bool? {
+    state.withLock { state in
+      guard var notification = state.notifications[id] else { return nil }
+      guard notification.isWanted != notification.isAsked else {
+        // Done: keep a notification that is on, and forget one that is off.
+        notification.isChanging = false
+        state.notifications[id] = notification.isWanted ? notification : nil
+        return nil
+      }
+      notification.isAsked = notification.isWanted
+      state.notifications[id] = notification
+      return notification.isAsked
     }
   }
 }
 
 extension HomeKitHub {
   fileprivate enum Command: Sendable {
-    case setNotifications(UUID, isOn: Bool)
+    case changeNotifications(UUID)
     case read(UUID, watcher: Int)
   }
 
   fileprivate struct Watcher {
     var ids: Set<UUID>
     var continuation: AsyncStream<CharacteristicUpdate>.Continuation
+  }
+
+  /// The notification of one characteristic.
+  fileprivate struct NotificationState {
+    /// Whether a watcher wants it on.
+    var isWanted = false
+    /// Whether the hub last asked HomeKit for it on. A change that failed
+    /// counts too, so that the last watcher still turns it off.
+    var isAsked = false
+    /// Whether a change for this characteristic is running.
+    var isChanging = false
   }
 
   fileprivate struct State {
@@ -186,6 +231,8 @@ extension HomeKitHub {
     var watchers: [Int: Watcher] = [:]
     /// How many watchers each characteristic has.
     var watchCounts: [UUID: Int] = [:]
+    /// Each notification that is on, or that is changing.
+    var notifications: [UUID: NotificationState] = [:]
     private var lastKey = 0
 
     mutating func nextKey() -> Int {

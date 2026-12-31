@@ -111,7 +111,7 @@ import Testing
 
     await first.stop()
     let other = Watch([thermostat], of: hub)
-    // The hub changes notifications in order, so the light is still on.
+    // The light still has a watcher, so the next call is the thermostat's.
     #expect(await notifications.next() == .init(id: thermostat, isOn: true))
 
     await second.stop()
@@ -119,6 +119,57 @@ import Testing
 
     await other.stop()
     #expect(await notifications.next() == .init(id: thermostat, isOn: false))
+  }
+
+  @Test func aSlowNotificationChangeDelaysNoOtherWatch() async {
+    backend.holdNotifications(of: light)
+    backend.values.withLock { $0 = [thermostat: CharacteristicValue(homeKitValue: 21.5)] }
+    var notifications = backend.notifications.makeAsyncIterator()
+    let lightWatch = Watch([light], of: hub)
+    #expect(await notifications.next() == .init(id: light, isOn: true))
+
+    var thermostatWatch = Watch([thermostat], of: hub)
+
+    #expect(await notifications.next() == .init(id: thermostat, isOn: true))
+    #expect(
+      await thermostatWatch.next()
+        == CharacteristicUpdate(id: thermostat, value: CharacteristicValue(homeKitValue: 21.5))
+    )
+
+    backend.releaseNotifications()
+    await lightWatch.stop()
+    #expect(await notifications.next() == .init(id: light, isOn: false))
+  }
+
+  @Test func aStopDuringTheChangeTurnsItOffAfter() async {
+    backend.holdNotifications(of: light)
+    var notifications = backend.notifications.makeAsyncIterator()
+    let watch = Watch([light], of: hub)
+    #expect(await notifications.next() == .init(id: light, isOn: true))
+
+    await watch.stop()
+    backend.releaseNotifications()
+
+    #expect(await notifications.next() == .init(id: light, isOn: false))
+  }
+
+  @Test func aNewWatcherDuringTheChangeKeepsItOn() async {
+    backend.holdNotifications(of: light)
+    var notifications = backend.notifications.makeAsyncIterator()
+    let first = Watch([light], of: hub)
+    #expect(await notifications.next() == .init(id: light, isOn: true))
+
+    await first.stop()
+    let second = Watch([light], of: hub)
+    backend.releaseNotifications()
+
+    // No call turned the light off and on again, so the next is the thermostat's.
+    let other = Watch([thermostat], of: hub)
+    #expect(await notifications.next() == .init(id: thermostat, isOn: true))
+
+    await second.stop()
+    #expect(await notifications.next() == .init(id: light, isOn: false))
+    await other.stop()
   }
 
   @Test func aWatchReadsEachValueFirst() async {
@@ -130,13 +181,10 @@ import Testing
     }
     var watch = Watch([light, thermostat], of: hub)
 
-    var read: [UUID: CharacteristicValue] = [:]
-    let firstRead = await watch.next()
-    read[firstRead?.id ?? UUID()] = firstRead?.value
-    let secondRead = await watch.next()
-    read[secondRead?.id ?? UUID()] = secondRead?.value
+    // The reads run at the same time, so they can end in either order.
+    let reads = [await watch.next(), await watch.next()].compactMap { $0 }
     #expect(
-      read == [
+      Dictionary(uniqueKeysWithValues: reads.map { ($0.id, $0.value) }) == [
         light: CharacteristicValue(homeKitValue: true),
         thermostat: CharacteristicValue(homeKitValue: 21.5),
       ]
