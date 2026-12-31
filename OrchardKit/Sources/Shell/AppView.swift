@@ -73,7 +73,7 @@ private struct AppletScreen: View {
       .scaleEffect(cardScale, anchor: .bottom)
       .offset(y: -max(store.closeSwipe?.distance ?? 0, 0))
       .overlay(alignment: .bottom) {
-        if store.closeTip.isShowing {
+        if store.isShowingCloseTip {
           CloseTip(store: store.scope(\.closeTip, action: \.closeTip), name: name)
         }
       }

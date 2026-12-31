@@ -21,6 +21,10 @@ import os
     /// The swipe up from the bottom edge, while the finger is down.
     var closeSwipe: CloseSwipe?
     var closeTip = CloseTipFeature.State()
+
+    /// Whether the close tip shows: not while the swipe goes on, so it never
+    /// covers the swipe's label.
+    var isShowingCloseTip: Bool { closeTip.isShowing && closeSwipe == nil }
   }
 
   enum Action: ViewAction {
@@ -152,6 +156,10 @@ import os
         guard change == state.presentationChanges || state.openApplet != nil else {
           return .none
         }
+        if id != state.openApplet?.id {
+          // Another applet, or none, so no swipe goes on.
+          state.closeSwipe = nil
+        }
         state.openApplet = id.map(OpenApplet.init)
         return .none
 
@@ -205,6 +213,9 @@ import os
     // Settings and an applet's info are sheets on the launcher, and the
     // applet cannot show over them.
     state.launcher.destination = nil
+    // The link changes the screen, so a swipe that is going on ends. Its
+    // recognizer may never report the end.
+    state.closeSwipe = nil
     switch link {
     case .launcher:
       // Always a change, so that it also overtakes an open that has not run yet.

@@ -1,5 +1,6 @@
 import AppletKit
 import ComposableArchitecture
+import Foundation
 @_spi(AppletHost) import Platform
 import Testing
 
@@ -140,6 +141,37 @@ import Testing
 
     #expect(store.state.openApplet == OpenApplet(id: "garden"))
     #expect(host.view(for: "garden") != nil)
+  }
+
+  @Test func aLinkToTheLauncherEndsTheSwipe() async {
+    let store = await storeShowingGarden()
+
+    await store.send(\.view.closeSwipeChanged, swipe(120)) {
+      $0.closeSwipe = self.swipe(120)
+    }
+    await store.send(\.view.openURL, URL(string: "orchard://")!) {
+      $0.closeSwipe = nil
+      $0.openApplet = nil
+      $0.presentationChanges = 2
+    }
+    await store.receive(\.presented)
+  }
+
+  @Test func theTipHidesWhileTheSwipeGoesOn() async {
+    var state = AppFeature.State(openApplet: OpenApplet(id: "garden"))
+    state.closeTip.isShowing = true
+    let store = makeStore(state)
+    #expect(store.state.isShowingCloseTip)
+
+    await store.send(\.view.closeSwipeChanged, swipe(120)) {
+      $0.closeSwipe = self.swipe(120)
+    }
+    #expect(!store.state.isShowingCloseTip)
+
+    await store.send(\.view.closeSwipeCancelled) {
+      $0.closeSwipe = nil
+    }
+    #expect(store.state.isShowingCloseTip)
   }
 
   @Test func aSwipeDoesNothingOnTheLauncher() async {
