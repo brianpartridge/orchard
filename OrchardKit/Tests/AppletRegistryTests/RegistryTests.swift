@@ -57,6 +57,22 @@ struct RegistryTests {
   }
 
   @Test
+  func comfortZoneIsRegistered() throws {
+    let comfortZone = try #require(AppletRegistry.all.first { $0.manifest.id == "comfortzone" }).manifest
+
+    #expect(
+      AppletRegistry.all.prefix(4).map(\.manifest.id) == ["counter", "quotes", "homekitbrowser", "comfortzone"]
+    )
+    #expect(String(localized: comfortZone.displayName) == "Comfort Zone")
+    #expect(comfortZone.symbol == "sofa.fill")
+    #expect(comfortZone.tint == .green)
+    #expect(comfortZone.capabilities == [])
+    #expect(comfortZone.syncsWithICloud == false)
+    #expect(comfortZone.platforms == [.iPhone, .iPad, .mac])
+    #expect(comfortZone.visibility == .visible)
+  }
+
+  @Test
   func acceptsBudgetsOfExactly64() {
     let manifests = [
       manifest(id: "counter", capabilities: [.localNotifications(budget: 50)]),
