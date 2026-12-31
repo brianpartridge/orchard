@@ -143,7 +143,9 @@ import Testing
     )
 
     backend.send(.value(CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: false))))
-    #expect(await watch.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: false)))
+    #expect(
+      await watch.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: false))
+    )
   }
 
   @Test func aValueChangeReachesOnlyItsWatchers() async {
@@ -154,9 +156,13 @@ import Testing
     backend.send(.value(CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true))))
 
     // The thermostat's change came first, so the light's watch skipped it.
-    #expect(await lightWatch.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true)))
     #expect(
-      await thermostatWatch.next() == CharacteristicUpdate(id: thermostat, value: CharacteristicValue(homeKitValue: 19))
+      await lightWatch.next()
+        == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true))
+    )
+    #expect(
+      await thermostatWatch.next()
+        == CharacteristicUpdate(id: thermostat, value: CharacteristicValue(homeKitValue: 19))
     )
   }
 
@@ -167,10 +173,14 @@ import Testing
     var watch = Watch([light], of: hub)
 
     #expect(await notifications.next() == .init(id: light, isOn: true))
-    #expect(await watch.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true)))
+    #expect(
+      await watch.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true))
+    )
 
     backend.send(.value(CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: false))))
-    #expect(await watch.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: false)))
+    #expect(
+      await watch.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: false))
+    )
   }
 
   @Test func aFailedReadKeepsTheWatch() async {
@@ -181,6 +191,8 @@ import Testing
     #expect(await reads.next() == light)
 
     backend.send(.value(CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true))))
-    #expect(await watch.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true)))
+    #expect(
+      await watch.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true))
+    )
   }
 }
