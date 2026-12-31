@@ -18,6 +18,9 @@ struct CounterSyncState: Equatable {
   /// How many statuses Counter has reported. Each report carries its number.
   var reportCount = 0
   /// Gives the shell only the newest report, whatever order the reports run in.
+  /// It lives in state, not in a dependency, because its numbers belong to one
+  /// root: the next root counts from 1 again, and a dependency could outlive
+  /// this one and drop every report of the next.
   let reports = SyncStatusReports()
 
   /// The status to report now, or `nil` while there is none yet.

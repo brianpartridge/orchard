@@ -341,6 +341,7 @@ import os
     let (engine, delegate) = try makeSync(for: database)
     try await engine.start()
     let client = CounterSyncClient.live(engine: engine, delegate: delegate)
+    // So that the quota watcher has a value to replay when it starts.
     delegate.syncEngine(engine, quotaExceeded: false, scope: .private)
     // Each watcher is running, and has read how things stand now.
     var isSynchronizing = client.isSynchronizing().makeAsyncIterator()
