@@ -22,6 +22,7 @@ let package = Package(
     .library(name: "AppletRegistry", targets: ["AppletRegistry"]),
     .library(name: "CounterApplet", targets: ["CounterApplet"]),
     .library(name: "DesignSystem", targets: ["DesignSystem"]),
+    .library(name: "HomeKitBrowserApplet", targets: ["HomeKitBrowserApplet"]),
     .library(name: "HomeKitClient", targets: ["HomeKitClient"]),
     .library(name: "Platform", targets: ["Platform"]),
     // The dispatcher, a Mac tool. PearCore has no product, so the app cannot link it.
@@ -64,6 +65,7 @@ let package = Package(
       dependencies: [
         "AppletKit",
         "CounterApplet",
+        "HomeKitBrowserApplet",
         "QuotesApplet",
       ],
       swiftSettings: swiftSettings
@@ -105,6 +107,22 @@ let package = Package(
     .testTarget(
       name: "DesignSystemTests",
       dependencies: ["DesignSystem"],
+      swiftSettings: swiftSettings
+    ),
+    .target(
+      name: "HomeKitBrowserApplet",
+      dependencies: [
+        "AppletKit",
+        .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+        .product(name: "URLRouting", package: "swift-url-routing"),
+      ],
+      path: "Sources/Applets/HomeKitBrowser",
+      exclude: ["README.md"],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "HomeKitBrowserAppletTests",
+      dependencies: ["HomeKitBrowserApplet"],
       swiftSettings: swiftSettings
     ),
     // HomeKit as Sendable values, for the HomeKit applets. A foundation module
