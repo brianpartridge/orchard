@@ -41,8 +41,9 @@ extension HomeKitBackend {
   /// `OrchardHomeKit` = `YES`. Otherwise, and on the macOS host, it is
   /// ``unavailable``.
   ///
-  /// Making it makes no home manager. ``start`` does, once.
-  static var live: HomeKitBackend {
+  /// Making it makes no home manager. ``start`` does, once. A `static let`,
+  /// so the process has one.
+  static let live: HomeKitBackend = {
     #if canImport(HomeKit)
       guard HomeKitFlag.isOn(in: Bundle.main.infoDictionary) else { return .unavailable }
       let homeKit = LiveHomeKit()
@@ -58,5 +59,5 @@ extension HomeKitBackend {
     #else
       return .unavailable
     #endif
-  }
+  }()
 }

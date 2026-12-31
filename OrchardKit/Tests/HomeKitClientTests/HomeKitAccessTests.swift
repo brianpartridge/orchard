@@ -26,14 +26,21 @@ import Testing
   }
 
   @Test func restrictedComesFirst() {
-    let update = HomeKitAccessRule.update(
+    let authorized = HomeKitAccessRule.update(
       isDetermined: true,
       isRestricted: true,
       isAuthorized: true,
       homes: [home]
     )
+    let undetermined = HomeKitAccessRule.update(
+      isDetermined: false,
+      isRestricted: true,
+      isAuthorized: false,
+      homes: nil
+    )
 
-    #expect(update == HomesUpdate(access: .restricted, homes: []))
+    #expect(authorized == HomesUpdate(access: .restricted, homes: []))
+    #expect(undetermined == HomesUpdate(access: .restricted, homes: []))
   }
 
   @Test func determinedWithoutAuthorizationIsDenied() {

@@ -54,10 +54,18 @@
       try await characteristic.enableNotification(isOn)
     }
 
+    /// The first homes, from `homeManagerDidUpdateHomes`. Until then no other
+    /// callback reads the graph, so the homes are never sent early.
+    fileprivate func loadHomes() {
+      homes = homes ?? []
+      refreshHomes()
+    }
+
     /// Reads the whole graph again, becomes the delegate of each home and
-    /// accessory in it, and sends the homes.
+    /// accessory in it, and sends the homes. Before ``loadHomes()`` it does
+    /// nothing.
     fileprivate func refreshHomes() {
-      guard let manager else { return }
+      guard let manager, homes != nil else { return }
       var characteristics: [UUID: HMCharacteristic] = [:]
       for home in manager.homes {
         home.delegate = self
@@ -196,7 +204,7 @@
     }
 
     nonisolated func homeManagerDidUpdateHomes(_ manager: HMHomeManager) {
-      MainActor.assumeIsolated { self.refreshHomes() }
+      MainActor.assumeIsolated { self.loadHomes() }
     }
 
     nonisolated func homeManagerDidUpdatePrimaryHome(_ manager: HMHomeManager) {
@@ -274,12 +282,15 @@
       service: HMService,
       didUpdateValueFor characteristic: HMCharacteristic
     ) {
-      guard let value = characteristic.value else { return }
-      let update = CharacteristicUpdate(
-        id: characteristic.uniqueIdentifier,
-        value: CharacteristicValue(homeKitValue: value)
-      )
-      MainActor.assumeIsolated { self.send(update) }
+      MainActor.assumeIsolated {
+        guard let value = characteristic.value else { return }
+        self.send(
+          CharacteristicUpdate(
+            id: characteristic.uniqueIdentifier,
+            value: CharacteristicValue(homeKitValue: value)
+          )
+        )
+      }
     }
 
     nonisolated func accessoryDidUpdateReachability(_ accessory: HMAccessory) {
