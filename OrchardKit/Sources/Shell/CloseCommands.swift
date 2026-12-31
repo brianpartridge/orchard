@@ -27,7 +27,7 @@ struct CloseCommands: Commands {
       localized: "Close \(name)",
       bundle: .module,
       comment:
-        "The File menu item, the Mac's title bar button and the VoiceOver action that close the open applet. The argument is the applet's name."
+        "The File menu item, the Mac's title bar button, the Esc key and the VoiceOver action that close the open applet. The argument is the applet's name."
     )
   }
 }
