@@ -45,4 +45,9 @@ public struct OrchardShell {
   public var rootView: some View {
     AppView(store: store, host: host)
   }
+
+  /// The menu items that close the open applet and the window, for the app's scene.
+  public var commands: some Commands {
+    CloseCommands(store: store, host: host)
+  }
 }

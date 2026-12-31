@@ -135,7 +135,7 @@ import os
         return .none
 
       case .view(.settingsButtonTapped):
-        state.destination = .settings(SettingsFeature.State())
+        state.destination = .settings(SettingsFeature.State(showsCloseTipRow: platform != .mac))
         return .none
 
       case .view(.unpinTapped(let id)):

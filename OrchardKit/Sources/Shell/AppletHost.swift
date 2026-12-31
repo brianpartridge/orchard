@@ -63,6 +63,13 @@ final class AppletHost {
     registry().map(\.manifest)
   }
 
+  /// The name of the applet `id`, as its tile shows it, or its raw id when no
+  /// applet has it. Reading it prepares no applet.
+  func displayName(for id: AppletID) -> String {
+    guard let manifest = manifests.first(where: { $0.id == id }) else { return id.rawValue }
+    return String(localized: manifest.displayName)
+  }
+
   /// Opens the applet `id`: prepares its scope if this process has not, then
   /// makes its session if none is open.
   ///
