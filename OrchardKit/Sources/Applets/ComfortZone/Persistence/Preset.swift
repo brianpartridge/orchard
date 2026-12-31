@@ -63,15 +63,22 @@ extension Preset {
   /// - Lights: `lightsMode` is known, the climate fields are empty, and Dim has
   ///   a brightness.
   /// - Needs a newer version: anything else.
+  ///
+  /// Each value is read again from its text first, so `unknown` with the text
+  /// of a known case counts as that case, as `==` does.
   var content: PresetContent {
     let hasClimateFields =
       climateMode != nil || primaryTemperature != nil || secondaryTemperature != nil
       || fanSpeed != nil || oscillates != nil
     let hasLightsFields = lightsMode != nil || brightness != nil
-    if let climateMode, !hasLightsFields, let setting = climateSetting(climateMode) {
+    if let climateMode, !hasLightsFields,
+      let setting = climateSetting(ClimateConfiguration(rawValue: climateMode.rawValue))
+    {
       return .climate(setting)
     }
-    if let lightsMode, !hasClimateFields, let setting = lightsSetting(lightsMode) {
+    if let lightsMode, !hasClimateFields,
+      let setting = lightsSetting(LightsMode(rawValue: lightsMode.rawValue))
+    {
       return .lights(setting)
     }
     return .needsNewerVersion
@@ -91,8 +98,10 @@ extension Preset {
       setting.secondaryTemperature = secondaryTemperature
     }
     if fields.contains(.fan) {
-      guard let fanSpeed, FanSpeed.allCases.contains(fanSpeed), let oscillates else { return nil }
-      setting.fanSpeed = fanSpeed
+      guard let fanSpeed, let oscillates else { return nil }
+      let speed = FanSpeed(rawValue: fanSpeed.rawValue)
+      if case .unknown = speed { return nil }
+      setting.fanSpeed = speed
       setting.oscillates = oscillates
     }
     return setting

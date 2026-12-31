@@ -114,6 +114,27 @@ import Testing
     #expect(preset(2, lightsMode: .unknown("party")).content == .needsNewerVersion)
   }
 
+  @Test func anUnknownWithTheTextOfAKnownCaseIsThatCase() {
+    let climate = preset(
+      1,
+      climateMode: .unknown("cool"),
+      primaryTemperature: 22,
+      fanSpeed: .unknown("low"),
+      oscillates: true
+    )
+
+    #expect(
+      climate.content
+        == .climate(
+          ClimateSetting(configuration: .cool, primaryTemperature: 22, fanSpeed: .low, oscillates: true)
+        )
+    )
+    #expect(
+      preset(2, lightsMode: .unknown("dim"), brightness: 40).content
+        == .lights(LightsSetting(mode: .dim, brightness: 40))
+    )
+  }
+
   @Test func anUnknownFanSpeedNeedsANewerVersion() {
     let content = preset(
       1,
@@ -276,5 +297,32 @@ import Testing
     let deleted = try database.read { try Preset.recentlyDeleted.fetchAll($0) }
 
     #expect(deleted.map(\.name) == ["Newer", "Older", "Same time"])
+  }
+
+  @Test func aDeletedPresetKeepsItsName() throws {
+    let deleted = preset(1, "Old Name", climateMode: .allOff, deletedAt: created)
+    let database = try database(with: [deleted])
+
+    try database.write { try Preset.rename(UUID(1), to: "New Name", now: now, in: $0) }
+
+    #expect(try database.read { try Preset.find(UUID(1)).fetchOne($0) } == deleted)
+  }
+
+  @Test func deletingTwiceKeepsTheFirstDate() throws {
+    let deleted = preset(1, climateMode: .allOff, deletedAt: created)
+    let database = try database(with: [deleted])
+
+    try database.write { try Preset.softDelete(UUID(1), now: now, in: $0) }
+
+    #expect(try database.read { try Preset.find(UUID(1)).fetchOne($0) } == deleted)
+  }
+
+  @Test func restoringALivePresetChangesNothing() throws {
+    let live = preset(1, climateMode: .allOff)
+    let database = try database(with: [live])
+
+    try database.write { try Preset.restore(UUID(1), now: now, in: $0) }
+
+    #expect(try database.read { try Preset.find(UUID(1)).fetchOne($0) } == live)
   }
 }

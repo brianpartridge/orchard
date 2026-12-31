@@ -35,13 +35,17 @@ func temporaryComfortZonePaths() throws -> AppletPaths {
 /// The context is live, because in a test context SQLiteData's
 /// `defaultDatabase(path:)` ignores the path. It reads the context of the
 /// scope around the call, so the shell's part is a scope of its own.
+///
+/// - Parameters:
+///   - paths: Comfort Zone's folders. The files are in its sandbox, unless `files` is set.
+///   - files: The files that Comfort Zone gets instead.
 @MainActor
-func openComfortZone(paths: AppletPaths) -> (
+func openComfortZone(paths: AppletPaths, files: AppletFiles? = nil) -> (
   status: ComfortZoneDatabaseStatus, database: (any DatabaseWriter)?
 ) {
   withDependencies {
     $0.context = .live
-    $0.appletFiles = .live(paths: paths)
+    $0.appletFiles = files ?? .live(paths: paths)
   } operation: {
     withDependencies {
       ComfortZoneApplet.prepareDependencies(&$0)
