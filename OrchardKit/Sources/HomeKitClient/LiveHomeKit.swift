@@ -161,7 +161,8 @@
         serviceType: service.serviceType,
         isPrimary: service.isPrimaryService,
         isUserInteractive: service.isUserInteractive,
-        characteristics: service.characteristics.map(characteristic)
+        characteristics: service.characteristics.map(characteristic),
+        kind: serviceKinds[service.serviceType]
       )
     }
 
@@ -187,9 +188,39 @@
           supportsEventNotification: properties.contains(HMCharacteristicPropertySupportsEventNotification),
           isHidden: properties.contains(HMCharacteristicPropertyHidden)
         ),
-        value: characteristic.value.map(CharacteristicValue.init(homeKitValue:))
+        value: characteristic.value.map(CharacteristicValue.init(homeKitValue:)),
+        kind: characteristicKinds[characteristic.characteristicType]
       )
     }
+
+    /// The kind of each service type that Comfort Zone uses. Every other type
+    /// has none.
+    private static let serviceKinds: [String: ServiceKind] = [
+      HMServiceTypeThermostat: .thermostat,
+      HMServiceTypeFan: .fan,
+      HMServiceTypeVentilationFan: .ventilationFan,
+      HMServiceTypeSwitch: .switch,
+      HMServiceTypeLightbulb: .lightbulb,
+      HMServiceTypeValve: .valve,
+      HMServiceTypeLockMechanism: .lockMechanism,
+    ]
+
+    /// The kind of each characteristic type that Comfort Zone uses. Every
+    /// other type has none.
+    private static let characteristicKinds: [String: CharacteristicKind] = [
+      HMCharacteristicTypePowerState: .powerState,
+      HMCharacteristicTypeActive: .active,
+      HMCharacteristicTypeBrightness: .brightness,
+      HMCharacteristicTypeCurrentTemperature: .currentTemperature,
+      HMCharacteristicTypeTargetTemperature: .targetTemperature,
+      HMCharacteristicTypeCurrentHeatingCooling: .currentHeatingCooling,
+      HMCharacteristicTypeTargetHeatingCooling: .targetHeatingCooling,
+      HMCharacteristicTypeRotationSpeed: .rotationSpeed,
+      HMCharacteristicTypeSwingMode: .swingMode,
+      HMCharacteristicTypeTargetFanState: .targetFanState,
+      HMCharacteristicTypeCurrentFanState: .currentFanState,
+      HMCharacteristicTypeCurrentLockMechanismState: .currentLockMechanismState,
+    ]
   }
 
   // MARK: - Delegates
