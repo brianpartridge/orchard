@@ -63,6 +63,15 @@ import Testing
     #expect(backend.starts == 1)
   }
 
+  @Test func readValueStartsTheBackendAndReads() async throws {
+    backend.values.withLock { $0 = [light: CharacteristicValue(homeKitValue: true)] }
+    var reads = backend.reads.makeAsyncIterator()
+
+    #expect(try await hub.readValue(light) == CharacteristicValue(homeKitValue: true))
+    #expect(await reads.next() == light)
+    #expect(backend.starts == 1)
+  }
+
   @Test func aSecondCallerGetsTheNewestHomes() async {
     var first = hub.homes().makeAsyncIterator()
     backend.send(.homes(HomesUpdate(access: .authorized, homes: [maple])))

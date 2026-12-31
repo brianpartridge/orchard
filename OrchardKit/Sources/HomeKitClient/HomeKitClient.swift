@@ -36,9 +36,7 @@ extension HomeKitClient {
 
 extension HomeKitClient: DependencyKey {
   /// The one hub of the process.
-  public static var liveValue: HomeKitClient {
-    .live(hub: .shared)
-  }
+  public static let liveValue = HomeKitClient.live(hub: .shared)
 
   /// Fails a test that uses HomeKit without an override.
   public static var testValue: HomeKitClient {
