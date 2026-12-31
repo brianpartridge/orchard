@@ -84,11 +84,42 @@ final class CounterSyncDelegate: SyncEngineDelegate {
   /// stops the engine, removes the local rows without sending deletes to
   /// iCloud, and starts again with the account that the device has now.
   ///
-  /// When the backup fails, it throws, and nothing is removed.
+  /// When the backup fails, nothing is removed, and it throws
+  /// ``CounterRemovalError/nothingRemoved(_:)``. When `deleteLocalData()`
+  /// fails, it starts the engine again if it stopped, then counts the
+  /// counters: the delete is one transaction, so either every row went or
+  /// none did. With counters left, it throws `nothingRemoved`. With none, the
+  /// removal is done. When it cannot count them, it throws the error of
+  /// `deleteLocalData()`.
   func removeLocalData(with engine: SyncEngine) async throws {
-    try CounterBackups.copy(database, to: CounterBackups.beforeRemovalPath, files: files)
+    do {
+      try CounterBackups.copy(database, to: CounterBackups.beforeRemovalPath, files: files)
+    } catch {
+      throw CounterRemovalError.nothingRemoved(error)
+    }
     logger.info("Wrote the backup \(CounterBackups.beforeRemovalPath, privacy: .public)")
-    try await engine.deleteLocalData()
+    do {
+      try await engine.deleteLocalData()
+    } catch {
+      logger.error("Could not delete the local data: \(String(describing: error), privacy: .public)")
+      if !engine.isRunning {
+        do {
+          try await engine.start()
+        } catch {
+          logger.error("Could not start sync again: \(String(describing: error), privacy: .public)")
+        }
+      }
+      let remaining = try? await database.read { try Counter.all.fetchCount($0) }
+      switch remaining {
+      case 0:
+        // Only the restart failed. The engine starts at the next open.
+        break
+      case .some:
+        throw CounterRemovalError.nothingRemoved(error)
+      case nil:
+        throw error
+      }
+    }
     logger.notice("Removed the counters from this device, as the user chose")
   }
 

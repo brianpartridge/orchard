@@ -58,7 +58,7 @@ import os
       case removeConfirmed
     }
 
-    /// What the sync engine said.
+    /// What the sync engine said, and how a removal that the user chose ended.
     @CasePathable
     enum Sync: Equatable {
       /// A question after a change of the iCloud account waits for an answer.
@@ -67,7 +67,8 @@ import os
       case finished(AppletSyncStatus)
       /// iCloud became full, or no longer is.
       case quotaExceededChanged(Bool)
-      /// The removal failed, most likely in its backup, so the question stays open.
+      /// The removal failed and every counter is still on this device, most
+      /// likely because its backup failed. The question stays open.
       case removalFailed
       /// Counter removed the counters from this device, and the engine started again.
       case removalFinished
@@ -124,11 +125,19 @@ import os
         return .run { [counterSync, logger] send in
           do {
             try await counterSync.removeLocalData()
-          } catch {
+          } catch CounterRemovalError.nothingRemoved(let error) {
             logger.error(
               "Could not remove the counters from this device: \(String(describing: error), privacy: .public)"
             )
             await send(.sync(.removalFailed))
+            return
+          } catch {
+            // Counter cannot tell whether the counters went, so it says
+            // nothing it cannot know. The list shows what is there, and the
+            // question asks again at the next open.
+            logger.error(
+              "The removal of the counters failed: \(String(describing: error), privacy: .public)"
+            )
             return
           }
           closeQuestion(counterSync, logger: logger)
@@ -164,8 +173,8 @@ import os
         return .none
 
       case .sync(.removalFinished):
-        // The removal stopped the engine and started it again, which ended
-        // the work that watched it.
+        // The removal stopped the engine and started it again, which can end
+        // the work that watched it. A new watch reads how things stand now.
         return watchSynchronizing()
 
       case .sync(.finished(let status)):
@@ -279,8 +288,11 @@ import os
     }
   }
 
-  /// Watches whether the engine sends or fetches changes, until the list
-  /// goes or the engine stops. A new watch replaces the one before.
+  /// Watches whether the engine sends or fetches changes, until the engine
+  /// stops. A new watch replaces the one before. The first watch is part of
+  /// the list's `.task`, so it also ends when the list goes. The watch after
+  /// a removal ends when the engine stops, as `scopeWillEnd()` does, or when
+  /// the next `.task` replaces it.
   private func watchSynchronizing() -> Effect<Action> {
     .run { [counterSync] send in
       for await isSynchronizing in counterSync.isSynchronizing() {

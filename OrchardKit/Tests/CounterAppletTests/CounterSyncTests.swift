@@ -376,7 +376,13 @@ import os
     try await engine.start()
     let client = CounterSyncClient.live(engine: engine, delegate: delegate)
 
-    await #expect(throws: POSIXError.self) { try await client.removeLocalData() }
+    let error = await #expect(throws: CounterRemovalError.self) { try await client.removeLocalData() }
+
+    guard case .nothingRemoved(let cause) = error else {
+      Issue.record("Expected nothingRemoved, got \(String(describing: error))")
+      return
+    }
+    #expect(cause is POSIXError)
 
     #expect(!FileManager.default.fileExists(atPath: beforeRemoval.path(percentEncoded: false)))
     #expect(try rows(of: database) == before)

@@ -1,3 +1,4 @@
+import AppletKit
 import ComposableArchitecture
 import Foundation
 import SQLiteData
@@ -58,6 +59,9 @@ import Testing
     return client
   }
 
+  /// Each status that the root gave the shell, in order.
+  let reported = LockIsolated<[AppletSyncStatus]>([])
+
   func makeStore(
     alert: AlertState<RootFeature.Action.Alert>? = nil,
     sync: CounterSyncClient
@@ -69,9 +73,12 @@ import Testing
       state.alert = alert
       return TestStore(initialState: state) {
         RootFeature()
-      } withDependencies: { [database] in
+      } withDependencies: { [database, reported] in
         $0.defaultDatabase = database
         $0.counterSync = sync
+        $0.appletContext.setSyncStatus = { status in
+          reported.withValue { $0.append(status) }
+        }
       }
     }
   }
@@ -177,10 +184,49 @@ import Testing
     #expect(saved.value == nil)
   }
 
-  @Test func aFailedBackupRemovesNothing() async {
+  @Test func afterARemovalTheEngineIsWatchedAgain() async {
+    let (isSynchronizing, synchronizing) = AsyncStream<Bool>.makeStream()
+    var sync = client()
+    sync.isSynchronizing = { isSynchronizing }
+    let store = makeStore(alert: .confirmRemoval, sync: sync)
+
+    await store.send(.alert(.presented(.removeConfirmed))) {
+      $0.alert = nil
+    }
+    await store.receive(\.sync.removalFinished)
+    synchronizing.yield(true)
+    await store.receive(\.sync.synchronizingChanged) {
+      $0.sync.isSynchronizing = true
+      $0.sync.reported = .syncing
+      $0.sync.reportCount = 1
+    }
+    synchronizing.finish()
+    await store.finish()
+
+    #expect(reported.value == [.syncing])
+  }
+
+  @Test func aRemovalWithAnUnknownOutcomeSaysNothing() async {
     let question = CounterAccountQuestion(change: .signOut)
     saved.setValue(question)
     let store = makeStore(alert: .confirmRemoval, sync: client(removal: { throw POSIXError(.EIO) }))
+
+    await store.send(.alert(.presented(.removeConfirmed))) {
+      $0.alert = nil
+    }
+    await store.finish()
+
+    #expect(calls.value == ["removeLocalData"])
+    #expect(saved.value == question)
+  }
+
+  @Test func aFailedBackupRemovesNothing() async {
+    let question = CounterAccountQuestion(change: .signOut)
+    saved.setValue(question)
+    let store = makeStore(
+      alert: .confirmRemoval,
+      sync: client(removal: { throw CounterRemovalError.nothingRemoved(POSIXError(.EIO)) })
+    )
 
     await store.send(.alert(.presented(.removeConfirmed))) {
       $0.alert = nil
