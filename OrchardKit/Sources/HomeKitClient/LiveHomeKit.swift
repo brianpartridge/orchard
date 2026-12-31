@@ -200,7 +200,15 @@
   extension LiveHomeKit: HMHomeManagerDelegate {
     nonisolated func homeManager(_ manager: HMHomeManager, didUpdate status: HMHomeManagerAuthorizationStatus)
     {
-      MainActor.assumeIsolated { self.sendHomes() }
+      // Once the homes have come, read them again: HomeKit may have given
+      // them before the user allowed access, with none in them.
+      MainActor.assumeIsolated {
+        if self.homes == nil {
+          self.sendHomes()
+        } else {
+          self.refreshHomes()
+        }
+      }
     }
 
     nonisolated func homeManagerDidUpdateHomes(_ manager: HMHomeManager) {
