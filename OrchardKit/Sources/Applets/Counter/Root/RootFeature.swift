@@ -67,13 +67,22 @@ import os
       case finished(AppletSyncStatus)
       /// iCloud became full, or no longer is.
       case quotaExceededChanged(Bool)
-      /// The removal failed and every counter is still on this device, most
-      /// likely because its backup failed. The question stays open.
-      case removalFailed
-      /// Counter removed the counters from this device, and the engine started again.
-      case removalFinished
+      /// The removal that the user chose ended.
+      case removalEnded(RemovalOutcome)
       /// The engine started or stopped sending or fetching changes.
       case synchronizingChanged(Bool)
+    }
+
+    /// How a removal of the counters from this device ended.
+    enum RemovalOutcome: Equatable {
+      /// The counters went. The question is closed.
+      case removed
+      /// Every counter is still on this device, most likely because the
+      /// backup failed. Counter says so, and the question stays open.
+      case nothingRemoved
+      /// Counter cannot tell whether the counters went. It logged why, says
+      /// nothing, and the question stays open.
+      case unknown
     }
 
     @CasePathable
@@ -129,19 +138,17 @@ import os
             logger.error(
               "Could not remove the counters from this device: \(String(describing: error), privacy: .public)"
             )
-            await send(.sync(.removalFailed))
+            await send(.sync(.removalEnded(.nothingRemoved)))
             return
           } catch {
-            // Counter cannot tell whether the counters went, so it says
-            // nothing it cannot know. The list shows what is there, and the
-            // question asks again at the next open.
             logger.error(
               "The removal of the counters failed: \(String(describing: error), privacy: .public)"
             )
+            await send(.sync(.removalEnded(.unknown)))
             return
           }
           closeQuestion(counterSync, logger: logger)
-          await send(.sync(.removalFinished))
+          await send(.sync(.removalEnded(.removed)))
         }
 
       case .alert:
@@ -168,13 +175,15 @@ import os
         state.alert = .accountQuestion(question)
         return .none
 
-      case .sync(.removalFailed):
-        state.alert = .removalFailed
-        return .none
-
-      case .sync(.removalFinished):
-        // The removal stopped the engine and started it again, which can end
-        // the work that watched it. A new watch reads how things stand now.
+      case .sync(.removalEnded(let outcome)):
+        // Counter says only what it knows. When it cannot tell, the list
+        // shows what is there, and the question asks again at the next open.
+        if outcome == .nothingRemoved {
+          state.alert = .removalFailed
+        }
+        // The removal can have stopped the engine and started it again,
+        // which ends the work that watched it. A new watch reads how things
+        // stand now.
         return watchSynchronizing()
 
       case .sync(.finished(let status)):

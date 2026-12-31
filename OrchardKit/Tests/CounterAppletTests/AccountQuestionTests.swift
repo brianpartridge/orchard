@@ -176,7 +176,7 @@ import Testing
     await store.send(.alert(.presented(.removeConfirmed))) {
       $0.alert = nil
     }
-    await store.receive(\.sync.removalFinished)
+    await store.receive(\.sync.removalEnded, .removed)
     await store.finish()
 
     // The removal writes the backup first, as `removalWritesTheSecondBackupFirst()` shows.
@@ -193,7 +193,31 @@ import Testing
     await store.send(.alert(.presented(.removeConfirmed))) {
       $0.alert = nil
     }
-    await store.receive(\.sync.removalFinished)
+    await store.receive(\.sync.removalEnded, .removed)
+    synchronizing.yield(true)
+    await store.receive(\.sync.synchronizingChanged) {
+      $0.sync.isSynchronizing = true
+      $0.sync.reported = .syncing
+      $0.sync.reportCount = 1
+    }
+    synchronizing.finish()
+    await store.finish()
+
+    #expect(reported.value == [.syncing])
+  }
+
+  @Test func afterAFailedRemovalTheEngineIsWatchedAgain() async {
+    let (isSynchronizing, synchronizing) = AsyncStream<Bool>.makeStream()
+    var sync = client(removal: { throw CounterRemovalError.nothingRemoved(POSIXError(.EIO)) })
+    sync.isSynchronizing = { isSynchronizing }
+    let store = makeStore(alert: .confirmRemoval, sync: sync)
+
+    await store.send(.alert(.presented(.removeConfirmed))) {
+      $0.alert = nil
+    }
+    await store.receive(\.sync.removalEnded, .nothingRemoved) {
+      $0.alert = .removalFailed
+    }
     synchronizing.yield(true)
     await store.receive(\.sync.synchronizingChanged) {
       $0.sync.isSynchronizing = true
@@ -214,6 +238,7 @@ import Testing
     await store.send(.alert(.presented(.removeConfirmed))) {
       $0.alert = nil
     }
+    await store.receive(\.sync.removalEnded, .unknown)
     await store.finish()
 
     #expect(calls.value == ["removeLocalData"])
@@ -231,7 +256,7 @@ import Testing
     await store.send(.alert(.presented(.removeConfirmed))) {
       $0.alert = nil
     }
-    await store.receive(\.sync.removalFailed) {
+    await store.receive(\.sync.removalEnded, .nothingRemoved) {
       $0.alert = .removalFailed
     }
     await store.finish()
