@@ -9,8 +9,6 @@ import SwiftUI
 ///
 /// While an applet is open, "Close Counter" has ⌘W and "Close Window" has
 /// ⇧⌘W. On the launcher, "Close Window" has ⌘W, as the system's Close had.
-/// "Close Window" shows only where the app has more than one scene: never on
-/// an iPhone, where closing the only scene would close the app.
 struct CloseCommands: Commands {
   let store: StoreOf<AppFeature>
   let host: AppletHost
@@ -58,10 +56,13 @@ private struct CloseMenuItems: View {
     }
   }
 
-  /// Whether a window can close without closing the app, as on the Mac and on
-  /// an iPad. An iPhone has one scene, so it has no "Close Window", as before.
+  /// Whether a window can close without closing the app: always on the Mac,
+  /// and on an iPad with more than one scene. An iPhone has one scene, so
+  /// closing it would close the app, and it has no "Close Window".
   private var canCloseWindow: Bool {
-    #if os(iOS)
+    #if targetEnvironment(macCatalyst)
+      true
+    #elseif os(iOS)
       UIApplication.shared.supportsMultipleScenes
     #else
       false
