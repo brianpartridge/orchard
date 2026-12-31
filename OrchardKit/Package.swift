@@ -22,6 +22,7 @@ let package = Package(
     .library(name: "AppletRegistry", targets: ["AppletRegistry"]),
     .library(name: "CounterApplet", targets: ["CounterApplet"]),
     .library(name: "DesignSystem", targets: ["DesignSystem"]),
+    .library(name: "HomeKitClient", targets: ["HomeKitClient"]),
     .library(name: "Platform", targets: ["Platform"]),
     // The dispatcher, a Mac tool. PearCore has no product, so the app cannot link it.
     .executable(name: "pear", targets: ["pear"]),
@@ -104,6 +105,21 @@ let package = Package(
     .testTarget(
       name: "DesignSystemTests",
       dependencies: ["DesignSystem"],
+      swiftSettings: swiftSettings
+    ),
+    // HomeKit as Sendable values, for the HomeKit applets. A foundation module
+    // beside Platform, and it depends on no other module here.
+    .target(
+      name: "HomeKitClient",
+      dependencies: [
+        .product(name: "Dependencies", package: "swift-dependencies"),
+        .product(name: "DependenciesMacros", package: "swift-dependencies"),
+      ],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "HomeKitClientTests",
+      dependencies: ["HomeKitClient"],
       swiftSettings: swiftSettings
     ),
     // Helpers for test targets only, so it has no product.
