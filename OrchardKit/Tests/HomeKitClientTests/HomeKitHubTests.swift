@@ -33,6 +33,105 @@ import Testing
     accessories: []
   )
 
+  /// A home with one accessory and one service, with the kinds given.
+  func home(serviceKind: ServiceKind?, characteristicKind: CharacteristicKind?) -> Home {
+    Home(
+      id: UUID(uuidString: "00000000-0000-0000-0000-000000000103")!,
+      name: "Willow House",
+      isPrimary: true,
+      currentUserName: nil,
+      rooms: [],
+      zones: [],
+      accessories: [
+        Accessory(
+          id: UUID(uuidString: "00000000-0000-0000-0000-000000000201")!,
+          name: "Study Radiator",
+          manufacturer: nil,
+          model: nil,
+          firmwareVersion: nil,
+          category: "Thermostat",
+          isReachable: true,
+          isBridged: false,
+          isBlocked: false,
+          roomID: nil,
+          services: [
+            Service(
+              id: UUID(uuidString: "00000000-0000-0000-0000-000000000301")!,
+              name: "Study Radiator",
+              serviceType: "service",
+              isPrimary: true,
+              isUserInteractive: true,
+              characteristics: [
+                Characteristic(
+                  id: thermostat,
+                  localizedDescription: "Target Temperature",
+                  characteristicType: "characteristic",
+                  metadata: CharacteristicMetadata(
+                    format: nil,
+                    units: nil,
+                    manufacturerDescription: nil,
+                    minimumValue: nil,
+                    maximumValue: nil,
+                    stepValue: nil,
+                    maxLength: nil
+                  ),
+                  properties: CharacteristicProperties(
+                    isReadable: true,
+                    isWritable: true,
+                    supportsEventNotification: true,
+                    isHidden: false
+                  ),
+                  value: nil,
+                  kind: characteristicKind
+                )
+              ],
+              kind: serviceKind
+            )
+          ]
+        )
+      ]
+    )
+  }
+
+  @Test func anUpdateKeepsTheKinds() async throws {
+    var homes = hub.homes().makeAsyncIterator()
+
+    backend.send(
+      .homes(
+        HomesUpdate(
+          access: .authorized,
+          homes: [home(serviceKind: .thermostat, characteristicKind: .targetTemperature)]
+        )
+      )
+    )
+
+    let update = try #require(await homes.next())
+    let service = try #require(update.homes.first?.accessories.first?.services.first)
+    #expect(service.kind == .thermostat)
+    #expect(service.characteristics.first?.kind == .targetTemperature)
+  }
+
+  @Test func aServiceWithNoKindStaysNil() async throws {
+    var homes = hub.homes().makeAsyncIterator()
+    let sensor = Service(
+      id: UUID(uuidString: "00000000-0000-0000-0000-000000000302")!,
+      name: "Sensor",
+      serviceType: "service",
+      isPrimary: false,
+      isUserInteractive: true,
+      characteristics: []
+    )
+    var home = home(serviceKind: nil, characteristicKind: nil)
+    home.accessories[0].services.append(sensor)
+
+    backend.send(.homes(HomesUpdate(access: .authorized, homes: [home])))
+
+    let update = try #require(await homes.next())
+    let services = try #require(update.homes.first?.accessories.first?.services)
+    #expect(services.map(\.kind) == [nil, nil])
+    #expect(services.first?.characteristics.first?.kind == nil)
+  }
+
   @Test func makingTheHubStartsNothing() {
     _ = HomeKitClient.live(hub: hub)
 

@@ -110,6 +110,8 @@ public struct Service: Equatable, Sendable {
   public var isPrimary: Bool
   public var isUserInteractive: Bool
   public var characteristics: [Characteristic]
+  /// The kind, for the types that Comfort Zone uses, else `nil`.
+  public var kind: ServiceKind?
 
   public init(
     id: UUID,
@@ -117,7 +119,8 @@ public struct Service: Equatable, Sendable {
     serviceType: String,
     isPrimary: Bool,
     isUserInteractive: Bool,
-    characteristics: [Characteristic]
+    characteristics: [Characteristic],
+    kind: ServiceKind? = nil
   ) {
     self.id = id
     self.name = name
@@ -125,6 +128,7 @@ public struct Service: Equatable, Sendable {
     self.isPrimary = isPrimary
     self.isUserInteractive = isUserInteractive
     self.characteristics = characteristics
+    self.kind = kind
   }
 }
 
@@ -137,6 +141,8 @@ public struct Characteristic: Equatable, Sendable {
   public var properties: CharacteristicProperties
   /// HomeKit's value when it last gave the home. A watch gives newer ones.
   public var value: CharacteristicValue?
+  /// The kind, for the types that Comfort Zone uses, else `nil`.
+  public var kind: CharacteristicKind?
 
   public init(
     id: UUID,
@@ -144,7 +150,8 @@ public struct Characteristic: Equatable, Sendable {
     characteristicType: String,
     metadata: CharacteristicMetadata,
     properties: CharacteristicProperties,
-    value: CharacteristicValue?
+    value: CharacteristicValue?,
+    kind: CharacteristicKind? = nil
   ) {
     self.id = id
     self.localizedDescription = localizedDescription
@@ -152,6 +159,7 @@ public struct Characteristic: Equatable, Sendable {
     self.metadata = metadata
     self.properties = properties
     self.value = value
+    self.kind = kind
   }
 }
 
