@@ -47,10 +47,24 @@ final class InMemoryBackend: Sendable {
     eventsContinuation.yield(event)
   }
 
-  /// Makes each notification change of `id` wait for
-  /// ``releaseNotifications(of:)``, as a slow accessory does.
+  /// Makes each notification change of `id` wait, as a slow accessory does,
+  /// until ``passNotification(of:)`` or ``releaseNotifications(of:)``.
   func holdNotifications(of id: UUID) {
     held.withLock { _ = $0.ids.insert(id) }
+  }
+
+  /// Lets one held notification change of `id` return: the one that waits,
+  /// or else the next. The changes after it wait again.
+  func passNotification(of id: UUID) {
+    let waiting = held.withLock { held -> CheckedContinuation<Void, Never>? in
+      guard let first = held.waiting[id]?.first else {
+        held.passes[id, default: 0] += 1
+        return nil
+      }
+      held.waiting[id]?.removeFirst()
+      return first
+    }
+    waiting?.resume()
   }
 
   /// Lets each held notification change of `id`, and each later one, return.
@@ -68,6 +82,10 @@ final class InMemoryBackend: Sendable {
     await withCheckedContinuation { continuation in
       let isHeld = held.withLock { held in
         guard held.ids.contains(id) else { return false }
+        if let passes = held.passes[id], passes > 0 {
+          held.passes[id] = passes - 1
+          return false
+        }
         held.waiting[id, default: []].append(continuation)
         return true
       }
@@ -79,6 +97,8 @@ final class InMemoryBackend: Sendable {
 
   private struct Held {
     var ids: Set<UUID> = []
+    /// Changes that ``passNotification(of:)`` let through before they came.
+    var passes: [UUID: Int] = [:]
     var waiting: [UUID: [CheckedContinuation<Void, Never>]] = [:]
   }
 
