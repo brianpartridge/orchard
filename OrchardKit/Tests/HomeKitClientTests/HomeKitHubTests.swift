@@ -121,10 +121,10 @@ import Testing
       isUserInteractive: true,
       characteristics: []
     )
-    var home = home(serviceKind: nil, characteristicKind: nil)
-    home.accessories[0].services.append(sensor)
+    var willow = home(serviceKind: nil, characteristicKind: nil)
+    willow.accessories[0].services.append(sensor)
 
-    backend.send(.homes(HomesUpdate(access: .authorized, homes: [home])))
+    backend.send(.homes(HomesUpdate(access: .authorized, homes: [willow])))
 
     let update = try #require(await homes.next())
     let services = try #require(update.homes.first?.accessories.first?.services)

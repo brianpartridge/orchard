@@ -3,7 +3,7 @@
 // sets each kind from HomeKit's constant, and `nil` for every other type.
 
 /// The kind of a ``Service``.
-public enum ServiceKind: Equatable, Hashable, Sendable {
+public enum ServiceKind: Hashable, Sendable {
   case thermostat
   case fan
   case ventilationFan
@@ -14,7 +14,7 @@ public enum ServiceKind: Equatable, Hashable, Sendable {
 }
 
 /// The kind of a ``Characteristic``.
-public enum CharacteristicKind: Equatable, Hashable, Sendable {
+public enum CharacteristicKind: Hashable, Sendable {
   case powerState
   case active
   case brightness
