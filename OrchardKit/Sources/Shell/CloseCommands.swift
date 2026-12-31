@@ -9,6 +9,8 @@ import SwiftUI
 ///
 /// While an applet is open, "Close Counter" has ⌘W and "Close Window" has
 /// ⇧⌘W. On the launcher, "Close Window" has ⌘W, as the system's Close had.
+/// "Close Window" shows only where the app has more than one scene: never on
+/// an iPhone, where closing the only scene would close the app.
 struct CloseCommands: Commands {
   let store: StoreOf<AppFeature>
   let host: AppletHost
@@ -46,12 +48,24 @@ private struct CloseMenuItems: View {
       }
       .keyboardShortcut("w", modifiers: .command)
     }
-    Button {
-      closeWindow()
-    } label: {
-      Text("Close Window", bundle: .module, comment: "The File menu item that closes Orchard's window.")
+    if canCloseWindow {
+      Button {
+        closeWindow()
+      } label: {
+        Text("Close Window", bundle: .module, comment: "The File menu item that closes Orchard's window.")
+      }
+      .keyboardShortcut("w", modifiers: store.openApplet == nil ? .command : [.command, .shift])
     }
-    .keyboardShortcut("w", modifiers: store.openApplet == nil ? .command : [.command, .shift])
+  }
+
+  /// Whether a window can close without closing the app, as on the Mac and on
+  /// an iPad. An iPhone has one scene, so it has no "Close Window", as before.
+  private var canCloseWindow: Bool {
+    #if os(iOS)
+      UIApplication.shared.supportsMultipleScenes
+    #else
+      false
+    #endif
   }
 
   /// Closes the window that has the keyboard, as the system's Close does.
