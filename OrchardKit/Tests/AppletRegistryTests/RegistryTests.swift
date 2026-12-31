@@ -36,7 +36,17 @@ struct RegistryTests {
     #expect(String(localized: quotes.displayName) == "Quotes")
     #expect(quotes.symbol == "quote.opening")
     #expect(quotes.tint == .indigo)
-    #expect(quotes.capabilities == [.localNotifications(budget: 14), .backgroundRefresh(task: "refresh")])
+    #expect(
+      quotes.capabilities == [
+        .localNotifications(budget: 14),
+        .backgroundRefresh(task: "refresh"),
+        .cloudSync(container: "iCloud.net.brianpartridge.orchard.quotes"),
+      ]
+    )
+    #expect(
+      quotes.cloudCopyNote.map { String(localized: $0) }
+        == "Your favorites come back from iCloud. The history of past days does not come back."
+    )
     #expect(quotes.backgroundTaskIdentifiers == ["net.brianpartridge.orchard.quotes.refresh"])
     #expect(quotes.platforms == [.iPhone, .iPad, .mac])
     #expect(quotes.visibility == .visible)

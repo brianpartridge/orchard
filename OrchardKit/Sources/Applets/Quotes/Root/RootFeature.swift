@@ -24,6 +24,8 @@ import os
     var history = HistoryFeature.State()
     /// Settings keeps what it read and a denied permission while it is closed.
     var settings = SettingsFeature.State()
+    /// What Quotes knows about its sync, for the status it reports.
+    var sync = QuotesSyncState()
     var today = TodayFeature.State()
   }
 
@@ -36,8 +38,20 @@ import os
     case timeZoneChanged
     case history(HistoryFeature.Action)
     case settings(SettingsFeature.Action)
+    case sync(Sync)
     case today(TodayFeature.Action)
     case view(View)
+
+    /// What the sync engine said.
+    @CasePathable
+    enum Sync: Equatable {
+      /// The explicit sync ended with this status.
+      case finished(AppletSyncStatus)
+      /// iCloud became full, or no longer is.
+      case quotaExceededChanged(Bool)
+      /// The engine started or stopped sending or fetching changes.
+      case synchronizingChanged(Bool)
+    }
 
     @CasePathable
     enum View {
@@ -46,7 +60,8 @@ import os
       case historyButtonTapped
       case scenePhaseChanged(ScenePhase)
       case settingsButtonTapped
-      /// The root appeared. Its work ends when the root goes away.
+      /// The root appeared. It tops up the window, syncs once, and watches the
+      /// time zone and the engine. Its work ends when the root goes away.
       case task
     }
   }
@@ -63,6 +78,7 @@ import os
   @Dependency(\.appletLogger) var logger
   @Dependency(\.date.now) var now
   @Dependency(\.defaultDatabase) var database
+  @Dependency(\.quotesSync) var quotesSync
   @Dependency(\.timeZone) var timeZone
   @Dependency(\.timeZoneChanges) var timeZoneChanges
 
@@ -111,6 +127,18 @@ import os
 
       case .settings:
         return .none
+
+      case .sync(.finished(let status)):
+        state.sync.lastSync = status
+        return reportSyncStatus(&state)
+
+      case .sync(.quotaExceededChanged(let isQuotaExceeded)):
+        state.sync.isQuotaExceeded = isQuotaExceeded
+        return reportSyncStatus(&state)
+
+      case .sync(.synchronizingChanged(let isSynchronizing)):
+        state.sync.isSynchronizing = isSynchronizing
+        return reportSyncStatus(&state)
 
       case .history(.delegate(.dayTapped(let day))):
         // History lists only delivered days, so the day needs no look-up. An
@@ -161,9 +189,63 @@ import os
             for await _ in timeZoneChanges.changes() {
               await send(.timeZoneChanged)
             }
-          }
+          },
+          startSync(&state)
         )
       }
+    }
+  }
+
+  /// Reports the status that a database or an engine that is not there gives.
+  /// With an engine, it syncs once and watches the engine until the root goes
+  /// or the engine stops. With the database open, a build without CloudKit
+  /// reports nothing.
+  private func startSync(_ state: inout State) -> Effect<Action> {
+    guard state.databaseStatus == .open else {
+      state.sync.problem = .dataUnavailable
+      return reportSyncStatus(&state)
+    }
+    switch quotesSync.engineStatus() {
+    case .off:
+      return .none
+    case .failedToStart:
+      state.sync.problem = .couldNotStart
+      return reportSyncStatus(&state)
+    case .created:
+      return .merge(
+        .run { [quotesSync] send in
+          for await isSynchronizing in quotesSync.isSynchronizing() {
+            await send(.sync(.synchronizingChanged(isSynchronizing)))
+          }
+        },
+        .run { [quotesSync] send in
+          for await isQuotaExceeded in quotesSync.isQuotaExceeded() {
+            await send(.sync(.quotaExceededChanged(isQuotaExceeded)))
+          }
+        },
+        .run { [quotesSync, logger] send in
+          do {
+            try await quotesSync.syncChanges()
+            await send(.sync(.finished(.upToDate)))
+          } catch is CancellationError {
+            // The root went, or the engine stopped. Nothing to report.
+          } catch {
+            logger.error("Could not sync: \(String(describing: error), privacy: .public)")
+            await send(.sync(.finished(.afterSync(failingWith: error))))
+          }
+        }
+      )
+    }
+  }
+
+  /// Gives the shell the status from ``QuotesSyncState/status``, when it changed.
+  private func reportSyncStatus(_ state: inout State) -> Effect<Action> {
+    guard let status = state.sync.status, status != state.sync.reported else { return .none }
+    state.sync.reported = status
+    state.sync.reportCount += 1
+    let number = state.sync.reportCount
+    return .run { [appletContext, reports = state.sync.reports] _ in
+      reports.report(status, number: number, to: appletContext.setSyncStatus)
     }
   }
 

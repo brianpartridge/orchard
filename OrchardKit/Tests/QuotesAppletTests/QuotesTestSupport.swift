@@ -15,6 +15,27 @@ func quotesKeyValueStore() -> KeyValueStore {
   }
 }
 
+extension QuotesSyncClient {
+  /// A client with an engine, whose streams have ended, and whose other
+  /// endpoints do nothing. A test sets what it needs.
+  static let runningWithNothingToDo = QuotesSyncClient(
+    engineStatus: { .created },
+    isSynchronizing: { .finished },
+    isQuotaExceeded: { .finished },
+    syncChanges: {},
+    stop: {}
+  )
+}
+
+extension CloudAccountClient {
+  /// A build with CloudKit and an account. Nothing here reaches CloudKit.
+  static let withCloudKit = CloudAccountClient(
+    isEnabledInThisBuild: { true },
+    status: { _ in .available },
+    changes: { .finished }
+  )
+}
+
 /// An in-memory database with Quotes' migrations, for tests of queries.
 func migratedDatabase() throws -> DatabaseQueue {
   let database = try DatabaseQueue(configuration: QuotesDatabase.configuration)

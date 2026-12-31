@@ -123,7 +123,10 @@ struct QuotesRootTests {
       QuotesApplet.initialState()
     }
 
-    #expect(state == RootFeature.State(databaseStatus: status))
+    // Not the whole state: each root has its own order of sync reports, so
+    // two new states are never equal.
+    #expect(state.databaseStatus == status)
+    #expect(state.destination == nil)
   }
 
   @Test
