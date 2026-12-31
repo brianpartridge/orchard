@@ -207,8 +207,10 @@ import os
   private func reportSyncStatus(_ state: inout State) -> Effect<Action> {
     guard let status = state.sync.status, status != state.sync.reported else { return .none }
     state.sync.reported = status
-    return .run { [appletContext] _ in
-      appletContext.setSyncStatus(status)
+    state.sync.reportCount += 1
+    let number = state.sync.reportCount
+    return .run { [appletContext, reports = state.sync.reports] _ in
+      reports.report(status, number: number, to: appletContext.setSyncStatus)
     }
   }
 

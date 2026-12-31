@@ -104,6 +104,18 @@ import os
     try database.write { try SyncMetadata.select(\.recordType).fetchAll($0) }
   }
 
+  /// Tells `delegate` that the account changed, through the protocol, as
+  /// SQLiteData calls it. If the method stopped matching the protocol,
+  /// SQLiteData's own method would run, and it deletes every row.
+  func changeAccount(
+    _ change: CKSyncEngine.Event.AccountChange.ChangeType,
+    engine: SyncEngine,
+    delegate: CounterSyncDelegate
+  ) async {
+    let delegate: any SyncEngineDelegate = delegate
+    await delegate.syncEngine(engine, accountChanged: change)
+  }
+
   func savedQuestion() -> CounterAccountQuestion? {
     suite.value(forKey: CounterAccountQuestion.key, default: CounterAccountQuestion?.none)
   }
@@ -203,9 +215,10 @@ import os
     let before = try rows(of: database)
     let (engine, delegate) = try makeSync(for: database)
 
-    await delegate.syncEngine(
-      engine,
-      accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "previous"))
+    await changeAccount(
+      .signOut(previousUser: CKRecord.ID(recordName: "previous")),
+      engine: engine,
+      delegate: delegate
     )
 
     #expect(before.count == 3)
@@ -218,12 +231,13 @@ import os
     let before = try rows(of: database)
     let (engine, delegate) = try makeSync(for: database)
 
-    await delegate.syncEngine(
-      engine,
-      accountChanged: .switchAccounts(
+    await changeAccount(
+      .switchAccounts(
         previousUser: CKRecord.ID(recordName: "previous"),
         currentUser: CKRecord.ID(recordName: "current")
-      )
+      ),
+      engine: engine,
+      delegate: delegate
     )
 
     #expect(try rows(of: database) == before)
@@ -235,9 +249,10 @@ import os
     let (engine, delegate) = try makeSync(for: database)
     var questions = delegate.questions.stream().makeAsyncIterator()
 
-    await delegate.syncEngine(
-      engine,
-      accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "previous"))
+    await changeAccount(
+      .signOut(previousUser: CKRecord.ID(recordName: "previous")),
+      engine: engine,
+      delegate: delegate
     )
 
     let backup = try DatabaseQueue(path: whenAsked.path(percentEncoded: false))
@@ -249,15 +264,17 @@ import os
   @Test func aSecondAccountChangeReplacesTheBackup() async throws {
     let database = try openDatabase(write: Self.insertThreeCounters)
     let (engine, delegate) = try makeSync(for: database)
-    await delegate.syncEngine(
-      engine,
-      accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "previous"))
+    await changeAccount(
+      .signOut(previousUser: CKRecord.ID(recordName: "previous")),
+      engine: engine,
+      delegate: delegate
     )
     try await database.write { try Self.insertCounter($0, id: 4, title: "Juice") }
 
-    await delegate.syncEngine(
-      engine,
-      accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "previous"))
+    await changeAccount(
+      .signOut(previousUser: CKRecord.ID(recordName: "previous")),
+      engine: engine,
+      delegate: delegate
     )
 
     // Listed before the test opens the backup, which adds its own files.
@@ -275,9 +292,10 @@ import os
     let before = try rows(of: database)
     let (engine, delegate) = try makeSync(for: database, files: filesWhereMovesFail(paths: paths))
 
-    await delegate.syncEngine(
-      engine,
-      accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "previous"))
+    await changeAccount(
+      .signOut(previousUser: CKRecord.ID(recordName: "previous")),
+      engine: engine,
+      delegate: delegate
     )
 
     #expect(!FileManager.default.fileExists(atPath: whenAsked.path(percentEncoded: false)))
@@ -290,9 +308,10 @@ import os
     let before = try rows(of: database)
     let (engine, delegate) = try makeSync(for: database)
 
-    await delegate.syncEngine(
-      engine,
-      accountChanged: .signIn(currentUser: CKRecord.ID(recordName: "current"))
+    await changeAccount(
+      .signIn(currentUser: CKRecord.ID(recordName: "current")),
+      engine: engine,
+      delegate: delegate
     )
 
     #expect(try rows(of: database) == before)
@@ -322,9 +341,13 @@ import os
     let (engine, delegate) = try makeSync(for: database)
     try await engine.start()
     let client = CounterSyncClient.live(engine: engine, delegate: delegate)
-    let isSynchronizing = client.isSynchronizing()
-    let isQuotaExceeded = client.isQuotaExceeded()
-    let questions = client.accountQuestions()
+    delegate.syncEngine(engine, quotaExceeded: false, scope: .private)
+    // Each watcher is running, and has read how things stand now.
+    var isSynchronizing = client.isSynchronizing().makeAsyncIterator()
+    #expect(await isSynchronizing.next() == false)
+    var isQuotaExceeded = client.isQuotaExceeded().makeAsyncIterator()
+    #expect(await isQuotaExceeded.next() == false)
+    var questions = client.accountQuestions().makeAsyncIterator()
     #expect(engine.isRunning)
 
     withDependencies {
@@ -334,10 +357,10 @@ import os
     }
 
     #expect(!engine.isRunning)
-    // Every stream that watches the engine has ended.
-    #expect(await Array(isSynchronizing) == [])
-    #expect(await Array(isQuotaExceeded) == [])
-    #expect(await Array(questions) == [])
+    // Every watcher that was running has ended.
+    #expect(await isSynchronizing.next() == nil)
+    #expect(await isQuotaExceeded.next() == nil)
+    #expect(await questions.next() == nil)
     await #expect(throws: CancellationError.self) { try await client.syncChanges() }
   }
 }

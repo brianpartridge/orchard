@@ -57,7 +57,9 @@ import Testing
     await store.receive(\.sync.finished) {
       $0.sync.lastSync = .upToDate
       $0.sync.reported = .upToDate
+      $0.sync.reportCount = 1
     }
+    await store.finish()
 
     #expect(reported.value == [.upToDate])
   }
@@ -71,7 +73,9 @@ import Testing
     await store.receive(\.sync.finished) {
       $0.sync.lastSync = .waitingForICloud
       $0.sync.reported = .waitingForICloud
+      $0.sync.reportCount = 1
     }
+    await store.finish()
 
     #expect(reported.value == [.waitingForICloud])
   }
@@ -86,16 +90,19 @@ import Testing
     await store.receive(\.sync.finished) {
       $0.sync.lastSync = .upToDate
       $0.sync.reported = .upToDate
+      $0.sync.reportCount = 1
     }
     quota.yield(true)
     await store.receive(\.sync.quotaExceededChanged) {
       $0.sync.isQuotaExceeded = true
       $0.sync.reported = .failed(.iCloudFull)
+      $0.sync.reportCount = 2
     }
     quota.yield(false)
     await store.receive(\.sync.quotaExceededChanged) {
       $0.sync.isQuotaExceeded = false
       $0.sync.reported = .upToDate
+      $0.sync.reportCount = 3
     }
     quota.finish()
     await store.finish()
@@ -118,6 +125,7 @@ import Testing
     await store.receive(\.sync.synchronizingChanged) {
       $0.sync.isSynchronizing = true
       $0.sync.reported = .syncing
+      $0.sync.reportCount = 1
     }
     send.yield()
     await store.receive(\.sync.finished) {
@@ -127,11 +135,22 @@ import Testing
     await store.receive(\.sync.synchronizingChanged) {
       $0.sync.isSynchronizing = false
       $0.sync.reported = .upToDate
+      $0.sync.reportCount = 2
     }
     synchronizing.finish()
     await store.finish()
 
     #expect(reported.value == [.syncing, .upToDate])
+  }
+
+  @Test func aReportThatRunsLateIsDropped() {
+    let reports = SyncStatusReports()
+
+    // The report of Up to date ran first, though the root chose Syncing first.
+    reports.report(.upToDate, number: 2) { status in reported.withValue { $0.append(status) } }
+    reports.report(.syncing, number: 1) { status in reported.withValue { $0.append(status) } }
+
+    #expect(reported.value == [.upToDate])
   }
 
   @Test func aFailedStartReportsCouldNotStart() async {
@@ -142,6 +161,7 @@ import Testing
     await store.send(.view(.task)) {
       $0.sync.problem = .couldNotStart
       $0.sync.reported = .failed(.couldNotStart)
+      $0.sync.reportCount = 1
     }
     await store.finish()
 
@@ -155,6 +175,7 @@ import Testing
     await store.send(.view(.task)) {
       $0.sync.problem = .dataUnavailable
       $0.sync.reported = .failed(.dataUnavailable)
+      $0.sync.reportCount = 1
     }
     await store.finish()
 
