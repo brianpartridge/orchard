@@ -119,8 +119,8 @@ import os
   /// Tells `delegate` whether iCloud is full, through the protocol, as
   /// SQLiteData calls it. If the method stopped matching the protocol,
   /// SQLiteData's own method would run, and Counter would never report it.
-  func exceedQuota(
-    _ quotaExceeded: Bool,
+  func reportQuota(
+    exceeded quotaExceeded: Bool,
     scope: CKDatabase.Scope,
     engine: SyncEngine,
     delegate: CounterSyncDelegate
@@ -340,10 +340,10 @@ import os
     let database = try openDatabase()
     let (engine, delegate) = try makeSync(for: database)
 
-    exceedQuota(true, scope: .private, engine: engine, delegate: delegate)
+    reportQuota(exceeded: true, scope: .private, engine: engine, delegate: delegate)
     let whileFull = delegate.quotaExceeded.stream()
-    exceedQuota(true, scope: .shared, engine: engine, delegate: delegate)
-    exceedQuota(false, scope: .private, engine: engine, delegate: delegate)
+    reportQuota(exceeded: true, scope: .shared, engine: engine, delegate: delegate)
+    reportQuota(exceeded: false, scope: .private, engine: engine, delegate: delegate)
     delegate.finish()
 
     #expect(await Array(whileFull) == [true, false])
@@ -355,7 +355,7 @@ import os
     try await engine.start()
     let client = CounterSyncClient.live(engine: engine, delegate: delegate)
     // So that the quota watcher has a value to replay when it starts.
-    exceedQuota(false, scope: .private, engine: engine, delegate: delegate)
+    reportQuota(exceeded: false, scope: .private, engine: engine, delegate: delegate)
     // Each watcher is running, and has read how things stand now.
     var isSynchronizing = client.isSynchronizing().makeAsyncIterator()
     #expect(await isSynchronizing.next() == false)
