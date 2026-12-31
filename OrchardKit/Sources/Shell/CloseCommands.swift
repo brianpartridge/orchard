@@ -70,11 +70,14 @@ private struct CloseMenuItems: View {
   }
 
   /// Closes the window that has the keyboard, as the system's Close does.
+  ///
+  /// Each scene has a `keyWindow` of its own, and two windows side by side are
+  /// both active, so only `isKeyWindow` tells which one has the keyboard.
   private func closeWindow() {
     #if os(iOS)
       let scene = UIApplication.shared.connectedScenes
         .compactMap { $0 as? UIWindowScene }
-        .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }
+        .first { $0.activationState == .foregroundActive && $0.keyWindow?.isKeyWindow == true }
       if let scene {
         UIApplication.shared.requestSceneSessionDestruction(scene.session, options: nil)
       }
