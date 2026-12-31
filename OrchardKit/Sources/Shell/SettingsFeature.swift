@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import Platform
+import os
 
 /// Orchard's Settings: a list of pages, each pushed on a stack.
 @Reducer struct SettingsFeature {

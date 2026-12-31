@@ -34,7 +34,8 @@ private struct CloseMenuItems: View {
         Text(
           "Close \(host.displayName(for: applet.id))",
           bundle: .module,
-          comment: "The File menu item and the Mac's title bar button that close the open applet. The argument is the applet's name."
+          comment:
+            "The File menu item and the Mac's title bar button that close the open applet. The argument is the applet's name."
         )
       }
       .keyboardShortcut("w", modifiers: .command)

@@ -63,7 +63,11 @@ private struct AppletScreen: View {
     root
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(.background)
-      .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
+      .onGeometryChange(for: EdgeInsets.self) {
+        $0.safeAreaInsets
+      } action: {
+        safeArea = $0
+      }
       // The same modifiers at rest and as a card, so the applet's views keep their state.
       .clipShape(Card(isCard: store.closeSwipe != nil, safeArea: safeArea))
       .scaleEffect(cardScale, anchor: .bottom)
@@ -96,7 +100,8 @@ private struct AppletScreen: View {
     Text(
       "Close \(name)",
       bundle: .module,
-      comment: "The File menu item and the Mac's title bar button that close the open applet. The argument is the applet's name."
+      comment:
+        "The File menu item and the Mac's title bar button that close the open applet. The argument is the applet's name."
     )
   }
 
@@ -106,7 +111,8 @@ private struct AppletScreen: View {
         Text(
           "Let go to close \(name)",
           bundle: .module,
-          comment: "Over the launcher, while the swipe up has passed the threshold. The argument is the applet's name."
+          comment:
+            "Over the launcher, while the swipe up has passed the threshold. The argument is the applet's name."
         )
       } else {
         Text(
@@ -169,9 +175,9 @@ private struct PlatformClose: ViewModifier {
           BottomEdgeSwipe(isEnabled: !isVoiceOverOn) { swipe in
             store.send(.view(.closeSwipeChanged(swipe)))
           } onEnd: { swipe in
-            store.send(.view(.closeSwipeEnded(swipe)), animation: .spring)
+            withAnimation(.spring) { _ = store.send(.view(.closeSwipeEnded(swipe))) }
           } onCancel: {
-            store.send(.view(.closeSwipeCancelled), animation: .spring)
+            withAnimation(.spring) { _ = store.send(.view(.closeSwipeCancelled)) }
           }
         }
     #else
@@ -230,7 +236,11 @@ private struct CloseTip: View {
       Button {
         send(.gotItTapped, animation: .default)
       } label: {
-        Text("Got it", bundle: .module, comment: "The button that hides the tip about the swipe until the next open.")
+        Text(
+          "Got it",
+          bundle: .module,
+          comment: "The button that hides the tip about the swipe until the next open."
+        )
       }
       .buttonStyle(.borderedProminent)
       .frame(maxWidth: .infinity, alignment: .trailing)
