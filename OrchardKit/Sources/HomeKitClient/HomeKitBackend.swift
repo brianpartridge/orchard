@@ -36,4 +36,28 @@ extension HomeKitBackend {
     read: { _ in throw Unavailable() },
     setNotifications: { _, _ in throw Unavailable() }
   )
+
+  /// HomeKit itself, when the build has it: the app's `Info.plist` has
+  /// `OrchardHomeKit` = `YES`. Otherwise, and on the macOS host, it is
+  /// ``unavailable``.
+  ///
+  /// Making it makes no home manager. ``start`` does, once. A `static let`,
+  /// so the process has one.
+  static let live: HomeKitBackend = {
+    #if canImport(HomeKit)
+      guard HomeKitFlag.isOn(in: Bundle.main.infoDictionary) else { return .unavailable }
+      let homeKit = LiveHomeKit()
+      return HomeKitBackend(
+        start: {
+          let (events, continuation) = AsyncStream.makeStream(of: HomeKitEvent.self)
+          Task { @MainActor in homeKit.start(continuation) }
+          return events
+        },
+        read: { try await homeKit.read($0) },
+        setNotifications: { try await homeKit.setNotifications($0, $1) }
+      )
+    #else
+      return .unavailable
+    #endif
+  }()
 }

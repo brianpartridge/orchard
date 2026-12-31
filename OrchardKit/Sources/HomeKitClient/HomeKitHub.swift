@@ -12,7 +12,7 @@ import os
 /// task for each call.
 final class HomeKitHub: Sendable {
   /// The hub of the live client. Making it starts nothing.
-  static let shared = HomeKitHub(backend: .unavailable)
+  static let shared = HomeKitHub(backend: .live)
 
   private let backend: HomeKitBackend
   private let state = Mutex(State())
