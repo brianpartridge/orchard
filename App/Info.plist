@@ -25,10 +25,14 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
+	<key>NSHomeKitUsageDescription</key>
+	<string>Orchard shows and controls the accessories in your home.</string>
 	<key>OrchardCloudKit</key>
 	<string>$(ORCHARD_CLOUDKIT)</string>
 	<key>OrchardGitSHA</key>
 	<string>$(ORCHARD_GIT_SHA)</string>
+	<key>OrchardHomeKit</key>
+	<string>$(ORCHARD_HOMEKIT)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

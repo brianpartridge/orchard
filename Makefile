@@ -48,10 +48,12 @@ XCODEBUILD = set -o pipefail; xcodebuild -workspace $(WORKSPACE) -scheme $(SCHEM
 # bundle id and URL scheme keep this build away from the real app's data and links.
 # macOS refuses to start an ad hoc signed app with iCloud or push. ORCHARD_CLOUDKIT=NO
 # signs it with App/OrchardLocal.entitlements, which has neither, and the app then
-# touches no CloudKit container (see App/Config/Shared.xcconfig).
+# touches no CloudKit container (see App/Config/Shared.xcconfig). It has no HomeKit
+# either, which is restricted too, and ORCHARD_HOMEKIT=NO keeps the app from asking
+# for Home data.
 MAC_SETTINGS := CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
   ORCHARD_BUNDLE_ID=net.brianpartridge.orchard.smoke-$(PEAR_WORKER) ORCHARD_URL_SCHEME=orchard-smoke-$(PEAR_WORKER) \
-  ORCHARD_CLOUDKIT=NO
+  ORCHARD_CLOUDKIT=NO ORCHARD_HOMEKIT=NO
 
 # Release archives with no signing. Xcode Cloud signs its own; these show that the
 # app archives for both platforms. They are not part of verify.
