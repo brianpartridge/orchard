@@ -20,6 +20,9 @@ struct QuotesSyncClient: Sendable {
   /// Sends the changes of this device, then fetches those of iCloud. It throws
   /// CloudKit's error, or `CancellationError` when the engine stopped meanwhile.
   var syncChanges: @Sendable () async throws -> Void
+  /// Each question after a change of the iCloud account, as it comes. It ends
+  /// when the engine stops.
+  var accountQuestions: @Sendable () -> AsyncStream<QuotesAccountQuestion> = { .finished }
   /// Stops the engine, and ends every stream above.
   var stop: @Sendable () -> Void
 }
@@ -42,6 +45,7 @@ extension QuotesSyncClient {
     isSynchronizing: { .finished },
     isQuotaExceeded: { .finished },
     syncChanges: {},
+    accountQuestions: { .finished },
     stop: {}
   )
 
@@ -73,6 +77,7 @@ extension QuotesSyncClient {
         }
         guard engine.isRunning else { throw CancellationError() }
       },
+      accountQuestions: { delegate.questions.stream() },
       stop: {
         engine.stop()
         delegate.finish()

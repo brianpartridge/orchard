@@ -491,7 +491,7 @@ import os
     #expect(await isSynchronizing.next() == false)
     var isQuotaExceeded = client.isQuotaExceeded().makeAsyncIterator()
     #expect(await isQuotaExceeded.next() == false)
-    var questions = delegate.questions.stream().makeAsyncIterator()
+    var questions = client.accountQuestions().makeAsyncIterator()
     #expect(engine.isRunning)
 
     withDependencies {

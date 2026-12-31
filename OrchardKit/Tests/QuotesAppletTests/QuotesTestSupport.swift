@@ -23,6 +23,7 @@ extension QuotesSyncClient {
     isSynchronizing: { .finished },
     isQuotaExceeded: { .finished },
     syncChanges: {},
+    accountQuestions: { .finished },
     stop: {}
   )
 }
