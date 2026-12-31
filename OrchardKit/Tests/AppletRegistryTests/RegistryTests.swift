@@ -43,6 +43,20 @@ struct RegistryTests {
   }
 
   @Test
+  func homeKitBrowserIsRegistered() throws {
+    let browser = try #require(AppletRegistry.all.first { $0.manifest.id == "homekitbrowser" }).manifest
+
+    #expect(AppletRegistry.all.prefix(3).map(\.manifest.id) == ["counter", "quotes", "homekitbrowser"])
+    #expect(String(localized: browser.displayName) == "HomeKit Browser")
+    #expect(browser.symbol == "homekit")
+    #expect(browser.tint == .teal)
+    #expect(browser.capabilities == [])
+    #expect(browser.syncsWithICloud == false)
+    #expect(browser.platforms == [.iPhone, .iPad, .mac])
+    #expect(browser.visibility == .visible)
+  }
+
+  @Test
   func acceptsBudgetsOfExactly64() {
     let manifests = [
       manifest(id: "counter", capabilities: [.localNotifications(budget: 50)]),
