@@ -60,11 +60,89 @@ final class CounterSyncDelegate: SyncEngineDelegate {
     }
     let question = CounterAccountQuestion(change: change)
     do {
-      try keyValueStore.set(question, forKey: CounterAccountQuestion.key)
+      // As an optional, the type that ``closeQuestion()`` writes, so that a
+      // closed question never reads as a value that does not decode.
+      try keyValueStore.set(CounterAccountQuestion?.some(question), forKey: CounterAccountQuestion.key)
     } catch {
       logger.error("Could not save the account question: \(String(describing: error), privacy: .public)")
     }
     questions.send(question)
+  }
+
+  /// The question that waits for an answer, also one that an earlier process saved.
+  func openQuestion() -> CounterAccountQuestion? {
+    keyValueStore.value(forKey: CounterAccountQuestion.key, default: CounterAccountQuestion?.none)
+  }
+
+  /// Closes the question for good, after the user answered it.
+  func closeQuestion() throws {
+    try keyValueStore.set(CounterAccountQuestion?.none, forKey: CounterAccountQuestion.key)
+  }
+
+  /// Writes `Backups/account-change/before-removal.sqlite`, then removes the
+  /// counters from this device with `engine`'s `deleteLocalData()`. That
+  /// stops the engine, removes the local rows without sending deletes to
+  /// iCloud, and starts again with the account that the device has now.
+  ///
+  /// The steps are in ``removeLocalData(delete:restartIfStopped:)``.
+  func removeLocalData(with engine: SyncEngine) async throws {
+    try await removeLocalData(
+      delete: { try await engine.deleteLocalData() },
+      restartIfStopped: { [logger] in
+        guard !engine.isRunning else { return }
+        do {
+          try await engine.start()
+        } catch {
+          logger.error("Could not start sync again: \(String(describing: error), privacy: .public)")
+        }
+      }
+    )
+  }
+
+  /// Writes the backup, then removes the counters with `delete`.
+  ///
+  /// When the backup fails, nothing is removed, and it throws
+  /// ``CounterRemovalError/nothingRemoved(_:)``. When `delete` fails, it
+  /// counts the counters, then calls `restartIfStopped`. SQLiteData deletes
+  /// the rows in one transaction, so either every counter went or none did.
+  /// With counters left, it throws `nothingRemoved`. With none, the removal
+  /// is done. When it cannot count them, it throws the error of `delete`.
+  ///
+  /// - Parameters:
+  ///   - delete: The engine's `deleteLocalData()`.
+  ///   - restartIfStopped: Starts the engine when it does not run.
+  func removeLocalData(
+    delete: @Sendable () async throws -> Void,
+    restartIfStopped: @Sendable () async -> Void
+  ) async throws {
+    do {
+      try CounterBackups.copy(database, to: CounterBackups.beforeRemovalPath, files: files)
+    } catch {
+      throw CounterRemovalError.nothingRemoved(error)
+    }
+    logger.info("Wrote the backup \(CounterBackups.beforeRemovalPath, privacy: .public)")
+    do {
+      try await delete()
+    } catch {
+      logger.error("Could not delete the local data: \(String(describing: error), privacy: .public)")
+      // Counted before the engine starts again, which could fetch the
+      // counters of another account.
+      let remaining: Int
+      do {
+        remaining = try await database.read { try Counter.all.fetchCount($0) }
+      } catch let countError {
+        logger.error(
+          "Could not count the counters after a failed delete: \(String(describing: countError), privacy: .public)"
+        )
+        await restartIfStopped()
+        throw error
+      }
+      await restartIfStopped()
+      guard remaining == 0 else { throw CounterRemovalError.nothingRemoved(error) }
+      // The counters went, so the removal is done. If the engine did not
+      // start again, it starts at the next open.
+    }
+    logger.notice("Removed the counters from this device, as the user chose")
   }
 
   func syncEngine(_ syncEngine: SyncEngine, quotaExceeded: Bool, scope: CKDatabase.Scope) {

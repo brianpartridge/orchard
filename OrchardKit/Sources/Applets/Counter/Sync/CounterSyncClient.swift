@@ -23,8 +23,27 @@ struct CounterSyncClient: Sendable {
   /// Each question after a change of the iCloud account, as it comes. It ends
   /// when the engine stops.
   var accountQuestions: @Sendable () -> AsyncStream<CounterAccountQuestion> = { .finished }
+  /// The question that waits for an answer, also one that came while Counter
+  /// was closed or in another process.
+  var openQuestion: @Sendable () -> CounterAccountQuestion? = { nil }
+  /// Closes the question for good.
+  var closeQuestion: @Sendable () throws -> Void
+  /// Writes `Backups/account-change/before-removal.sqlite`, then removes
+  /// every counter from this device and starts the engine again with the
+  /// account that the device has now. It throws
+  /// ``CounterRemovalError/nothingRemoved(_:)`` when the backup fails, or
+  /// when the counters are still there after a failure. Another error means
+  /// that Counter does not know whether they went.
+  var removeLocalData: @Sendable () async throws -> Void
   /// Stops the engine, and ends every stream above.
   var stop: @Sendable () -> Void
+}
+
+/// Why the counters did not go from this device.
+enum CounterRemovalError: Error {
+  /// The backup before the removal failed, or the removal failed before it
+  /// removed a row. Every counter is still on this device.
+  case nothingRemoved(any Error)
 }
 
 /// Whether Counter has a sync engine.
@@ -46,6 +65,9 @@ extension CounterSyncClient {
     isQuotaExceeded: { .finished },
     syncChanges: {},
     accountQuestions: { .finished },
+    openQuestion: { nil },
+    closeQuestion: {},
+    removeLocalData: {},
     stop: {}
   )
 
@@ -78,6 +100,9 @@ extension CounterSyncClient {
         guard engine.isRunning else { throw CancellationError() }
       },
       accountQuestions: { delegate.questions.stream() },
+      openQuestion: { delegate.openQuestion() },
+      closeQuestion: { try delegate.closeQuestion() },
+      removeLocalData: { try await delegate.removeLocalData(with: engine) },
       stop: {
         engine.stop()
         delegate.finish()

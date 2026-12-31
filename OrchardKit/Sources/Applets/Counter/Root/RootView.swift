@@ -101,6 +101,7 @@ public struct RootView: View {
     .sheet(item: $store.scope(\.edit, action: \.edit)) { store in
       EditView(store: store)
     }
+    .alert($store.scope(\.alert, action: \.alert))
     .task { await store.send(.view(.task)).finish() }
   }
 

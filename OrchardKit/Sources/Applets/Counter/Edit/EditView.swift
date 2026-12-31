@@ -44,7 +44,11 @@ struct EditView: View {
           Button {
             send(.cancelButtonTapped)
           } label: {
-            Text("Cancel", bundle: .module, comment: "Counter: closes the sheet and saves nothing.")
+            Text(
+              "Cancel",
+              bundle: .module,
+              comment: "Counter: closes the sheet or the alert, and changes nothing."
+            )
           }
         }
         ToolbarItem(placement: .confirmationAction) {

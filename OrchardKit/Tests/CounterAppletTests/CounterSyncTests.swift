@@ -17,6 +17,9 @@ import os
   let suite: KeyValueStore
   var file: URL { paths.sandbox.appending(component: CounterDatabase.path) }
   var whenAsked: URL { paths.sandbox.appending(components: "Backups", "account-change", "when-asked.sqlite") }
+  var beforeRemoval: URL {
+    paths.sandbox.appending(components: "Backups", "account-change", "before-removal.sqlite")
+  }
 
   init() throws {
     paths = try temporaryCounterPaths()
@@ -53,17 +56,22 @@ import os
     try insertCounter(db, id: 3, title: "Water")
   }
 
-  /// Counter's engine and delegate for `database`, made as Counter makes them.
-  func makeSync(
-    for database: any DatabaseWriter,
-    files: AppletFiles? = nil
-  ) throws -> (engine: SyncEngine, delegate: CounterSyncDelegate) {
-    let delegate = CounterSyncDelegate(
+  /// Counter's delegate for `database`, made as Counter makes it, with no engine.
+  func makeDelegate(for database: any DatabaseWriter, files: AppletFiles? = nil) -> CounterSyncDelegate {
+    CounterSyncDelegate(
       database: database,
       files: files ?? .live(paths: paths),
       keyValueStore: suite,
       logger: Logger(.disabled)
     )
+  }
+
+  /// Counter's engine and delegate for `database`, made as Counter makes them.
+  func makeSync(
+    for database: any DatabaseWriter,
+    files: AppletFiles? = nil
+  ) throws -> (engine: SyncEngine, delegate: CounterSyncDelegate) {
+    let delegate = makeDelegate(for: database, files: files)
     let engine = try CounterSync.makeEngine(for: database, delegate: delegate, logger: Logger(.disabled))
     return (engine, delegate)
   }
@@ -347,6 +355,165 @@ import os
     delegate.finish()
 
     #expect(await Array(whileFull) == [true, false])
+  }
+
+  @Test func removalWritesTheSecondBackupFirst() async throws {
+    let database = try openDatabase(write: Self.insertThreeCounters)
+    let before = try rows(of: database)
+    let (engine, delegate) = try makeSync(for: database)
+    try await engine.start()
+    let client = CounterSyncClient.live(engine: engine, delegate: delegate)
+
+    try await client.removeLocalData()
+
+    let backup = try DatabaseQueue(path: beforeRemoval.path(percentEncoded: false))
+    #expect(before.count == 3)
+    #expect(try rows(of: backup) == before)
+    #expect(try rows(of: database) == [])
+    // The engine started again, for the account that the device has now.
+    #expect(engine.isRunning)
+  }
+
+  @Test func aFailedSecondBackupRemovesNothing() async throws {
+    let database = try openDatabase(write: Self.insertThreeCounters)
+    let before = try rows(of: database)
+    let (engine, delegate) = try makeSync(for: database, files: filesWhereMovesFail(paths: paths))
+    try await engine.start()
+    let client = CounterSyncClient.live(engine: engine, delegate: delegate)
+
+    let error = await #expect(throws: CounterRemovalError.self) { try await client.removeLocalData() }
+
+    guard case .nothingRemoved(let cause) = error else {
+      Issue.record("Expected nothingRemoved, got \(String(describing: error))")
+      return
+    }
+    #expect(cause is POSIXError)
+
+    #expect(!FileManager.default.fileExists(atPath: beforeRemoval.path(percentEncoded: false)))
+    #expect(try rows(of: database) == before)
+    #expect(engine.isRunning)
+  }
+
+  @Test func aFailedDeleteThatLeftEveryCounterSaysNothingWasRemoved() async throws {
+    let database = try openDatabase(write: Self.insertThreeCounters)
+    let before = try rows(of: database)
+    let delegate = makeDelegate(for: database)
+    let restarts = LockIsolated(0)
+
+    let error = await #expect(throws: CounterRemovalError.self) {
+      try await delegate.removeLocalData(
+        delete: { throw POSIXError(.EIO) },
+        restartIfStopped: { restarts.withValue { $0 += 1 } }
+      )
+    }
+
+    guard case .nothingRemoved(let cause) = error else {
+      Issue.record("Expected nothingRemoved, got \(String(describing: error))")
+      return
+    }
+    #expect(cause is POSIXError)
+    #expect(try rows(of: database) == before)
+    #expect(restarts.value == 1)
+    let backup = try DatabaseQueue(path: beforeRemoval.path(percentEncoded: false))
+    #expect(try rows(of: backup) == before)
+  }
+
+  @Test func aFailedDeleteAfterTheCountersWentIsDone() async throws {
+    let database = try openDatabase(write: Self.insertThreeCounters)
+    let delegate = makeDelegate(for: database)
+    let restarts = LockIsolated(0)
+
+    try await delegate.removeLocalData(
+      delete: {
+        // The rows went, then a later step failed, such as the restart.
+        try await database.write { try Counter.delete().execute($0) }
+        throw POSIXError(.EIO)
+      },
+      restartIfStopped: { restarts.withValue { $0 += 1 } }
+    )
+
+    #expect(try rows(of: database) == [])
+    #expect(restarts.value == 1)
+  }
+
+  @Test func aFailedDeleteThatCannotBeCountedSaysNothing() async throws {
+    let database = try openDatabase(write: Self.insertThreeCounters)
+    let before = try rows(of: database)
+    let delegate = makeDelegate(for: database)
+    let restarts = LockIsolated(0)
+
+    await #expect(throws: POSIXError.self) {
+      try await delegate.removeLocalData(
+        delete: {
+          // So that the count fails too. The test database is temporary.
+          try await database.write { try $0.execute(sql: "DROP TABLE \"counters\"") }
+          throw POSIXError(.EIO)
+        },
+        restartIfStopped: { restarts.withValue { $0 += 1 } }
+      )
+    }
+
+    #expect(restarts.value == 1)
+    let backup = try DatabaseQueue(path: beforeRemoval.path(percentEncoded: false))
+    #expect(try rows(of: backup) == before)
+  }
+
+  @Test func theCountersAreCountedBeforeTheEngineStartsAgain() async throws {
+    let database = try openDatabase(write: Self.insertThreeCounters)
+    let delegate = makeDelegate(for: database)
+
+    try await delegate.removeLocalData(
+      delete: {
+        try await database.write { try Counter.delete().execute($0) }
+        throw POSIXError(.EIO)
+      },
+      restartIfStopped: {
+        // The engine fetches a counter of the account that the device has now.
+        do {
+          try await database.write { try Self.insertCounter($0, id: 9, title: "Juice") }
+        } catch {
+          Issue.record(error)
+        }
+      }
+    )
+
+    let titles = try rows(of: database).map(\.title)
+    #expect(titles == ["Juice"])
+  }
+
+  @Test func aClosedQuestionIsNotOpenAnyMore() async throws {
+    let database = try openDatabase()
+    let (engine, delegate) = try makeSync(for: database)
+    let client = CounterSyncClient.live(engine: engine, delegate: delegate)
+    await changeAccount(
+      .signOut(previousUser: CKRecord.ID(recordName: "previous")),
+      engine: engine,
+      delegate: delegate
+    )
+    #expect(client.openQuestion() == CounterAccountQuestion(change: .signOut))
+
+    try client.closeQuestion()
+
+    #expect(client.openQuestion() == nil)
+    #expect(savedQuestion() == nil)
+  }
+
+  @Test func aQuestionAfterAClosedOneOpensAgain() async throws {
+    let database = try openDatabase()
+    let (engine, delegate) = try makeSync(for: database)
+    let client = CounterSyncClient.live(engine: engine, delegate: delegate)
+    try client.closeQuestion()
+
+    await changeAccount(
+      .switchAccounts(
+        previousUser: CKRecord.ID(recordName: "previous"),
+        currentUser: CKRecord.ID(recordName: "current")
+      ),
+      engine: engine,
+      delegate: delegate
+    )
+
+    #expect(client.openQuestion() == CounterAccountQuestion(change: .switchAccounts))
   }
 
   @Test func scopeWillEndStopsTheEngine() async throws {
