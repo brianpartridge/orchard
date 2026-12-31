@@ -29,6 +29,33 @@ func temporaryComfortZonePaths() throws -> AppletPaths {
   return paths
 }
 
+/// The device in tests of opening Comfort Zone. Its day is 27 December 2026
+/// in Los Angeles, which is already 28 December in UTC.
+enum TestDevice {
+  static let now = Date(timeIntervalSince1970: 1_798_426_800)  // 2026-12-28T03:00:00Z
+  /// With GMT instead, `theDayIsInTheDevicesTimeZone()` fails.
+  static let timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .gmt
+  /// Not Gregorian, so a day name that used the device's calendar would fail.
+  static let calendar: Calendar = {
+    var calendar = Calendar(identifier: .japanese)
+    calendar.timeZone = timeZone
+    return calendar
+  }()
+}
+
+/// The files of `paths`, except that every move fails, so every backup fails.
+func filesWhereMovesFail(paths: AppletPaths) -> AppletFiles {
+  let live = AppletFiles.live(paths: paths)
+  return AppletFiles(
+    read: { try live.read($0) },
+    write: { try live.write($0, to: $1) },
+    move: { _, _ in throw POSIXError(.EIO) },
+    list: { try live.list($0) },
+    moveAside: { try live.moveAside($0, reason: $1) },
+    url: { try live.url(for: $0) }
+  )
+}
+
 /// Runs Comfort Zone's `prepareDependencies(_:)` in a scope like the shell's,
 /// and returns what it set.
 ///
@@ -41,16 +68,21 @@ func temporaryComfortZonePaths() throws -> AppletPaths {
 ///   - files: The files that Comfort Zone gets instead.
 ///   - statusBefore: The status before it opens. In a live context it is
 ///     `.unavailable`, so a test of a failure sets `.open` to see it change.
+///   - now: The time on the device, in ``TestDevice``'s calendar and time zone.
 @MainActor
 func openComfortZone(
   paths: AppletPaths,
   files: AppletFiles? = nil,
-  statusBefore: ComfortZoneDatabaseStatus = .unavailable
+  statusBefore: ComfortZoneDatabaseStatus = .unavailable,
+  now: Date = TestDevice.now
 ) -> (status: ComfortZoneDatabaseStatus, database: (any DatabaseWriter)?) {
   withDependencies {
     $0.context = .live
     $0.appletFiles = files ?? .live(paths: paths)
     $0.comfortZoneDatabaseStatus = statusBefore
+    $0.date.now = now
+    $0.calendar = TestDevice.calendar
+    $0.timeZone = TestDevice.timeZone
   } operation: {
     withDependencies {
       ComfortZoneApplet.prepareDependencies(&$0)
