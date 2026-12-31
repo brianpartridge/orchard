@@ -55,6 +55,9 @@ final class HomeKitHub: Sendable {
 
   /// Each value of `ids` that a read gives, then each change, until the
   /// caller stops reading.
+  ///
+  /// The read of an id waits until its notification is on, as in the old app,
+  /// so no change between the read and the notification is lost.
   func watch(_ ids: Set<UUID>) -> AsyncStream<CharacteristicUpdate> {
     let (stream, continuation) = AsyncStream.makeStream(of: CharacteristicUpdate.self)
     let ordered = ids.sorted { $0.uuidString < $1.uuidString }
@@ -67,7 +70,11 @@ final class HomeKitHub: Sendable {
         if count == 1 {
           want(notifications: true, for: id, in: &state)
         }
-        commandsContinuation.yield(.read(id, watcher: key))
+        if state.notifications[id]?.isChanging == true {
+          state.notifications[id]?.readsAfterOn.append(key)
+        } else {
+          commandsContinuation.yield(.read(id, watcher: key))
+        }
       }
       return key
     }
@@ -184,10 +191,17 @@ final class HomeKitHub: Sendable {
   }
 
   /// The change that `id` needs next, or `nil` when it is as the watchers
-  /// want, which ends the change.
+  /// want, which ends the change. Once the notification is on, it starts the
+  /// reads that waited for it.
   private func nextNotificationChange(of id: UUID) -> Bool? {
     state.withLock { state in
       guard var notification = state.notifications[id] else { return nil }
+      if notification.isAsked {
+        for watcher in notification.readsAfterOn where state.watchers[watcher] != nil {
+          commandsContinuation.yield(.read(id, watcher: watcher))
+        }
+        notification.readsAfterOn = []
+      }
       guard notification.isWanted != notification.isAsked else {
         // Done: keep a notification that is on, and forget one that is off.
         notification.isChanging = false
@@ -221,6 +235,8 @@ extension HomeKitHub {
     var isAsked = false
     /// Whether a change for this characteristic is running.
     var isChanging = false
+    /// The watchers whose first read waits until the notification is on.
+    var readsAfterOn: [Int] = []
   }
 
   fileprivate struct State {

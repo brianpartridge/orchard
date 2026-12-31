@@ -136,7 +136,7 @@ import Testing
         == CharacteristicUpdate(id: thermostat, value: CharacteristicValue(homeKitValue: 21.5))
     )
 
-    backend.releaseNotifications()
+    backend.releaseNotifications(of: light)
     await lightWatch.stop()
     #expect(await notifications.next() == .init(id: light, isOn: false))
   }
@@ -148,7 +148,7 @@ import Testing
     #expect(await notifications.next() == .init(id: light, isOn: true))
 
     await watch.stop()
-    backend.releaseNotifications()
+    backend.releaseNotifications(of: light)
 
     #expect(await notifications.next() == .init(id: light, isOn: false))
   }
@@ -161,7 +161,7 @@ import Testing
 
     await first.stop()
     let second = Watch([light], of: hub)
-    backend.releaseNotifications()
+    backend.releaseNotifications(of: light)
 
     // No call turned the light off and on again, so the next is the thermostat's.
     let other = Watch([thermostat], of: hub)
@@ -170,6 +170,44 @@ import Testing
     await second.stop()
     #expect(await notifications.next() == .init(id: light, isOn: false))
     await other.stop()
+  }
+
+  @Test func aWatchReadsAfterTheNotificationIsOn() async {
+    backend.holdNotifications(of: light)
+    backend.values.withLock { $0 = [light: CharacteristicValue(homeKitValue: true)] }
+    var notifications = backend.notifications.makeAsyncIterator()
+    var reads = backend.reads.makeAsyncIterator()
+    var lightWatch = Watch([light], of: hub)
+    #expect(await notifications.next() == .init(id: light, isOn: true))
+
+    // The thermostat's read comes first, because the light's waits.
+    let thermostatWatch = Watch([thermostat], of: hub)
+    #expect(await reads.next() == thermostat)
+
+    backend.releaseNotifications(of: light)
+    #expect(await reads.next() == light)
+    #expect(
+      await lightWatch.next()
+        == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true))
+    )
+    await thermostatWatch.stop()
+  }
+
+  @Test func aSecondWatcherReadsAtOnce() async {
+    backend.values.withLock { $0 = [light: CharacteristicValue(homeKitValue: true)] }
+    var reads = backend.reads.makeAsyncIterator()
+    var first = Watch([light], of: hub)
+    #expect(await reads.next() == light)
+    #expect(
+      await first.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true))
+    )
+
+    var second = Watch([light], of: hub)
+
+    #expect(await reads.next() == light)
+    #expect(
+      await second.next() == CharacteristicUpdate(id: light, value: CharacteristicValue(homeKitValue: true))
+    )
   }
 
   @Test func aWatchReadsEachValueFirst() async {

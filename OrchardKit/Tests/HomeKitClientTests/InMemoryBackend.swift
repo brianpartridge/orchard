@@ -47,18 +47,17 @@ final class InMemoryBackend: Sendable {
     eventsContinuation.yield(event)
   }
 
-  /// Makes each notification change of `id` wait for ``releaseNotifications()``,
-  /// as a slow accessory does.
+  /// Makes each notification change of `id` wait for
+  /// ``releaseNotifications(of:)``, as a slow accessory does.
   func holdNotifications(of id: UUID) {
     held.withLock { _ = $0.ids.insert(id) }
   }
 
-  /// Lets each held notification change, and each later one, return.
-  func releaseNotifications() {
+  /// Lets each held notification change of `id`, and each later one, return.
+  func releaseNotifications(of id: UUID) {
     let waiting = held.withLock { held in
-      held.isReleased = true
-      defer { held.waiting = [] }
-      return held.waiting
+      held.ids.remove(id)
+      return held.waiting.removeValue(forKey: id) ?? []
     }
     for continuation in waiting {
       continuation.resume()
@@ -67,12 +66,12 @@ final class InMemoryBackend: Sendable {
 
   private func waitIfHeld(_ id: UUID) async {
     await withCheckedContinuation { continuation in
-      let isFree = held.withLock { held in
-        guard held.ids.contains(id), !held.isReleased else { return true }
-        held.waiting.append(continuation)
-        return false
+      let isHeld = held.withLock { held in
+        guard held.ids.contains(id) else { return false }
+        held.waiting[id, default: []].append(continuation)
+        return true
       }
-      if isFree {
+      if !isHeld {
         continuation.resume()
       }
     }
@@ -80,8 +79,7 @@ final class InMemoryBackend: Sendable {
 
   private struct Held {
     var ids: Set<UUID> = []
-    var isReleased = false
-    var waiting: [CheckedContinuation<Void, Never>] = []
+    var waiting: [UUID: [CheckedContinuation<Void, Never>]] = [:]
   }
 
   var backend: HomeKitBackend {
