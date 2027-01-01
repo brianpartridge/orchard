@@ -16,14 +16,17 @@ func quotesKeyValueStore() -> KeyValueStore {
 }
 
 extension QuotesSyncClient {
-  /// A client with an engine, whose streams have ended, and whose other
-  /// endpoints do nothing. A test sets what it needs.
+  /// A client with an engine, whose streams have ended, with no open question,
+  /// and whose other endpoints do nothing. A test sets what it needs.
   static let runningWithNothingToDo = QuotesSyncClient(
     engineStatus: { .created },
     isSynchronizing: { .finished },
     isQuotaExceeded: { .finished },
     syncChanges: {},
     accountQuestions: { .finished },
+    openQuestion: { nil },
+    closeQuestion: {},
+    removeLocalData: {},
     stop: {}
   )
 }

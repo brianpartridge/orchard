@@ -59,6 +59,9 @@ import os
     /// The clock passed midnight while History was on screen.
     case dayEnded
     case delegate(Delegate)
+    /// The user removed every favorite from this device, after a change of
+    /// the iCloud account.
+    case favoritesRemoved
     case loaded(IdentifiedArrayOf<Entry>, isFavoritesOnly: Bool)
     /// The list of a filter could not be read.
     case loadFailed(isFavoritesOnly: Bool)
@@ -106,6 +109,17 @@ import os
         return .merge(load(isFavoritesOnly: state.isFavoritesOnly), waitForMidnight())
 
       case .delegate:
+        return .none
+
+      case .favoritesRemoved:
+        // The list on screen follows at once. The next load reads the database.
+        if state.entriesAreFavoritesOnly {
+          state.entries = state.entries.map { _ in [] }
+        } else {
+          for id in state.entries?.ids ?? [] {
+            state.entries?[id: id]?.isFavorite = false
+          }
+        }
         return .none
 
       case .loaded(let entries, let isFavoritesOnly):

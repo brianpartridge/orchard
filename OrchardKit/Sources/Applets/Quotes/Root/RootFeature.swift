@@ -18,6 +18,12 @@ import os
   @ObservableState struct State: Equatable {
     /// Whether Quotes' database opened. When it did not, the screen says that the data is safe.
     var databaseStatus: QuotesDatabaseStatus
+    /// The question after a change of the iCloud account, its second
+    /// confirmation, or the failure of a removal.
+    @Presents var alert: AlertState<Action.Alert>?
+    /// Whether a removal that the user chose runs. Until it ends, the
+    /// question does not show again, so a second removal cannot start.
+    var isRemoving = false
     /// The screen over Today. `nil` shows Today.
     var destination: Destination?
     /// History keeps its filter while it is closed. It loads each time it appears.
@@ -30,6 +36,7 @@ import os
   }
 
   enum Action: ViewAction {
+    case alert(PresentationAction<Alert>)
     /// A link opened Quotes at `route`.
     case open(QuotesRoute)
     /// A day link named a delivered day, and its opened time is saved.
@@ -42,15 +49,43 @@ import os
     case today(TodayFeature.Action)
     case view(View)
 
-    /// What the sync engine said.
+    /// The buttons of the alerts after a change of the iCloud account.
+    @CasePathable
+    enum Alert: Equatable {
+      /// Keep on This Device, or Cancel in the second alert. The question
+      /// closes, and nothing changes.
+      case keepTapped
+      /// Remove from This Device… in the first alert. Quotes asks again.
+      case removeTapped
+      /// Remove in the second alert. Quotes backs up, then removes the favorites.
+      case removeConfirmed
+    }
+
+    /// What the sync engine said, and how a removal that the user chose ended.
     @CasePathable
     enum Sync: Equatable {
+      /// A question after a change of the iCloud account waits for an answer.
+      case accountQuestionOpened(QuotesAccountQuestion)
       /// The explicit sync ended with this status.
       case finished(AppletSyncStatus)
       /// iCloud became full, or no longer is.
       case quotaExceededChanged(Bool)
+      /// The removal that the user chose ended.
+      case removalEnded(RemovalOutcome)
       /// The engine started or stopped sending or fetching changes.
       case synchronizingChanged(Bool)
+    }
+
+    /// How a removal of the favorites from this device ended.
+    enum RemovalOutcome: Equatable {
+      /// The favorites went. The question is closed.
+      case removed
+      /// Every favorite is still on this device, most likely because the
+      /// backup failed. Quotes says so, and the question stays open.
+      case nothingRemoved
+      /// Quotes cannot tell whether the favorites went. It logged why, says
+      /// nothing, and the question stays open.
+      case unknown
     }
 
     @CasePathable
@@ -60,8 +95,9 @@ import os
       case historyButtonTapped
       case scenePhaseChanged(ScenePhase)
       case settingsButtonTapped
-      /// The root appeared. It tops up the window, syncs once, and watches the
-      /// time zone and the engine. Its work ends when the root goes away.
+      /// The root appeared. It tops up the window, syncs once, asks an open
+      /// account question, and watches the time zone and the engine. Its work
+      /// ends when the root goes away.
       case task
     }
   }
@@ -70,6 +106,8 @@ import os
     /// The look-up of a day link. A newer link replaces it, so an older day
     /// never arrives after it.
     case dayLink
+    /// The work that watches whether the engine sends or fetches changes.
+    case synchronizing
     /// The top-up of the window. A newer one replaces it.
     case topUp
   }
@@ -94,6 +132,41 @@ import os
     }
     Reduce { state, action in
       switch action {
+      case .alert(.presented(.keepTapped)):
+        return .run { [quotesSync, logger] _ in
+          closeQuestion(quotesSync, logger: logger)
+        }
+
+      case .alert(.presented(.removeTapped)):
+        state.alert = .confirmRemoval
+        return .none
+
+      case .alert(.presented(.removeConfirmed)):
+        guard !state.isRemoving else { return .none }
+        state.isRemoving = true
+        return .run { [quotesSync, logger] send in
+          do {
+            try await quotesSync.removeLocalData()
+          } catch QuotesRemovalError.nothingRemoved(let error) {
+            logger.error(
+              "Could not remove the favorites from this device: \(String(describing: error), privacy: .public)"
+            )
+            await send(.sync(.removalEnded(.nothingRemoved)))
+            return
+          } catch {
+            logger.error(
+              "The removal of the favorites failed: \(String(describing: error), privacy: .public)"
+            )
+            await send(.sync(.removalEnded(.unknown)))
+            return
+          }
+          closeQuestion(quotesSync, logger: logger)
+          await send(.sync(.removalEnded(.removed)))
+        }
+
+      case .alert:
+        return .none
+
       case .open(.root):
         state.destination = nil
         return .merge(.cancel(id: CancelID.dayLink), show(nil, in: &state))
@@ -127,6 +200,34 @@ import os
 
       case .settings:
         return .none
+
+      case .sync(.accountQuestionOpened(let question)):
+        // An alert that shows stays, and a removal that runs answers the
+        // question. The question is saved, so it asks at the next open.
+        guard state.alert == nil, !state.isRemoving else { return .none }
+        state.alert = .accountQuestion(question)
+        return .none
+
+      case .sync(.removalEnded(let outcome)):
+        state.isRemoving = false
+        // Quotes says only what it knows. When it cannot tell, the screens
+        // show what they read last, and the question asks again at the next open.
+        var effects: [Effect<Action>] = []
+        switch outcome {
+        case .removed:
+          // Today and History read the favorites when they load, so they
+          // follow the removal here.
+          effects += [.send(.today(.favoritesRemoved)), .send(.history(.favoritesRemoved))]
+        case .nothingRemoved:
+          state.alert = .removalFailed
+        case .unknown:
+          break
+        }
+        // The removal can have stopped the engine and started it again,
+        // which ends the work that watched it. A new watch reads how things
+        // stand now.
+        effects.append(watchSynchronizing())
+        return .merge(effects)
 
       case .sync(.finished(let status)):
         state.sync.lastSync = status
@@ -194,12 +295,13 @@ import os
         )
       }
     }
+    .ifLet(\.$alert, action: \.alert)
   }
 
   /// Reports the status that a database or an engine that is not there gives.
-  /// With an engine, it syncs once and watches the engine until the root goes
-  /// or the engine stops. With the database open, a build without CloudKit
-  /// reports nothing.
+  /// With an engine, it syncs once, asks an open account question, and
+  /// watches the engine until the root goes or the engine stops. With the
+  /// database open, a build without CloudKit reports and asks nothing.
   private func startSync(_ state: inout State) -> Effect<Action> {
     guard state.databaseStatus == .open else {
       state.sync.problem = .dataUnavailable
@@ -214,10 +316,16 @@ import os
     case .created:
       return .merge(
         .run { [quotesSync] send in
-          for await isSynchronizing in quotesSync.isSynchronizing() {
-            await send(.sync(.synchronizingChanged(isSynchronizing)))
+          // The stream starts first, so that no question between the two is lost.
+          let questions = quotesSync.accountQuestions()
+          if let question = quotesSync.openQuestion() {
+            await send(.sync(.accountQuestionOpened(question)))
+          }
+          for await question in questions {
+            await send(.sync(.accountQuestionOpened(question)))
           }
         },
+        watchSynchronizing(),
         .run { [quotesSync] send in
           for await isQuotaExceeded in quotesSync.isQuotaExceeded() {
             await send(.sync(.quotaExceededChanged(isQuotaExceeded)))
@@ -236,6 +344,20 @@ import os
         }
       )
     }
+  }
+
+  /// Watches whether the engine sends or fetches changes, until the engine
+  /// stops. A new watch replaces the one before. The first watch is part of
+  /// the root's `.task`, so it also ends when the root goes. The watch after
+  /// a removal ends when the engine stops, as `scopeWillEnd()` does, or when
+  /// the next `.task` replaces it.
+  private func watchSynchronizing() -> Effect<Action> {
+    .run { [quotesSync] send in
+      for await isSynchronizing in quotesSync.isSynchronizing() {
+        await send(.sync(.synchronizingChanged(isSynchronizing)))
+      }
+    }
+    .cancellable(id: CancelID.synchronizing, cancelInFlight: true)
   }
 
   /// Gives the shell the status from ``QuotesSyncState/status``, when it changed.
@@ -297,5 +419,15 @@ import os
     } catch: { [logger] error, _ in
       logger.error("Could not follow a link: \(String(describing: error), privacy: .public)")
     }
+  }
+}
+
+/// Closes the account question for good. When that fails, it is logged, and
+/// the question asks again at the next open.
+private func closeQuestion(_ quotesSync: QuotesSyncClient, logger: Logger) {
+  do {
+    try quotesSync.closeQuestion()
+  } catch {
+    logger.error("Could not close the account question: \(String(describing: error), privacy: .public)")
   }
 }

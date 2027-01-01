@@ -24,6 +24,10 @@ enum QuotesBackups {
   /// before it asks the user. A new one replaces it.
   static let whenAskedPath = "Backups/account-change/when-asked.sqlite"
 
+  /// The backup that Quotes writes after the user chose to remove the
+  /// favorites from this device, before it removes them. A new one replaces it.
+  static let beforeRemovalPath = "Backups/account-change/before-removal.sqlite"
+
   /// Copies `database` to `path` in the sandbox, through `partial.sqlite` in
   /// the folder of `path`. A backup that was at `path` is replaced. Each kind
   /// of backup that keeps one file, such as ``beforeMigration``, uses this.

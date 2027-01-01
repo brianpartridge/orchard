@@ -8,6 +8,7 @@ public struct RootView: View {
 
   public var body: some View {
     content
+      .alert($store.scope(\.alert, action: \.alert))
       .task { await store.send(.view(.task)).finish() }
       .onChange(of: scenePhase) { _, phase in
         store.send(.view(.scenePhaseChanged(phase)))

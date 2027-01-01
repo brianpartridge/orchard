@@ -10,6 +10,12 @@
     "All" : {
       "comment" : "Quotes: the History filter that shows every past day."
     },
+    "Cancel" : {
+      "comment" : "Quotes: closes the alert, keeps the favorites on this device, and changes nothing."
+    },
+    "Could not remove the favorites" : {
+      "comment" : "Quotes: the title of the alert when the favorites could not be removed from this device."
+    },
     "Each day’s quote appears here." : {
       "comment" : "Quotes: the message on History when no day has a quote."
     },
@@ -25,6 +31,9 @@
     "History" : {
       "comment" : "Quotes: the toolbar button on Today and the title of the list of past quotes."
     },
+    "Keep on This Device" : {
+      "comment" : "Quotes: keeps the favorites on this device after a change of the iCloud account."
+    },
     "Morning quote" : {
       "comment" : "Quotes: the switch in Settings that turns the morning notification on or off."
     },
@@ -39,6 +48,9 @@
     },
     "No quotes yet" : {
       "comment" : "Quotes: the title on History when no day has a quote."
+    },
+    "Nothing was removed. Your favorites are still on this device." : {
+      "comment" : "Quotes: the message of the alert when the favorites could not be removed from this device."
     },
     "Notifications are off for Orchard, so the morning quote cannot arrive. You can allow them in iOS Settings." : {
       "comment" : "Quotes: the note in Settings when the user said no to notifications."
@@ -58,6 +70,15 @@
     "Quotes could not open its data, so it left the data unchanged. In Settings, Data, you can export it, or move the data aside and start empty." : {
       "comment" : "Quotes: the message when Quotes cannot open its data. Settings is Orchard's Settings screen."
     },
+    "Remove" : {
+      "comment" : "Quotes: removes every favorite from this device, after a backup."
+    },
+    "Remove all favorites from this device?" : {
+      "comment" : "Quotes: the title of the alert that asks again before it removes the favorites from this device."
+    },
+    "Remove from This Device…" : {
+      "comment" : "Quotes: asks again before it removes the favorites from this device after a change of the iCloud account."
+    },
     "Settings" : {
       "comment" : "Quotes: the toolbar button on Today and the title of the Quotes settings."
     },
@@ -70,14 +91,26 @@
     "Tap Favorite on a quote to keep it here." : {
       "comment" : "Quotes: the message on History when the favorites filter is on and no quote is a favorite. Favorite is the button on Today."
     },
+    "The iCloud account changed" : {
+      "comment" : "Quotes: the title of the alert after another iCloud account signed in."
+    },
     "Time" : {
       "comment" : "Quotes: the label of the time of the morning notification in Settings."
     },
     "Today" : {
       "comment" : "Quotes: the title of the quote of the day."
     },
+    "You signed out of iCloud" : {
+      "comment" : "Quotes: the title of the alert after the user signed out of iCloud."
+    },
+    "Your favorites are still on this device. The copy in iCloud does not change." : {
+      "comment" : "Quotes: the message of the alert after a change of the iCloud account."
+    },
     "Your favorites come back from iCloud. The history of past days does not come back." : {
       "comment" : "Quotes: the end of the confirmation in Settings, Data before Quotes' data moves aside. It says what comes back."
+    },
+    "Your favorites go from this device. The quotes of past days stay. Quotes keeps a backup in its data, which you can export in Settings, Data." : {
+      "comment" : "Quotes: the message of the alert that asks again before it removes the favorites. Settings is Orchard's Settings screen."
     },
     "Your quotes are safe" : {
       "comment" : "Quotes: the title when Quotes cannot open its data."
