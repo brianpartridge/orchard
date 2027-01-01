@@ -1,0 +1,261 @@
+import ComposableArchitecture
+import Foundation
+import HomeKitClient
+import Testing
+
+@testable import HomeKitBrowserApplet
+
+@MainActor
+@Suite
+struct BrowserTests {
+  let watches = FakeWatches()
+
+  func makeStore(
+    _ state: BrowserFeature.State = BrowserFeature.State(home: InventedHome.home)
+  ) -> TestStoreOf<BrowserFeature> {
+    TestStore(initialState: state) {
+      BrowserFeature()
+    } withDependencies: { [watches] in
+      $0.homeKit.watch = watches.watch
+    }
+  }
+
+  @Test
+  func aRowThatAppearsWatchesItsValue() async throws {
+    let store = makeStore()
+    var calls = watches.calls.makeAsyncIterator()
+
+    await store.send(.view(.rowAppeared(ItemID.brightness)))
+
+    let call = try #require(await calls.next())
+    #expect(call.ids == [InventedHome.brightnessID])
+    await store.send(.view(.rowDisappeared(ItemID.brightness)))
+  }
+
+  @Test
+  func aRowThatDisappearsStopsItsWatch() async throws {
+    let store = makeStore()
+    var calls = watches.calls.makeAsyncIterator()
+    await store.send(.view(.rowAppeared(ItemID.brightness)))
+    let call = try #require(await calls.next())
+
+    await store.send(.view(.rowDisappeared(ItemID.brightness)))
+
+    var ended = call.ended.makeAsyncIterator()
+    #expect(await ended.next() != nil)
+  }
+
+  @Test
+  func aRowUnderTwoPathsHasItsOwnWatch() async throws {
+    let store = makeStore()
+    var calls = watches.calls.makeAsyncIterator()
+    await store.send(.view(.rowAppeared(ItemID.brightness)))
+    let first = try #require(await calls.next())
+    await store.send(.view(.rowAppeared(ItemID.downstairsBrightness)))
+    let second = try #require(await calls.next())
+    #expect(first.ids == [InventedHome.brightnessID])
+    #expect(second.ids == [InventedHome.brightnessID])
+
+    await store.send(.view(.rowDisappeared(ItemID.brightness)))
+    var ended = first.ended.makeAsyncIterator()
+    #expect(await ended.next() != nil)
+
+    let dimmed = CharacteristicUpdate(
+      id: InventedHome.brightnessID,
+      value: CharacteristicValue(homeKitValue: 30)
+    )
+    second.continuation.yield(dimmed)
+    await store.receive(\.valueChanged) {
+      $0.values[InventedHome.brightnessID] = dimmed.value
+    }
+    await store.send(.view(.rowDisappeared(ItemID.downstairsBrightness)))
+  }
+
+  @Test
+  func aWatchedValueChangesTheRow() async throws {
+    let store = makeStore()
+    var calls = watches.calls.makeAsyncIterator()
+    let brightness = try #require(BrowserTree.item(withID: ItemID.brightness, in: store.state.items))
+    #expect(store.state.valueText(of: brightness) == "80")
+    await store.send(.view(.rowAppeared(ItemID.brightness)))
+    let call = try #require(await calls.next())
+
+    let dimmed = CharacteristicUpdate(
+      id: InventedHome.brightnessID,
+      value: CharacteristicValue(homeKitValue: 30)
+    )
+    call.continuation.yield(dimmed)
+
+    await store.receive(\.valueChanged) {
+      $0.values[InventedHome.brightnessID] = dimmed.value
+    }
+    #expect(store.state.valueText(of: brightness) == "30")
+    await store.send(.view(.rowDisappeared(ItemID.brightness)))
+  }
+
+  @Test
+  func aRowWithNoValueShowsADash() throws {
+    let state = BrowserFeature.State(home: InventedHome.home)
+    let lockState = try #require(BrowserTree.item(withID: ItemID.lockCurrentState, in: state.items))
+    let hall = try #require(BrowserTree.item(withID: ItemID.hall, in: state.items))
+
+    #expect(state.valueText(of: lockState) == "—")
+    #expect(state.valueText(of: hall) == nil)
+  }
+
+  @Test
+  func aRowThatIsNotACharacteristicWatchesNothing() async {
+    // No override of `watch`, so a call of it fails the test.
+    let store = TestStore(initialState: BrowserFeature.State(home: InventedHome.home)) {
+      BrowserFeature()
+    }
+
+    await store.send(.view(.rowAppeared(ItemID.hallLight)))
+  }
+
+  @Test
+  func aRowOfASnapshotWatchesNothing() async {
+    let store = TestStore(initialState: BrowserFeature.State(home: InventedHome.home, isLive: false)) {
+      BrowserFeature()
+    }
+
+    await store.send(.view(.rowAppeared(ItemID.brightness)))
+  }
+
+  @Test
+  func selectingARowShowsItsItem() async {
+    let store = makeStore()
+
+    await store.send(.view(.selectionChanged(ItemID.hallLight))) {
+      $0.selection = ItemID.hallLight
+    }
+
+    #expect(store.state.selectedItem?.name == "Hall Light")
+    #expect(store.state.selectedItem?.kind == .accessory)
+  }
+
+  @Test
+  func aNewHomeKeepsTheSelection() async {
+    let first = HomesUpdate(access: .authorized, homes: [InventedHome.home])
+    var state = RootFeature.State(update: first, chosenHomeID: InventedHome.homeID)
+    state.browser?.selection = ItemID.hallLight
+    let store = TestStore(initialState: state) {
+      RootFeature()
+    }
+    var renamed = InventedHome.home
+    renamed.accessories[0].name = "Porch Light"
+    let second = HomesUpdate(access: .authorized, homes: [renamed])
+
+    await store.send(.homesUpdated(second)) {
+      $0.update = second
+      $0.browser?.home = renamed
+      $0.browser?.items = BrowserTree.items(for: renamed)
+    }
+
+    #expect(store.state.browser?.selection == ItemID.hallLight)
+    #expect(store.state.browser?.selectedItem?.name == "Porch Light")
+  }
+
+  @Test
+  func aGoneItemClearsTheSelection() async {
+    let first = HomesUpdate(access: .authorized, homes: [InventedHome.home])
+    var state = RootFeature.State(update: first, chosenHomeID: InventedHome.homeID)
+    state.browser?.selection = ItemID.frontDoorLock
+    let store = TestStore(initialState: state) {
+      RootFeature()
+    }
+    var lockless = InventedHome.home
+    lockless.rooms[1].accessoryIDs = [InventedHome.hallLightID]
+    let second = HomesUpdate(access: .authorized, homes: [lockless])
+
+    await store.send(.homesUpdated(second)) {
+      $0.update = second
+      $0.browser?.home = lockless
+      $0.browser?.items = BrowserTree.items(for: lockless)
+      $0.browser?.selection = nil
+    }
+  }
+
+  @Test
+  func anEqualHomeKeepsTheTree() async {
+    let update = HomesUpdate(access: .authorized, homes: [InventedHome.home])
+    let store = TestStore(initialState: RootFeature.State(update: update, chosenHomeID: InventedHome.homeID))
+    {
+      RootFeature()
+    }
+
+    await store.send(.homesUpdated(update))
+  }
+
+  @Test
+  func anotherHomeShowsItsOwnTree() async {
+    let birch = TestHomes.birch()
+    let update = HomesUpdate(access: .authorized, homes: [InventedHome.home, birch])
+    var state = RootFeature.State(update: update, chosenHomeID: InventedHome.homeID)
+    state.browser?.selection = ItemID.hallLight
+    let store = TestStore(initialState: state) {
+      RootFeature()
+    } withDependencies: {
+      $0.keyValueStore = homeKitBrowserKeyValueStore()
+    }
+
+    await store.send(.view(.homeChosen(TestHomes.birchID))) {
+      $0.chosenHomeID = TestHomes.birchID
+      $0.browser = BrowserFeature.State(home: birch)
+    }
+  }
+
+  @Test
+  func anotherHomeStopsTheOldWatches() async throws {
+    let birch = TestHomes.birch()
+    let update = HomesUpdate(access: .authorized, homes: [InventedHome.home, birch])
+    let store = TestStore(initialState: RootFeature.State(update: update, chosenHomeID: InventedHome.homeID))
+    {
+      RootFeature()
+    } withDependencies: { [watches] in
+      $0.homeKit.watch = watches.watch
+      $0.keyValueStore = homeKitBrowserKeyValueStore()
+    }
+    var calls = watches.calls.makeAsyncIterator()
+    await store.send(.browser(.view(.rowAppeared(ItemID.brightness))))
+    let call = try #require(await calls.next())
+
+    await store.send(.view(.homeChosen(TestHomes.birchID))) {
+      $0.chosenHomeID = TestHomes.birchID
+      $0.browser = BrowserFeature.State(home: birch)
+    }
+
+    var ended = call.ended.makeAsyncIterator()
+    #expect(await ended.next() != nil)
+  }
+}
+
+/// A fake `watch` that reports each call, with the stream that it gave.
+struct FakeWatches: Sendable {
+  /// One call of `watch`.
+  struct Call: Sendable {
+    let ids: Set<UUID>
+    /// Sends a value to the caller.
+    let continuation: AsyncStream<CharacteristicUpdate>.Continuation
+    /// Gives one value when the caller stops reading.
+    let ended: AsyncStream<Void>
+  }
+
+  let calls: AsyncStream<Call>
+  let watch: @Sendable (Set<UUID>) -> AsyncStream<CharacteristicUpdate>
+
+  init() {
+    let (calls, newCall) = AsyncStream.makeStream(of: Call.self)
+    self.calls = calls
+    watch = { ids in
+      let (updates, continuation) = AsyncStream.makeStream(of: CharacteristicUpdate.self)
+      let (ended, end) = AsyncStream.makeStream(of: Void.self)
+      continuation.onTermination = { _ in
+        end.yield()
+        end.finish()
+      }
+      newCall.yield(Call(ids: ids, continuation: continuation, ended: ended))
+      return updates
+    }
+  }
+}

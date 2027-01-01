@@ -1,8 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Accessory" : {
+      "comment" : "HomeKit Browser: the kind of a node that is an accessory."
+    },
+    "Characteristic" : {
+      "comment" : "HomeKit Browser: the kind of a node that is a characteristic."
+    },
+    "Empty" : {
+      "comment" : "HomeKit Browser: the title when the home has no room and no zone."
+    },
     "Home" : {
-      "comment" : "HomeKit Browser: the name of the menu that chooses a home."
+      "comment" : "HomeKit Browser: a home, as the name of the home menu and as the kind of a node in its details."
     },
     "HomeKit Browser" : {
       "comment" : "The name of the HomeKit Browser applet, on its tile."
@@ -13,11 +22,17 @@
     "Loading…" : {
       "comment" : "HomeKit Browser: shown while HomeKit has not given the homes yet."
     },
+    "Name" : {
+      "comment" : "HomeKit Browser: the label of a node's name in its details."
+    },
     "No Access to Home Data" : {
       "comment" : "HomeKit Browser: the title when Orchard may not read the Home data."
     },
     "No Homes" : {
       "comment" : "HomeKit Browser: the title when HomeKit has no home."
+    },
+    "Nothing to show." : {
+      "comment" : "HomeKit Browser: the message when the home has no room and no zone."
     },
     "Open Settings" : {
       "comment" : "HomeKit Browser: the button that opens Orchard's page in the Settings app."
@@ -25,8 +40,23 @@
     "Orchard needs access to your Home data to show your homes. You can allow it in Settings." : {
       "comment" : "HomeKit Browser: the message when Orchard may not read the Home data. Settings is the Settings app."
     },
-    "Rooms: %lld, Zones: %lld, Accessories: %lld" : {
-      "comment" : "HomeKit Browser: the counts of the chosen home, until the tree shows."
+    "Pick a room, accessory, service, or characteristic to inspect it." : {
+      "comment" : "HomeKit Browser: the message of the details when no node is selected."
+    },
+    "Room" : {
+      "comment" : "HomeKit Browser: the kind of a node that is a room."
+    },
+    "Select a Node" : {
+      "comment" : "HomeKit Browser: the title of the details when no node is selected."
+    },
+    "Service" : {
+      "comment" : "HomeKit Browser: the kind of a node that is a service."
+    },
+    "Type" : {
+      "comment" : "HomeKit Browser: the label of a node's kind in its details."
+    },
+    "Zone" : {
+      "comment" : "HomeKit Browser: the kind of a node that is a zone."
     }
   },
   "version" : "1.0"

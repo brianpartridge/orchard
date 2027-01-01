@@ -33,6 +33,7 @@ struct ChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.birchID
+      $0.browser = BrowserFeature.State(home: TestHomes.birch())
     }
 
     #expect(store.state.content == .browser(TestHomes.birch()))
@@ -50,6 +51,7 @@ struct ChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.birchID
+      $0.browser = BrowserFeature.State(home: TestHomes.birch(isPrimary: true))
     }
 
     #expect(savedHomeID(in: keyValueStore) == TestHomes.birchID)
@@ -67,6 +69,7 @@ struct ChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.birchID
+      $0.browser = BrowserFeature.State(home: TestHomes.birch(isPrimary: true))
     }
 
     #expect(savedHomeID(in: keyValueStore) == TestHomes.birchID)
@@ -80,6 +83,7 @@ struct ChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.mapleID
+      $0.browser = BrowserFeature.State(home: TestHomes.maple())
     }
 
     #expect(savedHomeID(in: keyValueStore) == TestHomes.mapleID)
@@ -95,6 +99,7 @@ struct ChosenHomeTests {
 
     await store.send(.view(.homeChosen(TestHomes.birchID))) {
       $0.chosenHomeID = TestHomes.birchID
+      $0.browser = BrowserFeature.State(home: TestHomes.birch())
     }
 
     #expect(store.state.content == .browser(TestHomes.birch()))
@@ -110,12 +115,14 @@ struct ChosenHomeTests {
     let before = makeStore(RootFeature.State(update: update, chosenHomeID: TestHomes.mapleID))
     await before.send(.view(.homeChosen(TestHomes.birchID))) {
       $0.chosenHomeID = TestHomes.birchID
+      $0.browser = BrowserFeature.State(home: TestHomes.birch())
     }
 
     let after = makeStore()
     await after.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.birchID
+      $0.browser = BrowserFeature.State(home: TestHomes.birch())
     }
   }
 
@@ -143,6 +150,7 @@ struct ChosenHomeTests {
 
     await store.send(.homesUpdated(second)) {
       $0.update = second
+      $0.browser = BrowserFeature.State(home: renamed)
     }
 
     #expect(store.state.content == .browser(renamed))
@@ -165,6 +173,7 @@ struct ChosenHomeTests {
     await store.send(.homesUpdated(second)) {
       $0.update = second
       $0.chosenHomeID = TestHomes.cedarID
+      $0.browser = BrowserFeature.State(home: TestHomes.cedar(isPrimary: true))
     }
 
     #expect(savedHomeID(in: keyValueStore) == TestHomes.cedarID)
@@ -183,10 +192,12 @@ struct ChosenHomeTests {
     await store.send(.homesUpdated(denied)) {
       $0.update = denied
       $0.chosenHomeID = nil
+      $0.browser = nil
     }
     await store.send(.homesUpdated(first)) {
       $0.update = first
       $0.chosenHomeID = TestHomes.mapleID
+      $0.browser = BrowserFeature.State(home: TestHomes.maple())
     }
 
     #expect(savedHomeID(in: keyValueStore) == TestHomes.mapleID)
@@ -204,6 +215,7 @@ struct ChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.birchID
+      $0.browser = BrowserFeature.State(home: TestHomes.birch(isPrimary: true))
     }
 
     #expect(savedHomeID(in: keyValueStore) == TestHomes.birchID)
