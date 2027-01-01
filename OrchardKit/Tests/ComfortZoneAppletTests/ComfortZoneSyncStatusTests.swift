@@ -20,6 +20,8 @@ import Testing
       RootFeature()
     } withDependencies: { [reported] in
       $0.comfortZoneSync = sync
+      // HomeKit answers nothing, so only the sync changes the state.
+      $0.homeKit.homes = { .finished }
       $0.appletContext.setSyncStatus = { status in
         reported.withValue { $0.append(status) }
       }
