@@ -18,7 +18,7 @@ struct ComfortZoneRootTests {
 
   @Test
   func theRootLinkChangesNothing() async {
-    let store = TestStore(initialState: RootFeature.State()) {
+    let store = TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
       RootFeature()
     }
 

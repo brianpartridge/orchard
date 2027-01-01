@@ -15,20 +15,38 @@ public enum ComfortZoneApplet: Applet {
       comment: "The name of the Comfort Zone applet, on its tile."
     ),
     symbol: "sofa.fill",
-    tint: .green
+    tint: .green,
+    capabilities: [.cloudSync(container: cloudContainer)],
+    cloudCopyNote: LocalizedStringResource(
+      "Your presets and favorite zones come back from iCloud.",
+      bundle: .atURL(Bundle.module.bundleURL),
+      comment:
+        "Comfort Zone: the end of the confirmation in Settings, Data before Comfort Zone's data moves aside. It says what comes back."
+    )
   )
 
-  /// Opens Comfort Zone's database and runs its migrations, then writes the
-  /// day's backup, once for each process. Version 1 has nothing to back up
-  /// before it migrates.
+  /// The CloudKit container that Comfort Zone syncs its presets and favorite zones with.
+  nonisolated static let cloudContainer = "iCloud.net.brianpartridge.orchard.comfortzone"
+
+  /// Opens Comfort Zone's database and runs its migrations, writes the day's
+  /// backup, then starts sync, once for each process. Version 1 has nothing
+  /// to back up before it migrates.
   public static func prepareDependencies(_ dependencies: inout DependencyValues) {
     dependencies.openComfortZoneDatabase()
     dependencies.writeComfortZoneAutomaticBackup()
+    dependencies.startComfortZoneSync()
   }
 
-  /// The root's first state.
+  /// Stops the sync engine, which ends the work that watches it.
+  public static func scopeWillEnd() {
+    @Dependency(\.comfortZoneSync) var comfortZoneSync
+    comfortZoneSync.stop()
+  }
+
+  /// The root's first state, with what `prepareDependencies(_:)` found.
   static func initialState() -> RootFeature.State {
-    RootFeature.State()
+    @Dependency(\.comfortZoneDatabaseStatus) var databaseStatus
+    return RootFeature.State(databaseStatus: databaseStatus)
   }
 
   public static func makeSession() -> AppletSession<RootView> {

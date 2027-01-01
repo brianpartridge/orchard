@@ -1,9 +1,41 @@
 import Dependencies
 import Foundation
-import Platform
+@_spi(AppletHost) import Platform
 import SQLiteData
 
 @testable import ComfortZoneApplet
+
+/// Comfort Zone's own key-value store, as the shell gives it, in a new temporary suite.
+func comfortZoneKeyValueStore() -> KeyValueStore {
+  withDependencies {
+    $0.scope(to: "comfortzone")
+  } operation: {
+    @Dependency(\.keyValueStore) var store
+    return store
+  }
+}
+
+extension ComfortZoneSyncClient {
+  /// A client with an engine, whose streams have ended, and whose other
+  /// endpoints do nothing. A test sets what it needs.
+  static let runningWithNothingToDo = ComfortZoneSyncClient(
+    engineStatus: { .created },
+    isSynchronizing: { .finished },
+    isQuotaExceeded: { .finished },
+    syncChanges: {},
+    accountQuestions: { .finished },
+    stop: {}
+  )
+}
+
+extension CloudAccountClient {
+  /// A build with CloudKit and an account. Nothing here reaches CloudKit.
+  static let withCloudKit = CloudAccountClient(
+    isEnabledInThisBuild: { true },
+    status: { _ in .available },
+    changes: { .finished }
+  )
+}
 
 /// An in-memory database with Comfort Zone's migrations, for tests of queries.
 func migratedDatabase() throws -> DatabaseQueue {

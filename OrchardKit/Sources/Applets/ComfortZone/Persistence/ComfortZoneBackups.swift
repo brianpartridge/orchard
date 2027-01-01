@@ -18,6 +18,10 @@ enum ComfortZoneBackups {
   /// How many automatic backups Comfort Zone keeps.
   static let automaticKept = 7
 
+  /// The backup that the sync delegate writes after a change of the iCloud
+  /// account, before it asks the user. A new one replaces it.
+  static let whenAskedPath = "Backups/account-change/when-asked.sqlite"
+
   /// Copies `database` to `path` in the sandbox, through `partial.sqlite` in
   /// the folder of `path`. A backup that was at `path` is replaced.
   static func copy(_ database: any DatabaseReader, to path: String, files: AppletFiles) throws {
