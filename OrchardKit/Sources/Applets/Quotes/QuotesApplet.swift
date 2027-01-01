@@ -27,14 +27,33 @@ public enum QuotesApplet: Applet {
       .localNotifications(budget: 14),
       // Keeps the window full while Orchard is not open.
       .backgroundRefresh(task: refreshTask),
-    ]
+      // Only the favorites. Days, shuffle, settings and notifications stay on the device.
+      .cloudSync(container: cloudContainer),
+    ],
+    cloudCopyNote: LocalizedStringResource(
+      "Your favorites come back from iCloud. The history of past days does not come back.",
+      bundle: .atURL(Bundle.module.bundleURL),
+      comment:
+        "Quotes: the end of the confirmation in Settings, Data before Quotes' data moves aside. It says what comes back."
+    )
   )
 
-  /// Opens Quotes' database and runs its migrations, then writes the day's
-  /// backup, once for each process. The background refresh opens Quotes too.
+  /// The CloudKit container that Quotes syncs its favorites with.
+  nonisolated static let cloudContainer = "iCloud.net.brianpartridge.orchard.quotes"
+
+  /// Opens Quotes' database and runs its migrations, writes the day's
+  /// backup, then starts sync, once for each process. The background refresh
+  /// opens Quotes too, so it starts sync as well.
   public static func prepareDependencies(_ dependencies: inout DependencyValues) {
     dependencies.openQuotesDatabase()
     dependencies.writeQuotesAutomaticBackup()
+    dependencies.startQuotesSync()
+  }
+
+  /// Stops the sync engine, which ends the work that watches it.
+  public static func scopeWillEnd() {
+    @Dependency(\.quotesSync) var quotesSync
+    quotesSync.stop()
   }
 
   /// The root's first state, with what `prepareDependencies(_:)` found.

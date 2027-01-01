@@ -76,6 +76,9 @@
     "Today" : {
       "comment" : "Quotes: the title of the quote of the day."
     },
+    "Your favorites come back from iCloud. The history of past days does not come back." : {
+      "comment" : "Quotes: the end of the confirmation in Settings, Data before Quotes' data moves aside. It says what comes back."
+    },
     "Your quotes are safe" : {
       "comment" : "Quotes: the title when Quotes cannot open its data."
     }

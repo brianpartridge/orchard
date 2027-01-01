@@ -47,10 +47,10 @@ Today is the first screen. History (`clock.arrow.circlepath`) and Settings (`gea
 | Id | `quotes` |
 | Tile | Quotes, `quote.opening`, indigo |
 | Platforms | iPhone, iPad and Mac |
-| Capabilities | `.localNotifications(budget: 14)`, `.backgroundRefresh(task: "refresh")` |
+| Capabilities | `.localNotifications(budget: 14)`, `.backgroundRefresh(task: "refresh")`, `.cloudSync(container: "iCloud.net.brianpartridge.orchard.quotes")` |
 | Notification budget | 14, the rolling window of the next 14 daily quotes |
 | Background tasks | `refresh`, with the id `net.brianpartridge.orchard.quotes.refresh`. `App/Info.plist` lists it, with the background mode `fetch`. It fills the window. |
-| iCloud sync | No |
+| iCloud sync | Yes: only the `favorites` table ([spec 0001](../../../../docs/specs/0001-icloud-sync.md)) |
 
 ## Routes
 
@@ -182,10 +182,22 @@ The user can then export the data, or move it aside, in Settings, Data.
 After the migrations, Quotes writes one backup a day in `Backups/automatic/` in its sandbox directory. The code is `QuotesBackups.writeAutomatic(of:day:files:)` in `Persistence/QuotesBackups.swift`.
 
 - The first open of a day writes `<day>.sqlite`, such as `2026-12-27.sqlite`, and a later open on that day writes nothing. Quotes opens once for each process. The background refresh opens it too, so when the refresh is the first to open Quotes in a process, it writes the day's backup. The day is in the device's time zone, and the name is in ISO 8601 whatever the device's calendar, so names sort by day.
-- A database with no row in `favorites`, deleted ones included, gets `<day>-empty.sqlite`. Only `favorites` counts, because only it will sync: `deliveries` has a row for every day.
+- A database with no row in `favorites`, deleted ones included, gets `<day>-empty.sqlite`. Only `favorites` counts, because only it syncs: `deliveries` has a row for every day.
 - Quotes keeps 7. With fewer, the new backup gets a new name. With 7, it replaces the oldest. An `-empty` backup replaces only the oldest `-empty` one: when there is none, Quotes writes no backup that day.
 - Files with other names are never replaced and never counted. Names carry the day, so no code reads file dates.
 - The copy is SQLite's online backup into `Backups/automatic/partial.sqlite`, then a rename to its name in one step (`AppletFiles.move(_:over:)`). A copy that fails leaves every older backup as it was. Quotes logs it and still opens.
 - A database that did not open gets no backup.
 
 A backup opens as a database with the same rows, `deliveries` included. Export in Settings, Data zips the whole sandbox directory, backups included. That is how to restore one.
+
+## iCloud sync
+
+Quotes syncs only its `favorites` table with the CloudKit container `iCloud.net.brianpartridge.orchard.quotes`, in the user's private database. The code is in `Sync/`, a copy of Counter's: a fix in one goes to the other.
+
+- **What syncs.** Every row of `favorites`, deleted ones too, as the record type `favorites`. `deliveries`, `settings.v1`, `shuffle.v1` and the notifications stay on the device. So two devices can show different quotes on the same day, and a favorite from another device never changes the quote of a day: it only gives that quote its heart. The first sync uploads every favorite that this device has and removes none. Two devices can then have a row each for one quote, which is still one favorite.
+- **The newest edit of each field wins.** SQLiteData merges each field on its own. Add and remove set `updatedAt`, so the later of two edits of one row wins.
+- **When.** Quotes creates its SQLiteData `SyncEngine` in `prepareDependencies(_:)`, after the migrations and the day's backup, only when the database opened and the build has CloudKit (`\.cloudAccount.isEnabledInThisBuild()`). The local Mac build from `make build-mac` has none. The background refresh prepares Quotes' scope too, with no session, so it starts the engine as well; the status is reported when the root next appears. The engine lives in Quotes' own dependency, `\.quotesSync`, never in `\.defaultSyncEngine`. When its `init` throws, Quotes still opens, and reports that sync could not start. `scopeWillEnd()` stops the engine before Settings moves the data aside or exports it.
+- **The status.** The root syncs once when it appears, and Quotes reports to Settings, Data through `AppletContext.setSyncStatus(_:)`: Syncing while the engine sends or fetches; otherwise The data on this device could not open, Sync could not start, iCloud is full, Waiting for iCloud (no network, no account, or iCloud asks to wait), Could not sync, or Up to date. With no account or no network, every screen works as before.
+- **A change of the iCloud account.** SQLiteData's own method deletes every local row of `favorites` after a sign out or a switch of account. Quotes' delegate (`QuotesSyncDelegate`) deletes nothing: it writes `Backups/account-change/when-asked.sqlite` (a new one replaces it), keeps every row, and saves the open question as `accountQuestion.v1` in Quotes' suite. When the backup fails, it logs it, and still saves the question. A sign in asks nothing.
+- **Backups.** The daily backups above keep up to 7 days, because a zone that iCloud deletes or purges deletes the local favorites for real. A backup holds only `quotes.sqlite`: the engine's state is in a second file next to it, `.<database name>.metadata-<container>.sqlite`, and stays out. Nothing opens a backup with a sync engine.
+- **Moving the data aside** moves the engine's state with it. Quotes then starts empty, and the favorites come back from iCloud. The history of past days does not.
