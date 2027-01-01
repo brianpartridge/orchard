@@ -1,5 +1,7 @@
 import AppletKit
+import ComfortZoneApplet
 import CounterApplet
+import HomeKitBrowserApplet
 import QuotesApplet
 
 /// The only list of every applet. Adding an applet adds one line here.
@@ -11,5 +13,7 @@ public enum AppletRegistry {
   public static let all: [AnyApplet] = [
     AnyApplet(CounterApplet.self),
     AnyApplet(QuotesApplet.self),
+    AnyApplet(HomeKitBrowserApplet.self),
+    AnyApplet(ComfortZoneApplet.self),
   ]
 }

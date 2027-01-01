@@ -16,6 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECK_PACKAGE = ROOT / "Scripts" / "check-package.sh"
+# The keys of HomeKit in App/Orchard.entitlements, which the local Mac build cannot have.
+HOMEKIT_ENTITLEMENTS = {"com.apple.developer.homekit"}
 
 
 class Sandbox(unittest.TestCase):
@@ -169,8 +171,30 @@ class Flags(Sandbox):
         }
         self.assertTrue(cloud <= real.keys())
         # Every other entitlement stays the same, so the local build stays in a sandbox.
-        self.assertEqual(local, {key: value for key, value in real.items() if key not in cloud})
+        # HomeKit's keys are left out too; see test_local_mac_build_has_no_homekit.
+        kept = {key: value for key, value in real.items() if key not in cloud | HOMEKIT_ENTITLEMENTS}
+        self.assertEqual(local, kept)
         self.assertTrue(local["com.apple.security.app-sandbox"])
+
+    def test_local_mac_build_has_no_homekit(self) -> None:
+        # macOS refuses to start an ad hoc signed app with HomeKit, a restricted
+        # entitlement. The flag keeps HomeKitClient from making a home manager there.
+        self.make("build-mac")
+        mac = self.recorded()
+        self.assertIn("ORCHARD_HOMEKIT=NO", mac)
+        # ORCHARD_CLOUDKIT=NO picks App/OrchardLocal.entitlements (see the test above).
+        self.assertIn("ORCHARD_CLOUDKIT=NO", mac)
+        self.make("build")
+        ios = self.recorded().splitlines()[-1]
+        self.assertNotIn("ORCHARD_HOMEKIT", ios)
+
+        with open(ROOT / "App" / "Orchard.entitlements", "rb") as file:
+            real = plistlib.load(file)
+        with open(ROOT / "App" / "OrchardLocal.entitlements", "rb") as file:
+            local = plistlib.load(file)
+        self.assertTrue(HOMEKIT_ENTITLEMENTS <= real.keys())
+        self.assertFalse(HOMEKIT_ENTITLEMENTS & local.keys())
+        self.assertFalse([key for key in local if "homekit" in key.lower()])
 
     def test_verify_never_starts_a_simulator(self) -> None:
         commands = self.make("--dry-run", "verify").stdout

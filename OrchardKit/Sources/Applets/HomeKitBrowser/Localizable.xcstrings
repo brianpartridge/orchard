@@ -1,0 +1,12 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "HomeKit Browser" : {
+      "comment" : "The name of the HomeKit Browser applet, on its tile."
+    },
+    "Loading…" : {
+      "comment" : "HomeKit Browser: shown while HomeKit has not given the homes yet."
+    }
+  },
+  "version" : "1.0"
+}

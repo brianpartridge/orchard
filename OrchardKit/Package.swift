@@ -20,8 +20,10 @@ let package = Package(
   products: [
     .library(name: "AppletKit", targets: ["AppletKit"]),
     .library(name: "AppletRegistry", targets: ["AppletRegistry"]),
+    .library(name: "ComfortZoneApplet", targets: ["ComfortZoneApplet"]),
     .library(name: "CounterApplet", targets: ["CounterApplet"]),
     .library(name: "DesignSystem", targets: ["DesignSystem"]),
+    .library(name: "HomeKitBrowserApplet", targets: ["HomeKitBrowserApplet"]),
     .library(name: "HomeKitClient", targets: ["HomeKitClient"]),
     .library(name: "Platform", targets: ["Platform"]),
     // The dispatcher, a Mac tool. PearCore has no product, so the app cannot link it.
@@ -63,7 +65,9 @@ let package = Package(
       name: "AppletRegistry",
       dependencies: [
         "AppletKit",
+        "ComfortZoneApplet",
         "CounterApplet",
+        "HomeKitBrowserApplet",
         "QuotesApplet",
       ],
       swiftSettings: swiftSettings
@@ -71,6 +75,29 @@ let package = Package(
     .testTarget(
       name: "AppletRegistryTests",
       dependencies: ["AppletRegistry"],
+      swiftSettings: swiftSettings
+    ),
+    .target(
+      name: "ComfortZoneApplet",
+      dependencies: [
+        "AppletKit",
+        "Platform",
+        .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+        .product(name: "SQLiteData", package: "sqlite-data"),
+        .product(name: "URLRouting", package: "swift-url-routing"),
+      ],
+      path: "Sources/Applets/ComfortZone",
+      exclude: ["README.md"],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "ComfortZoneAppletTests",
+      dependencies: [
+        "ComfortZoneApplet",
+        "OrchardTestSupport",
+        "Platform",
+        .product(name: "SQLiteData", package: "sqlite-data"),
+      ],
       swiftSettings: swiftSettings
     ),
     .target(
@@ -105,6 +132,22 @@ let package = Package(
     .testTarget(
       name: "DesignSystemTests",
       dependencies: ["DesignSystem"],
+      swiftSettings: swiftSettings
+    ),
+    .target(
+      name: "HomeKitBrowserApplet",
+      dependencies: [
+        "AppletKit",
+        .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+        .product(name: "URLRouting", package: "swift-url-routing"),
+      ],
+      path: "Sources/Applets/HomeKitBrowser",
+      exclude: ["README.md"],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "HomeKitBrowserAppletTests",
+      dependencies: ["HomeKitBrowserApplet"],
       swiftSettings: swiftSettings
     ),
     // HomeKit as Sendable values, for the HomeKit applets. A foundation module

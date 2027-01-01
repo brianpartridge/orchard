@@ -111,6 +111,30 @@ class AppSettings(unittest.TestCase):
         self.assertEqual(info.get("LSApplicationCategoryType"), "public.app-category.productivity")
         self.assertEqual(info.get("OrchardGitSHA"), "$(ORCHARD_GIT_SHA)")
 
+    def test_info_plist_explains_home_data(self) -> None:
+        # iOS ends an app that asks for Home data without it. The text is spec 0002's.
+        with INFO_PLIST.open("rb") as file:
+            info = plistlib.load(file)
+        self.assertEqual(
+            info.get("NSHomeKitUsageDescription"),
+            "Orchard shows and controls the accessories in your home.",
+        )
+
+    def test_info_plist_turns_homekit_on(self) -> None:
+        # HomeKitClient makes a home manager only when OrchardHomeKit is YES.
+        with INFO_PLIST.open("rb") as file:
+            info = plistlib.load(file)
+        self.assertEqual(info.get("OrchardHomeKit"), "$(ORCHARD_HOMEKIT)")
+        settings = SHARED_XCCONFIG.read_text().splitlines()
+        self.assertIn("ORCHARD_HOMEKIT = YES", settings)
+
+    def test_entitlements_allow_homekit(self) -> None:
+        with (ROOT / "App" / "Orchard.entitlements").open("rb") as file:
+            entitlements = plistlib.load(file)
+        self.assertIs(entitlements.get("com.apple.developer.homekit"), True)
+        # App Store Connect refuses the Mac app with this key (error 90285).
+        self.assertNotIn("com.apple.security.personal-information.home", entitlements)
+
     def test_the_icon_is_one_opaque_1024_point_image(self) -> None:
         contents = json.loads((ICON_SET / "Contents.json").read_text())
         images = [image for image in contents["images"] if image.get("size") == "1024x1024"]

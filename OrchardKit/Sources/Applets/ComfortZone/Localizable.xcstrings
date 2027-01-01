@@ -1,0 +1,12 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Comfort Zone" : {
+      "comment" : "The name of the Comfort Zone applet, on its tile."
+    },
+    "Loading…" : {
+      "comment" : "Comfort Zone: shown while HomeKit has not given the homes yet."
+    }
+  },
+  "version" : "1.0"
+}

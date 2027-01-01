@@ -34,6 +34,14 @@
       "parallelizable" : false,
       "target" : {
         "containerPath" : "container:OrchardKit",
+        "identifier" : "ComfortZoneAppletTests",
+        "name" : "ComfortZoneAppletTests"
+      }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:OrchardKit",
         "identifier" : "CounterAppletTests",
         "name" : "CounterAppletTests"
       }
@@ -44,6 +52,14 @@
         "containerPath" : "container:OrchardKit",
         "identifier" : "DesignSystemTests",
         "name" : "DesignSystemTests"
+      }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:OrchardKit",
+        "identifier" : "HomeKitBrowserAppletTests",
+        "name" : "HomeKitBrowserAppletTests"
       }
     },
     {

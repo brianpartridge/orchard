@@ -53,6 +53,38 @@ struct RegistryTests {
   }
 
   @Test
+  func homeKitBrowserIsRegistered() throws {
+    let browser = try #require(AppletRegistry.all.first { $0.manifest.id == "homekitbrowser" }).manifest
+
+    #expect(AppletRegistry.all.prefix(3).map(\.manifest.id) == ["counter", "quotes", "homekitbrowser"])
+    #expect(String(localized: browser.displayName) == "HomeKit Browser")
+    #expect(browser.symbol == "homekit")
+    #expect(browser.tint == .teal)
+    #expect(browser.capabilities == [])
+    #expect(browser.syncsWithICloud == false)
+    #expect(browser.platforms == [.iPhone, .iPad, .mac])
+    #expect(browser.visibility == .visible)
+  }
+
+  @Test
+  func comfortZoneIsRegistered() throws {
+    let comfortZone = try #require(AppletRegistry.all.first { $0.manifest.id == "comfortzone" }).manifest
+
+    #expect(
+      AppletRegistry.all.prefix(4).map(\.manifest.id) == [
+        "counter", "quotes", "homekitbrowser", "comfortzone",
+      ]
+    )
+    #expect(String(localized: comfortZone.displayName) == "Comfort Zone")
+    #expect(comfortZone.symbol == "sofa.fill")
+    #expect(comfortZone.tint == .green)
+    #expect(comfortZone.capabilities == [])
+    #expect(comfortZone.syncsWithICloud == false)
+    #expect(comfortZone.platforms == [.iPhone, .iPad, .mac])
+    #expect(comfortZone.visibility == .visible)
+  }
+
+  @Test
   func acceptsBudgetsOfExactly64() {
     let manifests = [
       manifest(id: "counter", capabilities: [.localNotifications(budget: 50)]),

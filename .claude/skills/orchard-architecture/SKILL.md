@@ -14,11 +14,12 @@ description: Orchard's workspace and package layout, module dependency rules, th
 | `AppletKit` | Foundation, SwiftUI, Point-Free libraries | `Applet`, `AppletManifest`, `AppletID`, `DeepLink`, `AppletContext` |
 | `Platform` | `AppletKit`, Point-Free libraries, system frameworks | Scoped `KeyValueStore`, `KeychainClient`, `AppletFileSystem`, `NotificationClient`, background tasks, quarantine, logging |
 | `DesignSystem` | SwiftUI, UIKit | Colours, typography, tiles, empty states, shared controls, Mac touches (menu commands, keyboard shortcuts, hover) |
-| `<Name>Applet` | `AppletKit`, `Platform`, `DesignSystem`, Point-Free libraries | One applet |
+| `HomeKitClient` | Dependencies, DependenciesMacros, and HomeKit behind `#if canImport(HomeKit)`. No other module here | The homes as `Sendable` values, reads and watches of characteristics, and the one home manager of the process. No HomeKit class leaves it. |
+| `<Name>Applet` | `AppletKit`, `Platform`, `DesignSystem`, Point-Free libraries; also `HomeKitClient`, when the applet's spec uses HomeKit | One applet |
 | `AppletRegistry` | `AppletKit` and every `<Name>Applet` | The list of applets. Nothing else. |
 | `Shell` | `AppletKit`, `Platform`, `DesignSystem`, `AppletRegistry` | Launcher, router, notification delegate, Settings and Data, diagnostics |
 
-`Scripts/check-deps.sh` enforces the table. An applet never imports `Shell`, `AppletRegistry` or another applet; when two applets need the same thing, it moves to `Platform` or `DesignSystem` through a planned ticket.
+`Scripts/check-deps.sh` enforces the table. It names the applets that may use `HomeKitClient`: `HomeKitBrowserApplet` and `ComfortZoneApplet`. `Scripts/lint-sandbox.sh` refuses an import of HomeKit in any other module. An applet never imports `Shell`, `AppletRegistry` or another applet; when two applets need the same thing, it moves to `Platform` or `DesignSystem` through a planned ticket.
 
 ## The applet contract
 

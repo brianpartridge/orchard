@@ -29,6 +29,12 @@ ORCHARD_ENTITLEMENTS_YES = App/Orchard.entitlements
 ORCHARD_ENTITLEMENTS_NO = App/OrchardLocal.entitlements
 CODE_SIGN_ENTITLEMENTS = $(ORCHARD_ENTITLEMENTS_$(ORCHARD_CLOUDKIT))
 
+// Whether the build may use HomeKit, in Info.plist as OrchardHomeKit. HomeKitClient
+// makes a home manager only when it is YES. `make build-mac` sets NO: macOS refuses to
+// start an ad hoc signed app with HomeKit, so App/OrchardLocal.entitlements has no
+// HomeKit key, and the app must not ask for Home data there.
+ORCHARD_HOMEKIT = YES
+
 // iPhone, iPad, and Mac Catalyst with "Optimize Interface for Mac" (family 6).
 SDKROOT = iphoneos
 SUPPORTED_PLATFORMS = iphoneos iphonesimulator

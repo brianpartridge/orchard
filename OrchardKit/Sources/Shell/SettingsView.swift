@@ -27,6 +27,31 @@ struct SettingsView: View {
             Image(systemName: "info.circle")
           }
         }
+        if store.showsCloseTipRow {
+          Section {
+            Button {
+              send(.showCloseTipAgainTapped)
+            } label: {
+              Label {
+                Text(
+                  "Show the Close Tip Again",
+                  bundle: .module,
+                  comment: "Settings: shows the tip about the swipe that closes an applet on the next opens."
+                )
+              } icon: {
+                Image(systemName: store.hasResetCloseTip ? "checkmark" : "arrow.up.to.line")
+              }
+            }
+          } footer: {
+            if store.hasResetCloseTip {
+              Text(
+                "The tip shows the next time an applet opens.",
+                bundle: .module,
+                comment: "Settings: under Show the Close Tip Again, after it was tapped."
+              )
+            }
+          }
+        }
       }
       .groupedListStyle()
       .navigationTitle(Text("Settings", bundle: .module, comment: "The title of Orchard's Settings."))

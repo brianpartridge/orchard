@@ -14,11 +14,22 @@ import URLRouting
   let log = HostLog()
 
   /// A host that knows the two test applets, with storage in `roots`.
-  func makeHost() -> AppletHost {
+  ///
+  /// - Parameters:
+  ///   - notifications: The shell's notification calls. By default, each one
+  ///     reports an issue.
+  ///   - appSettings: The call that opens Orchard's settings. By default, it
+  ///     reports an issue.
+  func makeHost(
+    notifications: ShellNotifications = .testValue,
+    appSettings: AppSettings = .testValue
+  ) -> AppletHost {
     withDependencies {
       $0.storageRoots = roots
       $0.uuid = .incrementing
       $0.hostLog = log
+      $0.shellNotifications = notifications
+      $0.appSettings = appSettings
     } operation: {
       AppletHost { [AnyApplet(NotesApplet.self), AnyApplet(TallyApplet.self)] }
     }
@@ -340,6 +351,40 @@ import URLRouting
     var listener = relaunched.syncStatuses.changes().makeAsyncIterator()
     #expect(await listener.next() == ["tally": .failed(.couldNotStart)])
     #expect(log.events == ["prepare tally"])
+  }
+
+  @Test func theContextOpensTheAppSettings() async throws {
+    let notifications = NotificationRecorder()
+    let appSettingsOpened = LockIsolated(0)
+    let host = makeHost(
+      notifications: notifications.client,
+      appSettings: AppSettings(open: { appSettingsOpened.withValue { $0 += 1 } })
+    )
+
+    try await host.withScope(of: "tally") {
+      @Dependency(\.appletContext) var context
+      await context.openAppSettings()
+    }
+
+    #expect(appSettingsOpened.value == 1)
+    #expect(notifications.settingsOpened == 0)
+  }
+
+  @Test func openSystemSettingsStillOpensNotifications() async throws {
+    let notifications = NotificationRecorder()
+    let appSettingsOpened = LockIsolated(0)
+    let host = makeHost(
+      notifications: notifications.client,
+      appSettings: AppSettings(open: { appSettingsOpened.withValue { $0 += 1 } })
+    )
+
+    try await host.withScope(of: "tally") {
+      @Dependency(\.appletContext) var context
+      await context.openSystemSettings()
+    }
+
+    #expect(notifications.settingsOpened == 1)
+    #expect(appSettingsOpened.value == 0)
   }
 
   @Test func aResetEndsSyncing() async throws {

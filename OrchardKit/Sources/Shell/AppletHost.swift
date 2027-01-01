@@ -63,6 +63,13 @@ final class AppletHost {
     registry().map(\.manifest)
   }
 
+  /// The name of the applet `id`, as its tile shows it, or its raw id when no
+  /// applet has it. Reading it prepares no applet.
+  func displayName(for id: AppletID) -> String {
+    guard let manifest = manifests.first(where: { $0.id == id }) else { return id.rawValue }
+    return String(localized: manifest.displayName)
+  }
+
   /// Opens the applet `id`: prepares its scope if this process has not, then
   /// makes its session if none is open.
   ///
@@ -233,6 +240,7 @@ final class AppletHost {
         // A whole new value: the shell has no context outside an applet to change.
         let logger = $0.appletLogger
         let notifications = $0.shellNotifications
+        let appSettings = $0.appSettings
         $0.appletContext = AppletContext(
           id: { id },
           reportUnrecognizedLink: { [linkReports] in
@@ -254,6 +262,9 @@ final class AppletHost {
           },
           openSystemSettings: {
             await notifications.openSettings()
+          },
+          openAppSettings: {
+            await appSettings.open()
           },
           setBadgeCount: { [badges] count in
             badges.set(count, for: id)

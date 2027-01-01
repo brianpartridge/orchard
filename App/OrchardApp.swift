@@ -9,5 +9,8 @@ struct OrchardApp: App {
     WindowGroup {
       shell.rootView
     }
+    .commands {
+      shell.commands
+    }
   }
 }
