@@ -33,8 +33,8 @@ struct HomeSelectionJSON: Codable, Equatable {
   var homeID: UUID
 }
 
-/// Invented homes, with fixed ids. Willow House has two zones, so the
-/// dashboard's count shows a change of home.
+/// Invented homes, with fixed ids. Willow House has two zones, as a home
+/// on the dashboard has.
 enum TestHomes {
   static let willowID = UUID(1)
   static let alderID = UUID(2)
