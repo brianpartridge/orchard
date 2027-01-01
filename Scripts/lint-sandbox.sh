@@ -92,6 +92,19 @@ if [ "${#outside_homekit[@]}" -gt 0 ]; then
   check '^[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*([a-z]+[[:space:]]+)?import[[:space:]]+([a-z]+[[:space:]]+)?HomeKit([^A-Za-z0-9_]|$)' "Only HomeKitClient imports HomeKit; a HomeKit applet uses HomeKitClient" "${outside_homekit[@]}"
 fi
 
+# Only Comfort Zone writes to HomeKit. HomeKit Browser's proof that it changes
+# nothing is that it cannot reach the writer (plan 0003, #253).
+writer_paths=()
+for directory in "$sources" "$tests" "$app"; do
+  [ -d "$directory" ] && writer_paths+=("$directory")
+done
+if [ "${#writer_paths[@]}" -gt 0 ]; then
+  writers="$(grep -rnE --include='*.swift' 'HomeKitWriter|homeKitWriter' "${writer_paths[@]}" 2>/dev/null \
+    | grep -vF -e "$sources/HomeKitClient/" -e "$sources/Applets/ComfortZone/" \
+      -e "$tests/HomeKitClientTests/" -e "$tests/ComfortZoneAppletTests/" || true)"
+  report "Only Comfort Zone writes to HomeKit; HomeKitWriter stays in HomeKitClient and ComfortZone" "$writers"
+fi
+
 # Notifications: no app-wide removal, not even in Platform or Shell.
 check 'removeAllPendingNotificationRequests|removeAllDeliveredNotifications' "Never remove every notification; cancel this applet's own ids with NotificationClient.cancelAll()" "$sources"
 
