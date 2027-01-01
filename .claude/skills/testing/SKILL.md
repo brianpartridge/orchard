@@ -31,7 +31,7 @@ Never weaken or delete these; they guard data and isolation for every applet:
 
 ## Speed budget
 
-- The whole host suite runs in under 60 seconds.
+- The whole host suite runs in under 60 seconds. Over that, CI only warns.
 - One slow test does not fail CI. Do not reject a PR only because a test takes over 1 second. #168 decides the limits again.
 - A CI run stays under 10 minutes; the job stops at 15. A normal run takes about 7. A run with empty caches takes almost 10: after a package or Xcode change, and on the first `main` run after that. Find the cause when a run gets slower; do not raise the limit.
 

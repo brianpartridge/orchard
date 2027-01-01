@@ -241,7 +241,7 @@ class Flags(Sandbox):
         self.assertNotEqual(self.make("test-host").returncode, 0)
         self.assertNotIn("check-test-budget", self.recorded())
 
-    def test_a_slow_test_fails_make(self) -> None:
+    def test_a_failed_budget_check_fails_make(self) -> None:
         self.stub("python3", "exit 1")
         self.assertNotEqual(self.make("test-host").returncode, 0)
 

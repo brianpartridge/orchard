@@ -354,7 +354,8 @@ class TestBudget(Tree):
         self.age("results/started", 60)
         self.results(0.1)
         self.results(61.0, file="host.xml")
-        self.assertEqual(self.check("--since", str(self.root / "results/started")).returncode, 1)
+        result = self.check("--since", str(self.root / "results/started"))
+        self.assertIn("2 tests in 61.1s", result.stdout)
 
     def test_only_stale_results_fail(self) -> None:
         self.results(0.1)
@@ -377,28 +378,30 @@ class TestBudget(Tree):
         self.assertIn("Slowest: PlatformTests.KeychainTests.test1() (5.25s)", result.stdout)
         self.assertNotIn("::error", result.stdout)
 
-    def test_a_slow_suite_fails_the_budget_and_names_the_slowest_tests(self) -> None:
+    def test_a_slow_suite_warns_and_names_the_slowest_tests(self) -> None:
         # Halves add up with no rounding error.
         self.results(*[0.5] * 120, 0.75)
         result = self.check()
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("60.8s", result.stdout)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("! the host suite took 60.8s; it has 60 seconds", result.stdout)
         self.assertIn("PlatformTests.KeychainTests.test120() (0.75s)", result.stdout)
 
     def test_xctest_results_count_too(self) -> None:
         self.results(0.1)
         self.results(61.0, file="host.xml")
-        self.assertEqual(self.check().returncode, 1)
+        self.assertIn("! the host suite took 61.1s", self.check().stdout)
 
     def test_no_results_fail(self) -> None:
         result = self.check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("no test results", result.stdout)
 
-    def test_ci_gets_an_annotation(self) -> None:
+    def test_ci_gets_a_warning_and_no_error(self) -> None:
         self.results(61.0)
         result = self.check(GITHUB_ACTIONS="true")
-        self.assertIn("::error title=Test budget::the host suite took 61.0s", result.stdout)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("::warning title=Test budget::the host suite took 61.0s", result.stdout)
+        self.assertNotIn("::error", result.stdout)
 
     def test_ci_gets_the_slowest_tests_of_a_run_that_passes(self) -> None:
         self.results(0.25, 0.5)
@@ -413,8 +416,7 @@ class TestBudget(Tree):
     def test_every_module_has_the_test_budget(self) -> None:
         self.results(61.0, suite="PearCoreTests.SupervisorTests")
         result = self.check()
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("x the host suite took 61.0s", result.stdout)
+        self.assertIn("! the host suite took 61.0s", result.stdout)
 
 
 if __name__ == "__main__":
