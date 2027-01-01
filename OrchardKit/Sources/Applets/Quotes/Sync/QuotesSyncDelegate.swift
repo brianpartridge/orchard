@@ -60,13 +60,90 @@ final class QuotesSyncDelegate: SyncEngineDelegate {
     }
     let question = QuotesAccountQuestion(change: change)
     do {
-      // As an optional, as Counter writes it, so that a question closed later
-      // by writing `nil` never reads as a value that does not decode.
+      // As an optional, the type that ``closeQuestion()`` writes, so that a
+      // closed question never reads as a value that does not decode.
       try keyValueStore.set(QuotesAccountQuestion?.some(question), forKey: QuotesAccountQuestion.key)
     } catch {
       logger.error("Could not save the account question: \(String(describing: error), privacy: .public)")
     }
     questions.send(question)
+  }
+
+  /// The question that waits for an answer, also one that an earlier process saved.
+  func openQuestion() -> QuotesAccountQuestion? {
+    keyValueStore.value(forKey: QuotesAccountQuestion.key, default: QuotesAccountQuestion?.none)
+  }
+
+  /// Closes the question for good, after the user answered it.
+  func closeQuestion() throws {
+    try keyValueStore.set(QuotesAccountQuestion?.none, forKey: QuotesAccountQuestion.key)
+  }
+
+  /// Writes `Backups/account-change/before-removal.sqlite`, then removes the
+  /// favorites from this device with `engine`'s `deleteLocalData()`. That
+  /// stops the engine, removes the local rows of `favorites` without sending
+  /// deletes to iCloud, and starts again with the account that the device has
+  /// now. `deliveries` does not sync, so the days and their quotes stay.
+  ///
+  /// The steps are in ``removeLocalData(delete:restartIfStopped:)``.
+  func removeLocalData(with engine: SyncEngine) async throws {
+    try await removeLocalData(
+      delete: { try await engine.deleteLocalData() },
+      restartIfStopped: { [logger] in
+        guard !engine.isRunning else { return }
+        do {
+          try await engine.start()
+        } catch {
+          logger.error("Could not start sync again: \(String(describing: error), privacy: .public)")
+        }
+      }
+    )
+  }
+
+  /// Writes the backup, then removes the favorites with `delete`.
+  ///
+  /// When the backup fails, nothing is removed, and it throws
+  /// ``QuotesRemovalError/nothingRemoved(_:)``. When `delete` fails, it
+  /// counts the favorites, then calls `restartIfStopped`. SQLiteData deletes
+  /// the rows in one transaction, so either every favorite went or none did.
+  /// With favorites left, it throws `nothingRemoved`. With none, the removal
+  /// is done. When it cannot count them, it throws the error of `delete`.
+  ///
+  /// - Parameters:
+  ///   - delete: The engine's `deleteLocalData()`.
+  ///   - restartIfStopped: Starts the engine when it does not run.
+  func removeLocalData(
+    delete: @Sendable () async throws -> Void,
+    restartIfStopped: @Sendable () async -> Void
+  ) async throws {
+    do {
+      try QuotesBackups.copy(database, to: QuotesBackups.beforeRemovalPath, files: files)
+    } catch {
+      throw QuotesRemovalError.nothingRemoved(error)
+    }
+    logger.info("Wrote the backup \(QuotesBackups.beforeRemovalPath, privacy: .public)")
+    do {
+      try await delete()
+    } catch {
+      logger.error("Could not delete the local data: \(String(describing: error), privacy: .public)")
+      // Counted before the engine starts again, which could fetch the
+      // favorites of another account.
+      let remaining: Int
+      do {
+        remaining = try await database.read { try Favorite.all.fetchCount($0) }
+      } catch let countError {
+        logger.error(
+          "Could not count the favorites after a failed delete: \(String(describing: countError), privacy: .public)"
+        )
+        await restartIfStopped()
+        throw error
+      }
+      await restartIfStopped()
+      guard remaining == 0 else { throw QuotesRemovalError.nothingRemoved(error) }
+      // The favorites went, so the removal is done. If the engine did not
+      // start again, it starts at the next open.
+    }
+    logger.notice("Removed the favorites from this device, as the user chose")
   }
 
   func syncEngine(_ syncEngine: SyncEngine, quotaExceeded: Bool, scope: CKDatabase.Scope) {

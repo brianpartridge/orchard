@@ -17,6 +17,9 @@ import os
   let suite: KeyValueStore
   var file: URL { paths.sandbox.appending(component: QuotesDatabase.path) }
   var whenAsked: URL { paths.sandbox.appending(components: "Backups", "account-change", "when-asked.sqlite") }
+  var beforeRemoval: URL {
+    paths.sandbox.appending(components: "Backups", "account-change", "before-removal.sqlite")
+  }
 
   init() throws {
     paths = try temporaryQuotesPaths()
@@ -477,6 +480,191 @@ import os
       values.append(value)
     }
     #expect(values == [true, false])
+  }
+
+  @Test func removalWritesTheSecondBackupFirst() async throws {
+    let database = try openDatabase(write: Self.insertDaysAndFavorites)
+    let favoritesBefore = try favorites(of: database)
+    let daysBefore = try deliveries(of: database)
+    let (engine, delegate) = try makeSync(for: database)
+    try await engine.start()
+    let client = QuotesSyncClient.live(engine: engine, delegate: delegate)
+
+    try await client.removeLocalData()
+
+    let backup = try DatabaseQueue(path: beforeRemoval.path(percentEncoded: false))
+    #expect(favoritesBefore.count == 3)
+    #expect(try favorites(of: backup) == favoritesBefore)
+    #expect(try deliveries(of: backup) == daysBefore)
+    #expect(try favorites(of: database) == [])
+    // The engine started again, for the account that the device has now.
+    #expect(engine.isRunning)
+  }
+
+  @Test func removalKeepsTheDays() async throws {
+    try ShippedSchema.quotesV2.write(to: file, configuration: QuotesDatabase.configuration)
+    let database = try openFile(at: file)
+    let daysBefore = try deliveries(of: database)
+    let (engine, delegate) = try makeSync(for: database)
+    try await engine.start()
+    let client = QuotesSyncClient.live(engine: engine, delegate: delegate)
+
+    try await client.removeLocalData()
+
+    #expect(daysBefore.count == 4)
+    #expect(try deliveries(of: database) == daysBefore)
+    #expect(try favorites(of: database) == [])
+    // Each day still shows its own quote, without its heart.
+    let quoteOfEachDay = try await database.read { db in
+      try daysBefore.map { try Delivery.row(for: $0.date, in: db)?.quoteID }
+    }
+    #expect(quoteOfEachDay == daysBefore.map(\.quoteID))
+    let hearts = try await database.read { db in
+      try daysBefore.map { try Favorite.isFavorite(quoteID: $0.quoteID, in: db) }
+    }
+    #expect(hearts == Array(repeating: false, count: 4))
+  }
+
+  @Test func aFailedSecondBackupRemovesNothing() async throws {
+    let database = try openDatabase(write: Self.insertDaysAndFavorites)
+    let favoritesBefore = try favorites(of: database)
+    let (engine, delegate) = try makeSync(for: database, files: filesWhereMovesFail(paths: paths))
+    try await engine.start()
+    let client = QuotesSyncClient.live(engine: engine, delegate: delegate)
+
+    let error = await #expect(throws: QuotesRemovalError.self) { try await client.removeLocalData() }
+
+    guard case .nothingRemoved(let cause) = error else {
+      Issue.record("Expected nothingRemoved, got \(String(describing: error))")
+      return
+    }
+    #expect(cause is POSIXError)
+    #expect(!FileManager.default.fileExists(atPath: beforeRemoval.path(percentEncoded: false)))
+    #expect(try favorites(of: database) == favoritesBefore)
+    #expect(engine.isRunning)
+  }
+
+  @Test func aFailedDeleteThatLeftEveryFavoriteSaysNothingWasRemoved() async throws {
+    let database = try openDatabase(write: Self.insertDaysAndFavorites)
+    let favoritesBefore = try favorites(of: database)
+    let delegate = makeDelegate(for: database)
+    let restarts = LockIsolated(0)
+
+    let error = await #expect(throws: QuotesRemovalError.self) {
+      try await delegate.removeLocalData(
+        delete: { throw POSIXError(.EIO) },
+        restartIfStopped: { restarts.withValue { $0 += 1 } }
+      )
+    }
+
+    guard case .nothingRemoved(let cause) = error else {
+      Issue.record("Expected nothingRemoved, got \(String(describing: error))")
+      return
+    }
+    #expect(cause is POSIXError)
+    #expect(try favorites(of: database) == favoritesBefore)
+    #expect(restarts.value == 1)
+    let backup = try DatabaseQueue(path: beforeRemoval.path(percentEncoded: false))
+    #expect(try favorites(of: backup) == favoritesBefore)
+  }
+
+  @Test func aFailedDeleteAfterTheFavoritesWentIsDone() async throws {
+    let database = try openDatabase(write: Self.insertDaysAndFavorites)
+    let delegate = makeDelegate(for: database)
+    let restarts = LockIsolated(0)
+
+    try await delegate.removeLocalData(
+      delete: {
+        // The rows went, then a later step failed, such as the restart.
+        try await database.write { try Favorite.delete().execute($0) }
+        throw POSIXError(.EIO)
+      },
+      restartIfStopped: { restarts.withValue { $0 += 1 } }
+    )
+
+    #expect(try favorites(of: database) == [])
+    #expect(restarts.value == 1)
+  }
+
+  @Test func aFailedDeleteThatCannotBeCountedSaysNothing() async throws {
+    let database = try openDatabase(write: Self.insertDaysAndFavorites)
+    let favoritesBefore = try favorites(of: database)
+    let delegate = makeDelegate(for: database)
+    let restarts = LockIsolated(0)
+
+    await #expect(throws: POSIXError.self) {
+      try await delegate.removeLocalData(
+        delete: {
+          // So that the count fails too. The test database is temporary.
+          try await database.write { try $0.execute(sql: "DROP TABLE \"favorites\"") }
+          throw POSIXError(.EIO)
+        },
+        restartIfStopped: { restarts.withValue { $0 += 1 } }
+      )
+    }
+
+    #expect(restarts.value == 1)
+    let backup = try DatabaseQueue(path: beforeRemoval.path(percentEncoded: false))
+    #expect(try favorites(of: backup) == favoritesBefore)
+  }
+
+  @Test func theFavoritesAreCountedBeforeTheEngineStartsAgain() async throws {
+    let database = try openDatabase(write: Self.insertDaysAndFavorites)
+    let delegate = makeDelegate(for: database)
+
+    try await delegate.removeLocalData(
+      delete: {
+        try await database.write { try Favorite.delete().execute($0) }
+        throw POSIXError(.EIO)
+      },
+      restartIfStopped: {
+        // The engine fetches a favorite of the account that the device has now.
+        do {
+          try await database.write {
+            try Self.insertFavorite($0, id: 19, quoteID: "thoreau-walden-03", date: "2026-12-20")
+          }
+        } catch {
+          Issue.record(error)
+        }
+      }
+    )
+
+    #expect(try favorites(of: database).map(\.quoteID) == ["thoreau-walden-03"])
+  }
+
+  @Test func aClosedQuestionIsNotOpenAnyMore() async throws {
+    let database = try openDatabase()
+    let (engine, delegate) = try makeSync(for: database)
+    let client = QuotesSyncClient.live(engine: engine, delegate: delegate)
+    await changeAccount(
+      .signOut(previousUser: CKRecord.ID(recordName: "previous")),
+      engine: engine,
+      delegate: delegate
+    )
+    #expect(client.openQuestion() == QuotesAccountQuestion(change: .signOut))
+
+    try client.closeQuestion()
+
+    #expect(client.openQuestion() == nil)
+    #expect(savedQuestion() == nil)
+  }
+
+  @Test func aQuestionAfterAClosedOneOpensAgain() async throws {
+    let database = try openDatabase()
+    let (engine, delegate) = try makeSync(for: database)
+    let client = QuotesSyncClient.live(engine: engine, delegate: delegate)
+    try client.closeQuestion()
+
+    await changeAccount(
+      .switchAccounts(
+        previousUser: CKRecord.ID(recordName: "previous"),
+        currentUser: CKRecord.ID(recordName: "current")
+      ),
+      engine: engine,
+      delegate: delegate
+    )
+
+    #expect(client.openQuestion() == QuotesAccountQuestion(change: .switchAccounts))
   }
 
   @Test func scopeWillEndStopsTheEngine() async throws {

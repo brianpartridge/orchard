@@ -70,6 +70,9 @@ import os
     case deliverySettingsChanged
     /// The favorite of the quote `quoteID` was not saved, so it goes back to `isFavorite`.
     case favoriteNotSaved(quoteID: Quote.ID, isFavorite: Bool)
+    /// The user removed every favorite from this device, after a change of
+    /// the iCloud account.
+    case favoritesRemoved
     /// The root changed `linkedDay`, for a link or a tap in History.
     case linkedDayChanged
     case loaded(Page)
@@ -129,6 +132,11 @@ import os
       case .favoriteNotSaved(let quoteID, let isFavorite):
         guard state.page?.entry?.quote.id == quoteID else { return .none }
         state.page?.entry?.isFavorite = isFavorite
+        return .none
+
+      case .favoritesRemoved:
+        // The heart follows at once. The next load reads the database.
+        state.page?.entry?.isFavorite = false
         return .none
 
       case .loaded(let page):
