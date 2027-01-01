@@ -11,8 +11,6 @@ struct TreeSearchResult: Equatable, Identifiable, Sendable {
   /// The names of the item's parents, from the home down, joined with " › ".
   /// Empty for the home.
   let path: String
-
-  var symbol: String { kind.symbol }
 }
 
 /// The search of a home's tree by name.
@@ -45,7 +43,7 @@ enum TreeSearch {
   }
 
   private static func trimmed(_ query: String) -> String {
-    query.trimmingCharacters(in: .whitespaces)
+    query.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   /// Visits `item`, then each item under it, depth first.

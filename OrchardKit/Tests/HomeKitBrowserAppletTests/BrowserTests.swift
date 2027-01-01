@@ -416,19 +416,28 @@ struct BrowserTests {
   @Test
   func selectingAResultShowsItsDetails() async throws {
     var state = BrowserFeature.State(home: InventedHome.home)
-    state.searchQuery = "Study Thermostat"
-    state.searchResults = TreeSearch.results(in: state.homeItem, matching: "Study Thermostat")
+    state.searchQuery = "Current Temperature"
+    state.searchResults = TreeSearch.results(in: state.homeItem, matching: "Current Temperature")
     let store = makeStore(state)
-    let treeItem = try #require(BrowserTree.item(withID: ItemID.studyThermostat, in: store.state.items))
+    var calls = watches.calls.makeAsyncIterator()
+    #expect(store.state.searchResults.map(\.id).contains(ItemID.upstairsCurrentTemperature))
+    let treeItem = try #require(
+      BrowserTree.item(withID: ItemID.upstairsCurrentTemperature, in: store.state.items)
+    )
 
-    await store.send(.view(.selectionChanged(ItemID.upstairsStudyThermostat))) {
-      $0.selection = ItemID.upstairsStudyThermostat
+    await store.send(.view(.selectionChanged(ItemID.upstairsCurrentTemperature))) {
+      $0.selection = ItemID.upstairsCurrentTemperature
     }
 
-    #expect(store.state.selectedItem?.name == "Study Thermostat")
+    #expect(store.state.selectedItem == treeItem)
     #expect(
       store.state.detailSections == NodeDetails.sections(for: treeItem, in: InventedHome.home, values: [:])
     )
+    let call = try #require(await calls.next())
+    #expect(call.ids == [InventedHome.currentTemperatureID])
+    await store.send(.view(.selectionChanged(nil))) {
+      $0.selection = nil
+    }
   }
 
   @Test

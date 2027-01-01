@@ -146,7 +146,7 @@ private struct SearchResultRow: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Image(systemName: result.symbol)
+      Image(systemName: result.kind.symbol)
         .foregroundStyle(.secondary)
         .frame(width: symbolWidth)
         .accessibilityHidden(true)

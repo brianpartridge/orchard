@@ -38,7 +38,7 @@ struct TreeSearchTests {
 
   @Test
   func trimsTheQuery() {
-    let results = TreeSearch.results(in: home, matching: "  Brightness  ")
+    let results = TreeSearch.results(in: home, matching: "  Brightness \n")
 
     #expect(results.map(\.id) == [ItemID.downstairsBrightness, ItemID.brightness])
   }

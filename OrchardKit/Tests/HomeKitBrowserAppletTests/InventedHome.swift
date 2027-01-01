@@ -302,6 +302,9 @@ enum ItemID {
   static let upstairsStudy = "\(upstairs)/room-\(InventedHome.studyID.uuidString)"
   static let upstairsStudyThermostat =
     "\(upstairsStudy)/accessory-\(InventedHome.studyThermostatID.uuidString)"
+  static let upstairsCurrentTemperature =
+    "\(upstairsStudyThermostat)/service-\(InventedHome.thermostatID.uuidString)"
+    + "/characteristic-\(InventedHome.currentTemperatureID.uuidString)"
   static let downstairsBrightness =
     "\(downstairsHall)/accessory-\(InventedHome.hallLightID.uuidString)"
     + "/service-\(InventedHome.lightbulbID.uuidString)"
