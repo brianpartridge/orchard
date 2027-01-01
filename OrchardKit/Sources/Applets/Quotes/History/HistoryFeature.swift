@@ -114,7 +114,10 @@ import os
       case .favoritesRemoved:
         // The list on screen follows at once. The next load reads the database.
         if state.entriesAreFavoritesOnly {
-          state.entries = state.entries.map { _ in [] }
+          // A list that never loaded stays `nil`, so it still shows the spinner.
+          if state.entries != nil {
+            state.entries = []
+          }
         } else {
           for id in state.entries?.ids ?? [] {
             state.entries?[id: id]?.isFavorite = false
