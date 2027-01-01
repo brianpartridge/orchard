@@ -4,7 +4,9 @@ import os
 
 /// The one way into HomeKit for the process. It starts the backend on first
 /// use, gives every caller the newest homes, and counts the watchers of each
-/// characteristic, so that two watchers share one notification.
+/// characteristic, so that two watchers share one notification. It writes a
+/// characteristic for ``HomeKitWriter``, then gives the new value to its
+/// watchers.
 ///
 /// A class with a `Mutex`, not an actor: `homes()` and `watch(_:)` are
 /// synchronous, and a stream's `onTermination` is too. So a caller is counted
@@ -60,8 +62,7 @@ final class HomeKitHub: Sendable {
     startIfNeeded()
     do {
       try await backend.write(id, value)
-    } catch {
-      let failure = Self.writeError(error)
+    } catch let failure {
       switch failure {
       case .unknownCharacteristic:
         logger.error("Could not write \(id.uuidString, privacy: .public): unknown characteristic")
@@ -71,15 +72,6 @@ final class HomeKitHub: Sendable {
       throw failure
     }
     receive(.value(CharacteristicUpdate(id: id, value: CharacteristicValue(homeKitValue: value.number))))
-  }
-
-  /// The error of a write, as a ``HomeKitWriteError``. Only the code of any
-  /// other error is kept: its description can name an accessory.
-  private static func writeError(_ error: any Error) -> HomeKitWriteError {
-    if let error = error as? HomeKitWriteError {
-      return error
-    }
-    return .failed(code: (error as NSError).code)
   }
 
   /// Each value of `ids` that a read gives, then each change, until the

@@ -132,13 +132,13 @@ final class InMemoryBackend: Sendable {
         await self.waitIfHeld(id)
         if self.failingNotifications.withLock({ $0.contains(id) }) { throw Failure() }
       },
-      write: { id, value in
+      write: { id, value throws(HomeKitWriteError) in
         self.writesContinuation.yield(WriteCall(id: id, value: value))
         guard self.writableIDs.withLock({ $0.contains(id) }) else {
-          throw HomeKitWriteError.unknownCharacteristic
+          throw .unknownCharacteristic
         }
         if let code = self.failingWrites.withLock({ $0[id] }) {
-          throw HomeKitWriteError.failed(code: code)
+          throw .failed(code: code)
         }
       }
     )

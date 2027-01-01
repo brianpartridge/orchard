@@ -20,8 +20,8 @@ struct HomeKitBackend: Sendable {
   var read: @Sendable (_ id: UUID) async throws -> CharacteristicValue?
   /// Turns HomeKit's notification of changes of one characteristic on or off.
   var setNotifications: @Sendable (_ id: UUID, _ isOn: Bool) async throws -> Void
-  /// Writes one characteristic. It throws ``HomeKitWriteError``.
-  var write: @Sendable (_ id: UUID, _ value: CharacteristicWrite) async throws -> Void
+  /// Writes one characteristic.
+  var write: @Sendable (_ id: UUID, _ value: CharacteristicWrite) async throws(HomeKitWriteError) -> Void
 }
 
 extension HomeKitBackend {
@@ -39,7 +39,7 @@ extension HomeKitBackend {
     read: { _ in throw Unavailable() },
     setNotifications: { _, _ in throw Unavailable() },
     // With no HomeKit, no characteristic is known.
-    write: { _, _ in throw HomeKitWriteError.unknownCharacteristic }
+    write: { _, _ throws(HomeKitWriteError) in throw .unknownCharacteristic }
   )
 
   /// HomeKit itself, when the build has it: the app's `Info.plist` has
@@ -60,7 +60,7 @@ extension HomeKitBackend {
         },
         read: { try await homeKit.read($0) },
         setNotifications: { try await homeKit.setNotifications($0, $1) },
-        write: { try await homeKit.write($0, $1) }
+        write: { id, value throws(HomeKitWriteError) in try await homeKit.write(id, value) }
       )
     #else
       return .unavailable
