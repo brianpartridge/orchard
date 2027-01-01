@@ -74,7 +74,7 @@ import HomeKitClient
     /// A new version of the home changed what the details watch: the
     /// selected item is gone, or the selected service has other
     /// characteristics.
-    case selectedNodeChanged
+    case detailsWatchChanged
     /// A watch gave a new value.
     case valueChanged(CharacteristicUpdate)
     case view(View)
@@ -102,7 +102,7 @@ import HomeKitClient
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
-      case .selectedNodeChanged:
+      case .detailsWatchChanged:
         return watchDetails(state)
 
       case .valueChanged(let update):

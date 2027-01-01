@@ -111,7 +111,7 @@ import os
           let before, let browser = state.browser, browser.id == before.id,
           browser.detailsWatchIDs != before.watched
         else { return .none }
-        return .send(.browser(.selectedNodeChanged))
+        return .send(.browser(.detailsWatchChanged))
 
       case .open(.root):
         // The root link keeps what is open, such as a snapshot and the selection.

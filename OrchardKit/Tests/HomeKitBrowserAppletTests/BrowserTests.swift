@@ -234,7 +234,7 @@ struct BrowserTests {
       $0.browser?.items = BrowserTree.items(for: lockless)
       $0.browser?.selection = nil
     }
-    await store.receive(\.browser.selectedNodeChanged)
+    await store.receive(\.browser.detailsWatchChanged)
 
     var ended = call.ended.makeAsyncIterator()
     #expect(await ended.next() != nil)
@@ -262,7 +262,7 @@ struct BrowserTests {
       $0.browser?.home = dimmerless
       $0.browser?.items = BrowserTree.items(for: dimmerless)
     }
-    await store.receive(\.browser.selectedNodeChanged)
+    await store.receive(\.browser.detailsWatchChanged)
 
     var ended = old.ended.makeAsyncIterator()
     #expect(await ended.next() != nil)
