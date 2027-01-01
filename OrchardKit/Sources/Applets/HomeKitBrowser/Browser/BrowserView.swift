@@ -123,6 +123,8 @@ private struct TreeRow: View {
       Spacer(minLength: 0)
     }
     .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
+    .accessibilityValue(item.kind.title)
   }
 }
 
