@@ -25,7 +25,10 @@ struct ChosenHomeTests {
   func opensTheLastUsedHome() async throws {
     try keyValueStore.set(HomeSelectionJSON(homeID: TestHomes.birchID), forKey: "selection.v1")
     let store = makeStore()
-    let update = HomesUpdate(access: .authorized, homes: [TestHomes.maple(isPrimary: true), TestHomes.birch()])
+    let update = HomesUpdate(
+      access: .authorized,
+      homes: [TestHomes.maple(isPrimary: true), TestHomes.birch()]
+    )
 
     await store.send(.homesUpdated(update)) {
       $0.update = update
@@ -39,7 +42,10 @@ struct ChosenHomeTests {
   @Test
   func opensThePrimaryHomeWithoutALastUsedHome() async {
     let store = makeStore()
-    let update = HomesUpdate(access: .authorized, homes: [TestHomes.maple(), TestHomes.birch(isPrimary: true)])
+    let update = HomesUpdate(
+      access: .authorized,
+      homes: [TestHomes.maple(), TestHomes.birch(isPrimary: true)]
+    )
 
     await store.send(.homesUpdated(update)) {
       $0.update = update
@@ -53,7 +59,10 @@ struct ChosenHomeTests {
   func aLastUsedHomeThatIsGoneOpensThePrimary() async throws {
     try keyValueStore.set(HomeSelectionJSON(homeID: TestHomes.cedarID), forKey: "selection.v1")
     let store = makeStore()
-    let update = HomesUpdate(access: .authorized, homes: [TestHomes.maple(), TestHomes.birch(isPrimary: true)])
+    let update = HomesUpdate(
+      access: .authorized,
+      homes: [TestHomes.maple(), TestHomes.birch(isPrimary: true)]
+    )
 
     await store.send(.homesUpdated(update)) {
       $0.update = update
@@ -78,7 +87,10 @@ struct ChosenHomeTests {
 
   @Test
   func choosingAHomeSavesIt() async {
-    let update = HomesUpdate(access: .authorized, homes: [TestHomes.maple(isPrimary: true), TestHomes.birch()])
+    let update = HomesUpdate(
+      access: .authorized,
+      homes: [TestHomes.maple(isPrimary: true), TestHomes.birch()]
+    )
     let store = makeStore(RootFeature.State(update: update, chosenHomeID: TestHomes.mapleID))
 
     await store.send(.view(.homeChosen(TestHomes.birchID))) {
@@ -91,7 +103,10 @@ struct ChosenHomeTests {
 
   @Test
   func aChosenHomeOpensAgainAfterARelaunch() async {
-    let update = HomesUpdate(access: .authorized, homes: [TestHomes.maple(isPrimary: true), TestHomes.birch()])
+    let update = HomesUpdate(
+      access: .authorized,
+      homes: [TestHomes.maple(isPrimary: true), TestHomes.birch()]
+    )
     let before = makeStore(RootFeature.State(update: update, chosenHomeID: TestHomes.mapleID))
     await before.send(.view(.homeChosen(TestHomes.birchID))) {
       $0.chosenHomeID = TestHomes.birchID
@@ -116,7 +131,10 @@ struct ChosenHomeTests {
 
   @Test
   func anUpdateKeepsTheChosenHome() async throws {
-    let first = HomesUpdate(access: .authorized, homes: [TestHomes.maple(isPrimary: true), TestHomes.birch()])
+    let first = HomesUpdate(
+      access: .authorized,
+      homes: [TestHomes.maple(isPrimary: true), TestHomes.birch()]
+    )
     let store = makeStore(RootFeature.State(update: first, chosenHomeID: TestHomes.birchID))
     try keyValueStore.set(HomeSelectionJSON(homeID: TestHomes.birchID), forKey: "selection.v1")
     var renamed = TestHomes.birch()
@@ -139,7 +157,10 @@ struct ChosenHomeTests {
     )
     let store = makeStore(RootFeature.State(update: first, chosenHomeID: TestHomes.birchID))
     try keyValueStore.set(HomeSelectionJSON(homeID: TestHomes.birchID), forKey: "selection.v1")
-    let second = HomesUpdate(access: .authorized, homes: [TestHomes.maple(), TestHomes.cedar(isPrimary: true)])
+    let second = HomesUpdate(
+      access: .authorized,
+      homes: [TestHomes.maple(), TestHomes.cedar(isPrimary: true)]
+    )
 
     await store.send(.homesUpdated(second)) {
       $0.update = second
@@ -151,7 +172,10 @@ struct ChosenHomeTests {
 
   @Test
   func noHomesKeepsTheLastUsedHome() async throws {
-    let first = HomesUpdate(access: .authorized, homes: [TestHomes.maple(), TestHomes.birch(isPrimary: true)])
+    let first = HomesUpdate(
+      access: .authorized,
+      homes: [TestHomes.maple(), TestHomes.birch(isPrimary: true)]
+    )
     let store = makeStore(RootFeature.State(update: first, chosenHomeID: TestHomes.mapleID))
     try keyValueStore.set(HomeSelectionJSON(homeID: TestHomes.mapleID), forKey: "selection.v1")
     let denied = HomesUpdate(access: .denied, homes: [])
@@ -172,7 +196,10 @@ struct ChosenHomeTests {
   func anUndecodableSelectionOpensThePrimary() async throws {
     try keyValueStore.set("not a selection", forKey: "selection.v1")
     let store = makeStore()
-    let update = HomesUpdate(access: .authorized, homes: [TestHomes.maple(), TestHomes.birch(isPrimary: true)])
+    let update = HomesUpdate(
+      access: .authorized,
+      homes: [TestHomes.maple(), TestHomes.birch(isPrimary: true)]
+    )
 
     await store.send(.homesUpdated(update)) {
       $0.update = update
@@ -192,7 +219,7 @@ struct ChosenHomeTests {
 
     #expect(
       try JSONSerialization.jsonObject(with: data) as? [String: String]
-        == ["homeID": "00000000-0000-0000-0000-00000000A001"]
+        == ["homeID": "00000000-0000-0000-0000-000000000001"]
     )
   }
 }

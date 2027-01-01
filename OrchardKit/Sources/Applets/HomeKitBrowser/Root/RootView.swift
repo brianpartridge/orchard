@@ -34,7 +34,8 @@ public struct RootView: View {
         message: Text(
           "Orchard needs access to your Home data to show your homes. You can allow it in Settings.",
           bundle: .module,
-          comment: "HomeKit Browser: the message when Orchard may not read the Home data. Settings is the Settings app."
+          comment:
+            "HomeKit Browser: the message when Orchard may not read the Home data. Settings is the Settings app."
         )
       ) {
         Button {

@@ -32,9 +32,9 @@ struct HomeSelectionJSON: Codable, Equatable {
 
 /// Invented homes, with fixed ids.
 enum TestHomes {
-  static let mapleID = UUID(uuidString: "00000000-0000-0000-0000-00000000A001")!
-  static let birchID = UUID(uuidString: "00000000-0000-0000-0000-00000000A002")!
-  static let cedarID = UUID(uuidString: "00000000-0000-0000-0000-00000000A003")!
+  static let mapleID = UUID(1)
+  static let birchID = UUID(2)
+  static let cedarID = UUID(3)
 
   static func maple(isPrimary: Bool = false) -> Home {
     home(id: mapleID, name: "Maple House", isPrimary: isPrimary)
