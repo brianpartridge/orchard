@@ -138,6 +138,9 @@ let package = Package(
       name: "HomeKitBrowserApplet",
       dependencies: [
         "AppletKit",
+        "DesignSystem",
+        "HomeKitClient",
+        "Platform",
         .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
         .product(name: "URLRouting", package: "swift-url-routing"),
       ],
@@ -147,7 +150,12 @@ let package = Package(
     ),
     .testTarget(
       name: "HomeKitBrowserAppletTests",
-      dependencies: ["HomeKitBrowserApplet"],
+      dependencies: [
+        "AppletKit",
+        "HomeKitBrowserApplet",
+        "HomeKitClient",
+        "Platform",
+      ],
       swiftSettings: swiftSettings
     ),
     // HomeKit as Sendable values, for the HomeKit applets. A foundation module

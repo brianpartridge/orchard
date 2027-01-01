@@ -6,7 +6,17 @@ The applet only reads. It never changes the home: it has no call that writes to 
 
 ## Screens
 
-- **The root** (`Root/`). It shows Loading, a `ProgressView` with "Loading…". Nothing asks HomeKit yet: later tickets of epic #237 follow the homes and add the tree, the details, search and snapshots.
+- **The root** (`Root/`). It follows HomeKit's homes through `\.homeKit` while it is on screen. The `.task` of the root view starts the reading, and it stops when the view goes. Nothing reads the homes before the root appears, so the Home question shows when the applet opens, and never at launch. The first state that matches shows:
+
+  | State | When | On screen |
+  | --- | --- | --- |
+  | Loading | HomeKit has not answered yet | A `ProgressView` with "Loading…" |
+  | No access | Access is `denied` or `restricted` | "No Access to Home Data", with "Open Settings", which opens Orchard's page in the Settings app |
+  | No homes | Access is `authorized`, with no home | "No Homes" |
+  | The browser | A home is chosen | The chosen home's name as the title, and the counts of its rooms, zones and accessories. Later tickets of epic #237 add the tree, the details, search and snapshots. |
+
+- **The chosen home.** The home on screen stays while HomeKit has it. Otherwise the applet opens the last used home from `selection.v1`, then the primary home, then the first home. Each change of the chosen home saves `selection.v1`.
+- **The home menu** is at the leading end of the toolbar, with the chosen home's name and `house`. It lists the homes in HomeKit's order, and choosing one shows it.
 
 | | |
 | --- | --- |
@@ -28,4 +38,10 @@ Any other path is not recognized, so the shell shows the "Link not recognized" b
 
 ## Data kept
 
-None yet. The applet has no database, no settings and no files.
+The applet has no database and no files. Its key-value store keeps one value:
+
+| Key | Value | Syncs |
+| --- | --- | --- |
+| `selection.v1` | `HomeSelection`, the last chosen home, as `{"homeID": "<UUID>"}` | No |
+
+A value that does not decode moves aside in the store, and the primary home opens.
