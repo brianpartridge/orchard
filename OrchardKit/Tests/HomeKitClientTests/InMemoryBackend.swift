@@ -4,12 +4,17 @@ import Synchronization
 @testable import HomeKitClient
 
 /// A backend with no HomeKit. A test sends HomeKit's events through
-/// ``send(_:)``, and awaits each call that the hub makes on ``reads`` and
-/// ``notifications``, so it never polls.
+/// ``send(_:)``, and awaits each call that the hub makes on ``reads``,
+/// ``notifications`` and ``writes``, so it never polls.
 final class InMemoryBackend: Sendable {
   struct NotificationCall: Equatable, Sendable {
     var id: UUID
     var isOn: Bool
+  }
+
+  struct WriteCall: Equatable, Sendable {
+    var id: UUID
+    var value: CharacteristicWrite
   }
 
   struct Failure: Error {}
@@ -20,11 +25,18 @@ final class InMemoryBackend: Sendable {
   let failingReads = Mutex<Set<UUID>>([])
   /// The ids whose notification change throws.
   let failingNotifications = Mutex<Set<UUID>>([])
+  /// The ids that a write knows. A write of any other id throws
+  /// `unknownCharacteristic`, as the live backend's does.
+  let writableIDs = Mutex<Set<UUID>>([])
+  /// The ids whose write HomeKit refuses, with the code of its error.
+  let failingWrites = Mutex<[UUID: Int]>([:])
 
   /// One element for each `read(_:)` call, before it returns or throws.
   let reads: AsyncStream<UUID>
   /// One element for each `setNotifications(_:on:)` call, before it returns or throws.
   let notifications: AsyncStream<NotificationCall>
+  /// One element for each `write(_:_:)` call, before it returns or throws.
+  let writes: AsyncStream<WriteCall>
 
   private let startCount = Mutex(0)
   private let held = Mutex(Held())
@@ -32,11 +44,13 @@ final class InMemoryBackend: Sendable {
   private let eventsContinuation: AsyncStream<HomeKitEvent>.Continuation
   private let readsContinuation: AsyncStream<UUID>.Continuation
   private let notificationsContinuation: AsyncStream<NotificationCall>.Continuation
+  private let writesContinuation: AsyncStream<WriteCall>.Continuation
 
   init() {
     (events, eventsContinuation) = AsyncStream.makeStream()
     (reads, readsContinuation) = AsyncStream.makeStream()
     (notifications, notificationsContinuation) = AsyncStream.makeStream()
+    (writes, writesContinuation) = AsyncStream.makeStream()
   }
 
   /// How many times the hub started the backend.
@@ -117,6 +131,15 @@ final class InMemoryBackend: Sendable {
         self.notificationsContinuation.yield(NotificationCall(id: id, isOn: isOn))
         await self.waitIfHeld(id)
         if self.failingNotifications.withLock({ $0.contains(id) }) { throw Failure() }
+      },
+      write: { id, value throws(HomeKitWriteError) in
+        self.writesContinuation.yield(WriteCall(id: id, value: value))
+        guard self.writableIDs.withLock({ $0.contains(id) }) else {
+          throw .unknownCharacteristic
+        }
+        if let code = self.failingWrites.withLock({ $0[id] }) {
+          throw .failed(code: code)
+        }
       }
     )
   }

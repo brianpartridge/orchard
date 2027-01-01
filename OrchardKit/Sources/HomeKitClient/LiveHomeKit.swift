@@ -3,9 +3,9 @@
   @preconcurrency import HomeKit
 
   /// The one `HMHomeManager` of the process, and the delegate of it, of each
-  /// home and of each accessory. It turns HomeKit's graph into values, and it
-  /// only reads: on a characteristic it calls only `readValue()` and
-  /// `enableNotification(_:)`.
+  /// home and of each accessory. It turns HomeKit's graph into values. On a
+  /// characteristic it calls only `readValue()`, `enableNotification(_:)`
+  /// and, for ``HomeKitWriter`` alone, `writeValue(_:)`.
   ///
   /// HomeKit calls every delegate method on the main queue, because no code
   /// here gives a home manager another queue. So the `nonisolated` delegate
@@ -52,6 +52,18 @@
     func setNotifications(_ id: UUID, _ isOn: Bool) async throws {
       guard let characteristic = characteristics[id] else { throw UnknownCharacteristic() }
       try await characteristic.enableNotification(isOn)
+    }
+
+    /// Writes one characteristic, as an `NSNumber`, as Swift's bridging gave
+    /// it in the old app. Only the code of HomeKit's error is kept: its
+    /// `localizedDescription` can name an accessory.
+    func write(_ id: UUID, _ value: CharacteristicWrite) async throws(HomeKitWriteError) {
+      guard let characteristic = characteristics[id] else { throw .unknownCharacteristic }
+      do {
+        try await characteristic.writeValue(value.number)
+      } catch {
+        throw .failed(code: (error as NSError).code)
+      }
     }
 
     /// The first homes, from `homeManagerDidUpdateHomes`. Until then no other

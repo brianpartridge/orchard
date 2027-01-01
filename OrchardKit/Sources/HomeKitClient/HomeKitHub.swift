@@ -4,7 +4,9 @@ import os
 
 /// The one way into HomeKit for the process. It starts the backend on first
 /// use, gives every caller the newest homes, and counts the watchers of each
-/// characteristic, so that two watchers share one notification.
+/// characteristic, so that two watchers share one notification. It writes a
+/// characteristic for ``HomeKitWriter``, then gives the new value to its
+/// watchers.
 ///
 /// A class with a `Mutex`, not an actor: `homes()` and `watch(_:)` are
 /// synchronous, and a stream's `onTermination` is too. So a caller is counted
@@ -51,6 +53,25 @@ final class HomeKitHub: Sendable {
   func readValue(_ id: UUID) async throws -> CharacteristicValue? {
     startIfNeeded()
     return try await backend.read(id)
+  }
+
+  /// Writes one characteristic. After the write succeeds, each watcher of
+  /// `id` gets the new value, because HomeKit may send no notification of
+  /// Orchard's own write. A write that fails gives no watcher anything.
+  func write(_ id: UUID, _ value: CharacteristicWrite) async throws(HomeKitWriteError) {
+    startIfNeeded()
+    do {
+      try await backend.write(id, value)
+    } catch let failure {
+      switch failure {
+      case .unknownCharacteristic:
+        logger.error("Could not write \(id.uuidString, privacy: .public): unknown characteristic")
+      case .failed(let code):
+        logger.error("Could not write \(id.uuidString, privacy: .public): \(code, privacy: .public)")
+      }
+      throw failure
+    }
+    receive(.value(CharacteristicUpdate(id: id, value: CharacteristicValue(homeKitValue: value.number))))
   }
 
   /// Each value of `ids` that a read gives, then each change, until the

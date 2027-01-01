@@ -179,6 +179,51 @@ class LintSandbox(Tree):
         result = self.lint()
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_homekit_writer_is_used_only_in_comfort_zone(self) -> None:
+        for path in (
+            "OrchardKit/Sources/HomeKitClient/HomeKitWriter.swift",
+            "OrchardKit/Sources/Applets/ComfortZone/Climate/ClimateFeature.swift",
+            "OrchardKit/Tests/HomeKitClientTests/HomeKitWriterTests.swift",
+        ):
+            self.write(path, "@Dependency(\\.homeKitWriter) var writer: HomeKitWriter\n")
+        result = self.lint()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for path in (
+            "OrchardKit/Sources/Applets/Counter/CounterFeature.swift",
+            "OrchardKit/Sources/Applets/ComfortZoneExtra/Feature.swift",
+            "OrchardKit/Sources/Shell/Launcher.swift",
+            "OrchardKit/Tests/ShellTests/LauncherTests.swift",
+            "App/OrchardApp.swift",
+        ):
+            for line in ("let writer = HomeKitWriter()", "@Dependency(\\.homeKitWriter) var writer"):
+                with self.subTest(path=path, line=line):
+                    self.write(path, line + "\n")
+                    result = self.lint()
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"{path}:1:", result.stdout)
+                    self.write(path)
+
+    def test_comfort_zone_tests_may_use_the_writer(self) -> None:
+        self.write(
+            "OrchardKit/Tests/ComfortZoneAppletTests/ApplyTests.swift",
+            "$0.homeKitWriter.write = { _, _ in }\nlet writer = HomeKitWriter()\n",
+        )
+        result = self.lint()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_homekit_browser_may_not_use_the_writer(self) -> None:
+        for path in (
+            "OrchardKit/Sources/Applets/HomeKitBrowser/Root/RootFeature.swift",
+            "OrchardKit/Tests/HomeKitBrowserAppletTests/RootTests.swift",
+        ):
+            with self.subTest(path=path):
+                self.write(path, "import HomeKitClient\n@Dependency(\\.homeKitWriter) var writer\n")
+                result = self.lint()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{path}:2:", result.stdout)
+                self.assertIn("Only Comfort Zone writes to HomeKit", result.stdout)
+                self.write(path)
+
 
 class CheckDeps(Tree):
     def setUp(self) -> None:
