@@ -138,7 +138,7 @@ jobs:
           path: *compilation-path
           key: ${{ steps.compilation.outputs.cache-primary-key }}
       - name: Host tests
-        # Then the speed budget: the suite over 60 seconds fails the job
+        # Then the speed budget: the suite over 60 seconds gives a warning
         # (Scripts/check-test-budget.py). It also prints the slowest tests.
         timeout-minutes: 8
         run: make test-host

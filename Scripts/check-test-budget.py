@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when the whole host suite takes over 60 seconds, and prints the slowest tests.
+"""Warns when the whole host suite takes over 60 seconds, and prints the slowest tests.
 
 Usage: check-test-budget.py <results.xml> [--since <marker>]
 
@@ -7,7 +7,8 @@ Usage: check-test-budget.py <results.xml> [--since <marker>]
 Swift Testing results next to it in `<results>-swift-testing.xml`. This reads both.
 Each file is written only when the run has tests of its kind, so a file can stay
 from an earlier run. With `--since`, a file older than the marker is skipped.
-The budget is in the testing skill. One slow test does not fail (#168).
+The budget is in the testing skill. No slow run fails until #168 decides the limits again:
+only a run with no results does.
 The suite total is the sum of the test times, so one-time setup in a suite trait,
 such as `.gitTemplate` in PearCoreTests, is outside the budget.
 """
@@ -71,8 +72,10 @@ def main(path: Path, since: Path | None = None) -> int:
         print(f"::notice title=Test times::{summary}")
 
     if total > SUITE_BUDGET:
-        fail(f"the host suite took {total:.1f}s; it has {SUITE_BUDGET:.0f} seconds")
-        return 1
+        warning = f"the host suite took {total:.1f}s; it has {SUITE_BUDGET:.0f} seconds"
+        print(f"! {warning}")
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::warning title=Test budget::{warning}")
     return 0
 
 
