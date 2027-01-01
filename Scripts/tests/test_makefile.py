@@ -17,10 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CHECK_PACKAGE = ROOT / "Scripts" / "check-package.sh"
 # The keys of HomeKit in App/Orchard.entitlements, which the local Mac build cannot have.
-HOMEKIT_ENTITLEMENTS = {
-    "com.apple.developer.homekit",
-    "com.apple.security.personal-information.home",
-}
+HOMEKIT_ENTITLEMENTS = {"com.apple.developer.homekit"}
 
 
 class Sandbox(unittest.TestCase):

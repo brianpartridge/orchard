@@ -132,8 +132,8 @@ class AppSettings(unittest.TestCase):
         with (ROOT / "App" / "Orchard.entitlements").open("rb") as file:
             entitlements = plistlib.load(file)
         self.assertIs(entitlements.get("com.apple.developer.homekit"), True)
-        # The Mac's App Sandbox key for Home data.
-        self.assertIs(entitlements.get("com.apple.security.personal-information.home"), True)
+        # App Store Connect refuses the Mac app with this key (error 90285).
+        self.assertNotIn("com.apple.security.personal-information.home", entitlements)
 
     def test_the_icon_is_one_opaque_1024_point_image(self) -> None:
         contents = json.loads((ICON_SET / "Contents.json").read_text())
