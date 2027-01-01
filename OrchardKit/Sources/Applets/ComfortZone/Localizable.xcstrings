@@ -1,11 +1,52 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld zones" : {
+      "comment" : "Comfort Zone: the number of zones in the chosen home.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zones"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Comfort Zone" : {
-      "comment" : "The name of the Comfort Zone applet, on its tile."
+      "comment" : "The name of the Comfort Zone applet, on its tile and as the title of its root screen."
+    },
+    "Comfort Zone needs access to your Home data to show your zones. You can allow it in Settings." : {
+      "comment" : "Comfort Zone: the message when Orchard may not read the Home data. Settings is the Settings app."
+    },
+    "Home" : {
+      "comment" : "Comfort Zone: the name of the home menu."
+    },
+    "Homes that you add in the Home app show here." : {
+      "comment" : "Comfort Zone: the message when HomeKit has no home."
     },
     "Loading…" : {
       "comment" : "Comfort Zone: shown while HomeKit has not given the homes yet."
+    },
+    "No Access to Home Data" : {
+      "comment" : "Comfort Zone: the title when Orchard may not read the Home data."
+    },
+    "No Homes" : {
+      "comment" : "Comfort Zone: the title when HomeKit has no home."
+    },
+    "Open Settings" : {
+      "comment" : "Comfort Zone: the button that opens Orchard's page in the Settings app."
     },
     "Your presets and favorite zones come back from iCloud." : {
       "comment" : "Comfort Zone: the end of the confirmation in Settings, Data before Comfort Zone's data moves aside. It says what comes back."

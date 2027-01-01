@@ -81,6 +81,8 @@ let package = Package(
       name: "ComfortZoneApplet",
       dependencies: [
         "AppletKit",
+        "DesignSystem",
+        "HomeKitClient",
         "Platform",
         .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
         .product(name: "SQLiteData", package: "sqlite-data"),
@@ -94,6 +96,7 @@ let package = Package(
       name: "ComfortZoneAppletTests",
       dependencies: [
         "ComfortZoneApplet",
+        "HomeKitClient",
         "OrchardTestSupport",
         "Platform",
         .product(name: "SQLiteData", package: "sqlite-data"),

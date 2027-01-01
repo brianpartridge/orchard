@@ -12,7 +12,7 @@ public enum ComfortZoneApplet: Applet {
     displayName: LocalizedStringResource(
       "Comfort Zone",
       bundle: .atURL(Bundle.module.bundleURL),
-      comment: "The name of the Comfort Zone applet, on its tile."
+      comment: "The name of the Comfort Zone applet, on its tile and as the title of its root screen."
     ),
     symbol: "sofa.fill",
     tint: .green,

@@ -6,7 +6,16 @@ No link changes the home.
 
 ## Screens
 
-- **The root** (`Root/`). It shows Loading, a `ProgressView` with "Loading…". Nothing asks HomeKit yet: later tickets of epic #251 follow the homes and add the dashboard, the sheets, the configurations and the presets. When it appears, it syncs once and reports the sync status (*iCloud sync*).
+- **The root** (`Root/`), titled "Comfort Zone". When it appears, its `.task` reads HomeKit's homes through `\.homeKit` until it goes, with a cancel id. Nothing reads them earlier, so launching Orchard never asks for the Home permission: the question shows the first time a HomeKit applet opens. It also syncs once and reports the sync status (*iCloud sync*). The first state that matches shows:
+
+  | State | When | On screen |
+  | --- | --- | --- |
+  | Loading | No update from HomeKit yet | A `ProgressView` with "Loading…" |
+  | No access | Access is `denied` or `restricted` | "No Access to Home Data", "Comfort Zone needs access to your Home data to show your zones. You can allow it in Settings.", and Open Settings, which calls `AppletContext.openAppSettings()` |
+  | No homes | Access is `authorized`, with no home | "No Homes", "Homes that you add in the Home app show here." |
+  | The dashboard | A home is chosen | For now, the chosen home's name and its number of zones. #258 adds the zones. |
+
+  **The chosen home** is the home in `selection.v1` when HomeKit has it, then the primary home, then the first home. An update keeps the home on screen while it exists; when it goes, the root chooses again by the same rule. **The home menu**, at the leading end of the toolbar, is a `Picker` of the homes in HomeKit's order, labeled with the chosen home's name and `house`. Each change of home saves `selection.v1`, so it opens again after a relaunch. The rules are a copy of HomeKit Browser's root, as plan 0003 says.
 
 | | |
 | --- | --- |
@@ -51,7 +60,14 @@ A climate preset keeps only the fields that its configuration uses, and a lights
 
 **`favoriteZones`**: one row for each starred zone, by `homeName` and `zoneName`, because HomeKit ids differ on each device. A zone is a favorite when a row with the home's name and the zone's name, exactly, has no `deletedAt`. Star restores the newest row, or adds one when the zone has none. Removing the star sets `deletedAt` on every live row of the zone.
 
-Nothing deletes a row. The applet keeps no settings yet. Both tables sync (*iCloud sync*).
+Nothing deletes a row. Both tables sync (*iCloud sync*).
+
+**Key-value** (Comfort Zone's own suite, through `\.keyValueStore`; none of it syncs, because HomeKit ids differ on each device):
+
+| Key | Value | What |
+| --- | --- | --- |
+| `selection.v1` | `{"homeID": "<UUID>"}` | The home that the user last chose. A value that does not decode moves aside to `__quarantine.selection.v1.<time>`, and the primary home opens. |
+| `accountQuestion.v1` | See *iCloud sync* | The open question after a change of the iCloud account |
 
 **Backups** (`Persistence/ComfortZoneBackups.swift`, a copy of Counter's). The first open of a day, after the migrations, writes `Backups/automatic/<day>.sqlite` in the sandbox directory, such as `2026-12-27.sqlite`, with the day in the device's time zone. Later opens that day write nothing. The copy is SQLite's online backup into `Backups/automatic/partial.sqlite`, then a rename to its name, so a failed copy leaves every older backup as it was, and Comfort Zone still opens. Comfort Zone keeps the newest 7: with 7, the new backup replaces the oldest. When neither table has a row, deleted rows included, the backup is `<day>-empty.sqlite`, which replaces only an `-empty` one; when none of the 7 is `-empty`, Comfort Zone skips that day. Files with other names in the folder are never replaced or counted. The names carry the day, so no code reads file dates. A database that did not open gets no backup. Export in Settings, Data includes the backups.
 

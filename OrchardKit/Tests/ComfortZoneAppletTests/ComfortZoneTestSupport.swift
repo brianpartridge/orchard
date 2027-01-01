@@ -1,17 +1,75 @@
 import Dependencies
 import Foundation
+import HomeKitClient
 @_spi(AppletHost) import Platform
 import SQLiteData
 
 @testable import ComfortZoneApplet
 
-/// Comfort Zone's own key-value store, as the shell gives it, in a new temporary suite.
+/// The time of a move aside in tests: 12 December 2026, 08:10 UTC.
+let movedAt = Date(timeIntervalSince1970: 1_797_063_000)
+
+/// Comfort Zone's own key-value store, as the shell gives it, in a new
+/// temporary suite. A value that does not decode moves aside at ``movedAt``.
 func comfortZoneKeyValueStore() -> KeyValueStore {
   withDependencies {
+    $0.date.now = movedAt
+    $0.uuid = .incrementing
     $0.scope(to: "comfortzone")
   } operation: {
     @Dependency(\.keyValueStore) var store
     return store
+  }
+}
+
+/// The home that the key-value store keeps, or `nil`.
+func savedHomeID(in store: KeyValueStore) -> UUID? {
+  store.value(forKey: "selection.v1", default: HomeSelectionJSON?.none)?.homeID
+}
+
+/// `selection.v1` as JSON, written here and not with the applet's type, so
+/// a change of the stored format fails the tests.
+struct HomeSelectionJSON: Codable, Equatable {
+  var homeID: UUID
+}
+
+/// Invented homes, with fixed ids. Willow House has two zones, as a home
+/// on the dashboard has.
+enum TestHomes {
+  static let willowID = UUID(1)
+  static let alderID = UUID(2)
+  static let rowanID = UUID(3)
+
+  static func willow(isPrimary: Bool = false) -> Home {
+    home(
+      id: willowID,
+      name: "Willow House",
+      isPrimary: isPrimary,
+      zones: [
+        Zone(id: UUID(11), name: "Downstairs", roomIDs: []),
+        Zone(id: UUID(12), name: "Upstairs", roomIDs: []),
+      ]
+    )
+  }
+
+  static func alder(isPrimary: Bool = false) -> Home {
+    home(id: alderID, name: "Alder Cottage", isPrimary: isPrimary, zones: [])
+  }
+
+  static func rowan(isPrimary: Bool = false) -> Home {
+    home(id: rowanID, name: "Rowan Cabin", isPrimary: isPrimary, zones: [])
+  }
+
+  private static func home(id: UUID, name: String, isPrimary: Bool, zones: [Zone]) -> Home {
+    Home(
+      id: id,
+      name: name,
+      isPrimary: isPrimary,
+      currentUserName: nil,
+      rooms: [],
+      zones: zones,
+      accessories: []
+    )
   }
 }
 

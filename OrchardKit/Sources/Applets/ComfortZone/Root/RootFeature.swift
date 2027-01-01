@@ -1,31 +1,62 @@
 import AppletKit
 import ComposableArchitecture
+import Foundation
+import HomeKitClient
 import Platform
 import os
 
-/// The root of Comfort Zone. It shows Loading until it follows HomeKit's
-/// homes, which a later ticket adds. While it shows, it syncs once and
-/// reports the sync status to the shell.
+/// The root of Comfort Zone. It follows HomeKit's homes while it is on
+/// screen, shows Loading, No access or No homes, and opens the chosen home.
+/// While it shows, it syncs once and reports the sync status to the shell.
 @Reducer struct RootFeature {
-  /// What the root shows.
+  /// What the root shows. The first case that matches wins.
   enum Content: Equatable, Sendable {
     /// HomeKit has not answered yet.
     case loading
+    /// Orchard may not read the user's Home data.
+    case noAccess
+    /// Orchard may read the Home data, and there is no home.
+    case noHomes
+    /// The zones of the chosen home.
+    case dashboard(Home)
   }
 
   @ObservableState struct State: Equatable {
-    var content: Content = .loading
+    /// The newest update from HomeKit. `nil` until HomeKit first answers.
+    var update: HomesUpdate?
+    /// The id of the home on screen. It follows ``HomeSelection/chosenHomeID(in:current:lastUsed:)``.
+    var chosenHomeID: UUID?
     /// Whether Comfort Zone's database opened. When it did not, nothing syncs.
     var databaseStatus: ComfortZoneDatabaseStatus
     /// What Comfort Zone knows about its sync, for the status it reports.
     var sync = ComfortZoneSyncState()
 
-    init(databaseStatus: ComfortZoneDatabaseStatus) {
+    init(
+      databaseStatus: ComfortZoneDatabaseStatus,
+      update: HomesUpdate? = nil,
+      chosenHomeID: UUID? = nil
+    ) {
       self.databaseStatus = databaseStatus
+      self.update = update
+      self.chosenHomeID = chosenHomeID
+    }
+
+    /// The homes of the newest update, in HomeKit's order.
+    var homes: [Home] {
+      update?.homes ?? []
+    }
+
+    var content: Content {
+      guard let update else { return .loading }
+      guard update.access == .authorized else { return .noAccess }
+      guard let home = homes.first(where: { $0.id == chosenHomeID }) else { return .noHomes }
+      return .dashboard(home)
     }
   }
 
   enum Action: ViewAction {
+    /// HomeKit gave the homes again.
+    case homesUpdated(HomesUpdate)
     /// A link opened Comfort Zone at `route`.
     case open(ComfortZoneRoute)
     case sync(Sync)
@@ -44,18 +75,39 @@ import os
 
     @CasePathable
     enum View: Equatable {
-      /// The root appeared. Comfort Zone syncs once, and watches the engine while it shows.
+      /// The user chose a home in the home menu.
+      case homeChosen(UUID?)
+      case openSettingsButtonTapped
+      /// The root appeared. Comfort Zone reads the homes, syncs once, and
+      /// watches the engine while it shows.
       case task
     }
+  }
+
+  enum CancelID {
+    /// The reading of HomeKit's homes.
+    case homes
   }
 
   @Dependency(\.appletContext) var appletContext
   @Dependency(\.appletLogger) var logger
   @Dependency(\.comfortZoneSync) var comfortZoneSync
+  @Dependency(\.homeKit) var homeKit
+  @Dependency(\.keyValueStore) var keyValueStore
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .homesUpdated(let update):
+        state.update = update
+        let chosen = HomeSelection.chosenHomeID(
+          in: update.homes,
+          current: state.chosenHomeID,
+          lastUsed: { keyValueStore.value(forKey: HomeSelection.key, default: HomeSelection?.none)?.homeID }
+        )
+        choose(chosen, in: &state)
+        return .none
+
       case .open(.root):
         // The root link keeps what is open, such as the chosen home and a sheet.
         return .none
@@ -72,9 +124,46 @@ import os
         state.sync.isSynchronizing = isSynchronizing
         return reportSyncStatus(&state)
 
+      case .view(.homeChosen(let id)):
+        guard let id, state.homes.contains(where: { $0.id == id }) else { return .none }
+        choose(id, in: &state)
+        return .none
+
+      case .view(.openSettingsButtonTapped):
+        return .run { [appletContext] _ in
+          await appletContext.openAppSettings()
+        }
+
       case .view(.task):
-        return startSync(&state)
+        return .merge(readHomes(), startSync(&state))
       }
+    }
+  }
+
+  /// Reads HomeKit's homes until the root goes. Nothing reads them earlier,
+  /// so launching Orchard never asks for the Home permission.
+  private func readHomes() -> Effect<Action> {
+    .run { [homeKit] send in
+      for await update in homeKit.homes() {
+        await send(.homesUpdated(update))
+      }
+    }
+    .cancellable(id: CancelID.homes, cancelInFlight: true)
+  }
+
+  /// Shows the home `id`, and saves it as `selection.v1` when it changed.
+  /// No home saves nothing, so the last used home opens when one comes back.
+  ///
+  /// The save is a fast write to the applet's own suite. It runs here, not in
+  /// an effect, so two quick choices are saved in the order that they happened.
+  private func choose(_ id: UUID?, in state: inout State) {
+    guard id != state.chosenHomeID else { return }
+    state.chosenHomeID = id
+    guard let id else { return }
+    do {
+      try keyValueStore.set(HomeSelection(homeID: id), forKey: HomeSelection.key)
+    } catch {
+      logger.error("Could not save the chosen home: \(String(describing: error), privacy: .public)")
     }
   }
 
