@@ -96,6 +96,7 @@ import os
         return .none
 
       case .homesUpdated(let update):
+        let before = state.browser.map { (id: $0.id, watched: $0.detailsWatchIDs) }
         state.update = update
         let chosen = HomeSelection.chosenHomeID(
           in: update.homes,
@@ -104,7 +105,13 @@ import os
         )
         choose(chosen, in: &state)
         state.showChosenHome()
-        return .none
+        // Another home cancels the old watches through `ifLet`. A new version
+        // of the same home tells the browser when its details watch changes.
+        guard
+          let before, let browser = state.browser, browser.id == before.id,
+          browser.detailsWatchIDs != before.watched
+        else { return .none }
+        return .send(.browser(.detailsWatchChanged))
 
       case .open(.root):
         // The root link keeps what is open, such as a snapshot and the selection.

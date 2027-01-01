@@ -57,28 +57,7 @@ struct BrowserView<HomeMenu: View>: View {
 
   @ViewBuilder private var detail: some View {
     if let item = store.selectedItem {
-      // #246 replaces this with the details of each kind.
-      Form {
-        LabeledContent {
-          Text(item.name)
-        } label: {
-          Text(
-            "Name",
-            bundle: .module,
-            comment: "HomeKit Browser: the label of a node's name in its details."
-          )
-        }
-        LabeledContent {
-          item.kind.title
-        } label: {
-          Text(
-            "Type",
-            bundle: .module,
-            comment: "HomeKit Browser: the label of a node's kind in its details."
-          )
-        }
-      }
-      .navigationTitle(item.name)
+      DetailView(title: item.name, sections: store.state.detailSections)
     } else {
       EmptyState(
         Text(
@@ -125,32 +104,5 @@ private struct TreeRow: View {
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
     .accessibilityValue(item.kind.title)
-  }
-}
-
-extension TreeItemKind {
-  /// The name of the kind, as the details show it.
-  fileprivate var title: Text {
-    switch self {
-    case .home:
-      Text(
-        "Home",
-        bundle: .module,
-        comment:
-          "HomeKit Browser: a home, as the name of the home menu and as the kind of a node in its details."
-      )
-    case .room: Text("Room", bundle: .module, comment: "HomeKit Browser: the kind of a node that is a room.")
-    case .zone: Text("Zone", bundle: .module, comment: "HomeKit Browser: the kind of a node that is a zone.")
-    case .accessory:
-      Text("Accessory", bundle: .module, comment: "HomeKit Browser: the kind of a node that is an accessory.")
-    case .service:
-      Text("Service", bundle: .module, comment: "HomeKit Browser: the kind of a node that is a service.")
-    case .characteristic:
-      Text(
-        "Characteristic",
-        bundle: .module,
-        comment: "HomeKit Browser: the kind of a node that is a characteristic."
-      )
-    }
   }
 }
