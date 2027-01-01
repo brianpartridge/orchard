@@ -9,7 +9,7 @@ Start every comment with one tag: `[bug]`, `[data-safety]`, `[security]`, `[conc
 Look for problems in this order of importance:
 
 1. **Data loss.** Anything that deletes, overwrites, truncates or resets user data. Migrations that are not purely additive, lack a test and a new `ShippedSchemas` file, or run at app launch instead of when their applet first opens. Hard deletes where `deletedAt` is expected. Schemas that break CloudKit's rules: non-UUID primary keys, `UNIQUE`, `NOT NULL` without a default. A deep link or background task that can destroy data.
-2. **Sandbox breaks.** Storage, notifications or background tasks reached without the injected client. An applet importing `Shell`, `AppletRegistry` or another applet. Notification ids outside the applet's prefix, or any app-wide notification removal. UIKit, AppKit or platform checks in an applet or `AppletKit`.
+2. **Sandbox breaks.** Storage, notifications or background tasks reached without the injected client. An applet importing `Shell`, `AppletRegistry` or another applet. An import of HomeKit outside `HomeKitClient`. Notification ids outside the applet's prefix, or any app-wide notification removal. UIKit, AppKit or platform checks in an applet or `AppletKit`.
 3. **Concurrency.** Data races, unexplained `@unchecked Sendable` or `nonisolated(unsafe)`, unstructured or uncancelled work.
 4. **Correctness** against the acceptance criteria in the PR and its ticket, including edge cases the tests miss.
 5. **Tests.** New behaviour without `TestStore` coverage; tests that sleep, wait or read the real clock, date, time zone, locale or randomness; any UI test, snapshot test or SwiftUI preview.
