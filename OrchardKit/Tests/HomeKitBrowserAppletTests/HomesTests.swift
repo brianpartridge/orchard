@@ -1,3 +1,4 @@
+import AppletKit
 import ComposableArchitecture
 import Foundation
 import HomeKitClient

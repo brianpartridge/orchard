@@ -130,13 +130,13 @@ struct ChosenHomeTests {
   }
 
   @Test
-  func anUpdateKeepsTheChosenHome() async throws {
+  func anUpdateKeepsTheChosenHome() async {
     let first = HomesUpdate(
       access: .authorized,
       homes: [TestHomes.maple(isPrimary: true), TestHomes.birch()]
     )
+    // Nothing is saved, so only the home on screen can keep Birch.
     let store = makeStore(RootFeature.State(update: first, chosenHomeID: TestHomes.birchID))
-    try keyValueStore.set(HomeSelectionJSON(homeID: TestHomes.birchID), forKey: "selection.v1")
     var renamed = TestHomes.birch()
     renamed.name = "Birch Lodge"
     let second = HomesUpdate(access: .authorized, homes: [TestHomes.maple(isPrimary: true), renamed])
@@ -146,7 +146,7 @@ struct ChosenHomeTests {
     }
 
     #expect(store.state.content == .browser(renamed))
-    #expect(savedHomeID(in: keyValueStore) == TestHomes.birchID)
+    #expect(savedHomeID(in: keyValueStore) == nil)
   }
 
   @Test
