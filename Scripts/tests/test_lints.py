@@ -137,6 +137,48 @@ class LintSandbox(Tree):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("lint-sandbox: clean", result.stdout)
 
+    def test_homekit_is_imported_only_in_homekitclient(self) -> None:
+        self.write("OrchardKit/Sources/HomeKitClient/Live.swift", "#if canImport(HomeKit)\n  import HomeKit\n#endif\n")
+        result = self.lint()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for path in (
+            "OrchardKit/Sources/Applets/HomeKitBrowser/Root/RootView.swift",
+            "OrchardKit/Sources/Platform/Homes.swift",
+            "OrchardKit/Tests/HomeKitBrowserAppletTests/RootTests.swift",
+            "App/OrchardApp.swift",
+        ):
+            with self.subTest(path=path):
+                self.write(path, "import HomeKit\n")
+                result = self.lint()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{path}:1:", result.stdout)
+                self.write(path)
+
+    def test_an_indented_preconcurrency_import_of_homekit_fails(self) -> None:
+        path = "OrchardKit/Sources/Applets/HomeKitBrowser/Root/RootView.swift"
+        for line in (
+            "  import HomeKit",
+            "@preconcurrency import HomeKit",
+            "  @preconcurrency import HomeKit",
+            "@_spi(Private) @preconcurrency import HomeKit",
+            "internal import HomeKit",
+            "import class HomeKit.HMHome",
+            "import HomeKit // for HMHome",
+        ):
+            with self.subTest(line=line):
+                self.write(path, f"#if canImport(HomeKit)\n{line}\n#endif\n")
+                result = self.lint()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{path}:2:", result.stdout)
+
+    def test_an_applet_may_import_homekitclient(self) -> None:
+        self.write(
+            "OrchardKit/Sources/Applets/HomeKitBrowser/Root/RootFeature.swift",
+            "import HomeKitClient\n@testable import HomeKitClient\n",
+        )
+        result = self.lint()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
 
 class CheckDeps(Tree):
     def setUp(self) -> None:
@@ -179,6 +221,41 @@ class CheckDeps(Tree):
         )
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_only_the_homekit_applets_may_depend_on_homekitclient(self) -> None:
+        homekit = {"byName": ["HomeKitClient", None]}
+        self.package(
+            target("HomeKitClient"),
+            target("HomeKitBrowserApplet", homekit),
+            target("ComfortZoneApplet", homekit),
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name in ("CounterApplet", "Shell", "Platform", "DesignSystem", "AppletRegistry", "AppletKit"):
+            with self.subTest(name=name):
+                self.package(target("HomeKitClient"), target(name, homekit))
+                result = self.check()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{name} must not depend on HomeKitClient", result.stdout)
+
+    def test_a_test_target_may_depend_on_homekitclient(self) -> None:
+        self.package(
+            target("HomeKitClient"),
+            target("HomeKitClientTests", {"byName": ["HomeKitClient", None]}, kind="test"),
+            target("CounterAppletTests", {"target": ["HomeKitClient", None]}, kind="test"),
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_homekitclient_depends_on_no_module(self) -> None:
+        library = {"product": ["Dependencies", "swift-dependencies", None, None]}
+        self.package(target("HomeKitClient", library), target("Platform"))
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.package(target("HomeKitClient", library, {"byName": ["Platform", None]}), target("Platform"))
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("HomeKitClient depends on no other module, not on Platform", result.stdout)
 
 
 def target(name: str, *dependencies: dict[str, object], kind: str = "regular") -> dict[str, object]:

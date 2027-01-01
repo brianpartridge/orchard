@@ -81,6 +81,17 @@ if [ "${#platform_neutral[@]}" -gt 0 ]; then
   check '^import (UIKit|AppKit)' "Applets and AppletKit are SwiftUI only; UIKit and AppKit stay in DesignSystem, Platform and Shell" "${platform_neutral[@]}"
 fi
 
+# HomeKit's classes stay in HomeKitClient, which gives the applets Sendable values.
+# An import can have attributes, an access level or a kind, and an indent under #if.
+outside_homekit=()
+while IFS= read -r directory; do outside_homekit+=("$directory"); done < <(modules_except HomeKitClient)
+for directory in "$tests" "$app"; do
+  [ -d "$directory" ] && outside_homekit+=("$directory")
+done
+if [ "${#outside_homekit[@]}" -gt 0 ]; then
+  check '^[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*([a-z]+[[:space:]]+)?import[[:space:]]+([a-z]+[[:space:]]+)?HomeKit([^A-Za-z0-9_]|$)' "Only HomeKitClient imports HomeKit; a HomeKit applet uses HomeKitClient" "${outside_homekit[@]}"
+fi
+
 # Notifications: no app-wide removal, not even in Platform or Shell.
 check 'removeAllPendingNotificationRequests|removeAllDeliveredNotifications' "Never remove every notification; cancel this applet's own ids with NotificationClient.cancelAll()" "$sources"
 
