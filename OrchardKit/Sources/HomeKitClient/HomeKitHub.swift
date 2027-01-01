@@ -53,6 +53,35 @@ final class HomeKitHub: Sendable {
     return try await backend.read(id)
   }
 
+  /// Writes one characteristic. After the write succeeds, each watcher of
+  /// `id` gets the new value, because HomeKit may send no notification of
+  /// Orchard's own write. A write that fails gives no watcher anything.
+  func write(_ id: UUID, _ value: CharacteristicWrite) async throws(HomeKitWriteError) {
+    startIfNeeded()
+    do {
+      try await backend.write(id, value)
+    } catch {
+      let failure = Self.writeError(error)
+      switch failure {
+      case .unknownCharacteristic:
+        logger.error("Could not write \(id.uuidString, privacy: .public): unknown characteristic")
+      case .failed(let code):
+        logger.error("Could not write \(id.uuidString, privacy: .public): \(code, privacy: .public)")
+      }
+      throw failure
+    }
+    receive(.value(CharacteristicUpdate(id: id, value: CharacteristicValue(homeKitValue: value.number))))
+  }
+
+  /// The error of a write, as a ``HomeKitWriteError``. Only the code of any
+  /// other error is kept: its description can name an accessory.
+  private static func writeError(_ error: any Error) -> HomeKitWriteError {
+    if let error = error as? HomeKitWriteError {
+      return error
+    }
+    return .failed(code: (error as NSError).code)
+  }
+
   /// Each value of `ids` that a read gives, then each change, until the
   /// caller stops reading.
   ///

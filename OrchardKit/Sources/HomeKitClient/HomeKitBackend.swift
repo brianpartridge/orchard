@@ -11,7 +11,8 @@ enum HomeKitEvent: Equatable, Sendable {
 /// The calls that reach HomeKit. ``HomeKitHub`` makes them; a test gives an
 /// in-memory one.
 ///
-/// It has no call that changes a home.
+/// Its one call that changes a home is ``write``, which only
+/// ``HomeKitWriter`` reaches.
 struct HomeKitBackend: Sendable {
   /// Starts HomeKit, and gives each event from then on. The hub calls it once.
   var start: @Sendable () -> AsyncStream<HomeKitEvent>
@@ -19,6 +20,8 @@ struct HomeKitBackend: Sendable {
   var read: @Sendable (_ id: UUID) async throws -> CharacteristicValue?
   /// Turns HomeKit's notification of changes of one characteristic on or off.
   var setNotifications: @Sendable (_ id: UUID, _ isOn: Bool) async throws -> Void
+  /// Writes one characteristic. It throws ``HomeKitWriteError``.
+  var write: @Sendable (_ id: UUID, _ value: CharacteristicWrite) async throws -> Void
 }
 
 extension HomeKitBackend {
@@ -34,7 +37,9 @@ extension HomeKitBackend {
       }
     },
     read: { _ in throw Unavailable() },
-    setNotifications: { _, _ in throw Unavailable() }
+    setNotifications: { _, _ in throw Unavailable() },
+    // With no HomeKit, no characteristic is known.
+    write: { _, _ in throw HomeKitWriteError.unknownCharacteristic }
   )
 
   /// HomeKit itself, when the build has it: the app's `Info.plist` has
@@ -54,7 +59,8 @@ extension HomeKitBackend {
           return events
         },
         read: { try await homeKit.read($0) },
-        setNotifications: { try await homeKit.setNotifications($0, $1) }
+        setNotifications: { try await homeKit.setNotifications($0, $1) },
+        write: { try await homeKit.write($0, $1) }
       )
     #else
       return .unavailable
