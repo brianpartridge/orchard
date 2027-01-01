@@ -1,6 +1,91 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ - %@" : {
+      "comment" : "Comfort Zone: the name of an accessory on a card and in a sheet. The first value is the room, the second the accessory."
+    },
+    "%lld heating · %lld cooling" : {
+      "comment" : "Comfort Zone: the warning on the climate card when units heat and cool at once. The first value is the number that heat, the second the number that cool."
+    },
+    "%lld jammed" : {
+      "comment" : "Comfort Zone: the warning on the locks card. The value is the number of jammed locks.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld jammed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld jammed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld thermostats" : {
+      "comment" : "Comfort Zone: on the climate card, the number of thermostats in the zone.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld thermostat"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld thermostats"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld/%lld fans on" : {
+      "comment" : "Comfort Zone: on the climate card, the number of fans that run, and the number of fans in the zone.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$#@fans@"
+          },
+          "substitutions" : {
+            "fans" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg fan on"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg fans on"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld zones" : {
       "comment" : "Comfort Zone: the number of zones in the chosen home.",
       "localizations" : {
@@ -24,11 +109,58 @@
         }
       }
     },
+    "+%lld more" : {
+      "comment" : "Comfort Zone: on a card, after the names that it lists, the number of names that it does not show.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "+%lld more"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "+%lld more"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Active" : {
+      "comment" : "Comfort Zone: the sheet section of climate accessories that heat, cool or run a fan."
+    },
+    "all locked" : {
+      "comment" : "Comfort Zone: on the locks card, under the number 0, when no lock of the zone is unlocked."
+    },
+    "Closed" : {
+      "comment" : "Comfort Zone: the sheet section of valves that are closed."
+    },
     "Comfort Zone" : {
       "comment" : "The name of the Comfort Zone applet, on its tile and as the title of its root screen."
     },
     "Comfort Zone needs access to your Home data to show your zones. You can allow it in Settings." : {
       "comment" : "Comfort Zone: the message when Orchard may not read the Home data. Settings is the Settings app."
+    },
+    "Cooling" : {
+      "comment" : "Comfort Zone: the climate of a zone, or of an accessory, that cools."
+    },
+    "Fan on" : {
+      "comment" : "Comfort Zone: in the climate sheet, under an accessory whose fan runs."
+    },
+    "Fans" : {
+      "comment" : "Comfort Zone: the climate of a zone where only fans run."
+    },
+    "Heating" : {
+      "comment" : "Comfort Zone: the climate of a zone, or of an accessory, that heats."
+    },
+    "Heating + Fans" : {
+      "comment" : "Comfort Zone: the climate of a zone that heats while a fan runs."
     },
     "Home" : {
       "comment" : "Comfort Zone: the name of the home menu."
@@ -36,8 +168,20 @@
     "Homes that you add in the Home app show here." : {
       "comment" : "Comfort Zone: the message when HomeKit has no home."
     },
+    "Idle" : {
+      "comment" : "Comfort Zone: the climate of a zone where nothing runs and nothing is set, and the sheet section of climate accessories that are off."
+    },
+    "Jammed" : {
+      "comment" : "Comfort Zone: the sheet section of locks that are jammed."
+    },
     "Loading…" : {
       "comment" : "Comfort Zone: shown while HomeKit has not given the homes yet."
+    },
+    "Locked" : {
+      "comment" : "Comfort Zone: the sheet section of locks that are locked."
+    },
+    "Mixed" : {
+      "comment" : "Comfort Zone: the climate of a zone when one unit heats while another cools."
     },
     "No Access to Home Data" : {
       "comment" : "Comfort Zone: the title when Orchard may not read the Home data."
@@ -45,8 +189,104 @@
     "No Homes" : {
       "comment" : "Comfort Zone: the title when HomeKit has no home."
     },
+    "of %lld on" : {
+      "comment" : "Comfort Zone: on the lights card, under the number of lights that are on. The value is the number of lights in the zone.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "of %lld on"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "of %lld on"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "of %lld open" : {
+      "comment" : "Comfort Zone: on the valves card, under the number of valves that are open. The value is the number of valves in the zone.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "of %lld open"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "of %lld open"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "of %lld unlocked" : {
+      "comment" : "Comfort Zone: on the locks card, under the number of locks that are unlocked. The value is the number of locks in the zone.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "of %lld unlocked"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "of %lld unlocked"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Off" : {
+      "comment" : "Comfort Zone: the sheet section of lights that are off."
+    },
+    "On" : {
+      "comment" : "Comfort Zone: the sheet section of lights that are on."
+    },
+    "Open" : {
+      "comment" : "Comfort Zone: the sheet section of valves that are open."
+    },
     "Open Settings" : {
       "comment" : "Comfort Zone: the button that opens Orchard's page in the Settings app."
+    },
+    "Ready to cool" : {
+      "comment" : "Comfort Zone: the climate of a zone set to cool, with nothing cooling yet."
+    },
+    "Ready to heat" : {
+      "comment" : "Comfort Zone: the climate of a zone set to heat, with nothing heating yet."
+    },
+    "Standby" : {
+      "comment" : "Comfort Zone: the climate of a zone set to heat and to cool, with nothing running."
+    },
+    "target %@" : {
+      "comment" : "Comfort Zone: on the climate card, the target temperature of the thermostats that are on."
+    },
+    "target %@–%@" : {
+      "comment" : "Comfort Zone: on the climate card, the lowest and highest target temperature of the thermostats that are on."
+    },
+    "Unlocked" : {
+      "comment" : "Comfort Zone: the sheet section of locks that are unlocked, or whose state is not known."
     },
     "Your presets and favorite zones come back from iCloud." : {
       "comment" : "Comfort Zone: the end of the confirmation in Settings, Data before Comfort Zone's data moves aside. It says what comes back."

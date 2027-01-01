@@ -17,6 +17,25 @@ No link changes the home.
 
   **The chosen home** is the home in `selection.v1` when HomeKit has it, then the primary home, then the first home. An update keeps the home on screen while it exists; when it goes, the root chooses again by the same rule. **The home menu**, at the leading end of the toolbar, is a `Picker` of the homes in HomeKit's order, labeled with the chosen home's name and `house`. Each change of home saves `selection.v1`, so it opens again after a relaunch. The rules are a copy of HomeKit Browser's root, as plan 0003 says.
 
+## Zones
+
+`Zones/` turns a home and its values into what the dashboard shows, with pure functions and no state. Nothing on screen uses it yet; #258 and #259 show it. The rules copy the old app's `DashboardCellProviders.swift` and `DashboardExpandedViews.swift`.
+
+- `DashboardZones.zones(in:)` gives the zones of a home in HomeKit's order. A zone's rooms are its room ids that the home has, and a room's accessories are its accessory ids that the home has, each in HomeKit's order. An accessory's display name is "<room> - <accessory>". A zone has a card for each kind below that it has, in this order, and a zone with no card is left out. Each card lists the ids of the characteristics that it watches. Devices are found by the kinds of `HomeKitClient`, never by HomeKit's type strings.
+
+  | Card | The zone has it when it has | It watches | It shows | Sheet sections |
+  | --- | --- | --- | --- | --- |
+  | Climate | A thermostat, fan or ventilation fan service | Each thermostat's current temperature, current heating cooling, target temperature and target heating cooling; each fan's power state, active and current fan state | The average current temperature, the target, the mode, "<n> thermostats · <x>/<n> fans on", the accessories that are on, and "<h> heating · <c> cooling" when the mode is Mixed | Active, Idle |
+  | Lights | A lightbulb service with a power state | Each power state | "<x>", "of <n> on", and the lights that are on | On, Off |
+  | Valves | A valve service with active | Each active | "<x>", "of <n> open", and the valves that are open | Open, Closed |
+  | Locks | A lock mechanism service with a current lock state | Each current lock state | "<x>", "of <n> unlocked" or "all locked", the locks that are unlocked, and "<j> jammed" | Jammed, Unlocked, Locked |
+
+- A value is the newest one from a watch, else the one in the home, read as a number. A light or valve with no value yet is off or closed. A lock state of 1 is locked and 2 is jammed; any other state, or none yet, is unlocked.
+- The climate mode is the first of Mixed, Cooling, Heating + Fans, Heating, Fans, Ready to heat, Ready to cool, Standby and Idle that matches. A zone's row warns when it is Mixed. A fan is on when its first power state or active with a value is true, or its current fan state is 2. The target is one value when the targets of the thermostats that are not off are within 1 degree, else a range.
+- Temperatures show in the measurement system of `\.locale`, with no decimals, as a weather report shows them.
+- A card lists at most 5 names, in `localizedStandardCompare` order, then "+<n> more". A sheet's sections hold every accessory of the card's kind, in name order, and a section with none is left out.
+- Tints are meanings, such as `heating` or `warning`. The dashboard gives each one a color from `DesignSystem`.
+
 | | |
 | --- | --- |
 | Id | `comfortzone` |
