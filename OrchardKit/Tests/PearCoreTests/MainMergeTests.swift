@@ -74,8 +74,8 @@ fileprivate extension HomeTemplate {
   }
 }
 
-/// pear merges `main` into the worktree of a ticket before a shepherd starts for a PR with a
-/// conflict. These use real `git`, with a folder on this Mac as the remote, where the commits
+/// pear moves the worktree of a ticket to the head of its PR before a worker starts, and merges
+/// `main` into it when the PR has a conflict. These use real `git`, with a folder on this Mac as the remote, where the commits
 /// of GitHub appear as if another clone pushed them. Every other command gets an empty reply.
 @Suite(
   .gitTemplate,
@@ -163,6 +163,44 @@ struct MainMergeTests {
     get throws { try RunStore(folder: folder.runs).load(id: "1-shepherd-19700101T000900Z") }
   }
 
+  private let implementerRun = "1-implementer-19700101T000900Z"
+
+  /// A tick that starts the implementer again for the draft PR 100 of ticket 1, whose last run
+  /// ended too early.
+  private func implementerTick(
+    head: String,
+    main: String,
+    _ mergeability: PullRequest.Mergeability
+  ) throws -> Tick {
+    var earlier = RunRecord(
+      id: "1-implementer-earlier",
+      request: request(.implementer, "1", sha: head),
+      branch: branch,
+      worktree: worktree.path,
+      prompt: "",
+      isHighRisk: false,
+      startedAt: minute(1)
+    )
+    earlier.endedAt = minute(2)
+    earlier.exitCode = 0
+    try RunStore(folder: folder.runs).save(earlier)
+    var tick = tick(main: main)
+    tick.snapshot = { _ in
+      Snapshot(
+        tickets: [claimedTicket(1)],
+        pullRequests: [
+          pullRequest {
+            $0.headSHA = head
+            $0.mergeability = mergeability
+          }
+        ],
+        truncated: [],
+        mainCommit: main
+      )
+    }
+    return tick
+  }
+
   private func isMerging() async throws -> Bool {
     let result = try await CommandRunner.local.run(
       Command("git", ["-C", worktree.path, "rev-parse", "--quiet", "--verify", "MERGE_HEAD"])
@@ -218,6 +256,83 @@ struct MainMergeTests {
           + "Push it after make verify. Do not merge main again."
       )
     )
+  }
+
+  @Test func mergesMainForAnImplementerToo() async throws {
+    let (head, main) = try await start(from: .conflictWork)
+
+    try await implementerTick(head: head, main: main, .conflicting).run()
+
+    #expect(try await git("rev-parse", "MERGE_HEAD", in: worktree) == main)
+    #expect(try text("a.txt").contains("<<<<<<<"))
+    let prompt = try RunStore(folder: folder.runs).load(id: implementerRun).prompt
+    #expect(prompt.contains("pear merged main (\(main.prefix(7))) into the worktree, and left the conflicts"))
+  }
+
+  @Test func startsAnImplementerWithUnfinishedWorkAsItIs() async throws {
+    let (head, main) = try await start(from: .conflictWork)
+    try Data("notes\n".utf8).write(to: worktree.appending(path: "notes.txt"))
+
+    try await implementerTick(head: head, main: main, .conflicting).run()
+
+    let problem = WorktreeManager.Problem.hasChanges(worktree.path)
+    #expect(output.lines.contains("Failed: merge main for PR #100: \(problem)"))
+    #expect(output.lines.contains("start \(implementerRun)"))
+    #expect(try await !isMerging())
+    #expect(try text("notes.txt") == "notes\n")
+  }
+
+  @Test func movesTheWorktreeToAPushFromAnotherClone() async throws {
+    let (_, main) = try await start(from: .work)
+    let pushed = try await push("AGENTS.md", "rules\n", onto: branch)
+
+    try await implementerTick(head: pushed, main: main, .mergeable).run()
+
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == pushed)
+    #expect(try await git("branch", "--show-current", in: worktree) == branch)
+    #expect(try await git("status", "--porcelain", "--untracked-files=all", in: worktree) == "")
+    #expect(try text("AGENTS.md") == "rules\n")
+    #expect(output.lines.contains("start \(implementerRun)"))
+  }
+
+  @Test func movesNoWorktreeWithChanges() async throws {
+    let (head, _) = try await start(from: .work)
+    let pushed = try await push("a.txt", "pushed\n", onto: branch)
+    try Data("changed\n".utf8).write(to: worktree.appending(path: "a.txt"))
+
+    await #expect(throws: WorktreeManager.Problem.hasChanges(worktree.path)) {
+      try await manager.fastForward(worktree, to: pushed)
+    }
+
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == head)
+    #expect(try text("a.txt") == "changed\n")
+  }
+
+  @Test func movesNoWorktreeWithCommitsThatNobodyPushed() async throws {
+    _ = try await start(from: .work)
+    let pushed = try await push("c.txt", "pushed\n", onto: branch)
+    try await git("commit", "--quiet", "--allow-empty", "--message", "Mine", in: worktree)
+    let mine = try await git("rev-parse", "HEAD", in: worktree)
+
+    #expect(try await !manager.fastForward(worktree, to: pushed))
+
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == mine)
+  }
+
+  @Test func keepsAnIgnoredFileThatAPushWouldReplace() async throws {
+    let (head, _) = try await start(from: .work)
+    let pushed = try await push("notes.txt", "theirs\n", onto: branch)
+    try Data("notes.txt\n".utf8).write(to: folder.workersClone.appending(path: ".git/info/exclude"))
+    try Data("mine\n".utf8).write(to: worktree.appending(path: "notes.txt"))
+
+    await #expect(
+      throws: WorktreeManager.Problem.replacesIgnoredFile(worktree.path, ignored: "notes.txt")
+    ) {
+      try await manager.fastForward(worktree, to: pushed)
+    }
+
+    #expect(try text("notes.txt") == "mine\n")
+    #expect(try await git("rev-parse", "HEAD", in: worktree) == head)
   }
 
   @Test func refusesAWorktreeWithChanges() async throws {

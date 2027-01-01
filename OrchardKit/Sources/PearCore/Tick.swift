@@ -831,8 +831,8 @@ private struct Executor {
     prompt += retryNote(for: request)
     let manager = WorktreeManager(folder: tick.folder, runner: tick.runner)
     let worktree = try await manager.prepare(request, branch: branch)
-    if request.role == .shepherd, pullRequest?.mergeability == .conflicting {
-      prompt += try await mergeMain(into: worktree, manager)
+    if let pullRequest, [.implementer, .shepherd].contains(request.role) {
+      prompt += try await update(worktree, request.role, pullRequest, manager)
     }
     let record = RunRecord(
       id: id,
@@ -847,9 +847,34 @@ private struct Executor {
     try tick.startSupervisor(record)
   }
 
+  /// Brings the worktree to the head of the PR, and merges `main` into it when the PR has a
+  /// conflict. When pear cannot do it, an implementer starts as it is: the worktree can have its
+  /// own unfinished work. A shepherd works on what GitHub has, so it does not start on a conflict.
+  /// - Returns: What the worker still has to do, for the end of its prompt.
+  private func update(
+    _ worktree: URL,
+    _ role: Role,
+    _ pullRequest: PullRequest,
+    _ manager: WorktreeManager
+  ) async throws -> String {
+    do {
+      try await manager.fastForward(worktree, to: pullRequest.headSHA)
+    } catch {
+      tick.print("Failed: bring the worktree to the head of PR #\(pullRequest.number): \(error)")
+    }
+    guard pullRequest.mergeability == .conflicting else { return "" }
+    do {
+      return try await mergeMain(into: worktree, manager)
+    } catch {
+      guard role == .implementer else { throw error }
+      tick.print("Failed: merge main for PR #\(pullRequest.number): \(error)")
+      return ""
+    }
+  }
+
   /// Merges the commit of `main` from the snapshot into the worktree, because the sandbox of the
-  /// shepherd stops a merge that changes a protected file.
-  /// - Returns: What the shepherd still has to do, for the end of its prompt.
+  /// worker stops a merge that changes a protected file.
+  /// - Returns: What the worker still has to do, for the end of its prompt.
   private func mergeMain(into worktree: URL, _ manager: WorktreeManager) async throws -> String {
     guard let main = plan.snapshot.mainCommit else {
       throw Problem(description: "GitHub named no commit of main, so pear cannot merge it.")

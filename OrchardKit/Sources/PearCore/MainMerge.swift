@@ -5,13 +5,13 @@ extension WorktreeManager {
   enum MainMerge: Equatable {
     /// git committed the merge, or moved the branch forward to `main`.
     case merged
-    /// The conflict markers are in the files, and the merge is in progress for the shepherd.
+    /// The conflict markers are in the files, and the merge is in progress for the worker.
     case conflicts
     /// The branch has `main` already, so nothing changed.
     case upToDate
   }
 
-  /// Merges `main` into the worktree of a ticket, before a shepherd starts for a PR with a
+  /// Merges `main` into the worktree of a ticket, before a worker starts for a PR with a
   /// conflict. pear does it outside the sandbox, because a merge in the sandbox stops halfway
   /// when `main` changed a protected file, such as one in `.claude/`.
   ///
@@ -24,27 +24,20 @@ extension WorktreeManager {
     // It goes to `git` as an argument.
     guard Self.isCommitID(main) else { throw Problem.notACommitOfMain(main) }
     guard try await exists(worktree) else { throw Problem.notAWorktree(worktree.path) }
-    let runs = try RunStore(folder: folder.runs).records()
-    guard !runs.contains(where: { $0.isLive && $0.record.worktree == worktree.path }) else {
-      throw Problem.liveRun(worktree.path)
-    }
-    guard try await !isMerging(worktree) else { throw Problem.mergeInProgress(worktree.path) }
-    try await requireNoChanges(worktree)
+    try await requireNoWork(in: worktree)
 
     // From GitHub, because a worker can change each ref in the clone.
     try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", main])
-    if let ignored = try await ignoredPath(replacedBy: main, in: worktree) {
-      throw Problem.replacesIgnoredFile(worktree.path, ignored: ignored)
-    }
+    try await requireNoIgnoredFile(replacedBy: main, in: worktree)
     try folder.makeConfig()
     let before = try await git(["rev-parse", "--verify", "HEAD"], in: worktree)
     let message = """
       Merge main at \(main.prefix(7))
 
-      pear merged main outside the sandbox, before it started the shepherd.
+      pear merged main outside the sandbox, before it started the worker.
       """
     // `--no-overwrite-ignore` keeps the ignored files in a fast-forward. A merge does not read it,
-    // so `ignoredPath` checks first.
+    // so `requireNoIgnoredFile` checks first.
     let arguments = [
       "merge", "--quiet", "--no-edit", "--no-verify", "--no-overwrite-ignore", "--message", message,
     ]
@@ -58,15 +51,55 @@ extension WorktreeManager {
     return after == before ? .upToDate : .merged
   }
 
-  /// The first ignored file or folder of the worktree that the merge of `main` can write over or
-  /// remove, such as `CLAUDE.local.md` when `main` adds a file with that name. Nothing when there
-  /// is none.
-  private func ignoredPath(replacedBy main: String, in worktree: URL) async throws -> String? {
+  /// Moves the worktree of a ticket forward to the head commit of its PR, before a worker starts.
+  /// Somebody can push to the branch from another clone, such as Brian with a merge of `main`. The
+  /// sandbox stops a worker halfway when that push changed a protected file, as in `mergeMain`.
+  ///
+  /// It moves only a worktree with no live run, no changed or untracked file and no merge in
+  /// progress. Otherwise it throws, and changes nothing.
+  ///
+  /// - Parameter head: The head commit of the PR that pear read from GitHub.
+  /// - Returns: Whether the worktree moved. It does not when it has `head` already, or has
+  ///   commits that `head` does not have: these can be work that nobody pushed.
+  @discardableResult
+  func fastForward(_ worktree: URL, to head: String) async throws -> Bool {
+    // It goes to `git` as an argument.
+    guard Self.isCommitID(head), try await exists(worktree) else { return false }
+    guard try await git(["rev-parse", "--verify", "HEAD"], in: worktree) != head else { return false }
+    // From GitHub, because a worker can change each ref in the clone.
+    try await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", head])
+    let isBehind = try await run(["merge-base", "--is-ancestor", "HEAD", head], in: worktree)
+    guard isBehind.exitCode == 0 else { return false }
+
+    try await requireNoWork(in: worktree)
+    try await requireNoIgnoredFile(replacedBy: head, in: worktree)
+    try await git(
+      ["merge", "--quiet", "--ff-only", "--no-verify", "--no-overwrite-ignore", head],
+      in: worktree,
+      environment: commitEnvironment
+    )
+    return true
+  }
+
+  /// Throws when a run works in the worktree, or when it has a merge in progress or a change that
+  /// no commit has.
+  private func requireNoWork(in worktree: URL) async throws {
+    let runs = try RunStore(folder: folder.runs).records()
+    guard !runs.contains(where: { $0.isLive && $0.record.worktree == worktree.path }) else {
+      throw Problem.liveRun(worktree.path)
+    }
+    guard try await !isMerging(worktree) else { throw Problem.mergeInProgress(worktree.path) }
+    try await requireNoChanges(worktree)
+  }
+
+  /// Throws when the worktree has an ignored file or folder that the merge of `commit` can write
+  /// over or remove, such as `CLAUDE.local.md` when `commit` adds a file with that name.
+  private func requireNoIgnoredFile(replacedBy commit: String, in worktree: URL) async throws {
     let ignored = try await ignoredPaths(worktree)
-    guard !ignored.isEmpty else { return nil }
-    // Every path where the tree of `main` is not the tree of the branch. The merge writes no other.
+    guard !ignored.isEmpty else { return }
+    // Every path where the tree of `commit` is not the tree of the branch. The merge writes no other.
     let changed = try await paths(
-      ["diff-tree", "-r", "-z", "--name-only", "--no-renames", "HEAD", main],
+      ["diff-tree", "-r", "-z", "--name-only", "--no-renames", "HEAD", commit],
       in: worktree
     )
     for path in changed {
@@ -75,9 +108,8 @@ extension WorktreeManager {
         let entryFolder = entry.hasSuffix("/") ? entry : entry + "/"
         return entry == path || path.hasPrefix(entryFolder) || entry.hasPrefix(path + "/")
       }
-      if let hit { return hit }
+      if let hit { throw Problem.replacesIgnoredFile(worktree.path, ignored: hit) }
     }
-    return nil
   }
 
   private func isMerging(_ worktree: URL) async throws -> Bool {
