@@ -198,4 +198,13 @@ import Testing
   @Test func anErrorFromOutsideCloudKitCouldNotSync() {
     #expect(AppletSyncStatus.afterSync(failingWith: POSIXError(.EIO)) == .failed(.couldNotSync))
   }
+
+  @Test func aLoggedErrorHasOnlyItsDomainAndCode() {
+    let error = CKError(
+      .serverRecordChanged,
+      userInfo: [NSLocalizedDescriptionKey: "Willow House, Downstairs"]
+    )
+
+    #expect(ComfortZoneSync.logDescription(of: error) == "CKErrorDomain 14")
+  }
 }

@@ -112,7 +112,7 @@ import os
           } catch is CancellationError {
             // The root went, or the engine stopped. Nothing to report.
           } catch {
-            logger.error("Could not sync: \(String(describing: error), privacy: .public)")
+            logger.error("Could not sync: \(ComfortZoneSync.logDescription(of: error), privacy: .public)")
             await send(.sync(.finished(.afterSync(failingWith: error))))
           }
         }

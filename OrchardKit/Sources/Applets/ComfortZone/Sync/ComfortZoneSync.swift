@@ -1,10 +1,21 @@
 import Dependencies
+import Foundation
 import Platform
 import SQLiteData
 import os
 
 /// How Comfort Zone syncs its `presets` and `favoriteZones` tables with iCloud.
 enum ComfortZoneSync {
+  /// The domain and the code of `error`, for a log.
+  ///
+  /// The description of a CloudKit error can hold a record from the server,
+  /// with the names of homes, zones and presets. Logs have no names, so the
+  /// sync code logs only this.
+  static func logDescription(of error: any Error) -> String {
+    let error = error as NSError
+    return "\(error.domain) \(error.code)"
+  }
+
   /// A sync engine for the `presets` and `favoriteZones` tables of
   /// `database`, and nothing else.
   ///
@@ -53,7 +64,9 @@ extension DependencyValues {
       )
       comfortZoneSync = .live(engine: engine, delegate: delegate)
     } catch {
-      appletLogger.error("Could not start sync: \(String(describing: error), privacy: .public)")
+      appletLogger.error(
+        "Could not start sync: \(ComfortZoneSync.logDescription(of: error), privacy: .public)"
+      )
       comfortZoneSync = .failedToStart
     }
   }
