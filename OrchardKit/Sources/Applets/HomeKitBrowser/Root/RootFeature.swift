@@ -25,6 +25,14 @@ import os
     var update: HomesUpdate?
     /// The id of the home on screen. It follows ``HomeSelection/chosenHomeID(in:current:lastUsed:)``.
     var chosenHomeID: UUID?
+    /// The tree of the chosen home, or `nil` when no home is chosen.
+    var browser: BrowserFeature.State?
+
+    init(update: HomesUpdate? = nil, chosenHomeID: UUID? = nil) {
+      self.update = update
+      self.chosenHomeID = chosenHomeID
+      showChosenHome()
+    }
 
     /// The homes of the newest update, in HomeKit's order.
     var homes: [Home] {
@@ -34,12 +42,27 @@ import os
     var content: Content {
       guard let update else { return .loading }
       guard update.access == .authorized else { return .noAccess }
-      guard let home = homes.first(where: { $0.id == chosenHomeID }) else { return .noHomes }
-      return .browser(home)
+      guard let browser else { return .noHomes }
+      return .browser(browser.home)
+    }
+
+    /// Keeps ``browser`` on the chosen home. A new version of the same home
+    /// keeps the selection while its item exists. Another home starts afresh.
+    mutating func showChosenHome() {
+      guard let home = homes.first(where: { $0.id == chosenHomeID }) else {
+        browser = nil
+        return
+      }
+      if browser?.home.id == home.id {
+        browser?.show(home)
+      } else {
+        browser = BrowserFeature.State(home: home)
+      }
     }
   }
 
   enum Action: ViewAction {
+    case browser(BrowserFeature.Action)
     /// HomeKit gave the homes again.
     case homesUpdated(HomesUpdate)
     /// A link opened HomeKit Browser at `route`.
@@ -69,6 +92,9 @@ import os
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .browser:
+        return .none
+
       case .homesUpdated(let update):
         state.update = update
         let chosen = HomeSelection.chosenHomeID(
@@ -77,6 +103,7 @@ import os
           lastUsed: { keyValueStore.value(forKey: HomeSelection.key, default: HomeSelection?.none)?.homeID }
         )
         choose(chosen, in: &state)
+        state.showChosenHome()
         return .none
 
       case .open(.root):
@@ -86,6 +113,7 @@ import os
       case .view(.homeChosen(let id)):
         guard let id, state.homes.contains(where: { $0.id == id }) else { return .none }
         choose(id, in: &state)
+        state.showChosenHome()
         return .none
 
       case .view(.openSettingsButtonTapped):
@@ -101,6 +129,9 @@ import os
         }
         .cancellable(id: CancelID.homes, cancelInFlight: true)
       }
+    }
+    .ifLet(\.browser, action: \.browser) {
+      BrowserFeature()
     }
   }
 

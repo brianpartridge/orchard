@@ -13,8 +13,22 @@ The applet only reads. It never changes the home: it has no call that writes to 
   | Loading | HomeKit has not answered yet | A `ProgressView` with "Loading…" |
   | No access | Access is `denied` or `restricted` | "No Access to Home Data", with "Open Settings", which opens Orchard's page in the Settings app |
   | No homes | Access is `authorized`, with no home | "No Homes" |
-  | The browser | A home is chosen | The chosen home's name as the title, and the counts of its rooms, zones and accessories. Later tickets of epic #237 add the tree, the details, search and snapshots. |
+  | The browser | A home is chosen | The split view of the chosen home (see *The browser*) |
 
+- **The browser** (`Browser/`). A `NavigationSplitView`: the tree of the chosen home, with the home's name as its title, beside the details of the selected node. On an iPhone the split view collapses, and a tap opens the details over the tree. Until #246, the details show the node's name and type. With no selection they show "Select a Node".
+- **The tree.** `BrowserTree.items(for:)` is pure, and `BrowserFeature` makes it again only when the home changes. A new version of the home keeps the selection while its item exists; another home starts with none.
+
+  | Level | Children | Name | Symbol |
+  | --- | --- | --- | --- |
+  | Home (the title, not a row) | Its rooms and its zones, in one list | `name` | `house` |
+  | Room | Its accessories | `name` | `door.left.hand.open` |
+  | Zone | Its rooms | `name` | `square.stack.3d.up` |
+  | Accessory | Its services | `name` | `sensor` |
+  | Service | Its characteristics | `name`, or the part of its type after the last full stop when the name is empty | `gearshape.2` |
+  | Characteristic | None. Its value shows under its name. | `localizedDescription` | `waveform.path` |
+
+  Each level is in name order (`localizedStandardCompare`), then in the order of the kinds above, then by id. An item's id is its path from the home, `<kind>-<UUID>` for each level joined with `/`, so a room under the home and the same room under a zone are two items. Accessories in no room are not in the tree. A home with no rooms and no zones shows "Empty".
+- **Live values.** A characteristic row that comes on screen watches its value through `\.homeKit`, with the item's id as the cancel id, and stops when the row leaves the screen. It shows the newest value from the watch, else the value that HomeKit gave with the home, else "—". The same characteristic under two paths has two watches, and `HomeKitClient` shares one notification between them. A snapshot (#249) watches nothing.
 - **The chosen home.** The home on screen stays while HomeKit has it. Otherwise the applet opens the last used home from `selection.v1`, then the primary home, then the first home. Each change of the chosen home saves `selection.v1`.
 - **The home menu** is at the leading end of the toolbar, with the chosen home's name and `house`. It lists the homes in HomeKit's order, and choosing one shows it.
 
