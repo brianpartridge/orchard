@@ -14,7 +14,7 @@ This plan has 12 tickets. #238 to #242 are shared with Comfort Zone (spec 0003):
 Three layers:
 
 1. **`HomeKitClient`**, a new foundation module. It turns HomeKit's classes into `Sendable` values, gives the homes as a stream, and reads and watches values. One hub for the process owns the one home manager and counts the watchers of each characteristic. The hub's logic runs on the host with an in-memory backend. Only the thin backend that talks to HomeKit is behind `#if canImport(HomeKit)`. The planner checked the Xcode 27.2 SDK: the macOS SDK has HomeKit only under `System/iOSSupport`, for Mac Catalyst, so `canImport(HomeKit)` is false in the host tests.
-2. **The app target** declares HomeKit: the entitlement, the permission text and the Mac sandbox key. A build flag keeps the local Mac build, which has no profile, away from HomeKit.
+2. **The app target** declares HomeKit: the entitlement and the permission text. A build flag keeps the local Mac build, which has no profile, away from HomeKit.
 3. **The applet `homekitbrowser`.** Its root follows the homes and shows the states. Its browser has one tree model for the live home and for an open snapshot, because a snapshot becomes the same value types as a live home. So the tree, the search and the details are written once, as pure functions with tests.
 
 The applet never writes to HomeKit. In this plan `HomeKitClient` has no call that writes, and only `HomeKitClient` may import HomeKit (#238). Comfort Zone adds the write call with its first use, as the spec says.
@@ -100,7 +100,7 @@ It creates the home manager only when `Info.plist` has `OrchardHomeKit` = `YES` 
 
 | File | Change |
 | --- | --- |
-| `App/Orchard.entitlements` | `com.apple.developer.homekit` true, and `com.apple.security.personal-information.home` true, the Mac sandbox key for Home data. The old app has both. |
+| `App/Orchard.entitlements` | `com.apple.developer.homekit` true. The old app also has `com.apple.security.personal-information.home`, the Mac sandbox key for Home data, but App Store Connect refuses a Mac app with that key. |
 | `App/Info.plist` | `NSHomeKitUsageDescription` = "Orchard shows and controls the accessories in your home.", and `OrchardHomeKit` = `$(ORCHARD_HOMEKIT)` |
 | `App/Config/Shared.xcconfig` | `ORCHARD_HOMEKIT = YES` |
 | `Makefile` | `MAC_SETTINGS` adds `ORCHARD_HOMEKIT=NO` and `CODE_SIGN_ENTITLEMENTS=App/OrchardLocal.entitlements` |
@@ -349,7 +349,7 @@ Priorities: #238 to #242 are P1, because Comfort Zone needs them too. #243 to #2
 
 ### #241. HomeKit in the app
 
-- **Summary:** Give the app what HomeKit needs: the entitlement, the permission text, the Mac sandbox key for Home data, and the flag that turns the live client on. Keep the local Mac build able to start.
+- **Summary:** Give the app what HomeKit needs: the entitlement, the permission text, and the flag that turns the live client on. Keep the local Mac build able to start.
 - **Acceptance criteria:**
   - [ ] The files have the changes in *The app target*.
   - [ ] `make build-mac` uses `App/OrchardLocal.entitlements`, which has no HomeKit key, and `ORCHARD_HOMEKIT=NO`.
