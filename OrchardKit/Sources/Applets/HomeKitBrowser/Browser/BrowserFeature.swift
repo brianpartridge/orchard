@@ -33,6 +33,23 @@ import HomeKitClient
       selection.flatMap { BrowserTree.item(withID: $0, in: items) }
     }
 
+    /// The details of the selected item, or none.
+    var detailSections: [DetailSection] {
+      selectedItem.map { NodeDetails.sections(for: $0, in: home, values: values) } ?? []
+    }
+
+    /// The characteristics that the details watch: the selected
+    /// characteristic, or each characteristic of the selected service. A
+    /// snapshot watches none.
+    var detailsWatchIDs: Set<UUID> {
+      guard isLive, let item = selectedItem else { return [] }
+      switch item.kind {
+      case .characteristic: return [item.nodeID]
+      case .service: return Set((item.children ?? []).map(\.nodeID))
+      case .home, .room, .zone, .accessory: return []
+      }
+    }
+
     /// The value that a row shows under its name: for a characteristic, the
     /// newest value from a watch, else its stored value, else "—". Other rows
     /// show none.
@@ -54,6 +71,10 @@ import HomeKitClient
   }
 
   enum Action: ViewAction {
+    /// A new version of the home changed what the details watch: the
+    /// selected item is gone, or the selected service has other
+    /// characteristics.
+    case selectedNodeChanged
     /// A watch gave a new value.
     case valueChanged(CharacteristicUpdate)
     case view(View)
@@ -70,6 +91,8 @@ import HomeKitClient
   }
 
   enum CancelID: Hashable {
+    /// The watch of the details. A new selection cancels it.
+    case details
     /// The watch of a characteristic's row, by the item's id.
     case row(TreeItem.ID)
   }
@@ -79,6 +102,9 @@ import HomeKitClient
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .selectedNodeChanged:
+        return watchDetails(state)
+
       case .valueChanged(let update):
         state.values[update.id] = update.value
         return .none
@@ -101,8 +127,21 @@ import HomeKitClient
 
       case .view(.selectionChanged(let id)):
         state.selection = id
-        return .none
+        return watchDetails(state)
       }
     }
+  }
+
+  /// Watches what the details of the selection show, in place of the watch
+  /// of the details before, or stops that watch when there is nothing to watch.
+  private func watchDetails(_ state: State) -> Effect<Action> {
+    let ids = state.detailsWatchIDs
+    guard !ids.isEmpty else { return .cancel(id: CancelID.details) }
+    return .run { [homeKit] send in
+      for await update in homeKit.watch(ids) {
+        await send(.valueChanged(update))
+      }
+    }
+    .cancellable(id: CancelID.details, cancelInFlight: true)
   }
 }

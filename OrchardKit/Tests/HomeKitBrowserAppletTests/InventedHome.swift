@@ -285,6 +285,14 @@ enum ItemID {
   static let lockMechanism = "\(frontDoorLock)/service-\(InventedHome.lockMechanismID.uuidString)"
   static let lockCurrentState =
     "\(lockMechanism)/characteristic-\(InventedHome.lockCurrentStateID.uuidString)"
+  static let study = "\(home)/room-\(InventedHome.studyID.uuidString)"
+  static let studyThermostat = "\(study)/accessory-\(InventedHome.studyThermostatID.uuidString)"
+  static let thermostat = "\(studyThermostat)/service-\(InventedHome.thermostatID.uuidString)"
+  static let currentTemperature =
+    "\(thermostat)/characteristic-\(InventedHome.currentTemperatureID.uuidString)"
+  static let kitchen = "\(home)/room-\(InventedHome.kitchenID.uuidString)"
+  static let kitchenSensor = "\(kitchen)/accessory-\(InventedHome.kitchenSensorID.uuidString)"
+  static let airQualitySensor = "\(kitchenSensor)/service-\(InventedHome.airQualitySensorID.uuidString)"
   static let downstairs = "\(home)/zone-\(InventedHome.downstairsID.uuidString)"
   static let downstairsHall = "\(downstairs)/room-\(InventedHome.hallID.uuidString)"
   static let downstairsBrightness =

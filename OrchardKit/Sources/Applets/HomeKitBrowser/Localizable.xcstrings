@@ -1,17 +1,44 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Accessories" : {
+      "comment" : "HomeKit Browser: the label of a number of accessories."
+    },
     "Accessory" : {
-      "comment" : "HomeKit Browser: the kind of a node that is an accessory."
+      "comment" : "HomeKit Browser: the kind of a node that is an accessory, and a section of its details."
+    },
+    "Blocked" : {
+      "comment" : "HomeKit Browser: the label of whether an accessory is blocked."
+    },
+    "Bridged" : {
+      "comment" : "HomeKit Browser: the label of whether an accessory is bridged."
+    },
+    "Category" : {
+      "comment" : "HomeKit Browser: the label of an accessory's category."
     },
     "Characteristic" : {
-      "comment" : "HomeKit Browser: the kind of a node that is a characteristic."
+      "comment" : "HomeKit Browser: the kind of a node that is a characteristic, and a section of its details."
+    },
+    "Characteristics (%lld)" : {
+      "comment" : "HomeKit Browser: the section of a service's characteristics, with their number."
+    },
+    "Description" : {
+      "comment" : "HomeKit Browser: the label of the manufacturer's description of a characteristic."
     },
     "Empty" : {
       "comment" : "HomeKit Browser: the title when the home has no room and no zone."
     },
+    "Firmware" : {
+      "comment" : "HomeKit Browser: the label of an accessory's firmware version."
+    },
+    "Format" : {
+      "comment" : "HomeKit Browser: the label of the format of a characteristic's value."
+    },
+    "Hidden" : {
+      "comment" : "HomeKit Browser: the label of whether a characteristic is hidden."
+    },
     "Home" : {
-      "comment" : "HomeKit Browser: a home, as the name of the home menu and as the kind of a node in its details."
+      "comment" : "HomeKit Browser: a home, as the name of the home menu, as the kind of a node in its details, and as a section of the details."
     },
     "HomeKit Browser" : {
       "comment" : "The name of the HomeKit Browser applet, on its tile."
@@ -19,11 +46,35 @@
     "Homes that you add in the Home app show here." : {
       "comment" : "HomeKit Browser: the message when HomeKit has no home."
     },
+    "Identity" : {
+      "comment" : "HomeKit Browser: the section of a node's name, kind and id."
+    },
     "Loading…" : {
       "comment" : "HomeKit Browser: shown while HomeKit has not given the homes yet."
     },
+    "Manufacturer" : {
+      "comment" : "HomeKit Browser: the label of an accessory's manufacturer."
+    },
+    "Max" : {
+      "comment" : "HomeKit Browser: the label of a characteristic's largest value."
+    },
+    "Max Length" : {
+      "comment" : "HomeKit Browser: the label of the longest length of a characteristic's value."
+    },
+    "Metadata" : {
+      "comment" : "HomeKit Browser: the section of what HomeKit says about a characteristic's values."
+    },
+    "Min" : {
+      "comment" : "HomeKit Browser: the label of a characteristic's smallest value."
+    },
+    "Model" : {
+      "comment" : "HomeKit Browser: the label of an accessory's model."
+    },
     "Name" : {
       "comment" : "HomeKit Browser: the label of a node's name in its details."
+    },
+    "No" : {
+      "comment" : "HomeKit Browser: the value of a detail that is false."
     },
     "No Access to Home Data" : {
       "comment" : "HomeKit Browser: the title when Orchard may not read the Home data."
@@ -34,29 +85,80 @@
     "Nothing to show." : {
       "comment" : "HomeKit Browser: the message when the home has no room and no zone."
     },
+    "Notify" : {
+      "comment" : "HomeKit Browser: the label of whether a characteristic tells of each change of its value."
+    },
     "Open Settings" : {
       "comment" : "HomeKit Browser: the button that opens Orchard's page in the Settings app."
     },
     "Orchard needs access to your Home data to show your homes. You can allow it in Settings." : {
       "comment" : "HomeKit Browser: the message when Orchard may not read the Home data. Settings is the Settings app."
     },
+    "Permissions" : {
+      "comment" : "HomeKit Browser: the section of what can be done with a characteristic."
+    },
     "Pick a room, accessory, service, or characteristic to inspect it." : {
       "comment" : "HomeKit Browser: the message of the details when no node is selected."
     },
+    "Primary" : {
+      "comment" : "HomeKit Browser: the label of whether a home, or a service, is the primary one."
+    },
+    "Reachable" : {
+      "comment" : "HomeKit Browser: the label of whether an accessory is reachable."
+    },
+    "Read" : {
+      "comment" : "HomeKit Browser: the label of whether a characteristic can be read."
+    },
     "Room" : {
-      "comment" : "HomeKit Browser: the kind of a node that is a room."
+      "comment" : "HomeKit Browser: the kind of a node that is a room, a section of its details, and a row of a zone's details and an accessory's details."
+    },
+    "Rooms" : {
+      "comment" : "HomeKit Browser: the label of a number of rooms."
     },
     "Select a Node" : {
       "comment" : "HomeKit Browser: the title of the details when no node is selected."
     },
     "Service" : {
-      "comment" : "HomeKit Browser: the kind of a node that is a service."
+      "comment" : "HomeKit Browser: the kind of a node that is a service, and a section of its details."
+    },
+    "Services" : {
+      "comment" : "HomeKit Browser: the label of an accessory's number of services."
+    },
+    "Step" : {
+      "comment" : "HomeKit Browser: the label of the step between a characteristic's values."
     },
     "Type" : {
-      "comment" : "HomeKit Browser: the label of a node's kind in its details."
+      "comment" : "HomeKit Browser: the label of a node's kind, or of a service's type, in its details."
+    },
+    "Type UUID" : {
+      "comment" : "HomeKit Browser: the label of HomeKit's type of a service or a characteristic."
+    },
+    "Unique ID" : {
+      "comment" : "HomeKit Browser: the label of a node's id in its details."
+    },
+    "Units" : {
+      "comment" : "HomeKit Browser: the label of the units of a characteristic's value."
+    },
+    "User Interactive" : {
+      "comment" : "HomeKit Browser: the label of whether a service is one that the user works with."
+    },
+    "Users" : {
+      "comment" : "HomeKit Browser: the label of the name of a home's current user."
+    },
+    "Value" : {
+      "comment" : "HomeKit Browser: the label of a characteristic's value."
+    },
+    "Write" : {
+      "comment" : "HomeKit Browser: the label of whether a characteristic can be written."
+    },
+    "Yes" : {
+      "comment" : "HomeKit Browser: the value of a detail that is true."
     },
     "Zone" : {
-      "comment" : "HomeKit Browser: the kind of a node that is a zone."
+      "comment" : "HomeKit Browser: the kind of a node that is a zone, and a section of its details."
+    },
+    "Zones" : {
+      "comment" : "HomeKit Browser: the label of a home's number of zones."
     }
   },
   "version" : "1.0"

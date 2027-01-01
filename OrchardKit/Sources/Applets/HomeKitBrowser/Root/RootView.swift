@@ -83,7 +83,7 @@ public struct RootView: View {
           "Home",
           bundle: .module,
           comment:
-            "HomeKit Browser: a home, as the name of the home menu and as the kind of a node in its details."
+            "HomeKit Browser: a home, as the name of the home menu, as the kind of a node in its details, and as a section of the details."
         )
       }
     } label: {

@@ -15,7 +15,7 @@ The applet only reads. It never changes the home: it has no call that writes to 
   | No homes | Access is `authorized`, with no home | "No Homes" |
   | The browser | A home is chosen | The split view of the chosen home (see *The browser*) |
 
-- **The browser** (`Browser/`). A `NavigationSplitView`: the tree of the chosen home, with the home's name as its title, beside the details of the selected node. On an iPhone the split view collapses, and a tap opens the details over the tree. Until #246, the details show the node's name and type. With no selection they show "Select a Node".
+- **The browser** (`Browser/`). A `NavigationSplitView`: the tree of the chosen home, with the home's name as its title, beside the details of the selected node. On an iPhone the split view collapses, and a tap opens the details over the tree. With no selection the details show "Select a Node".
 - **The tree.** `BrowserTree.items(for:)` is pure, and `BrowserFeature` makes it again only when the home changes. A new version of the home keeps the selection while its item exists; another home starts with none.
 
   | Level | Children | Name | Symbol |
@@ -29,6 +29,19 @@ The applet only reads. It never changes the home: it has no call that writes to 
 
   Each level is in name order (`localizedStandardCompare`), then in the order of the kinds above, then by id. An item's id is its path from the home, `<kind>-<UUID>` for each level joined with `/`, so a room under the home and the same room under a zone are two items. Accessories in no room are not in the tree. A home with no rooms and no zones shows "Empty".
 - **Live values.** A characteristic row that comes on screen watches its value through `\.homeKit`, with the item's id as the cancel id, and stops when the row leaves the screen. It shows the newest value from the watch, else the value that HomeKit gave with the home, else "—". The same characteristic under two paths has two watches, and `HomeKitClient` shares one notification between them. A snapshot (#249) watches nothing.
+- **The details** (`Details/`). `NodeDetails.sections(for:in:values:)` is pure, and `DetailView` shows its sections as a `Form` of `LabeledContent`. The first section is Identity: Name, Type and Unique ID. Then:
+
+  | Kind | Sections and rows |
+  | --- | --- |
+  | Home | Home: Rooms, Zones and Accessories (counts), Users (the current user's name), Primary |
+  | Room | Room: Accessories (count) |
+  | Zone | Zone: Rooms (count), then a "Room" row with each room's name, in name order |
+  | Accessory | Accessory: Manufacturer, Model, Firmware, Category, Room, Reachable, Bridged, Blocked, Services (count) |
+  | Service | Service: Type (the part of its type after the last full stop), Type UUID, Primary, User Interactive. Then "Characteristics (N)": each characteristic with its value, in HomeKit's order |
+  | Characteristic | Characteristic: Type UUID, Value. Metadata: Format, Units, Min, Max, Step, Max Length and Description, each only when it has a value, and no section when none has. Permissions: Read, Write, Notify, Hidden |
+
+  Booleans show "Yes" or "No", and a missing value shows "—". A number of the metadata shows Swift's text of its `Double`, such as `10.0`. Unique ID, Type UUID and each characteristic's value can be selected and copied. The rows join the two lists of the old app, so a live home and a snapshot show the same rows.
+- **Live values in the details.** A selected characteristic watches its value, and a selected service watches all its characteristics, with one cancel id for the details. A new selection stops the watch. So does a new version of the home that removes the selected item, and one that changes the characteristics of the selected service starts the watch again. A snapshot watches nothing.
 - **The chosen home.** The home on screen stays while HomeKit has it. Otherwise the applet opens the last used home from `selection.v1`, then the primary home, then the first home. Each change of the chosen home saves `selection.v1`.
 - **The home menu** is at the leading end of the toolbar, with the chosen home's name and `house`. It lists the homes in HomeKit's order, and choosing one shows it.
 

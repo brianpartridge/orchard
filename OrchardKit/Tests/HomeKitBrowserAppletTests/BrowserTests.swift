@@ -135,6 +135,145 @@ struct BrowserTests {
   }
 
   @Test
+  func selectingACharacteristicWatchesIt() async throws {
+    let store = makeStore()
+    var calls = watches.calls.makeAsyncIterator()
+
+    await store.send(.view(.selectionChanged(ItemID.brightness))) {
+      $0.selection = ItemID.brightness
+    }
+
+    let call = try #require(await calls.next())
+    #expect(call.ids == [InventedHome.brightnessID])
+    let dimmed = CharacteristicUpdate(
+      id: InventedHome.brightnessID,
+      value: CharacteristicValue(homeKitValue: 30)
+    )
+    call.continuation.yield(dimmed)
+    await store.receive(\.valueChanged) {
+      $0.values[InventedHome.brightnessID] = dimmed.value
+    }
+    #expect(store.state.detailSections[1].rows[1] == DetailRow(.value, .text("30"), isSelectable: true))
+    await store.send(.view(.selectionChanged(nil))) {
+      $0.selection = nil
+    }
+  }
+
+  @Test
+  func selectingAServiceWatchesItsCharacteristics() async throws {
+    let store = makeStore()
+    var calls = watches.calls.makeAsyncIterator()
+
+    await store.send(.view(.selectionChanged(ItemID.lightbulb))) {
+      $0.selection = ItemID.lightbulb
+    }
+
+    let call = try #require(await calls.next())
+    #expect(call.ids == [InventedHome.powerStateID, InventedHome.brightnessID])
+    await store.send(.view(.selectionChanged(nil))) {
+      $0.selection = nil
+    }
+  }
+
+  @Test
+  func aNewSelectionStopsTheOldWatch() async throws {
+    let store = makeStore()
+    var calls = watches.calls.makeAsyncIterator()
+    await store.send(.view(.selectionChanged(ItemID.brightness))) {
+      $0.selection = ItemID.brightness
+    }
+    let first = try #require(await calls.next())
+
+    await store.send(.view(.selectionChanged(ItemID.lightbulb))) {
+      $0.selection = ItemID.lightbulb
+    }
+
+    var ended = first.ended.makeAsyncIterator()
+    #expect(await ended.next() != nil)
+    let second = try #require(await calls.next())
+    #expect(second.ids == [InventedHome.powerStateID, InventedHome.brightnessID])
+    await store.send(.view(.selectionChanged(ItemID.hallLight))) {
+      $0.selection = ItemID.hallLight
+    }
+    var secondEnded = second.ended.makeAsyncIterator()
+    #expect(await secondEnded.next() != nil)
+  }
+
+  @Test
+  func aSelectionInASnapshotWatchesNothing() async {
+    // No override of `watch`, so a call of it fails the test.
+    let store = TestStore(initialState: BrowserFeature.State(home: InventedHome.home, isLive: false)) {
+      BrowserFeature()
+    }
+
+    await store.send(.view(.selectionChanged(ItemID.brightness))) {
+      $0.selection = ItemID.brightness
+    }
+  }
+
+  @Test
+  func aGoneSelectionStopsItsWatch() async throws {
+    let first = HomesUpdate(access: .authorized, homes: [InventedHome.home])
+    let store = TestStore(initialState: RootFeature.State(update: first, chosenHomeID: InventedHome.homeID)) {
+      RootFeature()
+    } withDependencies: { [watches] in
+      $0.homeKit.watch = watches.watch
+    }
+    var calls = watches.calls.makeAsyncIterator()
+    await store.send(.browser(.view(.selectionChanged(ItemID.lockCurrentState)))) {
+      $0.browser?.selection = ItemID.lockCurrentState
+    }
+    let call = try #require(await calls.next())
+    var lockless = InventedHome.home
+    lockless.rooms[1].accessoryIDs = [InventedHome.hallLightID]
+    let second = HomesUpdate(access: .authorized, homes: [lockless])
+
+    await store.send(.homesUpdated(second)) {
+      $0.update = second
+      $0.browser?.home = lockless
+      $0.browser?.items = BrowserTree.items(for: lockless)
+      $0.browser?.selection = nil
+    }
+    await store.receive(\.browser.selectedNodeChanged)
+
+    var ended = call.ended.makeAsyncIterator()
+    #expect(await ended.next() != nil)
+  }
+
+  @Test
+  func aChangedServiceWatchesItsCharacteristicsAgain() async throws {
+    let first = HomesUpdate(access: .authorized, homes: [InventedHome.home])
+    let store = TestStore(initialState: RootFeature.State(update: first, chosenHomeID: InventedHome.homeID)) {
+      RootFeature()
+    } withDependencies: { [watches] in
+      $0.homeKit.watch = watches.watch
+    }
+    var calls = watches.calls.makeAsyncIterator()
+    await store.send(.browser(.view(.selectionChanged(ItemID.lightbulb)))) {
+      $0.browser?.selection = ItemID.lightbulb
+    }
+    let old = try #require(await calls.next())
+    var dimmerless = InventedHome.home
+    dimmerless.accessories[0].services[0].characteristics.removeLast()
+    let second = HomesUpdate(access: .authorized, homes: [dimmerless])
+
+    await store.send(.homesUpdated(second)) {
+      $0.update = second
+      $0.browser?.home = dimmerless
+      $0.browser?.items = BrowserTree.items(for: dimmerless)
+    }
+    await store.receive(\.browser.selectedNodeChanged)
+
+    var ended = old.ended.makeAsyncIterator()
+    #expect(await ended.next() != nil)
+    let new = try #require(await calls.next())
+    #expect(new.ids == [InventedHome.powerStateID])
+    await store.send(.browser(.view(.selectionChanged(nil)))) {
+      $0.browser?.selection = nil
+    }
+  }
+
+  @Test
   func aNewHomeKeepsTheSelection() async {
     let first = HomesUpdate(access: .authorized, homes: [InventedHome.home])
     var state = RootFeature.State(update: first, chosenHomeID: InventedHome.homeID)
