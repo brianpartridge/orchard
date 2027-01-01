@@ -105,10 +105,12 @@ struct BrowserTests {
 
   @Test
   func aRowThatIsNotACharacteristicWatchesNothing() async {
-    let store = makeStore()
+    // No override of `watch`, so a call of it fails the test.
+    let store = TestStore(initialState: BrowserFeature.State(home: InventedHome.home)) {
+      BrowserFeature()
+    }
 
     await store.send(.view(.rowAppeared(ItemID.hallLight)))
-    await store.send(.view(.rowDisappeared(ItemID.hallLight)))
   }
 
   @Test
@@ -201,6 +203,30 @@ struct BrowserTests {
       $0.chosenHomeID = TestHomes.birchID
       $0.browser = BrowserFeature.State(home: birch)
     }
+  }
+
+  @Test
+  func anotherHomeStopsTheOldWatches() async throws {
+    let birch = TestHomes.birch()
+    let update = HomesUpdate(access: .authorized, homes: [InventedHome.home, birch])
+    let store = TestStore(initialState: RootFeature.State(update: update, chosenHomeID: InventedHome.homeID))
+    {
+      RootFeature()
+    } withDependencies: { [watches] in
+      $0.homeKit.watch = watches.watch
+      $0.keyValueStore = homeKitBrowserKeyValueStore()
+    }
+    var calls = watches.calls.makeAsyncIterator()
+    await store.send(.browser(.view(.rowAppeared(ItemID.brightness))))
+    let call = try #require(await calls.next())
+
+    await store.send(.view(.homeChosen(TestHomes.birchID))) {
+      $0.chosenHomeID = TestHomes.birchID
+      $0.browser = BrowserFeature.State(home: birch)
+    }
+
+    var ended = call.ended.makeAsyncIterator()
+    #expect(await ended.next() != nil)
   }
 }
 

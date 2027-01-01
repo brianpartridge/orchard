@@ -63,7 +63,6 @@ public struct RootView: View {
         )
       }
     case .browser(let home):
-      // The content is the browser only while its state exists.
       if let browserStore = store.scope(\.browser, action: \.browser) {
         BrowserView(store: browserStore) {
           homeMenu(home)

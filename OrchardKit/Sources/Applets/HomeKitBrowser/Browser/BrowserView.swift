@@ -102,12 +102,15 @@ struct BrowserView<HomeMenu: View>: View {
 private struct TreeRow: View {
   let item: TreeItem
   let value: String?
+  /// The width of the symbol, which grows with the text size.
+  @ScaledMetric(relativeTo: .body) private var symbolWidth = 20.0
 
   var body: some View {
     HStack(spacing: 8) {
       Image(systemName: item.symbol)
         .foregroundStyle(.secondary)
-        .frame(width: 20)
+        .frame(width: symbolWidth)
+        .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
         Text(item.name)
         if let value {

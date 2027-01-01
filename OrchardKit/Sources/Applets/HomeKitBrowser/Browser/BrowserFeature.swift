@@ -5,7 +5,7 @@ import HomeKitClient
 /// The tree of one home in a split view, with the live values of the
 /// characteristics on screen, and the selected node.
 @Reducer struct BrowserFeature {
-  @ObservableState struct State: Equatable {
+  @ObservableState struct State: Equatable, Identifiable {
     /// The home of the tree. Change it with ``show(_:)``.
     var home: Home
     /// ``BrowserTree/items(for:)`` of ``home``, made again only when it changes.
@@ -23,6 +23,10 @@ import HomeKitClient
       self.items = BrowserTree.items(for: home)
       self.isLive = isLive
     }
+
+    /// The home's id. When the root shows another home, `ifLet` sees a new
+    /// identity and cancels the watches of the old one.
+    var id: UUID { home.id }
 
     /// The selected item, while it is in the tree.
     var selectedItem: TreeItem? {
