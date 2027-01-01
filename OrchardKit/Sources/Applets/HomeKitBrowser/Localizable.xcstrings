@@ -115,6 +115,9 @@
     "Rooms" : {
       "comment" : "HomeKit Browser: the label of a number of rooms."
     },
+    "Search" : {
+      "comment" : "HomeKit Browser: the prompt of the field that searches the tree by name."
+    },
     "Select a Node" : {
       "comment" : "HomeKit Browser: the title of the details when no node is selected."
     },

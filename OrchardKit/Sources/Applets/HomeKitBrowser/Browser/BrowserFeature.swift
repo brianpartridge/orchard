@@ -17,6 +17,11 @@ import HomeKitClient
     /// Whether the home is HomeKit's, and not a snapshot. Only a live home
     /// watches its values.
     var isLive: Bool
+    /// The text in the search field, as the user typed it.
+    var searchQuery = ""
+    /// ``TreeSearch/results(in:matching:)`` of ``searchQuery``, made again
+    /// when the query or the home changes.
+    var searchResults: [TreeSearchResult] = []
 
     init(home: Home, isLive: Bool = true) {
       self.home = home
@@ -28,9 +33,16 @@ import HomeKitClient
     /// identity and cancels the watches of the old one.
     var id: UUID { home.id }
 
-    /// The selected item, while it is in the tree.
+    /// The home as an item, over ``items``.
+    var homeItem: TreeItem { BrowserTree.homeItem(for: home, items: items) }
+
+    /// Whether the search results show in place of the tree: the query has
+    /// more than spaces.
+    var isSearching: Bool { TreeSearch.isSearching(searchQuery) }
+
+    /// The selected item, while it is in the tree. Search can select the home.
     var selectedItem: TreeItem? {
-      selection.flatMap { BrowserTree.item(withID: $0, in: items) }
+      selection.flatMap { BrowserTree.item(withID: $0, in: [homeItem]) }
     }
 
     /// The details of the selected item, or none.
@@ -64,6 +76,7 @@ import HomeKitClient
       guard home != self.home else { return }
       self.home = home
       items = BrowserTree.items(for: home)
+      searchResults = TreeSearch.results(in: homeItem, matching: searchQuery)
       if selectedItem == nil {
         selection = nil
       }
@@ -85,6 +98,8 @@ import HomeKitClient
       case rowAppeared(TreeItem.ID)
       /// The row of the item left the screen.
       case rowDisappeared(TreeItem.ID)
+      /// The user changed the text in the search field.
+      case searchQueryChanged(String)
       /// The user selected a row, or cleared the selection.
       case selectionChanged(TreeItem.ID?)
     }
@@ -124,6 +139,11 @@ import HomeKitClient
 
       case .view(.rowDisappeared(let id)):
         return .cancel(id: CancelID.row(id))
+
+      case .view(.searchQueryChanged(let query)):
+        state.searchQuery = query
+        state.searchResults = TreeSearch.results(in: state.homeItem, matching: query)
+        return .none
 
       case .view(.selectionChanged(let id)):
         state.selection = id

@@ -367,6 +367,126 @@ struct BrowserTests {
     var ended = call.ended.makeAsyncIterator()
     #expect(await ended.next() != nil)
   }
+
+  @Test
+  func typingShowsResults() async {
+    let store = makeStore()
+    #expect(store.state.isSearching == false)
+
+    await store.send(.view(.searchQueryChanged("Study"))) {
+      $0.searchQuery = "Study"
+      $0.searchResults = [
+        TreeSearchResult(id: ItemID.study, kind: .room, name: "Study", path: "Maple House"),
+        TreeSearchResult(
+          id: ItemID.studyThermostat,
+          kind: .accessory,
+          name: "Study Thermostat",
+          path: "Maple House › Study"
+        ),
+        TreeSearchResult(
+          id: ItemID.upstairsStudy,
+          kind: .room,
+          name: "Study",
+          path: "Maple House › Upstairs"
+        ),
+        TreeSearchResult(
+          id: ItemID.upstairsStudyThermostat,
+          kind: .accessory,
+          name: "Study Thermostat",
+          path: "Maple House › Upstairs › Study"
+        ),
+      ]
+    }
+
+    #expect(store.state.isSearching)
+  }
+
+  @Test
+  func aQueryOfSpacesShowsTheTree() async {
+    let store = makeStore()
+
+    await store.send(.view(.searchQueryChanged("   "))) {
+      $0.searchQuery = "   "
+    }
+
+    #expect(store.state.isSearching == false)
+    #expect(store.state.searchResults.isEmpty)
+  }
+
+  @Test
+  func selectingAResultShowsItsDetails() async throws {
+    var state = BrowserFeature.State(home: InventedHome.home)
+    state.searchQuery = "Study Thermostat"
+    state.searchResults = TreeSearch.results(in: state.homeItem, matching: "Study Thermostat")
+    let store = makeStore(state)
+    let treeItem = try #require(BrowserTree.item(withID: ItemID.studyThermostat, in: store.state.items))
+
+    await store.send(.view(.selectionChanged(ItemID.upstairsStudyThermostat))) {
+      $0.selection = ItemID.upstairsStudyThermostat
+    }
+
+    #expect(store.state.selectedItem?.name == "Study Thermostat")
+    #expect(
+      store.state.detailSections == NodeDetails.sections(for: treeItem, in: InventedHome.home, values: [:])
+    )
+  }
+
+  @Test
+  func selectingTheHomeShowsItsDetails() async {
+    var state = BrowserFeature.State(home: InventedHome.home)
+    state.searchQuery = "Maple"
+    state.searchResults = TreeSearch.results(in: state.homeItem, matching: "Maple")
+    let store = makeStore(state)
+
+    await store.send(.view(.selectionChanged(ItemID.home))) {
+      $0.selection = ItemID.home
+    }
+
+    #expect(store.state.selectedItem?.kind == .home)
+    #expect(store.state.selectedItem?.name == "Maple House")
+    #expect(store.state.detailSections.map(\.title) == [.identity, .home])
+  }
+
+  @Test
+  func clearingTheQueryShowsTheTree() async {
+    var state = BrowserFeature.State(home: InventedHome.home)
+    state.searchQuery = "Study"
+    state.searchResults = TreeSearch.results(in: state.homeItem, matching: "Study")
+    state.selection = ItemID.studyThermostat
+    let store = makeStore(state)
+
+    await store.send(.view(.searchQueryChanged(""))) {
+      $0.searchQuery = ""
+      $0.searchResults = []
+    }
+
+    #expect(store.state.isSearching == false)
+    #expect(store.state.selection == ItemID.studyThermostat)
+  }
+
+  @Test
+  func aNewHomeMakesTheResultsAgain() async throws {
+    let first = HomesUpdate(access: .authorized, homes: [InventedHome.home])
+    var state = RootFeature.State(update: first, chosenHomeID: InventedHome.homeID)
+    let homeItem = try #require(state.browser?.homeItem)
+    state.browser?.searchQuery = "Light"
+    state.browser?.searchResults = TreeSearch.results(in: homeItem, matching: "Light")
+    #expect(state.browser?.searchResults.count == 4)
+    let store = TestStore(initialState: state) {
+      RootFeature()
+    }
+    var renamed = InventedHome.home
+    renamed.accessories[0].name = "Porch Lamp"
+    renamed.accessories[0].services[0].name = "Porch Lamp"
+    let second = HomesUpdate(access: .authorized, homes: [renamed])
+
+    await store.send(.homesUpdated(second)) {
+      $0.update = second
+      $0.browser?.home = renamed
+      $0.browser?.items = BrowserTree.items(for: renamed)
+      $0.browser?.searchResults = []
+    }
+  }
 }
 
 /// A fake `watch` that reports each call, with the stream that it gave.

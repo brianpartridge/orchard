@@ -30,6 +30,20 @@ enum BrowserTree {
     return sorted(roomItems + zoneItems)
   }
 
+  /// The home as an item, over `items`, its rows from ``items(for:)``. The
+  /// tree shows the home as its title, but search finds it, and the details
+  /// show it.
+  static func homeItem(for home: Home, items: [TreeItem]) -> TreeItem {
+    TreeItem(
+      id: component(.home, home.id),
+      kind: .home,
+      nodeID: home.id,
+      name: home.name,
+      value: nil,
+      children: items.isEmpty ? nil : items
+    )
+  }
+
   /// The item with `id` in `items` or under them, found by its path.
   static func item(withID id: TreeItem.ID, in items: [TreeItem]) -> TreeItem? {
     for item in items {

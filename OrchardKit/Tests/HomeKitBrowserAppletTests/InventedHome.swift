@@ -295,6 +295,13 @@ enum ItemID {
   static let airQualitySensor = "\(kitchenSensor)/service-\(InventedHome.airQualitySensorID.uuidString)"
   static let downstairs = "\(home)/zone-\(InventedHome.downstairsID.uuidString)"
   static let downstairsHall = "\(downstairs)/room-\(InventedHome.hallID.uuidString)"
+  static let downstairsKitchen = "\(downstairs)/room-\(InventedHome.kitchenID.uuidString)"
+  static let downstairsKitchenSensor =
+    "\(downstairsKitchen)/accessory-\(InventedHome.kitchenSensorID.uuidString)"
+  static let upstairs = "\(home)/zone-\(InventedHome.upstairsID.uuidString)"
+  static let upstairsStudy = "\(upstairs)/room-\(InventedHome.studyID.uuidString)"
+  static let upstairsStudyThermostat =
+    "\(upstairsStudy)/accessory-\(InventedHome.studyThermostatID.uuidString)"
   static let downstairsBrightness =
     "\(downstairsHall)/accessory-\(InventedHome.hallLightID.uuidString)"
     + "/service-\(InventedHome.lightbulbID.uuidString)"
