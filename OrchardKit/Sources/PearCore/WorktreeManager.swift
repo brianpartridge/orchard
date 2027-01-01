@@ -46,7 +46,7 @@ public struct WorktreeManager: Sendable {
       case .liveRun(let path): "A run works in \(path), so pear merges nothing into it."
       case .mergeInProgress(let path): "\(path) has a merge in progress, so pear merges nothing into it."
       case .replacesIgnoredFile(let path, let ignored):
-        "A merge of main would write over the ignored \(ignored) in \(path), so pear merges nothing into it."
+        "A merge would write over the ignored \(ignored) in \(path), so pear merges nothing into it."
       case .noPullRequest: "A review needs a PR."
       case .noMain: "The remote has no branch main."
       case .notMoved(let path, let branch, let message):
