@@ -1,11 +1,32 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Home" : {
+      "comment" : "HomeKit Browser: the name of the menu that chooses a home."
+    },
     "HomeKit Browser" : {
       "comment" : "The name of the HomeKit Browser applet, on its tile."
     },
+    "Homes that you add in the Home app show here." : {
+      "comment" : "HomeKit Browser: the message when HomeKit has no home."
+    },
     "Loading…" : {
       "comment" : "HomeKit Browser: shown while HomeKit has not given the homes yet."
+    },
+    "No Access to Home Data" : {
+      "comment" : "HomeKit Browser: the title when Orchard may not read the Home data."
+    },
+    "No Homes" : {
+      "comment" : "HomeKit Browser: the title when HomeKit has no home."
+    },
+    "Open Settings" : {
+      "comment" : "HomeKit Browser: the button that opens Orchard's page in the Settings app."
+    },
+    "Orchard needs access to your Home data to show your homes. You can allow it in Settings." : {
+      "comment" : "HomeKit Browser: the message when Orchard may not read the Home data. Settings is the Settings app."
+    },
+    "Rooms: %lld, Zones: %lld, Accessories: %lld" : {
+      "comment" : "HomeKit Browser: the counts of the chosen home, until the tree shows."
     }
   },
   "version" : "1.0"
