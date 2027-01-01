@@ -10,6 +10,7 @@
 	<array>
 		<string>iCloud.net.brianpartridge.orchard.counter</string>
 		<string>iCloud.net.brianpartridge.orchard.quotes</string>
+		<string>iCloud.net.brianpartridge.orchard.comfortzone</string>
 	</array>
 	<key>com.apple.developer.icloud-services</key>
 	<array>

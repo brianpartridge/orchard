@@ -78,8 +78,14 @@ struct RegistryTests {
     #expect(String(localized: comfortZone.displayName) == "Comfort Zone")
     #expect(comfortZone.symbol == "sofa.fill")
     #expect(comfortZone.tint == .green)
-    #expect(comfortZone.capabilities == [])
-    #expect(comfortZone.syncsWithICloud == false)
+    #expect(
+      comfortZone.capabilities == [.cloudSync(container: "iCloud.net.brianpartridge.orchard.comfortzone")]
+    )
+    #expect(
+      comfortZone.cloudCopyNote.map { String(localized: $0) }
+        == "Your presets and favorite zones come back from iCloud."
+    )
+    #expect(comfortZone.syncsWithICloud == true)
     #expect(comfortZone.platforms == [.iPhone, .iPad, .mac])
     #expect(comfortZone.visibility == .visible)
   }
