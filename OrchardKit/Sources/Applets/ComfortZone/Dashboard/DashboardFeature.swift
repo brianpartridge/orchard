@@ -143,7 +143,12 @@ import os
           zone.cards.contains(where: { $0.kind == kind })
         else { return .none }
         state.destination = .cardSheet(
-          CardSheetFeature.State(kind: kind, zone: zone, values: state.values, isRefreshing: state.isRefreshing)
+          CardSheetFeature.State(
+            kind: kind,
+            zone: zone,
+            values: state.values,
+            isRefreshing: state.isRefreshing
+          )
         )
         return .none
 

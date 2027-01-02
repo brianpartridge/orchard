@@ -254,11 +254,8 @@ struct CardSheetTests {
     let store = makeStore(state)
 
     // The hose opens after its read started, so the read's answer is older.
-    await store.send(
-      .destination(
-        .presented(.cardSheet(.valueChanged(CharacteristicUpdate(id: C.hoseValveActive, value: InventedHome.value(1)))))
-      )
-    ) {
+    let update = CharacteristicUpdate(id: C.hoseValveActive, value: InventedHome.value(1))
+    await store.send(.destination(.presented(.cardSheet(.valueChanged(update))))) {
       $0.destination?.modify(\.cardSheet) {
         $0.values[C.hoseValveActive] = InventedHome.value(1)
         $0.idsChangedDuringRefresh = [C.hoseValveActive]
