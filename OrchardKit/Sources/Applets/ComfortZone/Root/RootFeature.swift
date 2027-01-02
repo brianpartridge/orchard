@@ -156,8 +156,7 @@ import os
         return apply(rooms, to: zoneID)
 
       case .dashboard(.delegate(.managePresets)):
-        openManagePresets(&state)
-        return .none
+        return openManagePresets(&state)
 
       case .dashboard:
         return .none
@@ -180,8 +179,7 @@ import os
         return .none
 
       case .open(.presets):
-        openManagePresets(&state)
-        return .none
+        return openManagePresets(&state)
 
       case .sync(.finished(let status)):
         state.sync.lastSync = status
@@ -217,11 +215,12 @@ import os
       ManagePresetsFeature()
     }
     Reduce { state, _ in
+      var effect = Effect<Action>.none
       if state.managePresetsWaitsForAlert, state.alert == nil {
-        openManagePresets(&state)
+        effect = openManagePresets(&state)
       }
       showWaitingFailures(&state)
-      return .none
+      return effect
     }
   }
 
@@ -229,20 +228,24 @@ import os
   /// the dashboard's sheets, because the root's sheet cannot show over them.
   /// An apply keeps running. While the alert that names the accessories
   /// that did not change shows, Manage Presets waits for it to close.
-  private func openManagePresets(_ state: inout State) {
-    guard state.managePresets == nil else { return }
+  ///
+  /// The dashboard closes its sheets itself, with a dismiss, so that its
+  /// `ifLet` cancels every effect of them, such as a watch or the Saved timer.
+  private func openManagePresets(_ state: inout State) -> Effect<Action> {
+    guard state.managePresets == nil else { return .none }
     guard state.alert == nil else {
       state.managePresetsWaitsForAlert = true
-      return
+      return .none
     }
     state.managePresetsWaitsForAlert = false
-    state.dashboard?.destination = nil
     state.managePresets = ManagePresetsFeature.State(
       // Made here, in the store's dependencies, so it reads `\.defaultDatabase`
       // of Comfort Zone's scope. Nothing reads the file when it did not open.
       presets: state.databaseStatus == .open ? FetchAll(Preset.listed) : nil,
       locale: locale
     )
+    guard state.dashboard?.destination != nil else { return .none }
+    return .send(.dashboard(.destination(.dismiss)))
   }
 
   /// Shows the alert that names the accessories that did not change, once no

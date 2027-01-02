@@ -426,11 +426,13 @@ struct ManagePresetsTests {
     // "Manage Presets…" closes the card's sheet, because the root's sheet cannot show over it.
     await store.send(.dashboard(.view(.managePresetsButtonTapped)))
     await store.receive(\.dashboard.delegate.managePresets) {
-      $0.dashboard?.destination = nil
       $0.managePresets = ManagePresetsFeature.State(
         presets: FetchAll(Preset.listed, database: self.database),
         locale: self.locale
       )
+    }
+    await store.receive(\.dashboard.destination.dismiss) {
+      $0.dashboard?.destination = nil
     }
     try await store.state.managePresets?.presets.load()
     #expect(store.state.managePresets?.rows.map(\.name) == ["Reading"])
@@ -440,6 +442,36 @@ struct ManagePresetsTests {
     await store.receive(\.managePresets.dismiss) {
       $0.managePresets = nil
     }
+  }
+
+  @Test
+  func openingManagePresetsEndsTheSheetsEffects() async throws {
+    let watches = FakeWatches()
+    let store = await makeRootStore()
+    store.dependencies.homeKit.watch = watches.watch
+    var calls = watches.calls.makeAsyncIterator()
+    let downstairs = try InventedHome.zone(ZoneID.downstairs)
+    await store.send(.dashboard(.view(.cardTapped(zoneID: ZoneID.downstairs, kind: .lights)))) {
+      $0.dashboard?.destination = .cardSheet(
+        CardSheetFeature.State(kind: .lights, zone: downstairs, values: [:])
+      )
+    }
+    await store.send(.dashboard(.destination(.presented(.cardSheet(.view(.task))))))
+    let sheetWatch = try #require(await calls.next())
+
+    // The link closes the card's sheet through the dashboard, so its watch ends.
+    await store.send(.open(.presets)) {
+      $0.managePresets = ManagePresetsFeature.State(
+        presets: FetchAll(Preset.listed, database: self.database),
+        locale: self.locale
+      )
+    }
+    await store.receive(\.dashboard.destination.dismiss) {
+      $0.dashboard?.destination = nil
+    }
+
+    var ended = sheetWatch.ended.makeAsyncIterator()
+    #expect(await ended.next() != nil)
   }
 
   @Test
