@@ -38,10 +38,10 @@ import os
     /// The zones that an apply runs for, also those of other homes. Apply is
     /// off for them.
     var applyingZoneIDs: Set<UUID> = []
-    /// The accessories that did not change, in `localizedStandardCompare`
-    /// order, while the alert waits. It shows once no sheet and no other alert
-    /// is open, because a sheet over the root would hide it.
-    var namesThatDidNotChange: [String] = []
+    /// The failures of the applies that ended, while their alert waits. It
+    /// shows once no sheet and no other alert is open, because a sheet over
+    /// the root would hide it.
+    var waitingFailures = ApplyResult.noFailure
 
     /// A root with `update` and `chosenHomeID`, whose dashboard, if it has
     /// one, starts with every zone collapsed.
@@ -136,10 +136,7 @@ import os
         state.applyingZoneIDs.remove(zoneID)
         let applyingZoneIDs = state.applyingZoneIDs
         state.dashboard?.setApplyingZoneIDs(applyingZoneIDs)
-        let names = state.namesThatDidNotChange + result.failed
-        var seen: Set<String> = []
-        state.namesThatDidNotChange = names.filter { seen.insert($0).inserted }
-          .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        state.waitingFailures = state.waitingFailures.merging(result)
         return .none
 
       case .dashboard(.delegate(.apply(let zoneID, let rooms))):
@@ -197,7 +194,7 @@ import os
     }
     .ifLet(\.$alert, action: \.alert)
     Reduce { state, _ in
-      showNamesThatDidNotChange(&state)
+      showWaitingFailures(&state)
       return .none
     }
   }
@@ -205,13 +202,13 @@ import os
   /// Shows the alert that names the accessories that did not change, once no
   /// sheet and no other alert is open. It runs after every action, so it
   /// also sees a sheet or an alert that the action closed.
-  private func showNamesThatDidNotChange(_ state: inout State) {
-    guard !state.namesThatDidNotChange.isEmpty, state.alert == nil, state.dashboard?.destination == nil
+  private func showWaitingFailures(_ state: inout State) {
+    guard !state.waitingFailures.failed.isEmpty, state.alert == nil, state.dashboard?.destination == nil
     else { return }
     state.alert = .accessoriesDidNotChange(
-      names: state.namesThatDidNotChange.formatted(.list(type: .and).locale(locale))
+      names: state.waitingFailures.failed.formatted(.list(type: .and).locale(locale))
     )
-    state.namesThatDidNotChange = []
+    state.waitingFailures = .noFailure
   }
 
   /// Runs the writes of `rooms` for the zone `zoneID`. It is the root's own

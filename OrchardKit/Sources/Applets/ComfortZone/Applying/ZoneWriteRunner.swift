@@ -9,6 +9,21 @@ struct ApplyResult: Equatable, Sendable {
   /// The display names of the accessories with a write that failed, once
   /// each, in `localizedStandardCompare` order. Empty when every write succeeded.
   var failed: [String]
+
+  static let noFailure = ApplyResult(failed: [])
+
+  /// The failures of both results, in `localizedStandardCompare` order. A
+  /// name that both have shows once.
+  func merging(_ other: ApplyResult) -> ApplyResult {
+    var seen: Set<String> = []
+    let names = (failed + other.failed).filter { seen.insert($0).inserted }
+    return ApplyResult(failed: names.sorted(by: Self.isInNameOrder))
+  }
+
+  /// Whether `first` comes before `second`, as Finder sorts names.
+  static func isInNameOrder(_ first: String, _ second: String) -> Bool {
+    first.localizedStandardCompare(second) == .orderedAscending
+  }
 }
 
 /// Applies writes to a zone through `\.homeKitWriter`. It knows nothing
@@ -36,7 +51,7 @@ struct ZoneWriteRunner {
     var accessoryIDs: Set<UUID> = []
     let failedOnce = failedWrites.filter { accessoryIDs.insert($0.accessoryID).inserted }
     let names = failedOnce.map(\.accessoryDisplayName)
-    return ApplyResult(failed: names.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+    return ApplyResult(failed: names.sorted(by: ApplyResult.isInNameOrder))
   }
 
   /// Runs the writes of `room` in order, and returns those that failed.

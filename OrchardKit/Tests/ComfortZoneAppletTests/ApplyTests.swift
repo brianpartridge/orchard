@@ -100,13 +100,65 @@ struct ApplyTests {
     await store.receive(\.applyFinished) {
       $0.applyingZoneIDs = []
       $0.dashboard?.setApplyingZoneIDs([])
-      $0.namesThatDidNotChange = ["Kitchen - Pantry Light"]
+      $0.waitingFailures = ApplyResult(failed: ["Kitchen - Pantry Light"])
     }
 
     await store.send(.dashboard(.destination(.dismiss))) {
       $0.dashboard?.destination = nil
       $0.alert = .accessoriesDidNotChange(names: "Kitchen - Pantry Light")
-      $0.namesThatDidNotChange = []
+      $0.waitingFailures = .noFailure
+    }
+  }
+
+  @Test
+  func theAlertNamesEveryApplyThatEndedWhileASheetWasOpen() async throws {
+    var state = RootFeature.State(databaseStatus: .open, update: Self.update, chosenHomeID: InventedHome.id)
+    let zone = try InventedHome.zone(ZoneID.entry)
+    state.dashboard?.destination = .cardSheet(CardSheetFeature.State(kind: .locks, zone: zone, values: [:]))
+    state.applyingZoneIDs = [ZoneID.downstairs, ZoneID.upstairs]
+    state.dashboard?.setApplyingZoneIDs([ZoneID.downstairs, ZoneID.upstairs])
+    let store = makeStore(state)
+
+    await store.send(
+      .applyFinished(zoneID: ZoneID.downstairs, ApplyResult(failed: ["Kitchen - Pantry Light"]))
+    ) {
+      $0.applyingZoneIDs = [ZoneID.upstairs]
+      $0.dashboard?.setApplyingZoneIDs([ZoneID.upstairs])
+      $0.waitingFailures = ApplyResult(failed: ["Kitchen - Pantry Light"])
+    }
+    // The second apply names an accessory that comes first, and one that the first apply named.
+    let second = ApplyResult(failed: ["Bedroom - Bedside Lamp", "Kitchen - Pantry Light"])
+    await store.send(.applyFinished(zoneID: ZoneID.upstairs, second)) {
+      $0.applyingZoneIDs = []
+      $0.dashboard?.setApplyingZoneIDs([])
+      $0.waitingFailures = ApplyResult(failed: ["Bedroom - Bedside Lamp", "Kitchen - Pantry Light"])
+    }
+
+    await store.send(.dashboard(.destination(.dismiss))) {
+      $0.dashboard?.destination = nil
+      $0.alert = .accessoriesDidNotChange(names: "Bedroom - Bedside Lamp and Kitchen - Pantry Light")
+      $0.waitingFailures = .noFailure
+    }
+  }
+
+  @Test
+  func aSecondFailureWaitsForTheOpenAlert() async throws {
+    var state = RootFeature.State(databaseStatus: .open, update: Self.update, chosenHomeID: InventedHome.id)
+    state.alert = .accessoriesDidNotChange(names: "Kitchen - Pantry Light")
+    state.applyingZoneIDs = [ZoneID.upstairs]
+    state.dashboard?.setApplyingZoneIDs([ZoneID.upstairs])
+    let store = makeStore(state)
+
+    await store.send(.applyFinished(zoneID: ZoneID.upstairs, ApplyResult(failed: ["Bedroom - Bedside Lamp"])))
+    {
+      $0.applyingZoneIDs = []
+      $0.dashboard?.setApplyingZoneIDs([])
+      $0.waitingFailures = ApplyResult(failed: ["Bedroom - Bedside Lamp"])
+    }
+
+    await store.send(.alert(.dismiss)) {
+      $0.alert = .accessoriesDidNotChange(names: "Bedroom - Bedside Lamp")
+      $0.waitingFailures = .noFailure
     }
   }
 

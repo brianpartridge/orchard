@@ -159,6 +159,16 @@ import Testing
   }
 
   @Test
+  func mergingNamesEachAccessoryOnceInNameOrder() {
+    let first = ApplyResult(failed: ["Hall - Lamp 10", "Porch - Lamp"])
+    let second = ApplyResult(failed: ["Hall - Lamp 2", "Porch - Lamp"])
+
+    #expect(
+      first.merging(second) == ApplyResult(failed: ["Hall - Lamp 2", "Hall - Lamp 10", "Porch - Lamp"])
+    )
+  }
+
+  @Test
   func aCancelledApplyWritesNothingMore() async throws {
     let runner = makeRunner()
     let room = RoomWrites(
