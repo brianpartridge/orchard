@@ -56,9 +56,6 @@ import os
     /// Whether the save sheet shows.
     var isExporting: Bool { export != nil }
 
-    /// Whether the Snapshot menu has Export Snapshot…: a live home is chosen.
-    var canExport: Bool { browser != nil }
-
     /// The homes of the newest update, in HomeKit's order.
     var homes: [Home] {
       update?.homes ?? []

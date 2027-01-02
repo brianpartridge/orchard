@@ -66,7 +66,6 @@ struct SnapshotTests {
     var state = liveState()
     let dimmed = CharacteristicValue(homeKitValue: 30)
     state.browser?.values[InventedHome.brightnessID] = dimmed
-    #expect(state.canExport)
     let store = makeStore(state)
 
     await store.send(.view(.exportSnapshotButtonTapped)) {
@@ -103,15 +102,6 @@ struct SnapshotTests {
         document: SnapshotDocument(data: try exportedData(of: InventedHome.home))
       )
     }
-  }
-
-  @Test
-  func withNoLiveHomeThereIsNoExport() async {
-    let state = RootFeature.State(update: HomesUpdate(access: .authorized, homes: []))
-    #expect(state.canExport == false)
-    let store = makeStore(state)
-
-    await store.send(.view(.exportSnapshotButtonTapped))
   }
 
   @Test
@@ -240,15 +230,22 @@ struct SnapshotTests {
     await store.receive(\.snapshotReadFailed) {
       $0.alert = .couldNotOpen(.unreadable)
     }
-    await store.send(.alert(.dismiss)) {
-      $0.alert = nil
-    }
-
-    await store.send(.view(.snapshotPickFailed)) {
-      $0.alert = .couldNotOpen(.unreadable)
-    }
     #expect(store.state.snapshot == nil)
     #expect(store.state.browser?.selection == ItemID.hallLight)
+  }
+
+  @Test
+  func aPickerThatFailsKeepsTheView() async throws {
+    let before = try snapshotState()
+    var state = before
+    state.isPickingSnapshot = true
+    let store = makeStore(state)
+
+    await store.send(.view(.snapshotPickFailed)) {
+      $0.isPickingSnapshot = false
+      $0.alert = .couldNotOpen(.unreadable)
+    }
+    #expect(store.state.snapshot == before.snapshot)
   }
 
   @Test

@@ -2,12 +2,30 @@ import DesignSystem
 import SwiftUI
 
 /// The banner over the tree of an open snapshot: "Viewing Snapshot", the
-/// file's name with its middle cut, and Return to Live.
+/// file's name with its middle cut, and Return to Live. At large text sizes
+/// the button goes under the text.
 struct SnapshotBanner: View {
   let fileName: String
   let returnToLive: () -> Void
 
   var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: Spacing.small) {
+        title
+        Spacer(minLength: 0)
+        returnButton
+      }
+      VStack(alignment: .leading, spacing: Spacing.small) {
+        title
+        returnButton
+      }
+    }
+    .padding(Spacing.medium)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(.noticeFill)
+  }
+
+  private var title: some View {
     HStack(spacing: Spacing.small) {
       Image(systemName: "clock.arrow.circlepath")
         .accessibilityHidden(true)
@@ -24,18 +42,18 @@ struct SnapshotBanner: View {
           .lineLimit(1)
           .truncationMode(.middle)
       }
-      .accessibilityElement(children: .combine)
-      Spacer(minLength: 0)
-      Button(action: returnToLive) {
-        Text(
-          "Return to Live",
-          bundle: .module,
-          comment: "HomeKit Browser: closes the open snapshot and shows the live home again."
-        )
-      }
-      .buttonStyle(.bordered)
     }
-    .padding(10)
-    .background(.noticeFill)
+    .accessibilityElement(children: .combine)
+  }
+
+  private var returnButton: some View {
+    Button(action: returnToLive) {
+      Text(
+        "Return to Live",
+        bundle: .module,
+        comment: "HomeKit Browser: closes the open snapshot and shows the live home again."
+      )
+    }
+    .buttonStyle(.bordered)
   }
 }

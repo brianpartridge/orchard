@@ -113,23 +113,21 @@ public struct RootView: View {
     }
   }
 
-  /// The Snapshot menu: Export Snapshot… while a live home is chosen, and
-  /// Open Snapshot….
+  /// The Snapshot menu: Export Snapshot… and Open Snapshot…. It shows only
+  /// with the browser, where a live home is always chosen.
   private var snapshotMenu: some View {
     Menu {
-      if store.canExport {
-        Button {
-          store.send(.view(.exportSnapshotButtonTapped))
-        } label: {
-          Label {
-            Text(
-              "Export Snapshot…",
-              bundle: .module,
-              comment: "HomeKit Browser: saves the live home as a snapshot file where the user picks."
-            )
-          } icon: {
-            Image(systemName: "arrow.down.doc")
-          }
+      Button {
+        store.send(.view(.exportSnapshotButtonTapped))
+      } label: {
+        Label {
+          Text(
+            "Export Snapshot…",
+            bundle: .module,
+            comment: "HomeKit Browser: saves the live home as a snapshot file where the user picks."
+          )
+        } icon: {
+          Image(systemName: "arrow.down.doc")
         }
       }
       Button {
