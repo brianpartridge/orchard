@@ -231,7 +231,8 @@ struct PresetsMenuTests {
       $0.chosenHomeID = InventedHome.id
       $0.dashboard = DashboardFeature.State(
         home: InventedHome.home(),
-        presets: FetchAll(Preset.listed, database: self.database)
+        presets: FetchAll(Preset.listed, database: self.database),
+        favorites: FetchAll(FavoriteZone.live, database: self.database)
       )
     }
     try await store.state.dashboard?.presets.load()

@@ -19,6 +19,13 @@ struct FavoriteZone: Identifiable, Equatable, Sendable {
 }
 
 extension FavoriteZone {
+  /// Every row that has no `deletedAt`, of every home: the stars. A zone with
+  /// one of these rows is a favorite. The dashboard lists them, so a row that
+  /// sync adds stars its zone at once.
+  static var live: SelectOf<FavoriteZone> {
+    FavoriteZone.where { $0.deletedAt.is(nil) }.order { $0.id }
+  }
+
   /// Every row of the zone `zoneName` in the home `homeName`, deleted ones too.
   /// The names match exactly, with case.
   static func rows(home homeName: String, zone zoneName: String) -> Where<FavoriteZone> {

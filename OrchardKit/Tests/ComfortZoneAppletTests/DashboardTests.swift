@@ -284,7 +284,11 @@ struct DashboardTests {
 
     await store.send(.view(.homeChosen(TestHomes.alderID))) {
       $0.chosenHomeID = TestHomes.alderID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.alder(),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     var ended = call.ended.makeAsyncIterator()
@@ -372,7 +376,8 @@ struct DashboardTests {
       $0.dashboard = DashboardFeature.State(
         home: InventedHome.home(),
         expandedZoneIDs: [ZoneID.garden],
-        presets: .noPresets
+        presets: .noPresets,
+        favorites: .noFavorites
       )
     }
   }
@@ -392,7 +397,11 @@ struct DashboardTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = InventedHome.id
-      $0.dashboard = DashboardFeature.State(home: InventedHome.home(), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: InventedHome.home(),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     #expect(

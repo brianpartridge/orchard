@@ -24,6 +24,14 @@ import os
     /// Whether the zones have a presets menu. They do not when Comfort
     /// Zone's database did not open.
     let showsPresets: Bool
+    /// The rows of `favoriteZones` that have no `deletedAt`, of every home. It
+    /// follows the database, so a row that sync adds stars its zone at once.
+    ///
+    /// A value, not the `@FetchAll` wrapper, for the reason of ``presets``.
+    @ObservationStateIgnored var favorites: FetchAll<FavoriteZone>
+    /// Whether the zones have a star. They do not when Comfort Zone's
+    /// database did not open.
+    let showsStars: Bool
     /// The zones of ``home`` that have a card, in name order, made again
     /// only when the home changes.
     var zones: [DashboardZone]
@@ -47,11 +55,15 @@ import os
     /// - Parameter presets: The presets, such as `FetchAll(Preset.listed)`,
     ///   or `nil` when the database did not open. Then the zones have no
     ///   presets menu, and nothing reads the file.
+    /// - Parameter favorites: The stars, such as `FetchAll(FavoriteZone.live)`,
+    ///   or `nil` when the database did not open. Then the zones have no
+    ///   star, and they are in name order.
     init(
       home: Home,
       expandedZoneIDs: Set<UUID> = [],
       applyingZoneIDs: Set<UUID> = [],
-      presets: FetchAll<Preset>? = nil
+      presets: FetchAll<Preset>? = nil,
+      favorites: FetchAll<FavoriteZone>? = nil
     ) {
       self.home = home
       self.zones = Self.zones(in: home)
@@ -59,6 +71,21 @@ import os
       self.applyingZoneIDs = applyingZoneIDs
       self.showsPresets = presets != nil
       self.presets = presets ?? .readingNothing
+      self.showsStars = favorites != nil
+      self.favorites = favorites ?? .readingNothing
+    }
+
+    /// The names of the zones of ``home`` that are favorites: those with a
+    /// row of the home's name and the zone's name, exactly, that has no
+    /// `deletedAt`.
+    var favoriteZoneNames: Set<String> {
+      guard showsStars else { return [] }
+      return Set(favorites.wrappedValue.filter { $0.homeName == home.name }.map(\.zoneName))
+    }
+
+    /// Whether `zone` is a favorite.
+    func isFavorite(_ zone: DashboardZone) -> Bool {
+      favoriteZoneNames.contains(zone.name)
     }
 
     /// Sets the zones that the root applies writes to, here and in the open sheets.
@@ -71,16 +98,21 @@ import os
     /// identity and cancels the watches of the old one.
     var id: UUID { home.id }
 
-    /// The rows of the zones, in name order.
+    /// The rows of the zones: the favorites first, then the other zones,
+    /// each in name order.
     var rows: [ZoneRow] {
-      zones.map { zone in
+      let favoriteNames = favoriteZoneNames
+      let favorites = zones.filter { favoriteNames.contains($0.name) }
+      let others = zones.filter { !favoriteNames.contains($0.name) }
+      return (favorites + others).map { zone in
         ZoneRow(
           id: zone.id,
           name: zone.name,
           isExpanded: expandedZoneIDs.contains(zone.id),
           showsWarning: zone.showsWarning(values: values),
           cards: zone.cards.map { CardSummary($0.kind, zone: zone, values: values) },
-          presetsMenu: showsPresets ? presetsMenu(of: zone) : nil
+          presetsMenu: showsPresets ? presetsMenu(of: zone) : nil,
+          isFavorite: showsStars ? favoriteNames.contains(zone.name) : nil
         )
       }
     }
@@ -118,6 +150,9 @@ import os
     var cards: [CardSummary]
     /// The presets menu, or `nil` when the database did not open.
     var presetsMenu: PresetsMenu?
+    /// Whether the star is filled, or `nil` when the database did not open
+    /// and no star shows.
+    var isFavorite: Bool?
   }
 
   /// A zone's presets menu, as the menu in the old `DashboardZoneRow`.
@@ -206,6 +241,9 @@ import os
       /// The user chose a preset in the zone's presets menu.
       case presetTapped(zoneID: UUID, presetID: Preset.ID)
       case refreshButtonTapped
+      /// The star of a zone's row. It stars the zone, or removes the star
+      /// when the star is filled.
+      case starButtonTapped(zoneID: UUID)
       /// The row of the zone came on screen.
       case zoneAppeared(UUID)
       /// The row of the zone left the screen.
@@ -221,8 +259,11 @@ import os
   }
 
   @Dependency(\.appletLogger) var logger
+  @Dependency(\.defaultDatabase) var database
   @Dependency(\.homeKit) var homeKit
   @Dependency(\.keyValueStore) var keyValueStore
+  @Dependency(\.date.now) var now
+  @Dependency(\.uuid) var uuid
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
@@ -306,6 +347,12 @@ import os
         guard !state.isRefreshing, !ids.isEmpty else { return .none }
         state.isRefreshing = true
         return .merge(sendToSheet(.refreshStarted, state: state), refresh(ids))
+
+      case .view(.starButtonTapped(let zoneID)):
+        guard state.showsStars, let zone = state.zones.first(where: { $0.id == zoneID }) else {
+          return .none
+        }
+        return toggleStar(of: zone.name, in: state.home.name, isFavorite: state.isFavorite(zone))
 
       case .view(.zoneAppeared(let id)):
         guard let zone = state.zones.first(where: { $0.id == id }) else { return .none }
@@ -409,6 +456,27 @@ import os
         return values
       }
       await send(.refreshFinished(values))
+    }
+  }
+
+  /// Stars the zone `zoneName` of the home `homeName`, or removes its star
+  /// when it `isFavorite`, in one transaction. The dashboard's list of stars
+  /// follows the database, so the row moves when the write ends.
+  private func toggleStar(of zoneName: String, in homeName: String, isFavorite: Bool) -> Effect<Action> {
+    let now = now
+    return .run { [database, uuid] _ in
+      try await database.write { db in
+        if isFavorite {
+          try FavoriteZone.removeStar(home: homeName, zone: zoneName, now: now, in: db)
+        } else {
+          try FavoriteZone.star(home: homeName, zone: zoneName, now: now, in: db) { uuid() }
+        }
+      }
+    } catch: { [logger] error, _ in
+      // Only the domain and the code: a database error's text can hold the names.
+      logger.error(
+        "Could not change a star: \(ComfortZoneSync.logDescription(of: error), privacy: .public)"
+      )
     }
   }
 

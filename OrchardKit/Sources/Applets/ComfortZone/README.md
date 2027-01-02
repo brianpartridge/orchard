@@ -21,8 +21,8 @@ No link changes the home.
 
 - **The dashboard** (`Dashboard/`, `DashboardFeature`), the design of the old app's `DashboardView.swift`, `DashboardZoneRow.swift` and `DashboardCard.swift`.
 
-  - The zones that have a card, in `localizedStandardCompare` order of their names, then by id. With none, "Nothing to Show", "No zone in this home has climate, lights, valves, or locks."
-  - **A zone's row** has a header with a chevron, `square.stack.3d.up`, the zone's name, and a warning when units heat and cool at once, then the zone's presets menu (*Presets*). A tap on the header expands or collapses the zone. A collapsed zone shows a small tinted icon for each card, and a tap on one expands the zone. An expanded zone shows the full cards (*Zones*) in a row that scrolls sideways.
+  - The zones that have a card: the favorites first, then the other zones, each in `localizedStandardCompare` order of their names, then by id. With none, "Nothing to Show", "No zone in this home has climate, lights, valves, or locks."
+  - **A zone's row** has a header with a chevron, `square.stack.3d.up`, the zone's name, and a warning when units heat and cool at once, then the zone's presets menu (*Presets*) and its star (*Favorites*). A tap on the header expands or collapses the zone. A collapsed zone shows a small tinted icon for each card, and a tap on one expands the zone. An expanded zone shows the full cards (*Zones*) in a row that scrolls sideways.
   - **Expanded zones** are saved at each change as `expandedZones.v1`, and open again after a relaunch.
   - **Live values.** A row that comes on screen watches its cards' characteristics through `\.homeKit`, with the zone's id as the cancel id, and its cards change with each value. A row that leaves the screen stops its watch. When an update of the home changes the characteristics of a zone on screen, its watch starts again. Another home stops every watch of the old one.
   - **Refresh**, at the trailing end of the toolbar, in every build, reads each characteristic of the zones on screen again with `readValue(_:)`, at the same time, and shows the values. A read that fails is logged by id, and the old value stays. A value that a watch changes while the reads run is newer than the read, so it stays too. The button is off while a refresh runs.
@@ -64,6 +64,16 @@ No link changes the home.
 - **A tap on a preset** hands its writes to the root, as Apply in a sheet does (*Applying*), so the alert names the accessories that did not change. While the zone applies, its menu shows a `ProgressView` and is off.
 - The dashboard's list of presets follows the database, so a preset that sync brings from another device shows at once and applies here: a preset names no device and no HomeKit id. The list is a `FetchAll` that the root makes with each dashboard, in the store's dependencies.
 - **When the database did not open,** no zone has a presets menu, the sheets have no Save as Preset, Manage Presets says that the presets are safe, and nothing reads the file.
+
+## Favorites
+
+The star at the end of a zone's header makes the zone a favorite, and favorites come first on the dashboard. The design is the star in the old app's `DashboardZoneRow.swift`, and the rules replace its `FavoritesStore.swift`.
+
+- The star is `star.fill`, in `DesignSystem`'s `favorite` color, when the zone is a favorite: a row of `favoriteZones` with the home's name and the zone's name, exactly, has no `deletedAt`. Otherwise it is `star`, in the secondary color. VoiceOver reads it as "Favorite", selected for a favorite.
+- A tap on an outline star stars the zone, and a tap on a filled star removes the star, in one transaction, with `FavoriteZone.star` and `FavoriteZone.removeStar` (*Data kept*). A write that fails is logged with the error's domain and code only, never a name.
+- The dashboard's list of stars is a `FetchAll` of the live rows of every home, which the root makes with each dashboard, in the store's dependencies. It follows the database, so a star from another device shows at once, and the row moves when a write ends. Two rows for one zone are one star.
+- A favorite names the home and the zone, not their HomeKit ids. So a zone that is renamed in the Home app loses its star, and a zone of another home with the same name keeps its own.
+- **When the database did not open,** no zone has a star, the zones are in name order, and nothing reads the file.
 
 ## Zones
 
@@ -141,7 +151,7 @@ Any other path is not recognized, so the shell shows the "Link not recognized" b
 
 ## Data kept
 
-Comfort Zone's database is `comfortzone.sqlite` in its sandbox directory (`Persistence/`). It opens in `prepareDependencies(_:)`, the first time something opens the applet, never at app launch, and sets `\.comfortZoneDatabaseStatus`. It first checks an existing file with a read-only connection. A file that is damaged, or has a migration that this build does not know, stays unchanged, and the status is `unavailable`. Each migration runs in its own transaction. Save as Preset, the presets menus, Manage Presets and Recently Deleted use `presets` (*Presets*). Nothing on screen uses `favoriteZones` yet.
+Comfort Zone's database is `comfortzone.sqlite` in its sandbox directory (`Persistence/`). It opens in `prepareDependencies(_:)`, the first time something opens the applet, never at app launch, and sets `\.comfortZoneDatabaseStatus`. It first checks an existing file with a read-only connection. A file that is damaged, or has a migration that this build does not know, stays unchanged, and the status is `unavailable`. Each migration runs in its own transaction. Save as Preset, the presets menus, Manage Presets and Recently Deleted use `presets` (*Presets*). The stars use `favoriteZones` (*Favorites*).
 
 | Version | Migration | What it adds |
 | --- | --- | --- |

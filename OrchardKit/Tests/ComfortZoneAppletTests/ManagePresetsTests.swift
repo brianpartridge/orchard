@@ -127,7 +127,8 @@ struct ManagePresetsTests {
       $0.chosenHomeID = InventedHome.id
       $0.dashboard = DashboardFeature.State(
         home: InventedHome.home(),
-        presets: databaseStatus == .open ? FetchAll(Preset.listed, database: self.database) : nil
+        presets: databaseStatus == .open ? FetchAll(Preset.listed, database: self.database) : nil,
+        favorites: databaseStatus == .open ? FetchAll(FavoriteZone.live, database: self.database) : nil
       )
     }
     return store

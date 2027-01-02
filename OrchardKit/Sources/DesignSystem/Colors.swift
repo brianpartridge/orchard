@@ -12,6 +12,9 @@ extension ShapeStyle where Self == Color {
 
   /// The fill under a control while the pointer is over it.
   public static var pointerHighlight: Color { .primary.opacity(0.08) }
+
+  /// The filled star of a favorite.
+  public static var favorite: Color { .yellow }
 }
 
 // The tints of a home's climate, lights, valves and locks, named for what

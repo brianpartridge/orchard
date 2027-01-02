@@ -43,7 +43,11 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.alderID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.alder(),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     #expect(store.state.content == .dashboard(TestHomes.alder()))
@@ -61,7 +65,11 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.alderID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(isPrimary: true), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.alder(isPrimary: true),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     #expect(store.state.content == .dashboard(TestHomes.alder(isPrimary: true)))
@@ -80,7 +88,11 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.alderID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(isPrimary: true), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.alder(isPrimary: true),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     #expect(savedHomeID(in: keyValueStore) == TestHomes.alderID)
@@ -94,7 +106,11 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.willowID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.willow(), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.willow(),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     #expect(store.state.content == .dashboard(TestHomes.willow()))
@@ -113,7 +129,11 @@ struct ComfortZoneChosenHomeTests {
 
     await store.send(.view(.homeChosen(TestHomes.alderID))) {
       $0.chosenHomeID = TestHomes.alderID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.alder(),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     #expect(store.state.content == .dashboard(TestHomes.alder()))
@@ -131,14 +151,22 @@ struct ComfortZoneChosenHomeTests {
     )
     await before.send(.view(.homeChosen(TestHomes.alderID))) {
       $0.chosenHomeID = TestHomes.alderID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.alder(),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     let after = makeStore()
     await after.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.alderID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.alder(),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
   }
 
@@ -197,7 +225,11 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(second)) {
       $0.update = second
       $0.chosenHomeID = TestHomes.rowanID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.rowan(isPrimary: true), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.rowan(isPrimary: true),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     #expect(store.state.content == .dashboard(TestHomes.rowan(isPrimary: true)))
@@ -224,7 +256,11 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(first)) {
       $0.update = first
       $0.chosenHomeID = TestHomes.willowID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.willow(), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.willow(),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     #expect(savedHomeID(in: keyValueStore) == TestHomes.willowID)
@@ -242,7 +278,11 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.alderID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(isPrimary: true), presets: .noPresets)
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.alder(isPrimary: true),
+        presets: .noPresets,
+        favorites: .noFavorites
+      )
     }
 
     #expect(store.state.content == .dashboard(TestHomes.alder(isPrimary: true)))
