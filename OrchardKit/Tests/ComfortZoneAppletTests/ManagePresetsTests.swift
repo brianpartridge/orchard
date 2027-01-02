@@ -220,6 +220,7 @@ struct ManagePresetsTests {
     // It can still be renamed, and keeps what this build does not know.
     await store.send(.view(.renameButtonTapped(UUID(-8)))) {
       $0.renamingID = UUID(-8)
+      $0.isRenaming = true
       $0.name = "Boost"
     }
     await store.send(.view(.nameChanged("Turbo"))) {
@@ -227,6 +228,7 @@ struct ManagePresetsTests {
     }
     await store.send(.view(.saveTapped)) {
       $0.renamingID = nil
+      $0.isRenaming = false
     }
     await store.finish()
     var renamed = boost
@@ -255,6 +257,7 @@ struct ManagePresetsTests {
 
     await store.send(.view(.renameButtonTapped(UUID(-1)))) {
       $0.renamingID = UUID(-1)
+      $0.isRenaming = true
       $0.name = "Cool Down"
     }
     // A name of spaces cannot be saved.
@@ -269,6 +272,7 @@ struct ManagePresetsTests {
     }
     await store.send(.view(.saveTapped)) {
       $0.renamingID = nil
+      $0.isRenaming = false
     }
     await store.finish()
     try await store.state.presets.load()
@@ -288,17 +292,46 @@ struct ManagePresetsTests {
 
     await store.send(.view(.renameButtonTapped(UUID(-1)))) {
       $0.renamingID = UUID(-1)
+      $0.isRenaming = true
       $0.name = "Cool Down"
     }
     await store.send(.view(.nameChanged("Chill"))) {
       $0.name = "Chill"
     }
     await store.send(.view(.renamingChanged(false))) {
-      $0.renamingID = nil
+      $0.isRenaming = false
     }
     await store.finish()
 
     #expect(try row(-1) == coolDown)
+  }
+
+  @Test
+  func saveAfterTheAlertClosesRenames() async throws {
+    try seed(coolDown)
+    let store = try await makeStore()
+
+    await store.send(.view(.renameButtonTapped(UUID(-1)))) {
+      $0.renamingID = UUID(-1)
+      $0.isRenaming = true
+      $0.name = "Cool Down"
+    }
+    await store.send(.view(.nameChanged("Chill"))) {
+      $0.name = "Chill"
+    }
+    // SwiftUI closes the alert before it runs Save's action.
+    await store.send(.view(.renamingChanged(false))) {
+      $0.isRenaming = false
+    }
+    await store.send(.view(.saveTapped)) {
+      $0.renamingID = nil
+    }
+    await store.finish()
+
+    var renamed = coolDown
+    renamed.name = "Chill"
+    renamed.updatedAt = now
+    #expect(try row(-1) == renamed)
   }
 
   @Test

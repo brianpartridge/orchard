@@ -22,8 +22,12 @@ import os
     let isDataAvailable: Bool
     /// The locale of the summaries, for the unit of the targets.
     let locale: Locale
-    /// The preset that the alert renames, while it shows.
+    /// The preset that the alert renames. It stays when the alert closes,
+    /// because SwiftUI closes an alert before it runs the tapped button's
+    /// action, and Save still needs it then. Save clears it.
     var renamingID: Preset.ID?
+    /// Whether the alert that renames a preset shows.
+    var isRenaming = false
     /// The name in the alert.
     var name = ""
 
@@ -40,11 +44,6 @@ import os
     /// The presets, in name order, with their symbols and summaries.
     var rows: [PresetRow] {
       presets.wrappedValue.map { PresetRow($0, locale: locale) }
-    }
-
-    /// Whether the alert that renames a preset shows.
-    var isRenaming: Bool {
-      renamingID != nil
     }
 
     /// The name without spaces and line breaks at either end, as it is saved.
@@ -132,12 +131,13 @@ import os
         }
         state.name = preset.name
         state.renamingID = id
+        state.isRenaming = true
         return .none
 
       case .view(.renamingChanged(let isRenaming)):
-        if !isRenaming {
-          state.renamingID = nil
-        }
+        // Only whether the alert shows: Save, which runs after the alert
+        // closed, still reads `renamingID`.
+        state.isRenaming = isRenaming
         return .none
 
       case .view(.saveTapped):
@@ -145,6 +145,7 @@ import os
         let name = state.trimmedName
         let now = now
         state.renamingID = nil
+        state.isRenaming = false
         return .run { [database] _ in
           try await database.write { db in
             try Preset.rename(id, to: name, now: now, in: db)
