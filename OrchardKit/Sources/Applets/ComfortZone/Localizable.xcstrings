@@ -293,6 +293,9 @@
     "Fans Only" : {
       "comment" : "Comfort Zone: the climate configuration that runs only the fans."
     },
+    "Favorite" : {
+      "comment" : "Comfort Zone: what VoiceOver reads for the star of a zone, which puts the zone first."
+    },
     "Heat (Both)" : {
       "comment" : "Comfort Zone: the climate configuration where radiators and heat pumps heat."
     },

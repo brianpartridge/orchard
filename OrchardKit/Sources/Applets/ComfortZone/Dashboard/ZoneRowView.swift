@@ -2,7 +2,7 @@ import DesignSystem
 import SwiftUI
 
 /// A zone's row: a header that expands or collapses it, with the presets
-/// menu, then a small icon for each card when it is collapsed, or the full
+/// menu and the star, then a small icon for each card when it is collapsed, or the full
 /// cards in a row that scrolls sideways when it is expanded.
 struct ZoneRowView: View {
   let row: DashboardFeature.ZoneRow
@@ -11,6 +11,7 @@ struct ZoneRowView: View {
   let onCardTap: (CardKind) -> Void
   let onPresetTap: (Preset.ID) -> Void
   let onManagePresetsTap: () -> Void
+  let onStarTap: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -18,6 +19,9 @@ struct ZoneRowView: View {
         header
         if let menu = row.presetsMenu {
           PresetsMenuView(menu: menu, onPresetTap: onPresetTap, onManagePresetsTap: onManagePresetsTap)
+        }
+        if let isFavorite = row.isFavorite {
+          star(isFavorite: isFavorite)
         }
       }
       .padding(.horizontal, Spacing.large)
@@ -59,6 +63,26 @@ struct ZoneRowView: View {
       }
     }
     .groupPanel()
+  }
+
+  /// The star, as in the old `DashboardZoneRow`: filled and yellow for a
+  /// favorite, else an outline.
+  private func star(isFavorite: Bool) -> some View {
+    Button(action: onStarTap) {
+      Image(systemName: isFavorite ? "star.fill" : "star")
+        .font(.groupAccessory)
+        .foregroundStyle(isFavorite ? Color.favorite : Color.secondary)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(
+      Text(
+        "Favorite",
+        bundle: .module,
+        comment: "Comfort Zone: what VoiceOver reads for the star of a zone, which puts the zone first."
+      )
+    )
+    .accessibilityAddTraits(isFavorite ? .isSelected : [])
   }
 
   private var header: some View {

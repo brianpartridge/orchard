@@ -108,6 +108,12 @@ extension FetchAll<Preset> {
   static var noPresets: Self { .readingNothing }
 }
 
+extension FetchAll<FavoriteZone> {
+  /// The stars of a test database that has none, as the root's dashboard
+  /// lists them. A list compares by its rows, so this one reads nothing.
+  static var noFavorites: Self { .readingNothing }
+}
+
 /// Comfort Zone's folders in a new temporary folder, with the sandbox made.
 @MainActor
 func temporaryComfortZonePaths() throws -> AppletPaths {

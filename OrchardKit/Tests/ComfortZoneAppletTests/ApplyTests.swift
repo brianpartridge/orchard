@@ -230,7 +230,8 @@ struct ApplyTests {
       $0.dashboard = DashboardFeature.State(
         home: TestHomes.alder(),
         applyingZoneIDs: [ZoneID.downstairs],
-        presets: .noPresets
+        presets: .noPresets,
+        favorites: .noFavorites
       )
     }
 

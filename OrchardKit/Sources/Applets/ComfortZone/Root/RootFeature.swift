@@ -50,9 +50,9 @@ import os
     var waitingFailures = ApplyResult.noFailure
 
     /// A root with `update` and `chosenHomeID`, whose dashboard, if it has
-    /// one, starts with every zone collapsed and no presets menu. The applet
-    /// starts with no update, so its dashboards, with their presets, come
-    /// from the reducer.
+    /// one, starts with every zone collapsed, no presets menu and no star.
+    /// The applet starts with no update, so its dashboards, with their
+    /// presets and stars, come from the reducer.
     init(
       databaseStatus: ComfortZoneDatabaseStatus,
       update: HomesUpdate? = nil,
@@ -289,7 +289,8 @@ import os
         applyingZoneIDs: state.applyingZoneIDs,
         // Made here, in the store's dependencies, so it reads `\.defaultDatabase`
         // of Comfort Zone's scope. Nothing reads the file when it did not open.
-        presets: state.databaseStatus == .open ? FetchAll(Preset.listed) : nil
+        presets: state.databaseStatus == .open ? FetchAll(Preset.listed) : nil,
+        favorites: state.databaseStatus == .open ? FetchAll(FavoriteZone.live) : nil
       )
       return .none
     }

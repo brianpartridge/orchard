@@ -64,7 +64,8 @@ struct DashboardView: View {
               },
               onCardTap: { kind in send(.cardTapped(zoneID: row.id, kind: kind)) },
               onPresetTap: { id in send(.presetTapped(zoneID: row.id, presetID: id)) },
-              onManagePresetsTap: { send(.managePresetsButtonTapped) }
+              onManagePresetsTap: { send(.managePresetsButtonTapped) },
+              onStarTap: { send(.starButtonTapped(zoneID: row.id)) }
             )
             .onAppear { send(.zoneAppeared(row.id)) }
             .onDisappear { send(.zoneDisappeared(row.id)) }
