@@ -31,6 +31,9 @@ struct LightsSheetView: View {
           if store.showsBrightness {
             brightness
           }
+          if let savePreset = store.scope(\.savePreset, action: \.savePreset) {
+            SavePresetButton(store: savePreset, zoneName: store.zone.name, isEnabled: store.canSavePreset)
+          }
           appliesTo
         }
         .padding(Spacing.large)
@@ -44,7 +47,8 @@ struct LightsSheetView: View {
             Text(
               "Cancel",
               bundle: .module,
-              comment: "Comfort Zone: closes the sheet that Configure opened, and changes nothing."
+              comment:
+                "Comfort Zone: closes the sheet that Configure opened, or the alert that names a preset, and changes nothing."
             )
           }
         }

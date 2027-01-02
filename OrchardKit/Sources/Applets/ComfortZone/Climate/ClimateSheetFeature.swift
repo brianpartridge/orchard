@@ -1,10 +1,13 @@
 import ComposableArchitecture
 import Foundation
+import Platform
+import SQLiteData
+import os
 
 /// The climate sheet: a configuration and its settings for every climate
 /// accessory of a zone. The design is the old app's `ClimateControlSheet.swift`.
 /// Apply hands the writes to the root, which runs them, so closing a sheet
-/// never stops them.
+/// never stops them. Save as Preset keeps the settings under a name.
 @Reducer struct ClimateSheetFeature {
   @ObservableState struct State: Equatable {
     /// The zone. The card's sheet gives it again after each update of the home.
@@ -15,13 +18,16 @@ import Foundation
     var isApplying: Bool
     /// The locale whose measurement system is the unit of the targets.
     let locale: Locale
+    /// Save as Preset, or `nil` when Comfort Zone's database did not open.
+    var savePreset: SavePresetFeature.State?
 
     /// Opens on Fans Only when it fits, else on the first configuration that
     /// fits, with that configuration's defaults.
-    init(zone: DashboardZone, isApplying: Bool, locale: Locale) {
+    init(zone: DashboardZone, isApplying: Bool, locale: Locale, savesPresets: Bool = true) {
       self.zone = zone
       self.isApplying = isApplying
       self.locale = locale
+      self.savePreset = savesPresets ? SavePresetFeature.State() : nil
       let accessories = ClimateClassifier.accessories(in: zone)
       let configuration = ClimateConfiguration.opening(for: accessories)
       self.configuration = configuration
@@ -127,6 +133,23 @@ import Foundation
       !isApplying && canChoose(configuration) && !rooms.isEmpty
     }
 
+    /// Whether Save as Preset is on: the configuration fits the zone.
+    var canSavePreset: Bool {
+      canChoose(configuration)
+    }
+
+    /// The chosen configuration and its settings, as a preset keeps them.
+    /// `Preset.add` keeps only the fields that the configuration uses.
+    var setting: ClimateSetting {
+      ClimateSetting(
+        configuration: configuration,
+        primaryTemperature: settings.primaryTemperature,
+        secondaryTemperature: settings.secondaryTemperature,
+        fanSpeed: settings.fanSpeed,
+        oscillates: settings.oscillates
+      )
+    }
+
     /// "Climate · <zone>".
     var title: String {
       String(
@@ -148,6 +171,7 @@ import Foundation
 
   enum Action: ViewAction {
     case delegate(Delegate)
+    case savePreset(SavePresetFeature.Action)
     case view(View)
 
     @CasePathable
@@ -168,12 +192,33 @@ import Foundation
     }
   }
 
+  @Dependency(\.defaultDatabase) var database
+  @Dependency(\.date.now) var now
   @Dependency(\.dismiss) var dismiss
+  @Dependency(\.appletLogger) var logger
+  @Dependency(\.uuid) var uuid
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
       case .delegate:
+        return .none
+
+      case .savePreset(.delegate(.save(let name))):
+        guard state.canSavePreset else { return .none }
+        let id = uuid()
+        let now = now
+        let setting = state.setting
+        return .run { [database] send in
+          try await database.write { db in
+            try Preset.add(id: id, name: name, climate: setting, now: now, in: db)
+          }
+          await send(.savePreset(.saved))
+        } catch: { [logger] error, _ in
+          logger.error("Could not save a preset: \(String(describing: error), privacy: .public)")
+        }
+
+      case .savePreset:
         return .none
 
       case .view(.applyButtonTapped):
@@ -218,6 +263,9 @@ import Foundation
         }
         return .none
       }
+    }
+    .ifLet(\.savePreset, action: \.savePreset) {
+      SavePresetFeature()
     }
   }
 }

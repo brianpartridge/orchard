@@ -114,6 +114,7 @@ import HomeKitClient
     case watch
   }
 
+  @Dependency(\.comfortZoneDatabaseStatus) var databaseStatus
   @Dependency(\.dismiss) var dismiss
   @Dependency(\.homeKit) var homeKit
   @Dependency(\.locale) var locale
@@ -162,14 +163,21 @@ import HomeKitClient
         return watch(state.watchedIDs)
 
       case .view(.configureButtonTapped):
+        // Save as Preset is not there when the database did not open.
+        let savesPresets = databaseStatus == .open
         switch state.kind {
         case .climate:
           state.destination = .climate(
-            ClimateSheetFeature.State(zone: state.zone, isApplying: state.isApplying, locale: locale)
+            ClimateSheetFeature.State(
+              zone: state.zone,
+              isApplying: state.isApplying,
+              locale: locale,
+              savesPresets: savesPresets
+            )
           )
         case .lights:
           state.destination = .lights(
-            LightsSheetFeature.State(zone: state.zone, isApplying: state.isApplying)
+            LightsSheetFeature.State(zone: state.zone, isApplying: state.isApplying, savesPresets: savesPresets)
           )
         case .valves, .locks:
           break

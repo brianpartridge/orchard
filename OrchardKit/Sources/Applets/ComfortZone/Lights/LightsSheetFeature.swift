@@ -1,9 +1,13 @@
 import ComposableArchitecture
 import Foundation
+import Platform
+import SQLiteData
+import os
 
 /// The lights sheet: Off, On or Dim for every light of a zone. The design is
 /// the old app's `LightsControlSheet.swift`. Apply hands the writes to the
-/// root, which runs them, so closing a sheet never stops them.
+/// root, which runs them, so closing a sheet never stops them. Save as
+/// Preset keeps the mode under a name.
 @Reducer struct LightsSheetFeature {
   @ObservableState struct State: Equatable {
     /// The zone. The card's sheet gives it again after each update of the home.
@@ -13,10 +17,13 @@ import Foundation
     var brightness: Double = 50
     /// Whether the root applies writes to the zone. Apply is off while it does.
     var isApplying: Bool
+    /// Save as Preset, or `nil` when Comfort Zone's database did not open.
+    var savePreset: SavePresetFeature.State?
 
-    init(zone: DashboardZone, isApplying: Bool) {
+    init(zone: DashboardZone, isApplying: Bool, savesPresets: Bool = true) {
       self.zone = zone
       self.isApplying = isApplying
+      self.savePreset = savesPresets ? SavePresetFeature.State() : nil
     }
 
     /// Every light of the zone, in display name order.
@@ -39,6 +46,11 @@ import Foundation
       !isApplying && !lights.isEmpty
     }
 
+    /// Whether Save as Preset is on: the zone has a light.
+    var canSavePreset: Bool {
+      !lights.isEmpty
+    }
+
     /// The chosen mode, with the brightness for Dim.
     var setting: LightsSetting {
       LightsSetting(mode: mode, brightness: mode == .dim ? brightnessPercent : nil)
@@ -57,6 +69,7 @@ import Foundation
 
   enum Action: ViewAction {
     case delegate(Delegate)
+    case savePreset(SavePresetFeature.Action)
     case view(View)
 
     @CasePathable
@@ -74,12 +87,33 @@ import Foundation
     }
   }
 
+  @Dependency(\.defaultDatabase) var database
+  @Dependency(\.date.now) var now
   @Dependency(\.dismiss) var dismiss
+  @Dependency(\.appletLogger) var logger
+  @Dependency(\.uuid) var uuid
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
       case .delegate:
+        return .none
+
+      case .savePreset(.delegate(.save(let name))):
+        guard state.canSavePreset else { return .none }
+        let id = uuid()
+        let now = now
+        let setting = state.setting
+        return .run { [database] send in
+          try await database.write { db in
+            try Preset.add(id: id, name: name, lights: setting, now: now, in: db)
+          }
+          await send(.savePreset(.saved))
+        } catch: { [logger] error, _ in
+          logger.error("Could not save a preset: \(String(describing: error), privacy: .public)")
+        }
+
+      case .savePreset:
         return .none
 
       case .view(.applyButtonTapped):
@@ -98,6 +132,9 @@ import Foundation
         state.mode = mode
         return .none
       }
+    }
+    .ifLet(\.savePreset, action: \.savePreset) {
+      SavePresetFeature()
     }
   }
 }

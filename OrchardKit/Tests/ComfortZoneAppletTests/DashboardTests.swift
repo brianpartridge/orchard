@@ -2,6 +2,7 @@ import ComposableArchitecture
 import Foundation
 import HomeKitClient
 import Platform
+import SQLiteData
 import Testing
 
 @testable import ComfortZoneApplet
@@ -265,11 +266,13 @@ struct DashboardTests {
   @Test
   func choosingAnotherHomeStopsTheWatches() async throws {
     let update = HomesUpdate(access: .authorized, homes: [InventedHome.home(), TestHomes.alder()])
+    let database = try migratedDatabase()
     let store = TestStore(
       initialState: RootFeature.State(databaseStatus: .open, update: update, chosenHomeID: InventedHome.id)
     ) {
       RootFeature()
     } withDependencies: { [watches, keyValueStore] in
+      $0.defaultDatabase = database
       $0.homeKit.watch = watches.watch
       $0.keyValueStore = keyValueStore
     }
@@ -281,7 +284,7 @@ struct DashboardTests {
 
     await store.send(.view(.homeChosen(TestHomes.alderID))) {
       $0.chosenHomeID = TestHomes.alderID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.alder())
+      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(), presets: .noPresets)
     }
 
     var ended = call.ended.makeAsyncIterator()
@@ -354,9 +357,11 @@ struct DashboardTests {
   @Test
   func theExpandedZonesOpenAgain() async throws {
     try keyValueStore.set(ExpandedZonesJSON(zoneIDs: [ZoneID.garden]), forKey: "expandedZones.v1")
+    let database = try migratedDatabase()
     let store = TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
       RootFeature()
     } withDependencies: { [keyValueStore] in
+      $0.defaultDatabase = database
       $0.keyValueStore = keyValueStore
     }
     let update = HomesUpdate(access: .authorized, homes: [InventedHome.home()])
@@ -364,16 +369,22 @@ struct DashboardTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = InventedHome.id
-      $0.dashboard = DashboardFeature.State(home: InventedHome.home(), expandedZoneIDs: [ZoneID.garden])
+      $0.dashboard = DashboardFeature.State(
+        home: InventedHome.home(),
+        expandedZoneIDs: [ZoneID.garden],
+        presets: .noPresets
+      )
     }
   }
 
   @Test
   func anUndecodableValueStartsCollapsed() async throws {
     try keyValueStore.set("not zones", forKey: "expandedZones.v1")
+    let database = try migratedDatabase()
     let store = TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
       RootFeature()
     } withDependencies: { [keyValueStore] in
+      $0.defaultDatabase = database
       $0.keyValueStore = keyValueStore
     }
     let update = HomesUpdate(access: .authorized, homes: [InventedHome.home()])
@@ -381,7 +392,7 @@ struct DashboardTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = InventedHome.id
-      $0.dashboard = DashboardFeature.State(home: InventedHome.home())
+      $0.dashboard = DashboardFeature.State(home: InventedHome.home(), presets: .noPresets)
     }
 
     #expect(

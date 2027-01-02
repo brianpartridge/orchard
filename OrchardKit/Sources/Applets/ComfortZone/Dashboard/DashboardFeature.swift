@@ -2,16 +2,28 @@ import ComposableArchitecture
 import Foundation
 import HomeKitClient
 import Platform
+import SQLiteData
 import os
 
 /// The zones of the chosen home, with their cards, collapsed or expanded.
 /// The zones on screen watch their values, and Refresh reads them again.
+/// Each zone's presets menu applies a preset that fits it.
 @Reducer struct DashboardFeature {
   @ObservableState struct State: Equatable, Identifiable {
     /// The sheet on screen.
     @Presents var destination: DashboardDestination.State?
     /// The home of the dashboard. Change it with ``Action/homeUpdated(_:)``.
     var home: Home
+    /// Every preset that is not deleted, in name order. It follows the
+    /// database, so a preset that sync adds shows at once.
+    ///
+    /// A value, not the `@FetchAll` wrapper: the wrapper starts as
+    /// `FetchAll()`, which reads every row of `\.defaultDatabase`, also when
+    /// the database did not open.
+    @ObservationStateIgnored var presets: FetchAll<Preset>
+    /// Whether the zones have a presets menu. They do not when Comfort
+    /// Zone's database did not open.
+    let showsPresets: Bool
     /// The zones of ``home`` that have a card, in name order, made again
     /// only when the home changes.
     var zones: [DashboardZone]
@@ -30,11 +42,23 @@ import os
     /// Change it with ``setApplyingZoneIDs(_:)``.
     private(set) var applyingZoneIDs: Set<UUID>
 
-    init(home: Home, expandedZoneIDs: Set<UUID> = [], applyingZoneIDs: Set<UUID> = []) {
+    /// A dashboard of `home`.
+    ///
+    /// - Parameter presets: The presets, such as `FetchAll(Preset.listed)`,
+    ///   or `nil` when the database did not open. Then the zones have no
+    ///   presets menu, and nothing reads the file.
+    init(
+      home: Home,
+      expandedZoneIDs: Set<UUID> = [],
+      applyingZoneIDs: Set<UUID> = [],
+      presets: FetchAll<Preset>? = nil
+    ) {
       self.home = home
       self.zones = Self.zones(in: home)
       self.expandedZoneIDs = expandedZoneIDs
       self.applyingZoneIDs = applyingZoneIDs
+      self.showsPresets = presets != nil
+      self.presets = presets ?? .readingNothing
     }
 
     /// Sets the zones that the root applies writes to, here and in the open sheets.
@@ -55,9 +79,21 @@ import os
           name: zone.name,
           isExpanded: expandedZoneIDs.contains(zone.id),
           showsWarning: zone.showsWarning(values: values),
-          cards: zone.cards.map { CardSummary($0.kind, zone: zone, values: values) }
+          cards: zone.cards.map { CardSummary($0.kind, zone: zone, values: values) },
+          presetsMenu: showsPresets ? presetsMenu(of: zone) : nil
         )
       }
+    }
+
+    /// The presets menu of `zone`: the presets that fit it, in name order.
+    func presetsMenu(of zone: DashboardZone) -> PresetsMenu {
+      PresetsMenu(
+        zoneName: zone.name,
+        presets: presets.wrappedValue.filter { $0.fits(zone) }.map {
+          PresetsMenu.Item(id: $0.id, name: $0.name, symbol: $0.symbol)
+        },
+        isApplying: applyingZoneIDs.contains(zone.id)
+      )
     }
 
     /// The characteristics that the zones on screen watch, and that Refresh reads.
@@ -80,6 +116,39 @@ import os
     /// Whether the header shows the warning, because units heat and cool at once.
     var showsWarning: Bool
     var cards: [CardSummary]
+    /// The presets menu, or `nil` when the database did not open.
+    var presetsMenu: PresetsMenu?
+  }
+
+  /// A zone's presets menu, as the menu in the old `DashboardZoneRow`.
+  struct PresetsMenu: Equatable {
+    /// A preset that fits the zone.
+    struct Item: Equatable, Identifiable {
+      var id: Preset.ID
+      var name: String
+      var symbol: String
+    }
+
+    var zoneName: String
+    /// The presets that fit the zone, in name order.
+    var presets: [Item]
+    /// Whether the root applies writes to the zone. The menu shows a
+    /// `ProgressView` and is off while it does.
+    var isApplying: Bool
+
+    /// `bookmark.fill` when a preset fits the zone, else `bookmark`.
+    var symbol: String {
+      presets.isEmpty ? "bookmark" : "bookmark.fill"
+    }
+
+    /// "No presets fit <zone>", the menu's text when no preset fits.
+    var noPresetsText: String {
+      String(
+        localized: "No presets fit \(zoneName)",
+        bundle: .module,
+        comment: "Comfort Zone: in a zone's presets menu, when no preset fits the zone. The value is the zone."
+      )
+    }
   }
 
   enum Action: ViewAction {
@@ -106,6 +175,8 @@ import os
       case cardTapped(zoneID: UUID, kind: CardKind)
       /// The user tapped an icon of a collapsed zone.
       case collapsedCardTapped(zoneID: UUID)
+      /// The user chose a preset in the zone's presets menu.
+      case presetTapped(zoneID: UUID, presetID: Preset.ID)
       case refreshButtonTapped
       /// The row of the zone came on screen.
       case zoneAppeared(UUID)
@@ -186,6 +257,17 @@ import os
         state.expandedZoneIDs.insert(zoneID)
         saveExpandedZones(state.expandedZoneIDs)
         return .none
+
+      case .view(.presetTapped(let zoneID, let presetID)):
+        // The root runs the writes, as it runs those of a sheet.
+        guard
+          state.showsPresets,
+          !state.applyingZoneIDs.contains(zoneID),
+          let zone = state.zones.first(where: { $0.id == zoneID }),
+          let preset = state.presets.wrappedValue.first(where: { $0.id == presetID }),
+          let rooms = preset.writes(for: zone)
+        else { return .none }
+        return .send(.delegate(.apply(zoneID: zoneID, rooms: rooms)))
 
       case .view(.refreshButtonTapped):
         let ids = state.visibleCharacteristicIDs

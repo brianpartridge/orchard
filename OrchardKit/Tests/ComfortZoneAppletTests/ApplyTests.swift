@@ -2,6 +2,7 @@ import ComposableArchitecture
 import Foundation
 import HomeKitClient
 import Platform
+import SQLiteData
 import Testing
 
 @testable import ComfortZoneApplet
@@ -15,6 +16,12 @@ struct ApplyTests {
 
   let fake = FakeWrites()
   let keyValueStore = comfortZoneKeyValueStore()
+  /// The database of the presets that a new dashboard lists.
+  let database: DatabaseQueue
+
+  init() throws {
+    database = try migratedDatabase()
+  }
 
   func makeStore(
     _ state: RootFeature.State,
@@ -22,7 +29,8 @@ struct ApplyTests {
   ) -> TestStoreOf<RootFeature> {
     TestStore(initialState: state) {
       RootFeature()
-    } withDependencies: { [fake, keyValueStore] in
+    } withDependencies: { [database, fake, keyValueStore] in
+      $0.defaultDatabase = database
       $0.homeKitWriter.write = write ?? fake.write
       $0.keyValueStore = keyValueStore
       $0.locale = Locale(identifier: "en_US")
@@ -219,7 +227,11 @@ struct ApplyTests {
 
     await store.send(.view(.homeChosen(TestHomes.alderID))) {
       $0.chosenHomeID = TestHomes.alderID
-      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(), applyingZoneIDs: [ZoneID.downstairs])
+      $0.dashboard = DashboardFeature.State(
+        home: TestHomes.alder(),
+        applyingZoneIDs: [ZoneID.downstairs],
+        presets: .noPresets
+      )
     }
 
     first.succeed()

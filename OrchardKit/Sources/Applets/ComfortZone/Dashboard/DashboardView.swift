@@ -62,7 +62,8 @@ struct DashboardView: View {
               onCollapsedCardTap: {
                 send(.collapsedCardTapped(zoneID: row.id), animation: Self.expandAnimation)
               },
-              onCardTap: { kind in send(.cardTapped(zoneID: row.id, kind: kind)) }
+              onCardTap: { kind in send(.cardTapped(zoneID: row.id, kind: kind)) },
+              onPresetTap: { id in send(.presetTapped(zoneID: row.id, presetID: id)) }
             )
             .onAppear { send(.zoneAppeared(row.id)) }
             .onDisappear { send(.zoneDisappeared(row.id)) }

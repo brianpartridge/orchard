@@ -187,7 +187,7 @@
       "comment" : "Comfort Zone: the brightness that Dim sets, in percent."
     },
     "Cancel" : {
-      "comment" : "Comfort Zone: closes the sheet that Configure opened, and changes nothing."
+      "comment" : "Comfort Zone: closes the sheet that Configure opened, or the alert that names a preset, and changes nothing."
     },
     "Choose a configuration to apply to all applicable accessories in %@." : {
       "comment" : "Comfort Zone: the text at the top of the climate sheet. The value is the zone."
@@ -321,11 +321,17 @@
     "Mixed" : {
       "comment" : "Comfort Zone: the climate of a zone when one unit heats while another cools."
     },
+    "Name" : {
+      "comment" : "Comfort Zone: the field for the name of a preset."
+    },
     "No Access to Home Data" : {
       "comment" : "Comfort Zone: the title when Orchard may not read the Home data."
     },
     "No Homes" : {
       "comment" : "Comfort Zone: the title when HomeKit has no home."
+    },
+    "No presets fit %@" : {
+      "comment" : "Comfort Zone: in a zone's presets menu, when no preset fits the zone. The value is the zone."
     },
     "No zone in this home has climate, lights, valves, or locks." : {
       "comment" : "Comfort Zone: the message when no zone of the home has a card."
@@ -423,6 +429,9 @@
     "Parameters" : {
       "comment" : "Comfort Zone: the header above the settings of a climate configuration or a lights mode."
     },
+    "Presets" : {
+      "comment" : "Comfort Zone: what VoiceOver reads for a zone's presets menu."
+    },
     "Radiator" : {
       "comment" : "Comfort Zone: in Applies to, a thermostat with no fan."
     },
@@ -437,6 +446,21 @@
     },
     "Refresh" : {
       "comment" : "Comfort Zone: the button that reads every value on screen again."
+    },
+    "Save" : {
+      "comment" : "Comfort Zone: saves the preset under the name in the alert."
+    },
+    "Save as Preset…" : {
+      "comment" : "Comfort Zone: in the climate and lights sheets, saves the settings under a name."
+    },
+    "Save Preset" : {
+      "comment" : "Comfort Zone: the title of the alert that names a preset."
+    },
+    "Saved" : {
+      "comment" : "Comfort Zone: Save as Preset, for 2 seconds after a save."
+    },
+    "Saves these settings as a preset that you can apply to %@ or any other zone." : {
+      "comment" : "Comfort Zone: the message of the alert that names a preset. The value is the zone."
     },
     "Shows every accessory of the card." : {
       "comment" : "Comfort Zone: what a tap on a card of an expanded zone does."
