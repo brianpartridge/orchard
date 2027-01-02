@@ -459,6 +459,51 @@ struct DashboardTests {
   }
 
   @Test
+  func aValueThatChangesDuringARefreshKeepsTheNewerValue() async throws {
+    let fake = FakeReads()
+    let store = makeStore(stateWithVisible([ZoneID.garden]), readValue: fake.readValue)
+    var reads = fake.reads.makeAsyncIterator()
+    await store.send(.view(.refreshButtonTapped)) {
+      $0.isRefreshing = true
+    }
+    let first = try #require(await reads.next())
+    let second = try #require(await reads.next())
+
+    // The hose opens after its read started, so the read's answer is older.
+    await store.send(.valueChanged(CharacteristicUpdate(id: C.hoseValveActive, value: InventedHome.value(1))))
+    {
+      $0.values[C.hoseValveActive] = InventedHome.value(1)
+      $0.idsChangedDuringRefresh = [C.hoseValveActive]
+    }
+    first.answer.resume(returning: InventedHome.value(0))
+    second.answer.resume(returning: InventedHome.value(0))
+
+    await store.receive(\.refreshFinished) {
+      $0.values[C.dripValveActive] = InventedHome.value(0)
+      $0.idsChangedDuringRefresh = []
+      $0.isRefreshing = false
+    }
+    #expect(labels(of: ZoneID.garden, in: store.state) == ["Valves, 1 of 2 open"])
+  }
+
+  @Test
+  func aValueThatChangesAfterARefreshIsNotKeptForTheNext() async {
+    let store = makeStore(stateWithVisible([ZoneID.garden])) { _ in InventedHome.value(0) }
+
+    await store.send(.valueChanged(CharacteristicUpdate(id: C.hoseValveActive, value: InventedHome.value(1))))
+    {
+      $0.values[C.hoseValveActive] = InventedHome.value(1)
+    }
+    await store.send(.view(.refreshButtonTapped)) {
+      $0.isRefreshing = true
+    }
+    await store.receive(\.refreshFinished) {
+      $0.values = [C.dripValveActive: InventedHome.value(0), C.hoseValveActive: InventedHome.value(0)]
+      $0.isRefreshing = false
+    }
+  }
+
+  @Test
   func refreshWithNoZoneOnScreenReadsNothing() async {
     // No `readValue`, so a read fails the test.
     let store = makeStore()

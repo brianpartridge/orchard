@@ -21,6 +21,9 @@ import os
     var visibleZoneIDs: Set<UUID> = []
     /// Whether a refresh runs. The Refresh button is off while it does.
     var isRefreshing = false
+    /// The characteristics that a watch changed while a refresh ran. Their
+    /// values are newer than the refresh's reads, so the refresh keeps them.
+    var idsChangedDuringRefresh: Set<UUID> = []
 
     init(home: Home, expandedZoneIDs: Set<UUID> = []) {
       self.home = home
@@ -70,7 +73,8 @@ import os
   enum Action: ViewAction {
     /// HomeKit gave a new version of the home.
     case homeUpdated(Home)
-    /// A refresh ended, with each value that a read gave.
+    /// A refresh ended, with each value that a read gave. A value that a
+    /// watch changed while the reads ran is newer, and stays.
     case refreshFinished(CharacteristicValues)
     /// A watch gave a new value.
     case valueChanged(CharacteristicUpdate)
@@ -109,12 +113,17 @@ import os
         return restartChangedWatches(before: before, state: &state)
 
       case .refreshFinished(let values):
-        state.values.merge(values) { _, new in new }
+        let changed = state.idsChangedDuringRefresh
+        state.values.merge(values.filter { !changed.contains($0.key) }) { _, new in new }
+        state.idsChangedDuringRefresh = []
         state.isRefreshing = false
         return .none
 
       case .valueChanged(let update):
         state.values[update.id] = update.value
+        if state.isRefreshing {
+          state.idsChangedDuringRefresh.insert(update.id)
+        }
         return .none
 
       case .view(.collapsedCardTapped(let zoneID)):
