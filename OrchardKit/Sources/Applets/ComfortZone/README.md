@@ -13,13 +13,22 @@ No link changes the home.
   | Loading | No update from HomeKit yet | A `ProgressView` with "Loading…" |
   | No access | Access is `denied` or `restricted` | "No Access to Home Data", "Comfort Zone needs access to your Home data to show your zones. You can allow it in Settings.", and Open Settings, which calls `AppletContext.openAppSettings()` |
   | No homes | Access is `authorized`, with no home | "No Homes", "Homes that you add in the Home app show here." |
-  | The dashboard | A home is chosen | For now, the chosen home's name and its number of zones. #258 adds the zones. |
+  | The dashboard | A home is chosen | The zones of the chosen home (*The dashboard*) |
 
   **The chosen home** is the home in `selection.v1` when HomeKit has it, then the primary home, then the first home. An update keeps the home on screen while it exists; when it goes, the root chooses again by the same rule. **The home menu**, at the leading end of the toolbar, is a `Picker` of the homes in HomeKit's order, labeled with the chosen home's name and `house`. Each change of home saves `selection.v1`, so it opens again after a relaunch. The rules are a copy of HomeKit Browser's root, as plan 0003 says.
 
+- **The dashboard** (`Dashboard/`, `DashboardFeature`), the design of the old app's `DashboardView.swift`, `DashboardZoneRow.swift` and `DashboardCard.swift`.
+
+  - The zones that have a card, in `localizedStandardCompare` order of their names, then by id. With none, "Nothing to Show", "No zone in this home has climate, lights, valves, or locks."
+  - **A zone's row** has a header with a chevron, `square.stack.3d.up`, the zone's name, and a warning when units heat and cool at once. A tap on the header expands or collapses the zone. A collapsed zone shows a small tinted icon for each card, and a tap on one expands the zone. An expanded zone shows the full cards (*Zones*) in a row that scrolls sideways.
+  - **Expanded zones** are saved at each change as `expandedZones.v1`, and open again after a relaunch.
+  - **Live values.** A row that comes on screen watches its cards' characteristics through `\.homeKit`, with the zone's id as the cancel id, and its cards change with each value. A row that leaves the screen stops its watch. When an update of the home changes the characteristics of a zone on screen, its watch starts again. Another home stops every watch of the old one.
+  - **Refresh**, at the trailing end of the toolbar, in every build, reads each characteristic of the zones on screen again with `readValue(_:)`, at the same time, and shows the values. A read that fails is logged by id, and the old value stays. A value that a watch changes while the reads run is newer than the read, so it stays too. The button is off while a refresh runs.
+  - Each card and icon has an accessibility label with its summary, such as "Lights, 2 of 5 on". Fonts are text styles, and a card grows with its text instead of cutting it, so the list holds at the largest Dynamic Type size. Colors and fonts come from `DesignSystem`, named for what they mean, such as `heating`.
+
 ## Zones
 
-`Zones/` turns a home and its values into what the dashboard shows, with pure functions and no state. Nothing on screen uses it yet; #258 and #259 show it. The rules copy the old app's `DashboardCellProviders.swift` and `DashboardExpandedViews.swift`.
+`Zones/` turns a home and its values into what the dashboard shows, with pure functions and no state. The dashboard shows the cards; #259 shows the sheets. The rules copy the old app's `DashboardCellProviders.swift` and `DashboardExpandedViews.swift`.
 
 - `DashboardZones.zones(in:)` gives the zones of a home in HomeKit's order. A zone's rooms are its room ids that the home has, and a room's accessories are its accessory ids that the home has, each in HomeKit's order. An accessory's display name is "<room> - <accessory>". A zone has a card for each kind below that it has, in this order, and a zone with no card is left out. Each card lists the ids of the characteristics that it watches. Devices are found by the kinds of `HomeKitClient`, never by HomeKit's type strings.
 
@@ -86,6 +95,7 @@ Nothing deletes a row. Both tables sync (*iCloud sync*).
 | Key | Value | What |
 | --- | --- | --- |
 | `selection.v1` | `{"homeID": "<UUID>"}` | The home that the user last chose. A value that does not decode moves aside to `__quarantine.selection.v1.<time>`, and the primary home opens. |
+| `expandedZones.v1` | `{"zoneIDs": ["<UUID>", …]}` | The expanded zones of every home. A value that does not decode moves aside to `__quarantine.expandedZones.v1.<time>`, and every zone starts collapsed. |
 | `accountQuestion.v1` | See *iCloud sync* | The open question after a change of the iCloud account |
 
 **Backups** (`Persistence/ComfortZoneBackups.swift`, a copy of Counter's). The first open of a day, after the migrations, writes `Backups/automatic/<day>.sqlite` in the sandbox directory, such as `2026-12-27.sqlite`, with the day in the device's time zone. Later opens that day write nothing. The copy is SQLite's online backup into `Backups/automatic/partial.sqlite`, then a rename to its name, so a failed copy leaves every older backup as it was, and Comfort Zone still opens. Comfort Zone keeps the newest 7: with 7, the new backup replaces the oldest. When neither table has a row, deleted rows included, the backup is `<day>-empty.sqlite`, which replaces only an `-empty` one; when none of the 7 is `-empty`, Comfort Zone skips that day. Files with other names in the folder are never replaced or counted. The names carry the day, so no code reads file dates. A database that did not open gets no backup. Export in Settings, Data includes the backups.
