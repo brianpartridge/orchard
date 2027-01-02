@@ -119,24 +119,27 @@ struct ApplyTests {
     state.dashboard?.setApplyingZoneIDs([ZoneID.downstairs, ZoneID.upstairs])
     let store = makeStore(state)
 
-    await store.send(
-      .applyFinished(zoneID: ZoneID.downstairs, ApplyResult(failed: ["Kitchen - Pantry Light"]))
-    ) {
+    let first = ApplyResult(failed: ["Kitchen - Pantry Light", "Porch - Lamp"])
+    await store.send(.applyFinished(zoneID: ZoneID.downstairs, first)) {
       $0.applyingZoneIDs = [ZoneID.upstairs]
       $0.dashboard?.setApplyingZoneIDs([ZoneID.upstairs])
-      $0.waitingFailures = ApplyResult(failed: ["Kitchen - Pantry Light"])
+      $0.waitingFailures = ApplyResult(failed: ["Kitchen - Pantry Light", "Porch - Lamp"])
     }
     // The second apply names an accessory that comes first, and one that the first apply named.
     let second = ApplyResult(failed: ["Bedroom - Bedside Lamp", "Kitchen - Pantry Light"])
     await store.send(.applyFinished(zoneID: ZoneID.upstairs, second)) {
       $0.applyingZoneIDs = []
       $0.dashboard?.setApplyingZoneIDs([])
-      $0.waitingFailures = ApplyResult(failed: ["Bedroom - Bedside Lamp", "Kitchen - Pantry Light"])
+      $0.waitingFailures = ApplyResult(
+        failed: ["Bedroom - Bedside Lamp", "Kitchen - Pantry Light", "Porch - Lamp"]
+      )
     }
 
     await store.send(.dashboard(.destination(.dismiss))) {
       $0.dashboard?.destination = nil
-      $0.alert = .accessoriesDidNotChange(names: "Bedroom - Bedside Lamp and Kitchen - Pantry Light")
+      $0.alert = .accessoriesDidNotChange(
+        names: "Bedroom - Bedside Lamp, Kitchen - Pantry Light, and Porch - Lamp"
+      )
       $0.waitingFailures = .noFailure
     }
   }
