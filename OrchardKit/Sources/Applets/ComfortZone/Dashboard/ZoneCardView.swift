@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The full card of an expanded zone. It grows with its text, so it never
 /// cuts it, also at the largest Dynamic Type size, and it is never wider
-/// than the screen.
+/// than its zone's row.
 struct ZoneCardView: View {
   let card: CardSummary
   @Environment(\.locale) private var locale
@@ -63,8 +63,10 @@ struct ZoneCardView: View {
     }
     .fixedSize(horizontal: false, vertical: true)
     .padding(Spacing.large)
+    // The container is the row that scrolls sideways, with `Spacing.large`
+    // on each side in `ZoneRowView`.
     .containerRelativeFrame(.horizontal, alignment: .topLeading) { length, _ in
-      min(width, length - 2 * Spacing.large)
+      max(0, min(width, length - 2 * Spacing.large))
     }
     .tintedCard(tint, cornerRadius: Spacing.cardCornerRadius)
     .accessibilityElement(children: .ignore)
