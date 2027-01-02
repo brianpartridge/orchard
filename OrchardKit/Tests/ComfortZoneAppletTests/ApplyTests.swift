@@ -290,6 +290,32 @@ struct ApplyTests {
     #expect(lightsSheet(in: store.state)?.canApply == true)
   }
 
+  @Test
+  func theRootStartsNoSecondApplyToAZoneThatApplies() async throws {
+    let store = makeStore(try stateWithLightsSheet())
+    var writes = fake.writes.makeAsyncIterator()
+    await apply(in: store)
+    let first = try #require(await writes.next())
+    let rooms = LightsPlan.writes(
+      for: LightsSetting(mode: .off),
+      lights: LightsPlan.lights(in: try InventedHome.zone(ZoneID.downstairs))
+    )
+
+    // A second apply would start an effect that the exhaustive store sees
+    // still running, or an `applyFinished` that it did not receive.
+    await store.send(.dashboard(.delegate(.apply(zoneID: ZoneID.downstairs, rooms: rooms))))
+
+    first.succeed()
+    try #require(await writes.next()).succeed()
+    try #require(await writes.next()).succeed()
+    await store.receive(\.applyFinished) {
+      $0.applyingZoneIDs = []
+      $0.dashboard?.setApplyingZoneIDs([])
+    }
+    // The three writes of On, and none of Off.
+    #expect(fake.startedIDs.value.count == 3)
+  }
+
   /// The lights sheet over the card's sheet of `state`, if it is open.
   func lightsSheet(in state: RootFeature.State) -> LightsSheetFeature.State? {
     guard
