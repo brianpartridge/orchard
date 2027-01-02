@@ -8,6 +8,7 @@ struct ZoneRowView: View {
   let row: DashboardFeature.ZoneRow
   let onHeaderTap: () -> Void
   let onCollapsedCardTap: () -> Void
+  let onCardTap: (CardKind) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -18,7 +19,19 @@ struct ZoneRowView: View {
         HStack(alignment: .top, spacing: Spacing.medium) {
           ForEach(row.cards, id: \.kind) { card in
             if row.isExpanded {
-              ZoneCardView(card: card)
+              Button {
+                onCardTap(card.kind)
+              } label: {
+                ZoneCardView(card: card)
+              }
+              .buttonStyle(.plain)
+              .accessibilityHint(
+                Text(
+                  "Shows every accessory of the card.",
+                  bundle: .module,
+                  comment: "Comfort Zone: what a tap on a card of an expanded zone does."
+                )
+              )
             } else {
               Button(action: onCollapsedCardTap) {
                 ZoneCardIcon(card: card)

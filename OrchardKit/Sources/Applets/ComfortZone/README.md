@@ -25,10 +25,17 @@ No link changes the home.
   - **Live values.** A row that comes on screen watches its cards' characteristics through `\.homeKit`, with the zone's id as the cancel id, and its cards change with each value. A row that leaves the screen stops its watch. When an update of the home changes the characteristics of a zone on screen, its watch starts again. Another home stops every watch of the old one.
   - **Refresh**, at the trailing end of the toolbar, in every build, reads each characteristic of the zones on screen again with `readValue(_:)`, at the same time, and shows the values. A read that fails is logged by id, and the old value stays. A value that a watch changes while the reads run is newer than the read, so it stays too. The button is off while a refresh runs.
   - Each card and icon has an accessibility label with its summary, such as "Lights, 2 of 5 on". Fonts are text styles, and a card grows with its text instead of cutting it, so the list holds at the largest Dynamic Type size. Colors and fonts come from `DesignSystem`, named for what they mean, such as `heating`.
+  - A tap on a card of an expanded zone opens its sheet. A tap on an icon of a collapsed zone only expands the zone. The dashboard's sheets are one `@Presents` destination, `DashboardDestination`.
+
+- **The sheet of a card** (`Sheets/`, `CardSheetFeature`), the design of the old app's `DashboardExpandedViews.swift`. It is titled "<card> · <zone>", such as "Lights · Downstairs", and Done closes it.
+
+  - At the top, the card's summary, as the old `DashboardSummaryHeader` showed it: the symbol, the large value, the climate's mode, the lines under the value, and the warning. Then each section of the card (*Zones*) that has an accessory, with its count, such as "On (2)", and each accessory with its symbol. A climate accessory also says what it does, such as "Heating · Fan on".
+  - **Live values.** The sheet starts with the dashboard's values, then watches its card's characteristics through `\.homeKit` while it is open, with its own cancel id, so closing it stops only its watch and the row keeps its own. The hub shares HomeKit's notifications between the two. An accessory moves between sections when its value changes. The dashboard gives the sheet the reads that it kept of each refresh, also one that started before the sheet opened, and the sheet keeps each value that its own watch changed while the refresh ran.
+  - An update of the home gives the sheet its zone again, and its watch starts again when the characteristics changed. When the zone or its card is gone, the sheet closes.
 
 ## Zones
 
-`Zones/` turns a home and its values into what the dashboard shows, with pure functions and no state. The dashboard shows the cards; #259 shows the sheets. The rules copy the old app's `DashboardCellProviders.swift` and `DashboardExpandedViews.swift`.
+`Zones/` turns a home and its values into what the dashboard shows, with pure functions and no state. The dashboard shows the cards and the sheets. The rules copy the old app's `DashboardCellProviders.swift` and `DashboardExpandedViews.swift`.
 
 - `DashboardZones.zones(in:)` gives the zones of a home in HomeKit's order. A zone's rooms are its room ids that the home has, and a room's accessories are its accessory ids that the home has, each in HomeKit's order. An accessory's display name is "<room> - <accessory>". A zone has a card for each kind below that it has, in this order, and a zone with no card is left out. Each card lists the ids of the characteristics that it watches. Devices are found by the kinds of `HomeKitClient`, never by HomeKit's type strings.
 

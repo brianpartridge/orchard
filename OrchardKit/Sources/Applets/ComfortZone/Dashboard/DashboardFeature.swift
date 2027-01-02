@@ -8,6 +8,8 @@ import os
 /// The zones on screen watch their values, and Refresh reads them again.
 @Reducer struct DashboardFeature {
   @ObservableState struct State: Equatable, Identifiable {
+    /// The sheet on screen.
+    @Presents var destination: DashboardDestination.State?
     /// The home of the dashboard. Change it with ``Action/homeUpdated(_:)``.
     var home: Home
     /// The zones of ``home`` that have a card, in name order, made again
@@ -71,6 +73,7 @@ import os
   }
 
   enum Action: ViewAction {
+    case destination(PresentationAction<DashboardDestination.Action>)
     /// HomeKit gave a new version of the home.
     case homeUpdated(Home)
     /// A refresh ended, with each value that a read gave. A value that a
@@ -82,6 +85,8 @@ import os
 
     @CasePathable
     enum View: Equatable {
+      /// The user tapped a card of an expanded zone.
+      case cardTapped(zoneID: UUID, kind: CardKind)
       /// The user tapped an icon of a collapsed zone.
       case collapsedCardTapped(zoneID: UUID)
       case refreshButtonTapped
@@ -106,24 +111,48 @@ import os
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .destination:
+        return .none
+
       case .homeUpdated(let home):
         let before = state.zones
         state.home = home
         state.zones = State.zones(in: home)
-        return restartChangedWatches(before: before, state: &state)
+        return .merge(
+          restartChangedWatches(before: before, state: &state),
+          updateSheet(state: &state)
+        )
 
       case .refreshFinished(let values):
         let changed = state.idsChangedDuringRefresh
-        state.values.merge(values.filter { !changed.contains($0.key) }) { _, new in new }
+        let kept = values.filter { !changed.contains($0.key) }
+        state.values.merge(kept) { _, new in new }
         state.idsChangedDuringRefresh = []
         state.isRefreshing = false
-        return .none
+        // Only the reads that the dashboard kept: a sheet that opened during
+        // the refresh copied the newer values of the rows' watches.
+        return sendToSheet(.refreshFinished(kept), state: state)
 
       case .valueChanged(let update):
         state.values[update.id] = update.value
         if state.isRefreshing {
           state.idsChangedDuringRefresh.insert(update.id)
         }
+        return .none
+
+      case .view(.cardTapped(let zoneID, let kind)):
+        guard
+          let zone = state.zones.first(where: { $0.id == zoneID }),
+          zone.cards.contains(where: { $0.kind == kind })
+        else { return .none }
+        state.destination = .cardSheet(
+          CardSheetFeature.State(
+            kind: kind,
+            zone: zone,
+            values: state.values,
+            isRefreshing: state.isRefreshing
+          )
+        )
         return .none
 
       case .view(.collapsedCardTapped(let zoneID)):
@@ -136,7 +165,7 @@ import os
         let ids = state.visibleCharacteristicIDs
         guard !state.isRefreshing, !ids.isEmpty else { return .none }
         state.isRefreshing = true
-        return refresh(ids)
+        return .merge(sendToSheet(.refreshStarted, state: state), refresh(ids))
 
       case .view(.zoneAppeared(let id)):
         guard let zone = state.zones.first(where: { $0.id == id }) else { return .none }
@@ -157,6 +186,32 @@ import os
         return .none
       }
     }
+    .ifLet(\.$destination, action: \.destination) {
+      DashboardDestination.body
+    }
+  }
+
+  /// After a new version of the home, gives the open sheet its new zone, or
+  /// closes it when its zone or its card is gone.
+  private func updateSheet(state: inout State) -> Effect<Action> {
+    guard case .cardSheet(let sheet) = state.destination else { return .none }
+    guard
+      let zone = state.zones.first(where: { $0.id == sheet.zone.id }),
+      zone.cards.contains(where: { $0.kind == sheet.kind })
+    else {
+      state.destination = nil
+      return .none
+    }
+    guard zone != sheet.zone else { return .none }
+    // Sent, not reduced here, so that the sheet's watch runs inside `ifLet`,
+    // which cancels it when the sheet closes.
+    return .send(.destination(.presented(.cardSheet(.zoneUpdated(zone)))))
+  }
+
+  /// Sends `action` to the open card sheet, if there is one.
+  private func sendToSheet(_ action: CardSheetFeature.Action, state: State) -> Effect<Action> {
+    guard case .cardSheet = state.destination else { return .none }
+    return .send(.destination(.presented(.cardSheet(action))))
   }
 
   /// Watches the cards of `zone` until its row leaves the screen, in place

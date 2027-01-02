@@ -1,8 +1,14 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ (%lld)" : {
+      "comment" : "Comfort Zone: the header of a section in a card's sheet. The first value is the section, such as “On”, the second the number of accessories in it."
+    },
     "%@ - %@" : {
       "comment" : "Comfort Zone: the name of an accessory on a card and in a sheet. The first value is the room, the second the accessory."
+    },
+    "%@ · %@" : {
+      "comment" : "Comfort Zone: the title of a card's sheet. The first value is the card, such as “Lights”, the second the zone."
     },
     "%lld heating · %lld cooling" : {
       "comment" : "Comfort Zone: the warning on the climate card when units heat and cool at once. The first value is the number that heat, the second the number that cool.",
@@ -165,6 +171,9 @@
     "all locked" : {
       "comment" : "Comfort Zone: on the locks card, under the number 0, when no lock of the zone is unlocked."
     },
+    "Climate" : {
+      "comment" : "Comfort Zone: the name of the climate card."
+    },
     "Climate, %@" : {
       "comment" : "Comfort Zone: what VoiceOver reads for the climate card of a zone. The value is the temperature, the target and the state, such as “20°C, target 21°C, Heating”."
     },
@@ -182,6 +191,9 @@
     },
     "Cooling" : {
       "comment" : "Comfort Zone: the climate of a zone, or of an accessory, that cools."
+    },
+    "Done" : {
+      "comment" : "Comfort Zone: the button that closes a card's sheet."
     },
     "Expanded" : {
       "comment" : "Comfort Zone: VoiceOver's state of a zone that shows its cards."
@@ -216,6 +228,9 @@
     "Jammed" : {
       "comment" : "Comfort Zone: the sheet section of locks that are jammed."
     },
+    "Lights" : {
+      "comment" : "Comfort Zone: the name of the lights card."
+    },
     "Lights, %lld of %lld on" : {
       "comment" : "Comfort Zone: what VoiceOver reads for the lights card of a zone. The values are the number of lights that are on, and the number of lights."
     },
@@ -224,6 +239,9 @@
     },
     "Locked" : {
       "comment" : "Comfort Zone: the sheet section of locks that are locked."
+    },
+    "Locks" : {
+      "comment" : "Comfort Zone: the name of the locks card."
     },
     "Locks, %lld of %lld unlocked" : {
       "comment" : "Comfort Zone: what VoiceOver reads for the locks card of a zone. The values are the number of locks that are unlocked, and the number of locks."
@@ -336,6 +354,9 @@
     "Refresh" : {
       "comment" : "Comfort Zone: the button that reads every value on screen again."
     },
+    "Shows every accessory of the card." : {
+      "comment" : "Comfort Zone: what a tap on a card of an expanded zone does."
+    },
     "Standby" : {
       "comment" : "Comfort Zone: the climate of a zone set to heat and to cool, with nothing running."
     },
@@ -347,6 +368,9 @@
     },
     "Unlocked" : {
       "comment" : "Comfort Zone: the sheet section of locks that are unlocked, or whose state is not known."
+    },
+    "Valves" : {
+      "comment" : "Comfort Zone: the name of the valves card."
     },
     "Valves, %lld of %lld open" : {
       "comment" : "Comfort Zone: what VoiceOver reads for the valves card of a zone. The values are the number of valves that are open, and the number of valves."
