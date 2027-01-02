@@ -11,4 +11,10 @@ public enum Spacing {
 
   /// The corner radius of tiles, banners and hover highlights.
   public static let cornerRadius: CGFloat = 12
+
+  /// The corner radius of a group panel, such as a zone and its cards.
+  public static let groupCornerRadius: CGFloat = 14
+
+  /// The corner radius of a full summary card.
+  public static let cardCornerRadius: CGFloat = 22
 }
