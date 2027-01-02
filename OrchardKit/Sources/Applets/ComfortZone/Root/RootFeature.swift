@@ -38,6 +38,10 @@ import os
     /// The zones that an apply runs for, also those of other homes. Apply is
     /// off for them.
     var applyingZoneIDs: Set<UUID> = []
+    /// The accessories that did not change, in `localizedStandardCompare`
+    /// order, while the alert waits. It shows once no sheet and no other alert
+    /// is open, because a sheet over the root would hide it.
+    var namesThatDidNotChange: [String] = []
 
     /// A root with `update` and `chosenHomeID`, whose dashboard, if it has
     /// one, starts with every zone collapsed.
@@ -132,10 +136,10 @@ import os
         state.applyingZoneIDs.remove(zoneID)
         let applyingZoneIDs = state.applyingZoneIDs
         state.dashboard?.setApplyingZoneIDs(applyingZoneIDs)
-        guard !result.failed.isEmpty else { return .none }
-        state.alert = .accessoriesDidNotChange(
-          names: result.failed.formatted(.list(type: .and).locale(locale))
-        )
+        let names = state.namesThatDidNotChange + result.failed
+        var seen: Set<String> = []
+        state.namesThatDidNotChange = names.filter { seen.insert($0).inserted }
+          .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         return .none
 
       case .dashboard(.delegate(.apply(let zoneID, let rooms))):
@@ -192,6 +196,22 @@ import os
       DashboardFeature()
     }
     .ifLet(\.$alert, action: \.alert)
+    Reduce { state, _ in
+      showNamesThatDidNotChange(&state)
+      return .none
+    }
+  }
+
+  /// Shows the alert that names the accessories that did not change, once no
+  /// sheet and no other alert is open. It runs after every action, so it
+  /// also sees a sheet or an alert that the action closed.
+  private func showNamesThatDidNotChange(_ state: inout State) {
+    guard !state.namesThatDidNotChange.isEmpty, state.alert == nil, state.dashboard?.destination == nil
+    else { return }
+    state.alert = .accessoriesDidNotChange(
+      names: state.namesThatDidNotChange.formatted(.list(type: .and).locale(locale))
+    )
+    state.namesThatDidNotChange = []
   }
 
   /// Runs the writes of `rooms` for the zone `zoneID`. It is the root's own

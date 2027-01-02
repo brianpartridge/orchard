@@ -44,7 +44,7 @@ struct LightsSheetView: View {
             Text(
               "Cancel",
               bundle: .module,
-              comment: "Comfort Zone: closes the lights sheet, and changes nothing."
+              comment: "Comfort Zone: closes the sheet that Configure opened, and changes nothing."
             )
           }
         }
@@ -55,7 +55,8 @@ struct LightsSheetView: View {
             Text(
               "Apply",
               bundle: .module,
-              comment: "Comfort Zone: applies the chosen lights mode to every light of the zone."
+              comment:
+                "Comfort Zone: in the sheet that Configure opened, applies the chosen settings to the zone."
             )
           }
           .disabled(!store.canApply)
@@ -129,6 +130,8 @@ struct LightsSheetView: View {
             comment: "Comfort Zone: the brightness that Dim sets, in percent."
           )
         }
+        // A slider reads its place in the range, so 50 would be read as 49%.
+        .accessibilityValue(Text(store.brightnessPercent, format: .percent))
       }
     }
     .padding(Spacing.medium)

@@ -83,6 +83,34 @@ struct ApplyTests {
   }
 
   @Test
+  func theAlertWaitsForTheOpenSheetToClose() async throws {
+    let store = makeStore(try stateWithLightsSheet())
+    var writes = fake.writes.makeAsyncIterator()
+    await apply(in: store)
+    let first = try #require(await writes.next())
+    let zone = try InventedHome.zone(ZoneID.entry)
+    await store.send(.dashboard(.view(.cardTapped(zoneID: ZoneID.entry, kind: .locks)))) {
+      $0.dashboard?.destination = .cardSheet(CardSheetFeature.State(kind: .locks, zone: zone, values: [:]))
+    }
+    first.succeed()
+    try #require(await writes.next()).succeed()
+    try #require(await writes.next()).fail()
+
+    // A sheet over the root would hide the alert, so it waits.
+    await store.receive(\.applyFinished) {
+      $0.applyingZoneIDs = []
+      $0.dashboard?.setApplyingZoneIDs([])
+      $0.namesThatDidNotChange = ["Kitchen - Pantry Light"]
+    }
+
+    await store.send(.dashboard(.destination(.dismiss))) {
+      $0.dashboard?.destination = nil
+      $0.alert = .accessoriesDidNotChange(names: "Kitchen - Pantry Light")
+      $0.namesThatDidNotChange = []
+    }
+  }
+
+  @Test
   func theAlertNamesEachAccessory() {
     let alert = AlertState<RootFeature.Action.Alert>.accessoriesDidNotChange(names: "Kitchen - Pantry Light")
 

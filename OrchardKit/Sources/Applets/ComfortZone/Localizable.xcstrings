@@ -178,7 +178,7 @@
       "comment" : "Comfort Zone: the header above the accessories that the chosen settings change."
     },
     "Apply" : {
-      "comment" : "Comfort Zone: applies the chosen lights mode to every light of the zone."
+      "comment" : "Comfort Zone: in the sheet that Configure opened, applies the chosen settings to the zone."
     },
     "Auto" : {
       "comment" : "Comfort Zone: the fan speed where the heat pump chooses the speed."
@@ -187,7 +187,7 @@
       "comment" : "Comfort Zone: the brightness that Dim sets, in percent."
     },
     "Cancel" : {
-      "comment" : "Comfort Zone: closes the lights sheet, and changes nothing."
+      "comment" : "Comfort Zone: closes the sheet that Configure opened, and changes nothing."
     },
     "Choose a configuration to apply to all lights in %@." : {
       "comment" : "Comfort Zone: the text at the top of the lights sheet. The value is the zone."
