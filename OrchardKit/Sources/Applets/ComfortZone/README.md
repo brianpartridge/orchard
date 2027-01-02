@@ -22,7 +22,7 @@ No link changes the home.
 - **The dashboard** (`Dashboard/`, `DashboardFeature`), the design of the old app's `DashboardView.swift`, `DashboardZoneRow.swift` and `DashboardCard.swift`.
 
   - The zones that have a card, in `localizedStandardCompare` order of their names, then by id. With none, "Nothing to Show", "No zone in this home has climate, lights, valves, or locks."
-  - **A zone's row** has a header with a chevron, `square.stack.3d.up`, the zone's name, and a warning when units heat and cool at once. A tap on the header expands or collapses the zone. A collapsed zone shows a small tinted icon for each card, and a tap on one expands the zone. An expanded zone shows the full cards (*Zones*) in a row that scrolls sideways.
+  - **A zone's row** has a header with a chevron, `square.stack.3d.up`, the zone's name, and a warning when units heat and cool at once, then the zone's presets menu (*Presets*). A tap on the header expands or collapses the zone. A collapsed zone shows a small tinted icon for each card, and a tap on one expands the zone. An expanded zone shows the full cards (*Zones*) in a row that scrolls sideways.
   - **Expanded zones** are saved at each change as `expandedZones.v1`, and open again after a relaunch.
   - **Live values.** A row that comes on screen watches its cards' characteristics through `\.homeKit`, with the zone's id as the cancel id, and its cards change with each value. A row that leaves the screen stops its watch. When an update of the home changes the characteristics of a zone on screen, its watch starts again. Another home stops every watch of the old one.
   - **Refresh**, at the trailing end of the toolbar, in every build, reads each characteristic of the zones on screen again with `readValue(_:)`, at the same time, and shows the values. A read that fails is logged by id, and the old value stays. A value that a watch changes while the reads run is newer than the read, so it stays too. The button is off while a refresh runs.
@@ -40,14 +40,26 @@ No link changes the home.
   - A configuration that does not fit the zone is dimmed and cannot be chosen. The sheet opens on Fans Only when it fits, else on the first that fits, with its defaults. Each choice of another configuration sets its defaults.
   - The settings show only when the configuration uses them: "Target" for Cool, Heat (Oil) and Heat (Electric); "Heat pump target" and "Radiator target" for Heat (Both); "Fan speed", a segmented picker of the speeds that the configuration offers, when it uses the fan; and Oscillate, when it uses the fan and a fan of the zone has a swing mode. A target shows in the device's unit with no decimals, such as "72°F", and its − and + buttons step it 1 degree in that unit. VoiceOver reads a target as one value that swipes up and down adjust.
   - Applies to lists each accessory that the chosen configuration changes, with its kind and symbol: Radiator (`thermometer.medium`), Heat pump (`thermometer.and.liquid.waves`) or Fan (`fan`). These are the accessories with a write in the plan, so a fan alone is not listed for Cool. The old list had every climate accessory.
+  - Save as Preset, under the settings, keeps the chosen configuration and its settings as a preset (*Presets*). It is off when the configuration does not fit the zone.
   - Cancel closes only the climate sheet, and writes nothing. Apply hands the writes of `ClimatePlan` to the root and closes the climate sheet and the card's sheet under it. Apply is off when the configuration writes nothing, and while an apply to the zone runs.
   - An update of the home gives it its zone again, through the card's sheet.
 
 - **The lights sheet** (`Lights/`, `LightsSheetFeature`), the design of the old app's `LightsControlSheet.swift`. It is titled "Lights · <zone>", with the text "Choose a configuration to apply to all lights in <zone>.", a grid of the modes Off (`lightbulb.slash`), On (`lightbulb.fill`) and Dim (`lightbulb.max`), and Applies to, which lists every light of the zone, with "Dimmable" for each one that has a brightness.
 
   - It opens on On, with 50 percent. The brightness slider, from 1 to 100 in steps of 1, shows only for Dim, and only when a light of the zone can dim.
+  - Save as Preset, under the slider, keeps the mode as a preset (*Presets*). It is off when the zone has no light.
   - Cancel closes only the lights sheet, and writes nothing. Apply hands the writes to the root and closes the lights sheet and the card's sheet under it. Apply is off when the zone has no light, and while an apply to the zone runs.
   - An update of the home gives it its zone again, through the card's sheet.
+
+## Presets
+
+`Presets/` keeps settings under a name, and applies them to any zone that they fit. The design is the old app's `SavePresetButton.swift`, `ConfigurationApplier.swift` and the menu in `DashboardZoneRow.swift`. Presets are rows of `presets` (*Data kept*), written and read only through the queries of `Persistence/Preset.swift`.
+
+- **Save as Preset** ("Save as Preset…", with `bookmark`) asks for a name in the alert "Save Preset", with the message "Saves these settings as a preset that you can apply to <zone> or any other zone." Save is off while the name has only spaces, and the name is saved without the spaces and line breaks at either end. Cancel saves nothing. After a save, the button says "Saved", with `checkmark`, for 2 seconds of `\.continuousClock`. A climate preset keeps only the fields that its configuration uses, and a lights preset its mode and, for Dim, the brightness. The other fields stay empty. A write that fails is logged, and the button does not say "Saved".
+- **The presets menu** of a zone shows `bookmark.fill` when a preset fits the zone, else `bookmark`. It lists the presets that fit, in `localizedStandardCompare` order of their names, each with the symbol of its configuration or mode. With none, it says "No presets fit <zone>". A climate preset fits when its configuration fits the zone, and a lights preset when the zone has a light. A preset that needs a newer version fits no zone.
+- **A tap on a preset** hands its writes to the root, as Apply in a sheet does (*Applying*), so the alert names the accessories that did not change. While the zone applies, its menu shows a `ProgressView` and is off.
+- The dashboard's list of presets follows the database, so a preset that sync brings from another device shows at once and applies here: a preset names no device and no HomeKit id. The list is a `FetchAll` that the root makes with each dashboard, in the store's dependencies.
+- **When the database did not open,** no zone has a presets menu, the sheets have no Save as Preset, and nothing reads the file.
 
 ## Zones
 
@@ -81,7 +93,7 @@ No link changes the home.
 `Applying/` runs the writes of a plan, and knows nothing about climate or lights.
 
 - `ZoneWriteRunner.run(_:)` writes through `\.homeKitWriter`. Rooms run at the same time, in a task group, and the writes of a room run one after another, in order, so the accessories that share a unit do not race each other. A write that throws is counted for its accessory, and the next write runs, so the other accessories still change. `ApplyResult.failed` lists the display names of the accessories with a write that failed, once each, in `localizedStandardCompare` order. A failed write is logged with its characteristic's id and the error's code, never a name.
-- **The root runs it.** A sheet hands the root the zone's id and its writes, through the dashboard. The root runs them in its own effect, with the zone's id as the cancel id, and no action cancels it: not closing a sheet, not choosing another home, not an update of the home. Only closing the applet ends it, and then nothing more is written. While a zone applies, Apply is off for it, also in a sheet that opens again.
+- **The root runs it.** A sheet or a presets menu hands the root the zone's id and its writes, through the dashboard. The root runs them in its own effect, with the zone's id as the cancel id, and no action cancels it: not closing a sheet, not choosing another home, not an update of the home. Only closing the applet ends it, and then nothing more is written. While a zone applies, Apply is off for it, also in a sheet that opens again.
 - **When an accessory failed,** the root shows the alert "Some Accessories Did Not Change", with the message "These did not answer: <names>." and OK. The names are a list in the words of `\.locale`, such as "Kitchen - Kitchen Light and Kitchen - Pantry Light". A sheet over the root would hide the alert, so while a sheet or another alert is open, the names wait, and the alert shows when it closes, with the names of every apply that ended meanwhile. The alert lists a name once, also when two applies, or two accessories, have it. With no failure, nothing shows, and the cards show the new values from the watches.
 
 ## Climate
@@ -124,7 +136,7 @@ Any other path is not recognized, so the shell shows the "Link not recognized" b
 
 ## Data kept
 
-Comfort Zone's database is `comfortzone.sqlite` in its sandbox directory (`Persistence/`). It opens in `prepareDependencies(_:)`, the first time something opens the applet, never at app launch, and sets `\.comfortZoneDatabaseStatus`. It first checks an existing file with a read-only connection. A file that is damaged, or has a migration that this build does not know, stays unchanged, and the status is `unavailable`. Each migration runs in its own transaction. Nothing on screen uses the data yet.
+Comfort Zone's database is `comfortzone.sqlite` in its sandbox directory (`Persistence/`). It opens in `prepareDependencies(_:)`, the first time something opens the applet, never at app launch, and sets `\.comfortZoneDatabaseStatus`. It first checks an existing file with a read-only connection. A file that is damaged, or has a migration that this build does not know, stays unchanged, and the status is `unavailable`. Each migration runs in its own transaction. Save as Preset and the presets menus use `presets` (*Presets*). Nothing on screen uses `favoriteZones` yet.
 
 | Version | Migration | What it adds |
 | --- | --- | --- |

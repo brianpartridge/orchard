@@ -146,7 +146,8 @@ import os
       String(
         localized: "No presets fit \(zoneName)",
         bundle: .module,
-        comment: "Comfort Zone: in a zone's presets menu, when no preset fits the zone. The value is the zone."
+        comment:
+          "Comfort Zone: in a zone's presets menu, when no preset fits the zone. The value is the zone."
       )
     }
   }

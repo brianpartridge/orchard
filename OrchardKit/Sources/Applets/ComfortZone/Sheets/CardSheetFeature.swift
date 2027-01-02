@@ -177,7 +177,11 @@ import HomeKitClient
           )
         case .lights:
           state.destination = .lights(
-            LightsSheetFeature.State(zone: state.zone, isApplying: state.isApplying, savesPresets: savesPresets)
+            LightsSheetFeature.State(
+              zone: state.zone,
+              isApplying: state.isApplying,
+              savesPresets: savesPresets
+            )
           )
         case .valves, .locks:
           break

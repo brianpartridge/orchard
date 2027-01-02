@@ -33,7 +33,11 @@ struct SavePresetButton: View {
     .buttonStyle(.bordered)
     .disabled(!isEnabled)
     .alert(
-      Text("Save Preset", bundle: .module, comment: "Comfort Zone: the title of the alert that names a preset."),
+      Text(
+        "Save Preset",
+        bundle: .module,
+        comment: "Comfort Zone: the title of the alert that names a preset."
+      ),
       isPresented: $store.isNaming.sending(\.view.namingChanged)
     ) {
       TextField(text: $store.name.sending(\.view.nameChanged)) {
