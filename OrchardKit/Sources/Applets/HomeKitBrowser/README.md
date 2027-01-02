@@ -46,6 +46,15 @@ The applet only reads. It never changes the home: it has no call that writes to 
 - **The chosen home.** The home on screen stays while HomeKit has it. Otherwise the applet opens the last used home from `selection.v1`, then the primary home, then the first home. Each change of the chosen home saves `selection.v1`.
 - **The home menu** is at the leading end of the toolbar, with the chosen home's name and `house`. It lists the homes in HomeKit's order, and choosing one shows it.
 
+## Snapshots
+
+A snapshot is a JSON file of one home and its values at one time, in the format of the old HomeKit Browser, so that a file from either app opens in the other (`Snapshots/`). The Snapshot menu that exports and opens them comes with #249; today nothing on screen uses them.
+
+- **The format** is in `HomeKitSnapshot.swift`, field for field as the old app has it: `HomeKitSnapshot` (`capturedAt`, `appVersion`, `deviceLocalUUIDsNotice`, `home`), `HomeSnapshot`, `RoomSnapshot`, `ZoneSnapshot`, `AccessorySnapshot`, `ServiceSnapshot` and `CharacteristicSnapshot`, with synthesized `Codable`. A missing optional field is left out. The encoder uses pretty printing, sorted keys, no escaped slashes and ISO 8601 dates. Each value is text. The ids are HomeKit's, which differ between devices, as the notice in each file says. Users keep these files: never rename a field, change its type or make an optional field required.
+- **Export.** `SnapshotConversion.snapshot(of:values:capturedAt:appVersion:)` follows the old capture. Rooms, zones, accessories and a zone's `roomNames` are in name order; services, characteristics and a room's `accessoryIdentifiers` keep HomeKit's order. An accessory's `roomName` is the room that lists it. `friendlyType` is the part of the service type after its last full stop. `properties` lists `readable`, `writable`, `notify` and `hidden`, in this order, for each one that is true. Each `value` is the newest one from a watch, else the one that HomeKit gave with the home, else none.
+- **The file name** is `HomeKitSnapshot-<name>-<yyyy-MM-dd-HHmm>.json` (`SnapshotConversion.fileName(homeName:date:calendar:timeZone:)`), in local time. Each run of characters in the home's name that are not letters or digits becomes one `-`, with no `-` at either end.
+- **Open.** `SnapshotConversion.home(from:)` makes the file a `Home`, so the tree, search and details show it as a live home. A file that is not JSON in the format, or with an id that is not a UUID, throws `SnapshotError.notASnapshot`: "The file is not a HomeKit snapshot." A room keeps the accessories that the file has. A zone has each room with a name in its `roomNames`, and an accessory is in the first room with its `roomName`, so a file with two rooms of one name opens. Each value has only its text.
+
 | | |
 | --- | --- |
 | Id | `homekitbrowser` |
@@ -66,7 +75,7 @@ Any other path is not recognized, so the shell shows the "Link not recognized" b
 
 ## Data kept
 
-The applet has no database and no files. Its key-value store keeps one value:
+The applet has no database and no files, and it keeps no snapshot: a snapshot is only in the file that the user picks. Its key-value store keeps one value:
 
 | Key | Value | Syncs |
 | --- | --- | --- |
