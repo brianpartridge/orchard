@@ -3,6 +3,7 @@ import ComposableArchitecture
 import Foundation
 import HomeKitClient
 import Platform
+import SQLiteData
 import os
 
 /// The root of Comfort Zone. It follows HomeKit's homes while it is on
@@ -44,7 +45,9 @@ import os
     var waitingFailures = ApplyResult.noFailure
 
     /// A root with `update` and `chosenHomeID`, whose dashboard, if it has
-    /// one, starts with every zone collapsed.
+    /// one, starts with every zone collapsed and no presets menu. The applet
+    /// starts with no update, so its dashboards, with their presets, come
+    /// from the reducer.
     init(
       databaseStatus: ComfortZoneDatabaseStatus,
       update: HomesUpdate? = nil,
@@ -235,7 +238,10 @@ import os
       state.dashboard = DashboardFeature.State(
         home: home,
         expandedZoneIDs: ExpandedZones.load(from: keyValueStore),
-        applyingZoneIDs: state.applyingZoneIDs
+        applyingZoneIDs: state.applyingZoneIDs,
+        // Made here, in the store's dependencies, so it reads `\.defaultDatabase`
+        // of Comfort Zone's scope. Nothing reads the file when it did not open.
+        presets: state.databaseStatus == .open ? FetchAll(Preset.listed) : nil
       )
       return .none
     }

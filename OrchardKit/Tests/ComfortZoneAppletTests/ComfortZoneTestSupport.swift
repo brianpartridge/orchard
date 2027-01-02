@@ -102,6 +102,12 @@ func migratedDatabase() throws -> DatabaseQueue {
   return database
 }
 
+extension FetchAll<Preset> {
+  /// The presets of a test database that has none, as the root's dashboard
+  /// lists them. A list compares by its rows, so this one reads nothing.
+  static var noPresets: Self { .readingNothing }
+}
+
 /// Comfort Zone's folders in a new temporary folder, with the sandbox made.
 @MainActor
 func temporaryComfortZonePaths() throws -> AppletPaths {

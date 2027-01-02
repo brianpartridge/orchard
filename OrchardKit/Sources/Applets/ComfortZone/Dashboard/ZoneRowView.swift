@@ -1,20 +1,26 @@
 import DesignSystem
 import SwiftUI
 
-/// A zone's row: a header that expands or collapses it, then a small icon for
-/// each card when it is collapsed, or the full cards in a row that scrolls
-/// sideways when it is expanded.
+/// A zone's row: a header that expands or collapses it, with the presets
+/// menu, then a small icon for each card when it is collapsed, or the full
+/// cards in a row that scrolls sideways when it is expanded.
 struct ZoneRowView: View {
   let row: DashboardFeature.ZoneRow
   let onHeaderTap: () -> Void
   let onCollapsedCardTap: () -> Void
   let onCardTap: (CardKind) -> Void
+  let onPresetTap: (Preset.ID) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      header
-        .padding(.horizontal, Spacing.large)
-        .padding(.vertical, Spacing.medium)
+      HStack(spacing: Spacing.medium) {
+        header
+        if let menu = row.presetsMenu {
+          PresetsMenuView(menu: menu, onPresetTap: onPresetTap)
+        }
+      }
+      .padding(.horizontal, Spacing.large)
+      .padding(.vertical, Spacing.medium)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(alignment: .top, spacing: Spacing.medium) {
           ForEach(row.cards, id: \.kind) { card in
