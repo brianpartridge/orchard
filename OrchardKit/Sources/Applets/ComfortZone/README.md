@@ -70,7 +70,7 @@ No link changes the home.
 The star at the end of a zone's header makes the zone a favorite, and favorites come first on the dashboard. The design is the star in the old app's `DashboardZoneRow.swift`, and the rules replace its `FavoritesStore.swift`.
 
 - The star is `star.fill`, in `DesignSystem`'s `favorite` color, when the zone is a favorite: a row of `favoriteZones` with the home's name and the zone's name, exactly, has no `deletedAt`. Otherwise it is `star`, in the secondary color. VoiceOver reads it as "Favorite", selected for a favorite.
-- A tap on an outline star stars the zone, and a tap on a filled star removes the star, in one transaction, with `FavoriteZone.star` and `FavoriteZone.removeStar` (*Data kept*). A write that fails is logged with the error's domain and code only, never a name.
+- A tap on the star stars the zone, or removes the star when the zone is a favorite, with `FavoriteZone.star` and `FavoriteZone.removeStar` (*Data kept*). One transaction reads the rows and writes, so a second quick tap, before the star on screen changes, removes the star again. A write that fails is logged with the error's domain and code only, never a name.
 - The dashboard's list of stars is a `FetchAll` of the live rows of every home, which the root makes with each dashboard, in the store's dependencies. It follows the database, so a star from another device shows at once, and the row moves when a write ends. Two rows for one zone are one star.
 - A favorite names the home and the zone, not their HomeKit ids. So a zone that is renamed in the Home app loses its star, and a zone of another home with the same name keeps its own.
 - **When the database did not open,** no zone has a star, the zones are in name order, and nothing reads the file.

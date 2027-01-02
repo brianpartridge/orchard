@@ -79,13 +79,7 @@ import os
     /// row of the home's name and the zone's name, exactly, that has no
     /// `deletedAt`.
     var favoriteZoneNames: Set<String> {
-      guard showsStars else { return [] }
-      return Set(favorites.wrappedValue.filter { $0.homeName == home.name }.map(\.zoneName))
-    }
-
-    /// Whether `zone` is a favorite.
-    func isFavorite(_ zone: DashboardZone) -> Bool {
-      favoriteZoneNames.contains(zone.name)
+      Set(favorites.wrappedValue.filter { $0.homeName == home.name }.map(\.zoneName))
     }
 
     /// Sets the zones that the root applies writes to, here and in the open sheets.
@@ -352,7 +346,7 @@ import os
         guard state.showsStars, let zone = state.zones.first(where: { $0.id == zoneID }) else {
           return .none
         }
-        return toggleStar(of: zone.name, in: state.home.name, isFavorite: state.isFavorite(zone))
+        return toggleStar(of: zone.name, in: state.home.name)
 
       case .view(.zoneAppeared(let id)):
         guard let zone = state.zones.first(where: { $0.id == id }) else { return .none }
@@ -460,13 +454,15 @@ import os
   }
 
   /// Stars the zone `zoneName` of the home `homeName`, or removes its star
-  /// when it `isFavorite`, in one transaction. The dashboard's list of stars
-  /// follows the database, so the row moves when the write ends.
-  private func toggleStar(of zoneName: String, in homeName: String, isFavorite: Bool) -> Effect<Action> {
+  /// when it is a favorite, in one transaction. The transaction decides, not
+  /// the list in state, which a second quick tap or a row from sync can run
+  /// ahead of. The list follows the database, so the row moves when the
+  /// write ends.
+  private func toggleStar(of zoneName: String, in homeName: String) -> Effect<Action> {
     let now = now
     return .run { [database, uuid] _ in
       try await database.write { db in
-        if isFavorite {
+        if try FavoriteZone.isFavorite(home: homeName, zone: zoneName, in: db) {
           try FavoriteZone.removeStar(home: homeName, zone: zoneName, now: now, in: db)
         } else {
           try FavoriteZone.star(home: homeName, zone: zoneName, now: now, in: db) { uuid() }

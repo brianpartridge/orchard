@@ -137,6 +137,32 @@ struct FavoriteZonesTests {
   }
 
   @Test
+  func aSecondTapBeforeTheListFollowsRemovesTheStar() async throws {
+    let store = try await makeStore()
+
+    // The list in state has not read the first star when the second tap comes.
+    await store.send(.view(.starButtonTapped(zoneID: ZoneID.upstairs)))
+    await store.finish()
+    await store.send(.view(.starButtonTapped(zoneID: ZoneID.upstairs)))
+    await store.finish()
+    try await store.state.favorites.load()
+
+    #expect(store.state.rows.map(\.isFavorite) == [false, false, false, false])
+    #expect(
+      try allRows() == [
+        FavoriteZone(
+          id: UUID(0),
+          homeName: "Willow House",
+          zoneName: "Upstairs",
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: now
+        )
+      ]
+    )
+  }
+
+  @Test
   func aRowThatArrivesLaterStarsTheZone() async throws {
     // The root's dashboard, which lists the stars of `\.defaultDatabase`.
     let store = TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
