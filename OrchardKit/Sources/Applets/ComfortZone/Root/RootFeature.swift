@@ -30,7 +30,11 @@ import os
     var databaseStatus: ComfortZoneDatabaseStatus
     /// What Comfort Zone knows about its sync, for the status it reports.
     var sync = ComfortZoneSyncState()
+    /// The zones of the chosen home, or `nil` when no home is chosen.
+    var dashboard: DashboardFeature.State?
 
+    /// A root with `update` and `chosenHomeID`, whose dashboard, if it has
+    /// one, starts with every zone collapsed.
     init(
       databaseStatus: ComfortZoneDatabaseStatus,
       update: HomesUpdate? = nil,
@@ -39,6 +43,12 @@ import os
       self.databaseStatus = databaseStatus
       self.update = update
       self.chosenHomeID = chosenHomeID
+      self.dashboard = chosenHome.map { DashboardFeature.State(home: $0) }
+    }
+
+    /// The home of ``chosenHomeID`` in the newest update, if it has it.
+    var chosenHome: Home? {
+      homes.first { $0.id == chosenHomeID }
     }
 
     /// The homes of the newest update, in HomeKit's order.
@@ -49,12 +59,13 @@ import os
     var content: Content {
       guard let update else { return .loading }
       guard update.access == .authorized else { return .noAccess }
-      guard let home = homes.first(where: { $0.id == chosenHomeID }) else { return .noHomes }
+      guard let home = chosenHome else { return .noHomes }
       return .dashboard(home)
     }
   }
 
   enum Action: ViewAction {
+    case dashboard(DashboardFeature.Action)
     /// HomeKit gave the homes again.
     case homesUpdated(HomesUpdate)
     /// A link opened Comfort Zone at `route`.
@@ -98,6 +109,9 @@ import os
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .dashboard:
+        return .none
+
       case .homesUpdated(let update):
         state.update = update
         let chosen = HomeSelection.chosenHomeID(
@@ -106,7 +120,7 @@ import os
           lastUsed: { keyValueStore.value(forKey: HomeSelection.key, default: HomeSelection?.none)?.homeID }
         )
         choose(chosen, in: &state)
-        return .none
+        return showChosenHome(&state)
 
       case .open(.root):
         // The root link keeps what is open, such as the chosen home and a sheet.
@@ -127,7 +141,7 @@ import os
       case .view(.homeChosen(let id)):
         guard let id, state.homes.contains(where: { $0.id == id }) else { return .none }
         choose(id, in: &state)
-        return .none
+        return showChosenHome(&state)
 
       case .view(.openSettingsButtonTapped):
         return .run { [appletContext] _ in
@@ -138,6 +152,29 @@ import os
         return .merge(readHomes(), startSync(&state))
       }
     }
+    .ifLet(\.dashboard, action: \.dashboard) {
+      DashboardFeature()
+    }
+  }
+
+  /// Keeps the dashboard on the chosen home. Another home gets a new
+  /// dashboard with the expanded zones of `expandedZones.v1`, and `ifLet`
+  /// stops the watches of the old one. A new version of the same home goes to
+  /// the dashboard, which watches again what changed.
+  private func showChosenHome(_ state: inout State) -> Effect<Action> {
+    guard let home = state.chosenHome else {
+      state.dashboard = nil
+      return .none
+    }
+    guard let dashboard = state.dashboard, dashboard.id == home.id else {
+      state.dashboard = DashboardFeature.State(
+        home: home,
+        expandedZoneIDs: ExpandedZones.load(from: keyValueStore)
+      )
+      return .none
+    }
+    guard dashboard.home != home else { return .none }
+    return .send(.dashboard(.homeUpdated(home)))
   }
 
   /// Reads HomeKit's homes until the root goes. Nothing reads them earlier,

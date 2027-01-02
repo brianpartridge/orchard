@@ -66,26 +66,14 @@ public struct RootView: View {
         )
       )
     case .dashboard(let home):
-      dashboard(home)
-        .toolbar {
-          ToolbarItem(placement: .navigation) {
-            homeMenu(home)
+      if let dashboard = store.scope(\.dashboard, action: \.dashboard) {
+        DashboardView(store: dashboard)
+          .toolbar {
+            ToolbarItem(placement: .navigation) {
+              homeMenu(home)
+            }
           }
-        }
-    }
-  }
-
-  /// The chosen home's name and its number of zones, until the dashboard of #258.
-  private func dashboard(_ home: Home) -> some View {
-    VStack(spacing: 8) {
-      Text(home.name)
-        .font(.title2)
-      Text(
-        "\(home.zones.count) zones",
-        bundle: .module,
-        comment: "Comfort Zone: the number of zones in the chosen home."
-      )
-      .foregroundStyle(.secondary)
+      }
     }
   }
 

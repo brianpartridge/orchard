@@ -35,6 +35,7 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.alderID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.alder())
     }
 
     #expect(store.state.content == .dashboard(TestHomes.alder()))
@@ -52,6 +53,7 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.alderID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(isPrimary: true))
     }
 
     #expect(store.state.content == .dashboard(TestHomes.alder(isPrimary: true)))
@@ -70,6 +72,7 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.alderID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(isPrimary: true))
     }
 
     #expect(savedHomeID(in: keyValueStore) == TestHomes.alderID)
@@ -83,6 +86,7 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.willowID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.willow())
     }
 
     #expect(store.state.content == .dashboard(TestHomes.willow()))
@@ -101,6 +105,7 @@ struct ComfortZoneChosenHomeTests {
 
     await store.send(.view(.homeChosen(TestHomes.alderID))) {
       $0.chosenHomeID = TestHomes.alderID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.alder())
     }
 
     #expect(store.state.content == .dashboard(TestHomes.alder()))
@@ -118,12 +123,14 @@ struct ComfortZoneChosenHomeTests {
     )
     await before.send(.view(.homeChosen(TestHomes.alderID))) {
       $0.chosenHomeID = TestHomes.alderID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.alder())
     }
 
     let after = makeStore()
     await after.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.alderID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.alder())
     }
   }
 
@@ -156,6 +163,9 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(second)) {
       $0.update = second
     }
+    await store.receive(\.dashboard.homeUpdated) {
+      $0.dashboard?.home = renamed
+    }
 
     #expect(store.state.content == .dashboard(renamed))
     #expect(savedHomeID(in: keyValueStore) == nil)
@@ -179,6 +189,7 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(second)) {
       $0.update = second
       $0.chosenHomeID = TestHomes.rowanID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.rowan(isPrimary: true))
     }
 
     #expect(store.state.content == .dashboard(TestHomes.rowan(isPrimary: true)))
@@ -200,10 +211,12 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(denied)) {
       $0.update = denied
       $0.chosenHomeID = nil
+      $0.dashboard = nil
     }
     await store.send(.homesUpdated(first)) {
       $0.update = first
       $0.chosenHomeID = TestHomes.willowID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.willow())
     }
 
     #expect(savedHomeID(in: keyValueStore) == TestHomes.willowID)
@@ -221,6 +234,7 @@ struct ComfortZoneChosenHomeTests {
     await store.send(.homesUpdated(update)) {
       $0.update = update
       $0.chosenHomeID = TestHomes.alderID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(isPrimary: true))
     }
 
     #expect(store.state.content == .dashboard(TestHomes.alder(isPrimary: true)))
