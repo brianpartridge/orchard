@@ -265,6 +265,19 @@ import Testing
     #expect(steps(try plan(.unknown("allOff"), downstairs)) == steps(try plan(.allOff, downstairs)))
   }
 
+  @Test func anUnknownFanSpeedWritesNothing() throws {
+    var unknown = settings
+    unknown.fanSpeed = .unknown("turbo")
+
+    for configuration in [ClimateConfiguration.fansOnly, .cool, .heatElectric, .heatBoth] {
+      #expect(try plan(configuration, downstairs, settings: unknown).isEmpty)
+    }
+    // A configuration with no fan does not read the speed.
+    #expect(steps(try plan(.heatOil, downstairs, settings: unknown)) == steps(try plan(.heatOil, downstairs)))
+    #expect(steps(try plan(.allOff, downstairs, settings: unknown)) == steps(try plan(.allOff, downstairs)))
+    #expect(FanSpeed.unknown("turbo").rotationSpeedPercent == nil)
+  }
+
   // MARK: - The rules from real devices
 
   @Test func turningAThermostatOffWritesOnlyItsMode() throws {
@@ -426,7 +439,7 @@ import Testing
 
     #expect(rooms.map(\.roomID) == [R.bedroom, R.study])
     #expect(rooms.last?.writes.map(\.accessoryID) == [A.studyRadiator, A.deskFan])
-    #expect(rooms.last?.writes.map(\.accessoryName) == ["Study - Study Radiator", "Study - Desk Fan"])
+    #expect(rooms.last?.writes.map(\.accessoryDisplayName) == ["Study - Study Radiator", "Study - Desk Fan"])
     #expect(try plan(.allOff, downstairs).map(\.roomID) == [R.lounge, R.kitchen, R.hall])
     // A heat pump of two accessories names its writes by the thermostat.
     #expect(

@@ -125,14 +125,21 @@ extension FanSpeed {
   }
 
   /// The rotation speed that the speed writes, in percent. `nil` for Auto,
-  /// which writes no speed and lets the accessory choose.
+  /// which writes no speed and lets the accessory choose, and for a speed
+  /// that this build does not know, which ``ClimatePlan`` never writes.
   var rotationSpeedPercent: Double? {
-    switch resolved {
-    case .auto: nil
+    switch FanSpeed(rawValue: rawValue) {
+    case .auto, .unknown: nil
     case .low: 33
-    case .medium, .unknown: 66
+    case .medium: 66
     case .high: 100
     }
+  }
+
+  /// Whether this build knows the speed.
+  var isKnown: Bool {
+    if case .unknown = FanSpeed(rawValue: rawValue) { return false }
+    return true
   }
 }
 

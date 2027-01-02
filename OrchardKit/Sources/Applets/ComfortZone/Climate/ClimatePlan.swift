@@ -7,7 +7,7 @@ struct PlannedWrite: Equatable, Sendable {
   var value: CharacteristicWrite
   var accessoryID: UUID
   /// The accessory's display name, to name it when its write fails.
-  var accessoryName: String
+  var accessoryDisplayName: String
 }
 
 /// The writes of one room, in order. They run one after another, so the
@@ -23,12 +23,15 @@ enum ClimatePlan {
   /// The writes that apply `configuration` with `settings` to `accessories`,
   /// grouped by room in the order of the rooms' first accessories, and in
   /// each room in the order of `accessories`. A room with no write is left
-  /// out. A configuration that this build does not know writes nothing.
+  /// out. A configuration that this build does not know writes nothing, and
+  /// so does one that uses the fan with a speed that this build does not
+  /// know.
   static func writes(
     for configuration: ClimateConfiguration,
     settings: ClimateSettings,
     accessories: [ClimateAccessory]
   ) -> [RoomWrites] {
+    guard settings.fanSpeed.isKnown || !configuration.usesFan else { return [] }
     var rooms: [RoomWrites] = []
     for accessory in accessories {
       let writes = writes(for: configuration, settings: settings, accessory: accessory)
@@ -199,7 +202,7 @@ private struct WriteBuilder {
       characteristicID: characteristic.id,
       value: value,
       accessoryID: accessory.id,
-      accessoryName: accessory.displayName
+      accessoryDisplayName: accessory.displayName
     )
   }
 }
