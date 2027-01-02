@@ -10,13 +10,14 @@ struct ZoneRowView: View {
   let onCollapsedCardTap: () -> Void
   let onCardTap: (CardKind) -> Void
   let onPresetTap: (Preset.ID) -> Void
+  let onManagePresetsTap: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: Spacing.medium) {
         header
         if let menu = row.presetsMenu {
-          PresetsMenuView(menu: menu, onPresetTap: onPresetTap)
+          PresetsMenuView(menu: menu, onPresetTap: onPresetTap, onManagePresetsTap: onManagePresetsTap)
         }
       }
       .padding(.horizontal, Spacing.large)

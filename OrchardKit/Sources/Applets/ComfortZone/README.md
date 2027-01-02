@@ -53,13 +53,17 @@ No link changes the home.
 
 ## Presets
 
-`Presets/` keeps settings under a name, and applies them to any zone that they fit. The design is the old app's `SavePresetButton.swift`, `ConfigurationApplier.swift` and the menu in `DashboardZoneRow.swift`. Presets are rows of `presets` (*Data kept*), written and read only through the queries of `Persistence/Preset.swift`.
+`Presets/` keeps settings under a name, and applies them to any zone that they fit. The design is the old app's `SavePresetButton.swift`, `ConfigurationApplier.swift`, `ConfigurationsManageSheet.swift` and the menu in `DashboardZoneRow.swift`, and Counter's Recently Deleted. Presets are rows of `presets` (*Data kept*), written and read only through the queries of `Persistence/Preset.swift`.
 
 - **Save as Preset** ("Save as Preset…", with `bookmark`) asks for a name in the alert "Save Preset", with the message "Saves these settings as a preset that you can apply to <zone> or any other zone." Save is off while the name has only spaces, and the name is saved without the spaces and line breaks at either end. Cancel saves nothing. After a save, the button says "Saved", with `checkmark`, for 2 seconds of `\.continuousClock`. A climate preset keeps only the fields that its configuration uses, and a lights preset its mode and, for Dim, the brightness. The other fields stay empty. A write that fails is logged with the error's domain and code only, never a name, and the button does not say "Saved". VoiceOver reads the presets menu as "Presets", with the number of presets that fit, "No presets fit <zone>", or "Applying".
-- **The presets menu** of a zone shows `bookmark.fill` when a preset fits the zone, else `bookmark`. It lists the presets that fit, in `localizedStandardCompare` order of their names, each with the symbol of its configuration or mode. With none, it says "No presets fit <zone>". A climate preset fits when its configuration fits the zone, and a lights preset when the zone has a light. A preset that needs a newer version fits no zone.
+- **The presets menu** of a zone shows `bookmark.fill` when a preset fits the zone, else `bookmark`. It lists the presets that fit, in `localizedStandardCompare` order of their names, each with the symbol of its configuration or mode. With none, it says "No presets fit <zone>". Then "Manage Presets…". A climate preset fits when its configuration fits the zone, and a lights preset when the zone has a light. A preset that needs a newer version fits no zone.
+- **Manage Presets** (`ManagePresetsFeature`), titled "Presets", is a sheet of the root, so it opens in every state of the root, also with no access: from "Manage Presets…" and from `orchard://comfortzone/presets`. It lists every preset that is not deleted, in `localizedStandardCompare` order of their names, with its symbol, its name and its summary, such as "Climate: Cool · 72°F · fan auto · oscillate", "Climate: Heat (Both) · 70°F · radiator 68°F · fan medium" or "Lights: Dim 40%", with the targets in the device's unit. A preset that needs a newer version says "Needs a newer version", and can still be renamed, deleted and restored. Rename and Delete are swipe actions and in the context menu. Rename asks for a name in the alert "Rename Preset", which starts with the preset's name. Save is off while the name has only spaces, the name is trimmed, and the rename changes only `name` and `updatedAt`. Delete sets `deletedAt`, and asks nothing. With no preset, "No Presets", "Use Save as Preset in a climate or lights sheet to keep the settings for another time." Done closes it.
+  - It closes the dashboard's sheets when it opens, because the root's sheet cannot show over them. An apply keeps running. While the alert about accessories that did not change shows, Manage Presets opens when the alert closes, and a new failure waits until Manage Presets closes.
+  - **Recently Deleted** (`RecentlyDeletedFeature`), from the trash button, lists each deleted preset, the newest deletion first, then by id, with Restore. With none, "No deleted presets".
+  - When the database did not open, it shows "Your presets are safe", "Comfort Zone could not open its data, so it left the data unchanged. In Settings, Data, you can export it, or move the data aside and start empty.", with no trash button, and nothing reads the file.
 - **A tap on a preset** hands its writes to the root, as Apply in a sheet does (*Applying*), so the alert names the accessories that did not change. While the zone applies, its menu shows a `ProgressView` and is off.
 - The dashboard's list of presets follows the database, so a preset that sync brings from another device shows at once and applies here: a preset names no device and no HomeKit id. The list is a `FetchAll` that the root makes with each dashboard, in the store's dependencies.
-- **When the database did not open,** no zone has a presets menu, the sheets have no Save as Preset, and nothing reads the file.
+- **When the database did not open,** no zone has a presets menu, the sheets have no Save as Preset, Manage Presets says that the presets are safe, and nothing reads the file.
 
 ## Zones
 
@@ -131,12 +135,13 @@ No link changes the home.
 | Link | Route | Opens |
 | --- | --- | --- |
 | `orchard://comfortzone` | `ComfortZoneRoute.root` | The root. In an open applet it changes nothing, so what is open stays. |
+| `orchard://comfortzone/presets` | `ComfortZoneRoute.presets` | Manage Presets, in every state of the root. It writes nothing, to the home or to the presets. |
 
 Any other path is not recognized, so the shell shows the "Link not recognized" banner.
 
 ## Data kept
 
-Comfort Zone's database is `comfortzone.sqlite` in its sandbox directory (`Persistence/`). It opens in `prepareDependencies(_:)`, the first time something opens the applet, never at app launch, and sets `\.comfortZoneDatabaseStatus`. It first checks an existing file with a read-only connection. A file that is damaged, or has a migration that this build does not know, stays unchanged, and the status is `unavailable`. Each migration runs in its own transaction. Save as Preset and the presets menus use `presets` (*Presets*). Nothing on screen uses `favoriteZones` yet.
+Comfort Zone's database is `comfortzone.sqlite` in its sandbox directory (`Persistence/`). It opens in `prepareDependencies(_:)`, the first time something opens the applet, never at app launch, and sets `\.comfortZoneDatabaseStatus`. It first checks an existing file with a read-only connection. A file that is damaged, or has a migration that this build does not know, stays unchanged, and the status is `unavailable`. Each migration runs in its own transaction. Save as Preset, the presets menus, Manage Presets and Recently Deleted use `presets` (*Presets*). Nothing on screen uses `favoriteZones` yet.
 
 | Version | Migration | What it adds |
 | --- | --- | --- |

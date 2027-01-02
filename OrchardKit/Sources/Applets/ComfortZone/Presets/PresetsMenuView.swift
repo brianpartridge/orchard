@@ -3,10 +3,12 @@ import SwiftUI
 
 /// A zone's presets menu, as in the old `DashboardZoneRow`: `bookmark.fill`
 /// when a preset fits the zone, else `bookmark`, and the presets that fit, in
-/// name order. While the zone applies, it shows a `ProgressView` and is off.
+/// name order, then "Manage Presets…". While the zone applies, it shows a
+/// `ProgressView` and is off.
 struct PresetsMenuView: View {
   let menu: DashboardFeature.PresetsMenu
   let onPresetTap: (Preset.ID) -> Void
+  let onManagePresetsTap: () -> Void
 
   var body: some View {
     Menu {
@@ -19,6 +21,18 @@ struct PresetsMenuView: View {
           } label: {
             Label(preset.name, systemImage: preset.symbol)
           }
+        }
+      }
+      Divider()
+      Button(action: onManagePresetsTap) {
+        Label {
+          Text(
+            "Manage Presets…",
+            bundle: .module,
+            comment: "Comfort Zone: in a zone's presets menu, opens the list of every preset."
+          )
+        } icon: {
+          Image(systemName: "slider.horizontal.3")
         }
       }
     } label: {

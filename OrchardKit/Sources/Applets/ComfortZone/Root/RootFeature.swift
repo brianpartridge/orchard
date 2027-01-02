@@ -26,6 +26,11 @@ import os
   @ObservableState struct State: Equatable {
     /// The alert that names the accessories that did not change.
     @Presents var alert: AlertState<Action.Alert>?
+    /// Manage Presets, a sheet over every state of the root.
+    @Presents var managePresets: ManagePresetsFeature.State?
+    /// Whether Manage Presets waits for the alert on screen to close. It
+    /// opens then, so the alert's names are not lost.
+    var managePresetsWaitsForAlert = false
     /// The newest update from HomeKit. `nil` until HomeKit first answers.
     var update: HomesUpdate?
     /// The id of the home on screen. It follows ``HomeSelection/chosenHomeID(in:current:lastUsed:)``.
@@ -84,6 +89,7 @@ import os
     case dashboard(DashboardFeature.Action)
     /// HomeKit gave the homes again.
     case homesUpdated(HomesUpdate)
+    case managePresets(PresentationAction<ManagePresetsFeature.Action>)
     /// A link opened Comfort Zone at `route`.
     case open(ComfortZoneRoute)
     case sync(Sync)
@@ -149,7 +155,14 @@ import os
         state.dashboard?.setApplyingZoneIDs(applyingZoneIDs)
         return apply(rooms, to: zoneID)
 
+      case .dashboard(.delegate(.managePresets)):
+        openManagePresets(&state)
+        return .none
+
       case .dashboard:
+        return .none
+
+      case .managePresets:
         return .none
 
       case .homesUpdated(let update):
@@ -164,6 +177,10 @@ import os
 
       case .open(.root):
         // The root link keeps what is open, such as the chosen home and a sheet.
+        return .none
+
+      case .open(.presets):
+        openManagePresets(&state)
         return .none
 
       case .sync(.finished(let status)):
@@ -196,17 +213,45 @@ import os
       DashboardFeature()
     }
     .ifLet(\.$alert, action: \.alert)
+    .ifLet(\.$managePresets, action: \.managePresets) {
+      ManagePresetsFeature()
+    }
     Reduce { state, _ in
+      if state.managePresetsWaitsForAlert, state.alert == nil {
+        openManagePresets(&state)
+      }
       showWaitingFailures(&state)
       return .none
     }
+  }
+
+  /// Opens Manage Presets over the root, in any state of the root. It closes
+  /// the dashboard's sheets, because the root's sheet cannot show over them.
+  /// An apply keeps running. While the alert that names the accessories
+  /// that did not change shows, Manage Presets waits for it to close.
+  private func openManagePresets(_ state: inout State) {
+    guard state.managePresets == nil else { return }
+    guard state.alert == nil else {
+      state.managePresetsWaitsForAlert = true
+      return
+    }
+    state.managePresetsWaitsForAlert = false
+    state.dashboard?.destination = nil
+    state.managePresets = ManagePresetsFeature.State(
+      // Made here, in the store's dependencies, so it reads `\.defaultDatabase`
+      // of Comfort Zone's scope. Nothing reads the file when it did not open.
+      presets: state.databaseStatus == .open ? FetchAll(Preset.listed) : nil,
+      locale: locale
+    )
   }
 
   /// Shows the alert that names the accessories that did not change, once no
   /// sheet and no other alert is open. It runs after every action, so it
   /// also sees a sheet or an alert that the action closed.
   private func showWaitingFailures(_ state: inout State) {
-    guard !state.waitingFailures.failed.isEmpty, state.alert == nil, state.dashboard?.destination == nil
+    guard
+      !state.waitingFailures.failed.isEmpty, state.alert == nil, state.managePresets == nil,
+      state.dashboard?.destination == nil
     else { return }
     state.alert = .accessoriesDidNotChange(
       names: state.waitingFailures.failed.formatted(.list(type: .and).locale(locale))
