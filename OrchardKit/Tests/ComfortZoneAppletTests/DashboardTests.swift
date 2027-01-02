@@ -487,7 +487,7 @@ struct DashboardTests {
   }
 
   @Test
-  func aValueThatChangesAfterARefreshIsNotKeptForTheNext() async {
+  func aValueThatChangesBeforeARefreshTakesTheRead() async {
     let store = makeStore(stateWithVisible([ZoneID.garden])) { _ in InventedHome.value(0) }
 
     await store.send(.valueChanged(CharacteristicUpdate(id: C.hoseValveActive, value: InventedHome.value(1))))
