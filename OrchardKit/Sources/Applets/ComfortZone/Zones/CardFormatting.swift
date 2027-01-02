@@ -10,6 +10,10 @@ enum ZoneTint: Equatable, Sendable {
   /// A thermostat set to cool, with nothing cooling yet.
   case readyToCool
   case fans
+  /// Heat pumps set to heat with electricity.
+  case electricHeating
+  /// Radiators and heat pumps set to heat together.
+  case combinedHeating
   /// Heating and cooling at once, or a jammed lock.
   case warning
   /// Nothing on, open or unlocked.

@@ -36,13 +36,18 @@ struct DashboardAccessory: Equatable, Identifiable, Sendable {
   init(_ accessory: Accessory, in room: Room) {
     id = accessory.id
     name = accessory.name
-    displayName = String(
-      localized: "\(room.name) - \(accessory.name)",
+    displayName = Self.displayName(room: room.name, accessory: accessory.name)
+    services = accessory.services
+  }
+
+  /// "<room> - <accessory>", as the old app showed it.
+  static func displayName(room: String, accessory: String) -> String {
+    String(
+      localized: "\(room) - \(accessory)",
       bundle: .module,
       comment:
         "Comfort Zone: the name of an accessory on a card and in a sheet. The first value is the room, the second the accessory."
     )
-    services = accessory.services
   }
 }
 
