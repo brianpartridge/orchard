@@ -5,7 +5,57 @@
       "comment" : "Comfort Zone: the name of an accessory on a card and in a sheet. The first value is the room, the second the accessory."
     },
     "%lld heating · %lld cooling" : {
-      "comment" : "Comfort Zone: the warning on the climate card when units heat and cool at once. The first value is the number that heat, the second the number that cool."
+      "comment" : "Comfort Zone: the warning on the climate card when units heat and cool at once. The first value is the number that heat, the second the number that cool.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$#@heating@ · %2$#@cooling@"
+          },
+          "substitutions" : {
+            "cooling" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg cooling"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg cooling"
+                    }
+                  }
+                }
+              }
+            },
+            "heating" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg heating"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg heating"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld jammed" : {
       "comment" : "Comfort Zone: the warning on the locks card. The value is the number of jammed locks.",

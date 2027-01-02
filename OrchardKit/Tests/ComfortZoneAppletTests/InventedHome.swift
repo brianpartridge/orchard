@@ -6,7 +6,8 @@ import Testing
 @testable import ComfortZoneApplet
 
 /// "Willow House", the invented home of plan 0003's *Test home*, with fixed
-/// ids and the kinds of #252. No name or id here is real.
+/// ids and the kinds of #252. No name or id here is real. It is not
+/// `TestHomes.willow`, the empty home of the root's tests.
 ///
 /// The values in the home are the quiet state: every thermostat is off and
 /// idle, every fan is off, the kitchen light and the bedside lamp are on, the

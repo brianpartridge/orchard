@@ -29,7 +29,6 @@ struct DashboardRoom: Equatable, Identifiable, Sendable {
 struct DashboardAccessory: Equatable, Identifiable, Sendable {
   var id: UUID
   var name: String
-  var roomID: UUID
   /// "<room> - <accessory>", as the old app showed it.
   var displayName: String
   var services: [Service]
@@ -37,7 +36,6 @@ struct DashboardAccessory: Equatable, Identifiable, Sendable {
   init(_ accessory: Accessory, in room: Room) {
     id = accessory.id
     name = accessory.name
-    roomID = room.id
     displayName = String(
       localized: "\(room.name) - \(accessory.name)",
       bundle: .module,

@@ -105,7 +105,7 @@ enum ClimateMode: Equatable, Sendable {
 struct ClimateSummary: Equatable, Sendable {
   var thermostatCount: Int
   var fanCount: Int
-  /// The fans that run, by ``HomeKitClient/Service/fanIsOn(in:)``.
+  /// The fans that run, by ``Service/fanIsOn(in:)``.
   var fansOn: Int
   /// The thermostats whose current heating cooling is 1.
   var heatingCount: Int
@@ -190,11 +190,6 @@ struct ClimateSummary: Equatable, Sendable {
     }
   }
 
-  /// Whether the zone's row warns: one unit heats while another cools.
-  var warnsTheZone: Bool {
-    mode == .mixed
-  }
-
   /// The average current temperature, or "—" with none.
   func currentText(locale: Locale) -> String {
     averageCelsius.map { Temperature.text(celsius: $0, locale: locale) } ?? "—"
@@ -262,6 +257,6 @@ struct ClimateSummary: Equatable, Sendable {
 extension DashboardZone {
   /// Whether the zone's row warns, because its climate mode is Mixed.
   func showsWarning(values: CharacteristicValues) -> Bool {
-    cards.contains { $0.kind == .climate } && ClimateSummary(zone: self, values: values).warnsTheZone
+    ClimateSummary(zone: self, values: values).mode == .mixed
   }
 }
