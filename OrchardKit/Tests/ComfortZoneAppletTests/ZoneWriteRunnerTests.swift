@@ -93,7 +93,9 @@ import Testing
     let runner = makeRunner()
     let room = RoomWrites(
       roomID: UUID(1),
-      writes: [write(11, accessory: 21, "Kitchen - Pantry Light"), write(12, accessory: 22, "Kitchen - Light")]
+      writes: [
+        write(11, accessory: 21, "Kitchen - Pantry Light"), write(12, accessory: 22, "Kitchen - Light"),
+      ]
     )
     var writes = fake.writes.makeAsyncIterator()
 

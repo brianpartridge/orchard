@@ -69,7 +69,9 @@ import Testing
       try plan(LightsSetting(mode: .on), ZoneID.upstairs) == [
         RoomWrites(
           roomID: R.bedroom,
-          writes: [bedsideLamp(C.bedsideLampPower, .bool(true)), bedsideLamp(C.bedsideLampBrightness, .int(100))]
+          writes: [
+            bedsideLamp(C.bedsideLampPower, .bool(true)), bedsideLamp(C.bedsideLampBrightness, .int(100)),
+          ]
         )
       ]
     )
@@ -81,7 +83,9 @@ import Testing
       try plan(LightsSetting(mode: .dim, brightness: 40), ZoneID.upstairs) == [
         RoomWrites(
           roomID: R.bedroom,
-          writes: [bedsideLamp(C.bedsideLampPower, .bool(true)), bedsideLamp(C.bedsideLampBrightness, .int(40))]
+          writes: [
+            bedsideLamp(C.bedsideLampPower, .bool(true)), bedsideLamp(C.bedsideLampBrightness, .int(40)),
+          ]
         )
       ]
     )

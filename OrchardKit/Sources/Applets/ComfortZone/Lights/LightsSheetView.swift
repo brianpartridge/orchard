@@ -41,7 +41,11 @@ struct LightsSheetView: View {
           Button {
             send(.cancelButtonTapped)
           } label: {
-            Text("Cancel", bundle: .module, comment: "Comfort Zone: closes the lights sheet, and changes nothing.")
+            Text(
+              "Cancel",
+              bundle: .module,
+              comment: "Comfort Zone: closes the lights sheet, and changes nothing."
+            )
           }
         }
         ToolbarItem(placement: .confirmationAction) {
@@ -61,7 +65,10 @@ struct LightsSheetView: View {
   }
 
   private var modes: some View {
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: modeMinimumWidth), spacing: Spacing.medium)], spacing: Spacing.medium) {
+    LazyVGrid(
+      columns: [GridItem(.adaptive(minimum: modeMinimumWidth), spacing: Spacing.medium)],
+      spacing: Spacing.medium
+    ) {
       ForEach(LightsMode.allCases, id: \.rawValue) { mode in
         let isSelected = mode == store.mode
         let tint = mode.tint.color
@@ -96,11 +103,19 @@ struct LightsSheetView: View {
 
   private var brightness: some View {
     VStack(alignment: .leading, spacing: Spacing.medium) {
-      Text("Parameters", bundle: .module, comment: "Comfort Zone: the header above the settings of a lights mode.")
-        .font(.headline)
+      Text(
+        "Parameters",
+        bundle: .module,
+        comment: "Comfort Zone: the header above the settings of a lights mode."
+      )
+      .font(.headline)
       VStack(alignment: .leading, spacing: Spacing.xSmall) {
         HStack {
-          Text("Brightness", bundle: .module, comment: "Comfort Zone: the brightness that Dim sets, in percent.")
+          Text(
+            "Brightness",
+            bundle: .module,
+            comment: "Comfort Zone: the brightness that Dim sets, in percent."
+          )
           Spacer()
           Text(store.brightnessPercent, format: .percent)
             .monospacedDigit()
@@ -108,7 +123,11 @@ struct LightsSheetView: View {
         .font(.subheadline)
         .foregroundStyle(.secondary)
         Slider(value: $store.brightness.sending(\.view.brightnessChanged), in: 1...100, step: 1) {
-          Text("Brightness", bundle: .module, comment: "Comfort Zone: the brightness that Dim sets, in percent.")
+          Text(
+            "Brightness",
+            bundle: .module,
+            comment: "Comfort Zone: the brightness that Dim sets, in percent."
+          )
         }
       }
     }
@@ -133,9 +152,13 @@ struct LightsSheetView: View {
             .font(.subheadline)
           Spacer()
           if light.canDim {
-            Text("Dimmable", bundle: .module, comment: "Comfort Zone: in Applies to, a light that has a brightness.")
-              .font(.caption)
-              .foregroundStyle(.secondary)
+            Text(
+              "Dimmable",
+              bundle: .module,
+              comment: "Comfort Zone: in Applies to, a light that has a brightness."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
           }
         }
         .padding(.vertical, Spacing.xxSmall)

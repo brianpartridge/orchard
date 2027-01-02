@@ -24,7 +24,8 @@ struct CardSheetView: View {
                 Text(
                   "Configure",
                   bundle: .module,
-                  comment: "Comfort Zone: in a card's sheet, opens the sheet that sets every accessory of the card's kind."
+                  comment:
+                    "Comfort Zone: in a card's sheet, opens the sheet that sets every accessory of the card's kind."
                 )
               } icon: {
                 Image(systemName: "slider.horizontal.3")

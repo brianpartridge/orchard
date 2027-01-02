@@ -34,7 +34,8 @@ struct ZoneWriteRunner {
       return failed
     }
     var accessoryIDs: Set<UUID> = []
-    let names = failedWrites.filter { accessoryIDs.insert($0.accessoryID).inserted }.map(\.accessoryDisplayName)
+    let failedOnce = failedWrites.filter { accessoryIDs.insert($0.accessoryID).inserted }
+    let names = failedOnce.map(\.accessoryDisplayName)
     return ApplyResult(failed: names.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
   }
 

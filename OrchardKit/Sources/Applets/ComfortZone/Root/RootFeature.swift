@@ -133,7 +133,9 @@ import os
         let applyingZoneIDs = state.applyingZoneIDs
         state.dashboard?.setApplyingZoneIDs(applyingZoneIDs)
         guard !result.failed.isEmpty else { return .none }
-        state.alert = .accessoriesDidNotChange(names: result.failed.formatted(.list(type: .and).locale(locale)))
+        state.alert = .accessoriesDidNotChange(
+          names: result.failed.formatted(.list(type: .and).locale(locale))
+        )
         return .none
 
       case .dashboard(.delegate(.apply(let zoneID, let rooms))):

@@ -12,7 +12,11 @@ extension AlertState where Action == RootFeature.Action.Alert {
       )
     } actions: {
       ButtonState(role: .cancel) {
-        TextState("OK", bundle: .module, comment: "Comfort Zone: closes the alert about accessories that did not change.")
+        TextState(
+          "OK",
+          bundle: .module,
+          comment: "Comfort Zone: closes the alert about accessories that did not change."
+        )
       }
     } message: {
       TextState(

@@ -5,7 +5,11 @@ extension LightsMode {
     // `resolved` is never `unknown`. It shares the case of the fallback.
     switch resolved {
     case .off:
-      String(localized: "Off", bundle: .module, comment: "Comfort Zone: the lights mode that turns every light off.")
+      String(
+        localized: "Off",
+        bundle: .module,
+        comment: "Comfort Zone: the lights mode that turns every light off."
+      )
     case .on, .unknown:
       String(
         localized: "On",

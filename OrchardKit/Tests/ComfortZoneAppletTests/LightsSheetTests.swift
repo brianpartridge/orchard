@@ -29,7 +29,9 @@ struct LightsSheetTests {
   /// A dashboard of Willow House with the sheet of `kind` of the zone `id` open.
   func stateWithCardSheet(_ kind: CardKind, of id: UUID) throws -> DashboardFeature.State {
     var state = DashboardFeature.State(home: InventedHome.home(), expandedZoneIDs: [id])
-    state.destination = .cardSheet(CardSheetFeature.State(kind: kind, zone: try InventedHome.zone(id), values: [:]))
+    state.destination = .cardSheet(
+      CardSheetFeature.State(kind: kind, zone: try InventedHome.zone(id), values: [:])
+    )
     return state
   }
 
@@ -110,7 +112,10 @@ struct LightsSheetTests {
 
     // A zone whose only light has no brightness.
     let lamp = ClimateTestZones.accessory(70, "Lamp", .lightbulb, [.powerState])
-    var sheet = LightsSheetFeature.State(zone: try ClimateTestZones.zone([("Annex", [lamp])]), isApplying: false)
+    var sheet = LightsSheetFeature.State(
+      zone: try ClimateTestZones.zone([("Annex", [lamp])]),
+      isApplying: false
+    )
     sheet.mode = .dim
     #expect(!sheet.showsBrightness)
   }
