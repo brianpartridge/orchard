@@ -19,6 +19,9 @@ public struct RootView: View {
     }
     .task { await store.send(.view(.task)).finish() }
     .alert($store.scope(\.alert, action: \.alert))
+    .sheet(item: $store.scope(\.managePresets, action: \.managePresets)) { managePresets in
+      ManagePresetsView(store: managePresets)
+    }
   }
 
   @ViewBuilder private var content: some View {

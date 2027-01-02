@@ -13,8 +13,16 @@ struct ComfortZoneRouteTests {
     #expect(try ComfortZoneRoute.router.parse(request) == .root)
   }
 
-  @Test(arguments: ["home", "root", "zone/extra"])
-  func rejectsAnotherPath(path: String) {
+  @Test
+  func presetsRoundTrips() throws {
+    let request = try ComfortZoneRoute.router.print(.presets)
+
+    #expect(request == URLRequestData(path: "presets"))
+    #expect(try ComfortZoneRoute.router.parse(request) == .presets)
+  }
+
+  @Test(arguments: ["home", "root", "zone/extra", "preset", "presets/extra", "Presets/"])
+  func rejectsAnUnknownPath(path: String) {
     #expect(throws: (any Error).self) {
       try ComfortZoneRoute.router.parse(URLRequestData(path: path))
     }

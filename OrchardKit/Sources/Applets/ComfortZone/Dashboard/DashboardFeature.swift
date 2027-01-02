@@ -190,6 +190,9 @@ import os
     enum Delegate: Equatable {
       /// A sheet applies writes to the zone. The root runs them.
       case apply(zoneID: UUID, rooms: [RoomWrites])
+      /// "Manage Presets…" in a presets menu. Manage Presets is a sheet of
+      /// the root, so the root opens it.
+      case managePresets
     }
 
     @CasePathable
@@ -198,6 +201,8 @@ import os
       case cardTapped(zoneID: UUID, kind: CardKind)
       /// The user tapped an icon of a collapsed zone.
       case collapsedCardTapped(zoneID: UUID)
+      /// "Manage Presets…" in a zone's presets menu.
+      case managePresetsButtonTapped
       /// The user chose a preset in the zone's presets menu.
       case presetTapped(zoneID: UUID, presetID: Preset.ID)
       case refreshButtonTapped
@@ -280,6 +285,10 @@ import os
         state.expandedZoneIDs.insert(zoneID)
         saveExpandedZones(state.expandedZoneIDs)
         return .none
+
+      case .view(.managePresetsButtonTapped):
+        guard state.showsPresets else { return .none }
+        return .send(.delegate(.managePresets))
 
       case .view(.presetTapped(let zoneID, let presetID)):
         // The root runs the writes, as it runs those of a sheet.
