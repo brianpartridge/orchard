@@ -11,8 +11,13 @@ import HomeKitClient
     /// The card's zone. The dashboard gives it again after each update of the home.
     var zone: DashboardZone
     /// The newest value of each characteristic, from the dashboard when the
-    /// sheet opens, then from the sheet's own watch.
+    /// sheet opens, then from the sheet's own watch and the dashboard's refreshes.
     var values: CharacteristicValues
+    /// Whether a refresh of the dashboard runs.
+    var isRefreshing = false
+    /// The characteristics that the sheet's watch changed while a refresh ran.
+    /// Their values are newer than the refresh's reads, so the sheet keeps them.
+    var idsChangedDuringRefresh: Set<UUID> = []
 
     /// "<card> · <zone>".
     var title: String {
@@ -41,6 +46,11 @@ import HomeKitClient
   }
 
   enum Action: ViewAction {
+    /// A refresh of the dashboard ended, with each value that a read gave. A
+    /// value that the sheet's watch changed while the reads ran is newer, and stays.
+    case refreshFinished(CharacteristicValues)
+    /// A refresh of the dashboard started.
+    case refreshStarted
     /// A watch gave a new value.
     case valueChanged(CharacteristicUpdate)
     /// An update of the home gave a new version of the sheet's zone.
@@ -66,8 +76,23 @@ import HomeKitClient
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .refreshFinished(let values):
+        let changed = state.idsChangedDuringRefresh
+        state.values.merge(values.filter { !changed.contains($0.key) }) { _, new in new }
+        state.idsChangedDuringRefresh = []
+        state.isRefreshing = false
+        return .none
+
+      case .refreshStarted:
+        state.idsChangedDuringRefresh = []
+        state.isRefreshing = true
+        return .none
+
       case .valueChanged(let update):
         state.values[update.id] = update.value
+        if state.isRefreshing {
+          state.idsChangedDuringRefresh.insert(update.id)
+        }
         return .none
 
       case .zoneUpdated(let zone):

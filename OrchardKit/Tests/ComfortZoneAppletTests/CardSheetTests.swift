@@ -21,12 +21,16 @@ struct CardSheetTests {
     _ state: DashboardFeature.State = DashboardFeature.State(
       home: InventedHome.home(),
       expandedZoneIDs: [ZoneID.downstairs, ZoneID.garden]
-    )
+    ),
+    readValue: (@Sendable (UUID) async throws -> CharacteristicValue?)? = nil
   ) -> TestStoreOf<DashboardFeature> {
     TestStore(initialState: state) {
       DashboardFeature()
     } withDependencies: { [watches, keyValueStore] in
       $0.homeKit.watch = watches.watch
+      if let readValue {
+        $0.homeKit.readValue = readValue
+      }
       $0.keyValueStore = keyValueStore
     }
   }
@@ -174,6 +178,106 @@ struct CardSheetTests {
     await store.receive(\.destination.dismiss) {
       $0.destination = nil
     }
+  }
+
+  @Test
+  func aSheetOpenedDuringARefreshGetsItsReads() async throws {
+    let fake = FakeReads()
+    var state = DashboardFeature.State(home: InventedHome.home(), expandedZoneIDs: [ZoneID.garden])
+    state.visibleZoneIDs = [ZoneID.garden]
+    state.values[C.hoseValveActive] = InventedHome.value(1)
+    let store = makeStore(state, readValue: fake.readValue)
+    var reads = fake.reads.makeAsyncIterator()
+    await store.send(.view(.refreshButtonTapped)) {
+      $0.isRefreshing = true
+    }
+    let first = try #require(await reads.next())
+    let second = try #require(await reads.next())
+
+    await store.send(.view(.cardTapped(zoneID: ZoneID.garden, kind: .valves))) {
+      $0.destination = .cardSheet(
+        CardSheetFeature.State(
+          kind: .valves,
+          zone: try InventedHome.zone(ZoneID.garden),
+          values: [C.hoseValveActive: InventedHome.value(1)],
+          isRefreshing: true
+        )
+      )
+    }
+    // The hose was closed before the refresh, and the row's watch missed it.
+    first.answer.resume(returning: InventedHome.value(0))
+    second.answer.resume(returning: InventedHome.value(0))
+
+    await store.receive(\.refreshFinished) {
+      $0.values = [C.dripValveActive: InventedHome.value(0), C.hoseValveActive: InventedHome.value(0)]
+      $0.isRefreshing = false
+    }
+    await store.receive(\.destination.cardSheet.refreshFinished) {
+      $0.destination?.modify(\.cardSheet) {
+        $0.values = [C.dripValveActive: InventedHome.value(0), C.hoseValveActive: InventedHome.value(0)]
+        $0.isRefreshing = false
+      }
+    }
+    #expect(sections(in: store.state) == ["Closed": ["Shed - Drip Valve", "Shed - Hose Valve"]])
+  }
+
+  @Test
+  func aRefreshStartedWithASheetOpenReachesTheSheet() async throws {
+    var state = try stateWithSheet(.valves, of: ZoneID.garden)
+    state.visibleZoneIDs = [ZoneID.garden]
+    let store = makeStore(state) { _ in InventedHome.value(1) }
+
+    await store.send(.view(.refreshButtonTapped)) {
+      $0.isRefreshing = true
+    }
+
+    await store.receive(\.destination.cardSheet.refreshStarted) {
+      $0.destination?.modify(\.cardSheet) { $0.isRefreshing = true }
+    }
+    await store.receive(\.refreshFinished) {
+      $0.values = [C.dripValveActive: InventedHome.value(1), C.hoseValveActive: InventedHome.value(1)]
+      $0.isRefreshing = false
+    }
+    await store.receive(\.destination.cardSheet.refreshFinished) {
+      $0.destination?.modify(\.cardSheet) {
+        $0.values = [C.dripValveActive: InventedHome.value(1), C.hoseValveActive: InventedHome.value(1)]
+        $0.isRefreshing = false
+      }
+    }
+  }
+
+  @Test
+  func aValueTheSheetWatchesDuringARefreshKeepsTheNewerValue() async throws {
+    var state = try stateWithSheet(.valves, of: ZoneID.garden)
+    state.isRefreshing = true
+    state.destination?.modify(\.cardSheet) { $0.isRefreshing = true }
+    let store = makeStore(state)
+
+    // The hose opens after its read started, so the read's answer is older.
+    await store.send(
+      .destination(
+        .presented(.cardSheet(.valueChanged(CharacteristicUpdate(id: C.hoseValveActive, value: InventedHome.value(1)))))
+      )
+    ) {
+      $0.destination?.modify(\.cardSheet) {
+        $0.values[C.hoseValveActive] = InventedHome.value(1)
+        $0.idsChangedDuringRefresh = [C.hoseValveActive]
+      }
+    }
+    let reads = [C.dripValveActive: InventedHome.value(0), C.hoseValveActive: InventedHome.value(0)]
+    await store.send(.refreshFinished(reads)) {
+      $0.values = reads
+      $0.isRefreshing = false
+    }
+
+    await store.receive(\.destination.cardSheet.refreshFinished) {
+      $0.destination?.modify(\.cardSheet) {
+        $0.values[C.dripValveActive] = InventedHome.value(0)
+        $0.idsChangedDuringRefresh = []
+        $0.isRefreshing = false
+      }
+    }
+    #expect(sections(in: store.state) == ["Open": ["Shed - Hose Valve"], "Closed": ["Shed - Drip Valve"]])
   }
 
   @Test

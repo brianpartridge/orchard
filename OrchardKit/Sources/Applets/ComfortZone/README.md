@@ -30,7 +30,7 @@ No link changes the home.
 - **The sheet of a card** (`Sheets/`, `CardSheetFeature`), the design of the old app's `DashboardExpandedViews.swift`. It is titled "<card> · <zone>", such as "Lights · Downstairs", and Done closes it.
 
   - At the top, the card's summary, as the old `DashboardSummaryHeader` showed it: the symbol, the large value, the climate's mode, the lines under the value, and the warning. Then each section of the card (*Zones*) that has an accessory, with its count, such as "On (2)", and each accessory with its symbol. A climate accessory also says what it does, such as "Heating · Fan on".
-  - **Live values.** The sheet starts with the dashboard's values, then watches its card's characteristics through `\.homeKit` while it is open, with its own cancel id, so closing it stops only its watch and the row keeps its own. The hub shares HomeKit's notifications between the two. An accessory moves between sections when its value changes.
+  - **Live values.** The sheet starts with the dashboard's values, then watches its card's characteristics through `\.homeKit` while it is open, with its own cancel id, so closing it stops only its watch and the row keeps its own. The hub shares HomeKit's notifications between the two. An accessory moves between sections when its value changes. The dashboard gives the sheet the reads of each refresh, also one that started before the sheet opened, and the sheet keeps each value that its watch changed while the refresh ran.
   - An update of the home gives the sheet its zone again, and its watch starts again when the characteristics changed. When the zone or its card is gone, the sheet closes.
 
 ## Zones

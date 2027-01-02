@@ -128,7 +128,7 @@ import os
         state.values.merge(values.filter { !changed.contains($0.key) }) { _, new in new }
         state.idsChangedDuringRefresh = []
         state.isRefreshing = false
-        return .none
+        return sendToSheet(.refreshFinished(values), state: state)
 
       case .valueChanged(let update):
         state.values[update.id] = update.value
@@ -142,7 +142,9 @@ import os
           let zone = state.zones.first(where: { $0.id == zoneID }),
           zone.cards.contains(where: { $0.kind == kind })
         else { return .none }
-        state.destination = .cardSheet(CardSheetFeature.State(kind: kind, zone: zone, values: state.values))
+        state.destination = .cardSheet(
+          CardSheetFeature.State(kind: kind, zone: zone, values: state.values, isRefreshing: state.isRefreshing)
+        )
         return .none
 
       case .view(.collapsedCardTapped(let zoneID)):
@@ -155,7 +157,7 @@ import os
         let ids = state.visibleCharacteristicIDs
         guard !state.isRefreshing, !ids.isEmpty else { return .none }
         state.isRefreshing = true
-        return refresh(ids)
+        return .merge(sendToSheet(.refreshStarted, state: state), refresh(ids))
 
       case .view(.zoneAppeared(let id)):
         guard let zone = state.zones.first(where: { $0.id == id }) else { return .none }
@@ -196,6 +198,12 @@ import os
     // Sent, not reduced here, so that the sheet's watch runs inside `ifLet`,
     // which cancels it when the sheet closes.
     return .send(.destination(.presented(.cardSheet(.zoneUpdated(zone)))))
+  }
+
+  /// Sends `action` to the open card sheet, if there is one.
+  private func sendToSheet(_ action: CardSheetFeature.Action, state: State) -> Effect<Action> {
+    guard case .cardSheet = state.destination else { return .none }
+    return .send(.destination(.presented(.cardSheet(action))))
   }
 
   /// Watches the cards of `zone` until its row leaves the screen, in place
