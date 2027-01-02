@@ -130,6 +130,9 @@
     "Step" : {
       "comment" : "HomeKit Browser: the label of the step between a characteristic's values."
     },
+    "The file is not a HomeKit snapshot." : {
+      "comment" : "HomeKit Browser: the reason that a file that is not a snapshot does not open."
+    },
     "Type" : {
       "comment" : "HomeKit Browser: the label of a node's kind, or of a service's type, in its details."
     },
