@@ -60,6 +60,9 @@ struct CardSheetView: View {
       }
     }
     .task { await send(.task).finish() }
+    .sheet(item: $store.scope(\.destination?.climate, action: \.destination.climate)) { sheet in
+      ClimateSheetView(store: sheet)
+    }
     .sheet(item: $store.scope(\.destination?.lights, action: \.destination.lights)) { sheet in
       LightsSheetView(store: sheet)
     }

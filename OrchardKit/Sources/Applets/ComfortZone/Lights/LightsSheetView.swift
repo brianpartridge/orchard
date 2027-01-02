@@ -107,7 +107,7 @@ struct LightsSheetView: View {
       Text(
         "Parameters",
         bundle: .module,
-        comment: "Comfort Zone: the header above the settings of a lights mode."
+        comment: "Comfort Zone: the header above the settings of a climate configuration or a lights mode."
       )
       .font(.headline)
       VStack(alignment: .leading, spacing: Spacing.xSmall) {
