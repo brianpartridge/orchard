@@ -70,6 +70,14 @@ import HomeKitClient
       return (values[item.nodeID] ?? item.value)?.text ?? "—"
     }
 
+    /// Clears the selection and the search, as Return to Live shows the
+    /// live tree. The caller stops the watch of the details.
+    mutating func clearSelectionAndSearch() {
+      selection = nil
+      searchQuery = ""
+      searchResults = []
+    }
+
     /// Shows a new version of the home. The tree is made again, and the
     /// selection stays while its item exists.
     mutating func show(_ home: Home) {

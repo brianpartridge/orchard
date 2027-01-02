@@ -5,47 +5,62 @@ import SwiftUI
 /// The tree of a home beside the details of the selected node. On an iPhone
 /// the split view collapses, and the details open over the tree.
 @ViewAction(for: BrowserFeature.self)
-struct BrowserView<HomeMenu: View>: View {
+struct BrowserView<HomeMenu: View, SnapshotMenu: View, Banner: View>: View {
   @Bindable var store: StoreOf<BrowserFeature>
   /// The control that chooses a home, at the leading end of the toolbar.
   let homeMenu: HomeMenu
+  /// The Snapshot menu, at the primary place of the toolbar.
+  let snapshotMenu: SnapshotMenu
+  /// The banner over the tree of a snapshot. A live home has none.
+  let banner: Banner
 
-  init(store: StoreOf<BrowserFeature>, @ViewBuilder homeMenu: () -> HomeMenu) {
+  init(
+    store: StoreOf<BrowserFeature>,
+    @ViewBuilder homeMenu: () -> HomeMenu,
+    @ViewBuilder snapshotMenu: () -> SnapshotMenu,
+    @ViewBuilder banner: () -> Banner
+  ) {
     self.store = store
     self.homeMenu = homeMenu()
+    self.snapshotMenu = snapshotMenu()
+    self.banner = banner()
   }
 
   var body: some View {
     NavigationSplitView {
-      treeColumn
-        .navigationTitle(store.home.name)
-        .toolbar {
-          ToolbarItem(placement: .navigation) {
-            homeMenu
-          }
+      VStack(spacing: 0) {
+        banner
+        treeColumn
+      }
+      .searchable(
+        text: $store.searchQuery.sending(\.view.searchQueryChanged),
+        prompt: Text(
+          "Search",
+          bundle: .module,
+          comment: "HomeKit Browser: the prompt of the field that searches the tree by name."
+        )
+      )
+      .navigationTitle(store.home.name)
+      .toolbar {
+        ToolbarItem(placement: .navigation) {
+          homeMenu
         }
+        ToolbarItem(placement: .primaryAction) {
+          snapshotMenu
+        }
+      }
     } detail: {
       detail
     }
   }
 
   /// The tree, or the search results while the query has more than spaces.
-  private var treeColumn: some View {
-    Group {
-      if store.isSearching {
-        searchResults
-      } else {
-        tree
-      }
+  @ViewBuilder private var treeColumn: some View {
+    if store.isSearching {
+      searchResults
+    } else {
+      tree
     }
-    .searchable(
-      text: $store.searchQuery.sending(\.view.searchQueryChanged),
-      prompt: Text(
-        "Search",
-        bundle: .module,
-        comment: "HomeKit Browser: the prompt of the field that searches the tree by name."
-      )
-    )
   }
 
   private var searchResults: some View {
