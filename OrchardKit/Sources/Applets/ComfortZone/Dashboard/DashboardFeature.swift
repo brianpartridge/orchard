@@ -125,10 +125,13 @@ import os
 
       case .refreshFinished(let values):
         let changed = state.idsChangedDuringRefresh
-        state.values.merge(values.filter { !changed.contains($0.key) }) { _, new in new }
+        let kept = values.filter { !changed.contains($0.key) }
+        state.values.merge(kept) { _, new in new }
         state.idsChangedDuringRefresh = []
         state.isRefreshing = false
-        return sendToSheet(.refreshFinished(values), state: state)
+        // Only the reads that the dashboard kept: a sheet that opened during
+        // the refresh copied the newer values of the rows' watches.
+        return sendToSheet(.refreshFinished(kept), state: state)
 
       case .valueChanged(let update):
         state.values[update.id] = update.value

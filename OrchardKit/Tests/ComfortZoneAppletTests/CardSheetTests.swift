@@ -222,6 +222,52 @@ struct CardSheetTests {
   }
 
   @Test
+  func aSheetOpenedAfterARowsNewerValueKeepsIt() async throws {
+    let fake = FakeReads()
+    var state = DashboardFeature.State(home: InventedHome.home(), expandedZoneIDs: [ZoneID.garden])
+    state.visibleZoneIDs = [ZoneID.garden]
+    let store = makeStore(state, readValue: fake.readValue)
+    var reads = fake.reads.makeAsyncIterator()
+    await store.send(.view(.refreshButtonTapped)) {
+      $0.isRefreshing = true
+    }
+    let first = try #require(await reads.next())
+    let second = try #require(await reads.next())
+    // The hose opens after its read started, so the read's answer is older.
+    await store.send(.valueChanged(CharacteristicUpdate(id: C.hoseValveActive, value: InventedHome.value(1))))
+    {
+      $0.values[C.hoseValveActive] = InventedHome.value(1)
+      $0.idsChangedDuringRefresh = [C.hoseValveActive]
+    }
+
+    await store.send(.view(.cardTapped(zoneID: ZoneID.garden, kind: .valves))) {
+      $0.destination = .cardSheet(
+        CardSheetFeature.State(
+          kind: .valves,
+          zone: try InventedHome.zone(ZoneID.garden),
+          values: [C.hoseValveActive: InventedHome.value(1)],
+          isRefreshing: true
+        )
+      )
+    }
+    first.answer.resume(returning: InventedHome.value(0))
+    second.answer.resume(returning: InventedHome.value(0))
+
+    await store.receive(\.refreshFinished) {
+      $0.values[C.dripValveActive] = InventedHome.value(0)
+      $0.idsChangedDuringRefresh = []
+      $0.isRefreshing = false
+    }
+    await store.receive(\.destination.cardSheet.refreshFinished) {
+      $0.destination?.modify(\.cardSheet) {
+        $0.values[C.dripValveActive] = InventedHome.value(0)
+        $0.isRefreshing = false
+      }
+    }
+    #expect(sections(in: store.state) == ["Open": ["Shed - Hose Valve"], "Closed": ["Shed - Drip Valve"]])
+  }
+
+  @Test
   func aRefreshStartedWithASheetOpenReachesTheSheet() async throws {
     var state = try stateWithSheet(.valves, of: ZoneID.garden)
     state.visibleZoneIDs = [ZoneID.garden]
