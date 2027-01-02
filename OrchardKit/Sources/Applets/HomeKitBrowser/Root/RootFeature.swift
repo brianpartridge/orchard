@@ -227,16 +227,18 @@ import os
       case .view(.exportSnapshotButtonTapped):
         // Export always saves the live home, also while a snapshot is open.
         guard let browser = state.browser else { return .none }
+        // Read the date once, so the file name and `capturedAt` agree.
+        let date = now
         let snapshot = SnapshotConversion.snapshot(
           of: browser.home,
           values: browser.values,
-          capturedAt: now,
+          capturedAt: date,
           appVersion: snapshotFiles.appVersion()
         )
         do {
           let data = try HomeKitSnapshotEncoding.encoder.encode(snapshot)
           state.export = SnapshotExport(
-            fileName: SnapshotConversion.fileName(homeName: browser.home.name, date: now, timeZone: timeZone),
+            fileName: SnapshotConversion.fileName(homeName: browser.home.name, date: date, timeZone: timeZone),
             document: SnapshotDocument(data: data)
           )
         } catch {
