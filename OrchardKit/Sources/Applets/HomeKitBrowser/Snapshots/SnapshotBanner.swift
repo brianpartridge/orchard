@@ -2,22 +2,26 @@ import DesignSystem
 import SwiftUI
 
 /// The banner over the tree of an open snapshot: "Viewing Snapshot", the
-/// file's name with its middle cut, and Return to Live. At large text sizes
-/// the button goes under the text.
+/// file's name with its middle cut, and Return to Live. At the accessibility
+/// text sizes the button goes under the text.
 struct SnapshotBanner: View {
   let fileName: String
   let returnToLive: () -> Void
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: Spacing.small) {
-        title
-        Spacer(minLength: 0)
-        returnButton
-      }
-      VStack(alignment: .leading, spacing: Spacing.small) {
-        title
-        returnButton
+    Group {
+      if dynamicTypeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+          title
+          returnButton
+        }
+      } else {
+        HStack(spacing: Spacing.small) {
+          title
+          Spacer(minLength: 0)
+          returnButton
+        }
       }
     }
     .padding(Spacing.medium)
