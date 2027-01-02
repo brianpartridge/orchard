@@ -24,7 +24,8 @@ import os
     let locale: Locale
     /// The preset that the alert renames. It stays when the alert closes,
     /// because SwiftUI closes an alert before it runs the tapped button's
-    /// action, and Save still needs it then. Save clears it.
+    /// action, and Save still needs it then. Save clears it. After Cancel
+    /// it stays until the next Rename replaces it.
     var renamingID: Preset.ID?
     /// Whether the alert that renames a preset shows.
     var isRenaming = false
