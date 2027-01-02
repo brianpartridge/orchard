@@ -280,6 +280,36 @@ struct SavePresetTests {
   }
 
   @Test
+  func aWriteThatFailsDoesNotSaySaved() async throws {
+    // A database with no `presets` table, so the write fails.
+    let empty = try DatabaseQueue()
+    let zone = try InventedHome.zone(ZoneID.downstairs)
+    let store = TestStore(initialState: LightsSheetFeature.State(zone: zone, isApplying: false)) {
+      LightsSheetFeature()
+    } withDependencies: { [now] in
+      $0.continuousClock = ImmediateClock()
+      $0.date.now = now
+      $0.defaultDatabase = empty
+      $0.uuid = .incrementing
+    }
+    await store.send(.savePreset(.view(.buttonTapped))) {
+      $0.savePreset?.isNaming = true
+    }
+    await store.send(.savePreset(.view(.nameChanged("Night")))) {
+      $0.savePreset?.name = "Night"
+    }
+    await store.send(.savePreset(.view(.saveTapped))) {
+      $0.savePreset?.isNaming = false
+    }
+    await store.receive(\.savePreset.delegate, .save(name: "Night"))
+
+    // The write is logged, and no `saved` follows, or the exhaustive store would fail.
+    await store.receive(\.savePreset.add)
+    await store.finish()
+    #expect(store.state.savePreset?.didSave == false)
+  }
+
+  @Test
   func aConfigurationThatDoesNotFitCannotBeSaved() async throws {
     // The garden has no climate accessory, so the sheet's Fans Only does not fit.
     let store = try makeClimateStore(ZoneID.garden)
