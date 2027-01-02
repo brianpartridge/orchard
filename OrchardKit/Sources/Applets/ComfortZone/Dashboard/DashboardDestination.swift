@@ -1,7 +1,7 @@
 import ComposableArchitecture
 
-/// The sheets of the dashboard. #261 and #262 add Configure to the lights
-/// sheet and the climate sheet.
+/// The sheets of the dashboard. Configure opens its sheet over a card's
+/// sheet (``CardSheetDestination``).
 @Reducer enum DashboardDestination {
   case cardSheet(CardSheetFeature)
 }

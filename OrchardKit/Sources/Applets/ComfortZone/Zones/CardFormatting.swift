@@ -19,6 +19,8 @@ enum ZoneTint: Equatable, Sendable {
   /// Nothing on, open or unlocked.
   case inactive
   case lightOn
+  /// Lights set to dim.
+  case lightDimmed
   case valveOpen
   case unlocked
   case locked

@@ -26,11 +26,21 @@ import os
     /// The characteristics that a watch changed while a refresh ran. Their
     /// values are newer than the refresh's reads, so the refresh keeps them.
     var idsChangedDuringRefresh: Set<UUID> = []
+    /// The zones that the root applies writes to. Apply is off for them.
+    /// Change it with ``setApplyingZoneIDs(_:)``.
+    private(set) var applyingZoneIDs: Set<UUID>
 
-    init(home: Home, expandedZoneIDs: Set<UUID> = []) {
+    init(home: Home, expandedZoneIDs: Set<UUID> = [], applyingZoneIDs: Set<UUID> = []) {
       self.home = home
       self.zones = Self.zones(in: home)
       self.expandedZoneIDs = expandedZoneIDs
+      self.applyingZoneIDs = applyingZoneIDs
+    }
+
+    /// Sets the zones that the root applies writes to, here and in the open sheets.
+    mutating func setApplyingZoneIDs(_ ids: Set<UUID>) {
+      applyingZoneIDs = ids
+      destination?.modify(\.cardSheet) { $0.setApplying(ids.contains($0.zone.id)) }
     }
 
     /// The home's id. When the root shows another home, `ifLet` sees a new
@@ -73,6 +83,7 @@ import os
   }
 
   enum Action: ViewAction {
+    case delegate(Delegate)
     case destination(PresentationAction<DashboardDestination.Action>)
     /// HomeKit gave a new version of the home.
     case homeUpdated(Home)
@@ -82,6 +93,12 @@ import os
     /// A watch gave a new value.
     case valueChanged(CharacteristicUpdate)
     case view(View)
+
+    @CasePathable
+    enum Delegate: Equatable {
+      /// A sheet applies writes to the zone. The root runs them.
+      case apply(zoneID: UUID, rooms: [RoomWrites])
+    }
 
     @CasePathable
     enum View: Equatable {
@@ -111,6 +128,14 @@ import os
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .delegate:
+        return .none
+
+      case .destination(.presented(.cardSheet(.delegate(.apply(let zoneID, let rooms))))):
+        // Apply closes the sheet that Configure opened, and the card's sheet under it.
+        state.destination = nil
+        return .send(.delegate(.apply(zoneID: zoneID, rooms: rooms)))
+
       case .destination:
         return .none
 
@@ -150,7 +175,8 @@ import os
             kind: kind,
             zone: zone,
             values: state.values,
-            isRefreshing: state.isRefreshing
+            isRefreshing: state.isRefreshing,
+            isApplying: state.applyingZoneIDs.contains(zone.id)
           )
         )
         return .none

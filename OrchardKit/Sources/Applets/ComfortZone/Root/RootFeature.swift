@@ -8,6 +8,7 @@ import os
 /// The root of Comfort Zone. It follows HomeKit's homes while it is on
 /// screen, shows Loading, No access or No homes, and opens the chosen home.
 /// While it shows, it syncs once and reports the sync status to the shell.
+/// It runs each apply to a zone, so closing a sheet never stops one.
 @Reducer struct RootFeature {
   /// What the root shows. The first case that matches wins.
   enum Content: Equatable, Sendable {
@@ -22,6 +23,8 @@ import os
   }
 
   @ObservableState struct State: Equatable {
+    /// The alert that names the accessories that did not change.
+    @Presents var alert: AlertState<Action.Alert>?
     /// The newest update from HomeKit. `nil` until HomeKit first answers.
     var update: HomesUpdate?
     /// The id of the home on screen. It follows ``HomeSelection/chosenHomeID(in:current:lastUsed:)``.
@@ -32,6 +35,9 @@ import os
     var sync = ComfortZoneSyncState()
     /// The zones of the chosen home, or `nil` when no home is chosen.
     var dashboard: DashboardFeature.State?
+    /// The zones that an apply runs for, also those of other homes. Apply is
+    /// off for them.
+    var applyingZoneIDs: Set<UUID> = []
 
     /// A root with `update` and `chosenHomeID`, whose dashboard, if it has
     /// one, starts with every zone collapsed.
@@ -65,6 +71,9 @@ import os
   }
 
   enum Action: ViewAction {
+    case alert(PresentationAction<Alert>)
+    /// The apply to the zone ended.
+    case applyFinished(zoneID: UUID, ApplyResult)
     case dashboard(DashboardFeature.Action)
     /// HomeKit gave the homes again.
     case homesUpdated(HomesUpdate)
@@ -72,6 +81,9 @@ import os
     case open(ComfortZoneRoute)
     case sync(Sync)
     case view(View)
+
+    /// The buttons of the alerts. OK only closes the alert.
+    enum Alert: Equatable {}
 
     /// What the sync engine said.
     @CasePathable
@@ -95,9 +107,12 @@ import os
     }
   }
 
-  enum CancelID {
+  enum CancelID: Hashable {
     /// The reading of HomeKit's homes.
     case homes
+    /// The apply to a zone, by the zone's id. No action cancels it: only
+    /// closing the applet ends it.
+    case apply(UUID)
   }
 
   @Dependency(\.appletContext) var appletContext
@@ -105,10 +120,29 @@ import os
   @Dependency(\.comfortZoneSync) var comfortZoneSync
   @Dependency(\.homeKit) var homeKit
   @Dependency(\.keyValueStore) var keyValueStore
+  @Dependency(\.locale) var locale
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .alert:
+        return .none
+
+      case .applyFinished(let zoneID, let result):
+        state.applyingZoneIDs.remove(zoneID)
+        let applyingZoneIDs = state.applyingZoneIDs
+        state.dashboard?.setApplyingZoneIDs(applyingZoneIDs)
+        guard !result.failed.isEmpty else { return .none }
+        state.alert = .accessoriesDidNotChange(names: result.failed.formatted(.list(type: .and).locale(locale)))
+        return .none
+
+      case .dashboard(.delegate(.apply(let zoneID, let rooms))):
+        guard !state.applyingZoneIDs.contains(zoneID) else { return .none }
+        state.applyingZoneIDs.insert(zoneID)
+        let applyingZoneIDs = state.applyingZoneIDs
+        state.dashboard?.setApplyingZoneIDs(applyingZoneIDs)
+        return apply(rooms, to: zoneID)
+
       case .dashboard:
         return .none
 
@@ -155,6 +189,18 @@ import os
     .ifLet(\.dashboard, action: \.dashboard) {
       DashboardFeature()
     }
+    .ifLet(\.$alert, action: \.alert)
+  }
+
+  /// Runs the writes of `rooms` for the zone `zoneID`. It is the root's own
+  /// effect, not the dashboard's, so closing a sheet, choosing another home or
+  /// an update of the home does not cancel it.
+  private func apply(_ rooms: [RoomWrites], to zoneID: UUID) -> Effect<Action> {
+    .run { send in
+      let result = await ZoneWriteRunner().run(rooms)
+      await send(.applyFinished(zoneID: zoneID, result))
+    }
+    .cancellable(id: CancelID.apply(zoneID))
   }
 
   /// Keeps the dashboard on the chosen home. Another home gets a new
@@ -169,7 +215,8 @@ import os
     guard let dashboard = state.dashboard, dashboard.id == home.id else {
       state.dashboard = DashboardFeature.State(
         home: home,
-        expandedZoneIDs: ExpandedZones.load(from: keyValueStore)
+        expandedZoneIDs: ExpandedZones.load(from: keyValueStore),
+        applyingZoneIDs: state.applyingZoneIDs
       )
       return .none
     }

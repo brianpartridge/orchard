@@ -1,0 +1,218 @@
+import ComposableArchitecture
+import Foundation
+import HomeKitClient
+import Platform
+import Testing
+
+@testable import ComfortZoneApplet
+
+/// The root runs each apply, and names the accessories that did not change.
+/// The rules are *Applying* in `docs/plans/0003-comfort-zone.md`.
+@MainActor
+@Suite
+struct ApplyTests {
+  typealias ZoneID = InventedHome.ZoneID
+
+  let fake = FakeWrites()
+  let keyValueStore = comfortZoneKeyValueStore()
+
+  func makeStore(
+    _ state: RootFeature.State,
+    write: (@Sendable (UUID, CharacteristicWrite) async throws -> Void)? = nil
+  ) -> TestStoreOf<RootFeature> {
+    TestStore(initialState: state) {
+      RootFeature()
+    } withDependencies: { [fake, keyValueStore] in
+      $0.homeKitWriter.write = write ?? fake.write
+      $0.keyValueStore = keyValueStore
+      $0.locale = Locale(identifier: "en_US")
+    }
+  }
+
+  /// The update with Willow House, the invented home, and Alder Cottage.
+  static let update = HomesUpdate(access: .authorized, homes: [InventedHome.home(), TestHomes.alder()])
+
+  /// Willow House on the dashboard, with the lights sheet of Downstairs open
+  /// over its card's sheet, on On.
+  func stateWithLightsSheet() throws -> RootFeature.State {
+    var state = RootFeature.State(databaseStatus: .open, update: Self.update, chosenHomeID: InventedHome.id)
+    let zone = try InventedHome.zone(ZoneID.downstairs)
+    var cardSheet = CardSheetFeature.State(kind: .lights, zone: zone, values: [:])
+    cardSheet.destination = .lights(LightsSheetFeature.State(zone: zone, isApplying: false))
+    state.dashboard?.destination = .cardSheet(cardSheet)
+    return state
+  }
+
+  /// `action` for the lights sheet over the card's sheet.
+  func lights(_ action: LightsSheetFeature.Action.View) -> RootFeature.Action {
+    .dashboard(.destination(.presented(.cardSheet(.destination(.presented(.lights(.view(action))))))))
+  }
+
+  /// Taps Apply in the lights sheet of Downstairs, and receives the writes in the root.
+  func apply(in store: TestStoreOf<RootFeature>) async {
+    await store.send(lights(.applyButtonTapped))
+    await store.receive(\.dashboard.destination.cardSheet.destination.lights.delegate)
+    await store.receive(\.dashboard.destination.cardSheet.delegate) {
+      $0.dashboard?.destination = nil
+    }
+    await store.receive(\.dashboard.delegate) {
+      $0.applyingZoneIDs = [ZoneID.downstairs]
+      $0.dashboard?.setApplyingZoneIDs([ZoneID.downstairs])
+    }
+  }
+
+  @Test
+  func aFailureShowsTheAlert() async throws {
+    let store = makeStore(try stateWithLightsSheet())
+    var writes = fake.writes.makeAsyncIterator()
+    await apply(in: store)
+
+    // On writes the kitchen light's power and brightness, then the pantry light's power.
+    try #require(await writes.next()).succeed()
+    try #require(await writes.next()).fail()
+    try #require(await writes.next()).fail()
+
+    await store.receive(\.applyFinished) {
+      $0.applyingZoneIDs = []
+      $0.dashboard?.setApplyingZoneIDs([])
+      $0.alert = .accessoriesDidNotChange(names: "Kitchen - Kitchen Light and Kitchen - Pantry Light")
+    }
+    await store.send(.alert(.dismiss)) {
+      $0.alert = nil
+    }
+  }
+
+  @Test
+  func theAlertNamesEachAccessory() {
+    let alert = AlertState<RootFeature.Action.Alert>.accessoriesDidNotChange(names: "Kitchen - Pantry Light")
+
+    #expect(String(state: alert.title) == "Some Accessories Did Not Change")
+    #expect(alert.message.map { String(state: $0) } == "These did not answer: Kitchen - Pantry Light.")
+  }
+
+  @Test
+  func noFailureShowsNothing() async throws {
+    let store = makeStore(try stateWithLightsSheet()) { _, _ in }
+    await apply(in: store)
+
+    await store.receive(\.applyFinished) {
+      $0.applyingZoneIDs = []
+      $0.dashboard?.setApplyingZoneIDs([])
+    }
+  }
+
+  @Test
+  func closingTheSheetKeepsTheApply() async throws {
+    let store = makeStore(try stateWithLightsSheet())
+    var writes = fake.writes.makeAsyncIterator()
+    await apply(in: store)
+    let first = try #require(await writes.next())
+    let zone = try InventedHome.zone(ZoneID.downstairs)
+    await store.send(.dashboard(.view(.cardTapped(zoneID: ZoneID.downstairs, kind: .lights)))) {
+      $0.dashboard?.destination = .cardSheet(
+        CardSheetFeature.State(kind: .lights, zone: zone, values: [:], isApplying: true)
+      )
+    }
+
+    await store.send(.dashboard(.destination(.dismiss))) {
+      $0.dashboard?.destination = nil
+    }
+
+    first.succeed()
+    try #require(await writes.next()).succeed()
+    try #require(await writes.next()).succeed()
+    await store.receive(\.applyFinished) {
+      $0.applyingZoneIDs = []
+      $0.dashboard?.setApplyingZoneIDs([])
+    }
+  }
+
+  @Test
+  func choosingAnotherHomeKeepsTheApply() async throws {
+    let store = makeStore(try stateWithLightsSheet())
+    var writes = fake.writes.makeAsyncIterator()
+    await apply(in: store)
+    let first = try #require(await writes.next())
+
+    await store.send(.view(.homeChosen(TestHomes.alderID))) {
+      $0.chosenHomeID = TestHomes.alderID
+      $0.dashboard = DashboardFeature.State(home: TestHomes.alder(), applyingZoneIDs: [ZoneID.downstairs])
+    }
+
+    first.succeed()
+    try #require(await writes.next()).succeed()
+    try #require(await writes.next()).succeed()
+    await store.receive(\.applyFinished) {
+      $0.applyingZoneIDs = []
+      $0.dashboard?.setApplyingZoneIDs([])
+    }
+  }
+
+  @Test
+  func anUpdateOfTheHomeKeepsTheApply() async throws {
+    let store = makeStore(try stateWithLightsSheet())
+    var writes = fake.writes.makeAsyncIterator()
+    await apply(in: store)
+    let first = try #require(await writes.next())
+    var home = InventedHome.home()
+    home.name = "Willow Farm"
+    let update = HomesUpdate(access: .authorized, homes: [home, TestHomes.alder()])
+
+    await store.send(.homesUpdated(update)) {
+      $0.update = update
+    }
+    await store.receive(\.dashboard.homeUpdated) {
+      $0.dashboard?.home = home
+    }
+
+    first.succeed()
+    try #require(await writes.next()).succeed()
+    try #require(await writes.next()).succeed()
+    await store.receive(\.applyFinished) {
+      $0.applyingZoneIDs = []
+      $0.dashboard?.setApplyingZoneIDs([])
+    }
+  }
+
+  @Test
+  func aZoneThatAppliesTurnsApplyOff() async throws {
+    let store = makeStore(try stateWithLightsSheet())
+    var writes = fake.writes.makeAsyncIterator()
+    await apply(in: store)
+    let first = try #require(await writes.next())
+    let zone = try InventedHome.zone(ZoneID.downstairs)
+    await store.send(.dashboard(.view(.cardTapped(zoneID: ZoneID.downstairs, kind: .lights)))) {
+      $0.dashboard?.destination = .cardSheet(
+        CardSheetFeature.State(kind: .lights, zone: zone, values: [:], isApplying: true)
+      )
+    }
+    await store.send(.dashboard(.destination(.presented(.cardSheet(.view(.configureButtonTapped)))))) {
+      $0.dashboard?.destination?.modify(\.cardSheet) {
+        $0.destination = .lights(LightsSheetFeature.State(zone: zone, isApplying: true))
+      }
+    }
+    #expect(lightsSheet(in: store.state)?.canApply == false)
+
+    // A second apply to the zone would fail the exhaustive store.
+    await store.send(lights(.applyButtonTapped))
+
+    first.succeed()
+    try #require(await writes.next()).succeed()
+    try #require(await writes.next()).succeed()
+    await store.receive(\.applyFinished) {
+      $0.applyingZoneIDs = []
+      // Also turns Apply on again in the open sheets.
+      $0.dashboard?.setApplyingZoneIDs([])
+    }
+    #expect(lightsSheet(in: store.state)?.canApply == true)
+  }
+
+  /// The lights sheet over the card's sheet of `state`, if it is open.
+  func lightsSheet(in state: RootFeature.State) -> LightsSheetFeature.State? {
+    guard
+      case .cardSheet(let cardSheet) = state.dashboard?.destination,
+      case .lights(let sheet) = cardSheet.destination
+    else { return nil }
+    return sheet
+  }
+}

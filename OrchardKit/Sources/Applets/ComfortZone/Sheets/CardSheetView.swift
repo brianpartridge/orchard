@@ -3,16 +3,34 @@ import DesignSystem
 import SwiftUI
 
 /// The sheet of a card: the summary at the top, as the old
-/// `DashboardSummaryHeader` showed it, then each section with its count.
+/// `DashboardSummaryHeader` showed it, Configure when the card has it, then
+/// each section with its count.
 @ViewAction(for: CardSheetFeature.self)
 struct CardSheetView: View {
-  let store: StoreOf<CardSheetFeature>
+  @Bindable var store: StoreOf<CardSheetFeature>
 
   var body: some View {
     NavigationStack {
       List {
         Section {
           SheetSummaryHeader(card: store.summary)
+        }
+        if store.showsConfigure {
+          Section {
+            Button {
+              send(.configureButtonTapped)
+            } label: {
+              Label {
+                Text(
+                  "Configure",
+                  bundle: .module,
+                  comment: "Comfort Zone: in a card's sheet, opens the sheet that sets every accessory of the card's kind."
+                )
+              } icon: {
+                Image(systemName: "slider.horizontal.3")
+              }
+            }
+          }
         }
         ForEach(store.sections, id: \.kind) { section in
           Section {
@@ -41,6 +59,9 @@ struct CardSheetView: View {
       }
     }
     .task { await send(.task).finish() }
+    .sheet(item: $store.scope(\.destination?.lights, action: \.destination.lights)) { sheet in
+      LightsSheetView(store: sheet)
+    }
   }
 }
 
