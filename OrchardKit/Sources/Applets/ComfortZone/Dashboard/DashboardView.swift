@@ -5,7 +5,7 @@ import SwiftUI
 /// The zones of the chosen home, and the Refresh button.
 @ViewAction(for: DashboardFeature.self)
 struct DashboardView: View {
-  let store: StoreOf<DashboardFeature>
+  @Bindable var store: StoreOf<DashboardFeature>
 
   /// How a zone expands or collapses, as in the old app.
   private static let expandAnimation = Animation.spring(response: 0.4, dampingFraction: 0.85)
@@ -29,6 +29,9 @@ struct DashboardView: View {
           }
           .disabled(store.isRefreshing)
         }
+      }
+      .sheet(item: $store.scope(\.destination?.cardSheet, action: \.destination.cardSheet)) { sheet in
+        CardSheetView(store: sheet)
       }
   }
 
@@ -58,7 +61,8 @@ struct DashboardView: View {
               onHeaderTap: { send(.zoneHeaderTapped(row.id), animation: Self.expandAnimation) },
               onCollapsedCardTap: {
                 send(.collapsedCardTapped(zoneID: row.id), animation: Self.expandAnimation)
-              }
+              },
+              onCardTap: { kind in send(.cardTapped(zoneID: row.id, kind: kind)) }
             )
             .onAppear { send(.zoneAppeared(row.id)) }
             .onDisappear { send(.zoneDisappeared(row.id)) }
