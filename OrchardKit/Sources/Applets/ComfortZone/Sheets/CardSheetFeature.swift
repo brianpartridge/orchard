@@ -46,8 +46,8 @@ import HomeKitClient
   }
 
   enum Action: ViewAction {
-    /// A refresh of the dashboard ended, with each value that a read gave. A
-    /// value that the sheet's watch changed while the reads ran is newer, and stays.
+    /// A refresh of the dashboard ended, with each read that the dashboard kept.
+    /// A value that the sheet's watch changed while the reads ran is newer, and stays.
     case refreshFinished(CharacteristicValues)
     /// A refresh of the dashboard started.
     case refreshStarted
