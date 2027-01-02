@@ -87,6 +87,44 @@ struct DashboardTests {
   }
 
   @Test
+  func aClimateLabelHasTheTarget() {
+    var state = DashboardFeature.State(home: InventedHome.home())
+    state.values[C.loungeTargetHeatingCooling] = InventedHome.value(1)
+
+    #expect(labels(of: ZoneID.downstairs, in: state).first == "Climate, 66°F, target 70°F, Ready to heat")
+  }
+
+  @Test
+  func aLocksLabelSaysAllLocked() {
+    var state = DashboardFeature.State(home: InventedHome.home())
+    state.values[C.sideGateLockState] = InventedHome.value(1)
+
+    #expect(labels(of: ZoneID.entry, in: state) == ["Locks, all locked"])
+  }
+
+  @Test
+  func aLocksLabelCountsTheJammedLocks() {
+    var state = DashboardFeature.State(home: InventedHome.home())
+    state.values[C.sideGateLockState] = InventedHome.value(2)
+
+    #expect(labels(of: ZoneID.entry, in: state) == ["Locks, all locked, 1 jammed"])
+  }
+
+  @Test
+  func aCountWithNothingOnIsNotActive() throws {
+    var state = DashboardFeature.State(home: InventedHome.home())
+    let locale = Locale(identifier: "en_US")
+    let open = try #require(state.rows.first { $0.id == ZoneID.garden }?.cards.first)
+    state.values[C.dripValveActive] = InventedHome.value(0)
+    let closed = try #require(state.rows.first { $0.id == ZoneID.garden }?.cards.first)
+
+    #expect(open.lines(locale: locale).value == "1")
+    #expect(open.lines(locale: locale).valueIsActive)
+    #expect(closed.lines(locale: locale).value == "0")
+    #expect(!closed.lines(locale: locale).valueIsActive)
+  }
+
+  @Test
   func aMixedZoneWarns() {
     var state = DashboardFeature.State(home: InventedHome.home())
     state.values[C.loungeCurrentHeatingCooling] = InventedHome.value(1)

@@ -7,6 +7,9 @@ import SwiftUI
 struct DashboardView: View {
   let store: StoreOf<DashboardFeature>
 
+  /// How a zone expands or collapses, as in the old app.
+  private static let expandAnimation = Animation.spring(response: 0.4, dampingFraction: 0.85)
+
   var body: some View {
     content
       .toolbar {
@@ -52,14 +55,9 @@ struct DashboardView: View {
           ForEach(rows) { row in
             ZoneRowView(
               row: row,
-              onHeaderTap: {
-                send(.zoneHeaderTapped(row.id), animation: .spring(response: 0.4, dampingFraction: 0.85))
-              },
+              onHeaderTap: { send(.zoneHeaderTapped(row.id), animation: Self.expandAnimation) },
               onCollapsedCardTap: {
-                send(
-                  .collapsedCardTapped(zoneID: row.id),
-                  animation: .spring(response: 0.4, dampingFraction: 0.85)
-                )
+                send(.collapsedCardTapped(zoneID: row.id), animation: Self.expandAnimation)
               }
             )
             .onAppear { send(.zoneAppeared(row.id)) }

@@ -1,12 +1,12 @@
-import Dependencies
 import DesignSystem
 import SwiftUI
 
 /// The full card of an expanded zone. It grows with its text, so it never
-/// cuts it, also at the largest Dynamic Type size.
+/// cuts it, also at the largest Dynamic Type size, and it is never wider
+/// than the screen.
 struct ZoneCardView: View {
   let card: CardSummary
-  @Dependency(\.locale) private var locale
+  @Environment(\.locale) private var locale
   @ScaledMetric(relativeTo: .body) private var width: CGFloat = 260
 
   var body: some View {
@@ -63,7 +63,9 @@ struct ZoneCardView: View {
     }
     .fixedSize(horizontal: false, vertical: true)
     .padding(Spacing.large)
-    .frame(width: width, alignment: .topLeading)
+    .containerRelativeFrame(.horizontal, alignment: .topLeading) { length, _ in
+      min(width, length - 2 * Spacing.large)
+    }
     .tintedCard(tint, cornerRadius: Spacing.cardCornerRadius)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(card.accessibilityLabel(locale: locale))
@@ -73,7 +75,7 @@ struct ZoneCardView: View {
 /// The small tinted icon of a card, when its zone is collapsed.
 struct ZoneCardIcon: View {
   let card: CardSummary
-  @Dependency(\.locale) private var locale
+  @Environment(\.locale) private var locale
   @ScaledMetric(relativeTo: .body) private var size: CGFloat = 48
 
   var body: some View {
