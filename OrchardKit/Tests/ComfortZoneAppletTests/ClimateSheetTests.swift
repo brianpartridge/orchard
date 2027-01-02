@@ -436,4 +436,38 @@ struct ClimateSheetTests {
     // A delegate action would fail the exhaustive store.
     await store.send(climate(.applyButtonTapped))
   }
+
+  @Test
+  func choosingAFanSpeedSetsIt() async throws {
+    let store = makeStore(try stateWithClimateSheet(of: ZoneID.downstairs))
+
+    await store.send(climate(.fanSpeedChanged(.high))) {
+      $0.destination?.modify(\.cardSheet) {
+        $0.destination?.modify(\.climate) { $0.settings.fanSpeed = .high }
+      }
+    }
+    // Fans Only offers no Auto, so a change of the state would fail the exhaustive store.
+    await store.send(climate(.fanSpeedChanged(.auto)))
+  }
+
+  @Test
+  func aConfigurationThatWritesNothingTurnsApplyOff() async throws {
+    // A radiator with no target heating cooling: All Off fits, and writes nothing.
+    let radiator = Z.thermostat(50, "Radiator", characteristics: [.currentTemperature])
+    let state = ClimateSheetFeature.State(
+      zone: try Z.zone([("Annex", [radiator])]),
+      isApplying: false,
+      locale: fahrenheit
+    )
+    let store = TestStore(initialState: state) {
+      ClimateSheetFeature()
+    }
+    #expect(store.state.configuration == .allOff)
+    #expect(store.state.rooms.isEmpty)
+    #expect(store.state.appliesTo.isEmpty)
+    #expect(!store.state.canApply)
+
+    // A delegate action would fail the exhaustive store.
+    await store.send(.view(.applyButtonTapped))
+  }
 }

@@ -143,41 +143,6 @@ extension FanSpeed {
   }
 }
 
-extension ClimateAccessory.Kind {
-  /// The kind, as Applies to shows it.
-  var label: String {
-    switch self {
-    case .radiator:
-      String(
-        localized: "Radiator",
-        bundle: .module,
-        comment: "Comfort Zone: in Applies to, a thermostat with no fan."
-      )
-    case .heatPump:
-      String(
-        localized: "Heat pump",
-        bundle: .module,
-        comment: "Comfort Zone: in Applies to, a thermostat and its fan, which heat and cool."
-      )
-    case .fan:
-      String(
-        localized: "Fan",
-        bundle: .module,
-        comment: "Comfort Zone: in Applies to, a fan with no thermostat."
-      )
-    }
-  }
-
-  /// The SF Symbol of the kind, as the old sheet's `kindIcon`.
-  var symbol: String {
-    switch self {
-    case .radiator: "thermometer.medium"
-    case .heatPump: "thermometer.and.liquid.waves"
-    case .fan: "fan"
-    }
-  }
-}
-
 /// The settings of a climate configuration, as the old
 /// `ClimatePresetParams`. Targets are in °C.
 struct ClimateSettings: Equatable, Sendable {
@@ -238,7 +203,9 @@ enum ClimateTemperature {
   }
 
   /// `celsius` in the unit of `locale`, with no decimals, such as "72°F".
-  /// It is the unit that ``step(_:by:locale:)`` steps in.
+  /// It is the unit that ``step(_:by:locale:)`` steps in. `Temperature.text`
+  /// of the cards follows the locale's preference for temperatures instead,
+  /// which can differ, so the sheet does not use it.
   static func text(celsius: Double, locale: Locale) -> String {
     Measurement(value: display(fromCelsius: celsius, locale: locale), unit: unit(for: locale)).formatted(
       .measurement(
