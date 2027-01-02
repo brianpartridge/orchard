@@ -189,6 +189,9 @@
     "Cancel" : {
       "comment" : "Comfort Zone: closes the sheet that Configure opened, and changes nothing."
     },
+    "Choose a configuration to apply to all applicable accessories in %@." : {
+      "comment" : "Comfort Zone: the text at the top of the climate sheet. The value is the zone."
+    },
     "Choose a configuration to apply to all lights in %@." : {
       "comment" : "Comfort Zone: the text at the top of the lights sheet. The value is the zone."
     },
@@ -234,8 +237,14 @@
     "Expands the zone." : {
       "comment" : "Comfort Zone: what a tap on a card's icon does."
     },
+    "Fan" : {
+      "comment" : "Comfort Zone: in Applies to, a fan with no thermostat."
+    },
     "Fan on" : {
       "comment" : "Comfort Zone: in the climate sheet, under an accessory whose fan runs."
+    },
+    "Fan speed" : {
+      "comment" : "Comfort Zone: in the climate sheet, the speed of the fans."
     },
     "Fans" : {
       "comment" : "Comfort Zone: the climate of a zone where only fans run."
@@ -251,6 +260,12 @@
     },
     "Heat (Oil)" : {
       "comment" : "Comfort Zone: the climate configuration where radiators heat."
+    },
+    "Heat pump" : {
+      "comment" : "Comfort Zone: in Applies to, a thermostat and its fan, which heat and cool."
+    },
+    "Heat pump target" : {
+      "comment" : "Comfort Zone: in the climate sheet, the target of the heat pumps for Heat (Both)."
     },
     "Heating" : {
       "comment" : "Comfort Zone: the climate of a zone, or of an accessory, that heats."
@@ -402,8 +417,17 @@
     "Open Settings" : {
       "comment" : "Comfort Zone: the button that opens Orchard's page in the Settings app."
     },
+    "Oscillate" : {
+      "comment" : "Comfort Zone: in the climate sheet, whether the fans swing from side to side."
+    },
     "Parameters" : {
-      "comment" : "Comfort Zone: the header above the settings of a lights mode."
+      "comment" : "Comfort Zone: the header above the settings of a climate configuration or a lights mode."
+    },
+    "Radiator" : {
+      "comment" : "Comfort Zone: in Applies to, a thermostat with no fan."
+    },
+    "Radiator target" : {
+      "comment" : "Comfort Zone: in the climate sheet, the target of the radiators for Heat (Both)."
     },
     "Ready to cool" : {
       "comment" : "Comfort Zone: the climate of a zone set to cool, with nothing cooling yet."
@@ -422,6 +446,9 @@
     },
     "Standby" : {
       "comment" : "Comfort Zone: the climate of a zone set to heat and to cool, with nothing running."
+    },
+    "Target" : {
+      "comment" : "Comfort Zone: in the climate sheet, the target temperature of the configuration."
     },
     "target %@" : {
       "comment" : "Comfort Zone: on the climate card, the target temperature of the thermostats that are on."

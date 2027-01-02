@@ -202,6 +202,21 @@ enum ClimateTemperature {
     Measurement(value: value, unit: unit(for: locale)).converted(to: .celsius).value
   }
 
+  /// `celsius` in the unit of `locale`, with no decimals, such as "72°F".
+  /// It is the unit that ``step(_:by:locale:)`` steps in. `Temperature.text`
+  /// of the cards follows the locale's preference for temperatures instead,
+  /// which can differ, so the sheet does not use it.
+  static func text(celsius: Double, locale: Locale) -> String {
+    Measurement(value: display(fromCelsius: celsius, locale: locale), unit: unit(for: locale)).formatted(
+      .measurement(
+        width: .abbreviated,
+        usage: .asProvided,
+        numberFormatStyle: .number.precision(.fractionLength(0))
+      )
+      .locale(locale)
+    )
+  }
+
   /// `celsius` moved `degrees` in the unit of `locale`, from the rounded
   /// value in that unit.
   static func step(_ celsius: Double, by degrees: Int, locale: Locale) -> Double {

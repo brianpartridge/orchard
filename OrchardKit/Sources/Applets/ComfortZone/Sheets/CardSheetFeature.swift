@@ -37,16 +37,20 @@ import HomeKitClient
       self.isApplying = isApplying
     }
 
-    /// Whether the sheet has Configure. #262 adds it to the climate sheet.
+    /// Whether the sheet has Configure: the climate card's and the lights card's.
     var showsConfigure: Bool {
-      kind == .lights
+      kind == .climate || kind == .lights
     }
 
     /// Sets whether the root applies writes to the zone, here and in the
     /// sheet that Configure opened.
     mutating func setApplying(_ isApplying: Bool) {
       self.isApplying = isApplying
-      destination?.modify(\.lights) { $0.isApplying = isApplying }
+      switch destination {
+      case .climate: destination?.modify(\.climate) { $0.isApplying = isApplying }
+      case .lights: destination?.modify(\.lights) { $0.isApplying = isApplying }
+      case nil: break
+      }
     }
 
     /// "<card> · <zone>".
@@ -112,6 +116,7 @@ import HomeKitClient
 
   @Dependency(\.dismiss) var dismiss
   @Dependency(\.homeKit) var homeKit
+  @Dependency(\.locale) var locale
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
@@ -119,7 +124,8 @@ import HomeKitClient
       case .delegate:
         return .none
 
-      case .destination(.presented(.lights(.delegate(.apply(let zoneID, let rooms))))):
+      case .destination(.presented(.climate(.delegate(.apply(let zoneID, let rooms))))),
+        .destination(.presented(.lights(.delegate(.apply(let zoneID, let rooms))))):
         return .send(.delegate(.apply(zoneID: zoneID, rooms: rooms)))
 
       case .destination:
@@ -147,13 +153,27 @@ import HomeKitClient
       case .zoneUpdated(let zone):
         let before = state.watchedIDs
         state.zone = zone
-        state.destination?.modify(\.lights) { $0.zone = zone }
+        switch state.destination {
+        case .climate: state.destination?.modify(\.climate) { $0.zone = zone }
+        case .lights: state.destination?.modify(\.lights) { $0.zone = zone }
+        case nil: break
+        }
         guard state.watchedIDs != before else { return .none }
         return watch(state.watchedIDs)
 
       case .view(.configureButtonTapped):
-        guard state.showsConfigure else { return .none }
-        state.destination = .lights(LightsSheetFeature.State(zone: state.zone, isApplying: state.isApplying))
+        switch state.kind {
+        case .climate:
+          state.destination = .climate(
+            ClimateSheetFeature.State(zone: state.zone, isApplying: state.isApplying, locale: locale)
+          )
+        case .lights:
+          state.destination = .lights(
+            LightsSheetFeature.State(zone: state.zone, isApplying: state.isApplying)
+          )
+        case .valves, .locks:
+          break
+        }
         return .none
 
       case .view(.doneButtonTapped):
