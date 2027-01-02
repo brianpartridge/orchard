@@ -3,12 +3,20 @@ import HomeKitClient
 
 /// Why a snapshot did not open.
 enum SnapshotError: Error, Equatable, Sendable {
+  /// The file could not be read, or the picker could not give it.
+  case unreadable
   /// The file is not JSON in the snapshot format, or an id in it is not a UUID.
   case notASnapshot
 
   /// The reason, as the alert of a file that does not open gives it.
   var reason: LocalizedStringResource {
     switch self {
+    case .unreadable:
+      LocalizedStringResource(
+        "The file could not be read.",
+        bundle: .atURL(Bundle.module.bundleURL),
+        comment: "HomeKit Browser: the reason that a snapshot file that could not be read does not open."
+      )
     case .notASnapshot:
       LocalizedStringResource(
         "The file is not a HomeKit snapshot.",

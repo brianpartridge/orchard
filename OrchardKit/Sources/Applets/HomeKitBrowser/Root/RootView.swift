@@ -2,6 +2,7 @@ import ComposableArchitecture
 import DesignSystem
 import HomeKitClient
 import SwiftUI
+import UniformTypeIdentifiers
 
 public struct RootView: View {
   @Bindable var store: StoreOf<RootFeature>
@@ -63,10 +64,94 @@ public struct RootView: View {
         )
       }
     case .browser(let home):
-      if let browserStore = store.scope(\.browser, action: \.browser) {
-        BrowserView(store: browserStore) {
-          homeMenu(home)
+      Group {
+        if let snapshot = store.snapshot,
+          let snapshotStore = store.scope(\.snapshotBrowser, action: \.snapshot)
+        {
+          BrowserView(store: snapshotStore) {
+            homeMenu(home)
+          } snapshotMenu: {
+            snapshotMenu
+          } banner: {
+            SnapshotBanner(fileName: snapshot.fileName) {
+              store.send(.view(.returnToLiveButtonTapped))
+            }
+          }
+        } else if let browserStore = store.scope(\.browser, action: \.browser) {
+          BrowserView(store: browserStore) {
+            homeMenu(home)
+          } snapshotMenu: {
+            snapshotMenu
+          } banner: {
+            EmptyView()
+          }
         }
+      }
+      .fileExporter(
+        isPresented: $store.isExporting.sending(\.view.exportSheetPresented),
+        document: store.export?.document,
+        contentType: .json,
+        defaultFilename: store.export?.fileName
+      ) { result in
+        store.send(.view(.exportFinished(result)))
+      }
+      .fileImporter(
+        isPresented: $store.isPickingSnapshot.sending(\.view.snapshotPickerPresented),
+        allowedContentTypes: [.json],
+        allowsMultipleSelection: false
+      ) { result in
+        switch result {
+        case .success(let urls):
+          store.send(.view(.snapshotPicked(urls)))
+        case .failure:
+          store.send(.view(.snapshotPickFailed))
+        }
+      } onCancellation: {
+        store.send(.view(.snapshotPickCancelled))
+      }
+      .alert($store.scope(\.alert, action: \.alert))
+    }
+  }
+
+  /// The Snapshot menu: Export Snapshot… and Open Snapshot…. It shows only
+  /// with the browser, where a live home is always chosen.
+  private var snapshotMenu: some View {
+    Menu {
+      Button {
+        store.send(.view(.exportSnapshotButtonTapped))
+      } label: {
+        Label {
+          Text(
+            "Export Snapshot…",
+            bundle: .module,
+            comment: "HomeKit Browser: saves the live home as a snapshot file where the user picks."
+          )
+        } icon: {
+          Image(systemName: "arrow.down.doc")
+        }
+      }
+      Button {
+        store.send(.view(.openSnapshotButtonTapped))
+      } label: {
+        Label {
+          Text(
+            "Open Snapshot…",
+            bundle: .module,
+            comment: "HomeKit Browser: picks a snapshot file and shows it in place of the live home."
+          )
+        } icon: {
+          Image(systemName: "arrow.up.doc")
+        }
+      }
+    } label: {
+      Label {
+        Text(
+          "Snapshot",
+          bundle: .module,
+          comment: "HomeKit Browser: the menu that exports and opens snapshot files."
+        )
+      } icon: {
+        Image(systemName: "doc")
       }
     }
   }

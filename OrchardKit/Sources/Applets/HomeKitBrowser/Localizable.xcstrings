@@ -22,11 +22,20 @@
     "Characteristics (%lld)" : {
       "comment" : "HomeKit Browser: the section of a service's characteristics, with their number."
     },
+    "Could Not Export the Snapshot" : {
+      "comment" : "HomeKit Browser: the title of the alert when a snapshot could not be saved."
+    },
+    "Could Not Open the Snapshot" : {
+      "comment" : "HomeKit Browser: the title of the alert when a picked snapshot file does not open."
+    },
     "Description" : {
       "comment" : "HomeKit Browser: the label of the manufacturer's description of a characteristic."
     },
     "Empty" : {
       "comment" : "HomeKit Browser: the title when the home has no room and no zone."
+    },
+    "Export Snapshot…" : {
+      "comment" : "HomeKit Browser: saves the live home as a snapshot file where the user picks."
     },
     "Firmware" : {
       "comment" : "HomeKit Browser: the label of an accessory's firmware version."
@@ -88,8 +97,14 @@
     "Notify" : {
       "comment" : "HomeKit Browser: the label of whether a characteristic tells of each change of its value."
     },
+    "OK" : {
+      "comment" : "HomeKit Browser: closes an alert about a snapshot."
+    },
     "Open Settings" : {
       "comment" : "HomeKit Browser: the button that opens Orchard's page in the Settings app."
+    },
+    "Open Snapshot…" : {
+      "comment" : "HomeKit Browser: picks a snapshot file and shows it in place of the live home."
     },
     "Orchard needs access to your Home data to show your homes. You can allow it in Settings." : {
       "comment" : "HomeKit Browser: the message when Orchard may not read the Home data. Settings is the Settings app."
@@ -109,6 +124,9 @@
     "Read" : {
       "comment" : "HomeKit Browser: the label of whether a characteristic can be read."
     },
+    "Return to Live" : {
+      "comment" : "HomeKit Browser: closes the open snapshot and shows the live home again."
+    },
     "Room" : {
       "comment" : "HomeKit Browser: the kind of a node that is a room, a section of its details, and a row of a zone's details and an accessory's details."
     },
@@ -127,8 +145,17 @@
     "Services" : {
       "comment" : "HomeKit Browser: the label of an accessory's number of services."
     },
+    "Snapshot" : {
+      "comment" : "HomeKit Browser: the menu that exports and opens snapshot files."
+    },
     "Step" : {
       "comment" : "HomeKit Browser: the label of the step between a characteristic's values."
+    },
+    "The file could not be read." : {
+      "comment" : "HomeKit Browser: the reason that a snapshot file that could not be read does not open."
+    },
+    "The file could not be saved." : {
+      "comment" : "HomeKit Browser: the reason that a snapshot could not be saved."
     },
     "The file is not a HomeKit snapshot." : {
       "comment" : "HomeKit Browser: the reason that a file that is not a snapshot does not open."
@@ -153,6 +180,9 @@
     },
     "Value" : {
       "comment" : "HomeKit Browser: the label of a characteristic's value."
+    },
+    "Viewing Snapshot" : {
+      "comment" : "HomeKit Browser: the title of the banner over the tree of an open snapshot file."
     },
     "Write" : {
       "comment" : "HomeKit Browser: the label of whether a characteristic can be written."

@@ -12,6 +12,10 @@ extension ShapeStyle where Self == Color {
 
   /// The fill under a control while the pointer is over it.
   public static var pointerHighlight: Color { .primary.opacity(0.08) }
+
+  /// The fill of a notice over content that is not live, such as an open
+  /// snapshot in HomeKit Browser.
+  public static var noticeFill: Color { .yellow.opacity(0.18) }
 }
 
 // The tints of a home's climate, lights, valves and locks, named for what
