@@ -238,7 +238,11 @@ import os
         do {
           let data = try HomeKitSnapshotEncoding.encoder.encode(snapshot)
           state.export = SnapshotExport(
-            fileName: SnapshotConversion.fileName(homeName: browser.home.name, date: date, timeZone: timeZone),
+            fileName: SnapshotConversion.fileName(
+              homeName: browser.home.name,
+              date: date,
+              timeZone: timeZone
+            ),
             document: SnapshotDocument(data: data)
           )
         } catch {
