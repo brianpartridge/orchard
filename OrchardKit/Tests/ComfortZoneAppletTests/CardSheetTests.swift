@@ -227,6 +227,41 @@ struct CardSheetTests {
   }
 
   @Test
+  func tappingAMissingCardOpensNoSheet() async {
+    let store = makeStore()
+
+    // Entry has only locks.
+    await store.send(.view(.cardTapped(zoneID: ZoneID.entry, kind: .lights)))
+  }
+
+  @Test
+  func anUpdateThatLeavesTheZoneKeepsTheSheet() async throws {
+    let store = makeStore(try stateWithSheet(.valves, of: ZoneID.garden))
+    var home = InventedHome.home()
+    home.zones[3].name = "Porch"
+
+    // A `zoneUpdated` for the sheet would fail the exhaustive store.
+    await store.send(.homeUpdated(home)) {
+      $0.home = home
+      $0.zones = DashboardFeature.State.zones(in: home)
+    }
+  }
+
+  @Test
+  func aSheetWhoseCardIsGoneCloses() async throws {
+    let store = makeStore(try stateWithSheet(.lights, of: ZoneID.downstairs))
+    var home = InventedHome.home()
+    let kitchen = try #require(home.rooms.firstIndex { $0.id == InventedHome.RoomID.kitchen })
+    home.rooms[kitchen].accessoryIDs = [InventedHome.AccessoryID.kitchenRadiator]
+
+    await store.send(.homeUpdated(home)) {
+      $0.home = home
+      $0.zones = DashboardFeature.State.zones(in: home)
+      $0.destination = nil
+    }
+  }
+
+  @Test
   func aSheetWhoseZoneIsGoneCloses() async throws {
     let store = makeStore(try stateWithSheet(.valves, of: ZoneID.garden))
     var home = InventedHome.home()

@@ -96,19 +96,3 @@ import HomeKitClient
     .cancellable(id: CancelID.watch, cancelInFlight: true)
   }
 }
-
-extension CardKind {
-  /// The name of the card, in the title of its sheet.
-  var title: String {
-    switch self {
-    case .climate:
-      String(localized: "Climate", bundle: .module, comment: "Comfort Zone: the name of the climate card.")
-    case .lights:
-      String(localized: "Lights", bundle: .module, comment: "Comfort Zone: the name of the lights card.")
-    case .valves:
-      String(localized: "Valves", bundle: .module, comment: "Comfort Zone: the name of the valves card.")
-    case .locks:
-      String(localized: "Locks", bundle: .module, comment: "Comfort Zone: the name of the locks card.")
-    }
-  }
-}
