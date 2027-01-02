@@ -44,5 +44,6 @@ struct PresetsMenuView: View {
         comment: "Comfort Zone: what VoiceOver reads for a zone's presets menu."
       )
     )
+    .accessibilityValue(Text(menu.accessibilityValue))
   }
 }

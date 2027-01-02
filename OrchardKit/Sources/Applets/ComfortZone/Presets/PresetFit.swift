@@ -1,5 +1,4 @@
 import Foundation
-import SQLiteData
 
 extension Preset {
   /// The writes that apply the preset to `zone`, room by room, or `nil` when
@@ -33,7 +32,10 @@ extension Preset {
     writes(for: zone) != nil
   }
 
-  /// The SF Symbol of the preset: its configuration's or its mode's, as in the old app.
+  /// The SF Symbol of the preset: its configuration's or its mode's, as in
+  /// the old app. A preset that needs a newer version fits no zone, so only
+  /// Manage Presets (#264) shows its symbol, the old app's for a preset with
+  /// no settings.
   var symbol: String {
     switch content {
     case .climate(let setting): setting.configuration.symbol
@@ -61,16 +63,5 @@ extension ClimateSettings {
     if let oscillates = setting.oscillates {
       self.oscillates = oscillates
     }
-  }
-}
-
-extension FetchAll {
-  /// A list that stays empty and reads no database, for a dashboard whose
-  /// database did not open.
-  ///
-  /// `FetchAll()` of a table reads every row of `\.defaultDatabase`. Here the
-  /// element is any type, so only the initializer that reads nothing applies.
-  static var readingNothing: FetchAll {
-    FetchAll(wrappedValue: [])
   }
 }

@@ -86,6 +86,29 @@
         }
       }
     },
+    "%lld presets fit" : {
+      "comment" : "Comfort Zone: what VoiceOver reads for a zone's presets menu. The value is the number of presets that fit the zone.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld preset fits"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld presets fit"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld thermostats" : {
       "comment" : "Comfort Zone: on the climate card, the number of thermostats in the zone.",
       "localizations" : {
@@ -179,6 +202,9 @@
     },
     "Apply" : {
       "comment" : "Comfort Zone: in the sheet that Configure opened, applies the chosen settings to the zone."
+    },
+    "Applying" : {
+      "comment" : "Comfort Zone: what VoiceOver reads for a zone's presets menu while settings apply to the zone."
     },
     "Auto" : {
       "comment" : "Comfort Zone: the fan speed where the heat pump chooses the speed."

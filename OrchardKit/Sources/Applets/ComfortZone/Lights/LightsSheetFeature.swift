@@ -1,8 +1,5 @@
 import ComposableArchitecture
 import Foundation
-import Platform
-import SQLiteData
-import os
 
 /// The lights sheet: Off, On or Dim for every light of a zone. The design is
 /// the old app's `LightsControlSheet.swift`. Apply hands the writes to the
@@ -87,11 +84,7 @@ import os
     }
   }
 
-  @Dependency(\.defaultDatabase) var database
-  @Dependency(\.date.now) var now
   @Dependency(\.dismiss) var dismiss
-  @Dependency(\.appletLogger) var logger
-  @Dependency(\.uuid) var uuid
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
@@ -101,17 +94,7 @@ import os
 
       case .savePreset(.delegate(.save(let name))):
         guard state.canSavePreset else { return .none }
-        let id = uuid()
-        let now = now
-        let setting = state.setting
-        return .run { [database] send in
-          try await database.write { db in
-            try Preset.add(id: id, name: name, lights: setting, now: now, in: db)
-          }
-          await send(.savePreset(.saved))
-        } catch: { [logger] error, _ in
-          logger.error("Could not save a preset: \(String(describing: error), privacy: .public)")
-        }
+        return .send(.savePreset(.add(.lights(state.setting), name: name)))
 
       case .savePreset:
         return .none

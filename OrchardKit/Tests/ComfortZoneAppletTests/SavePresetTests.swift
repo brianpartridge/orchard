@@ -104,6 +104,7 @@ struct SavePresetTests {
       $0.savePreset?.isNaming = false
     }
     await store.receive(\.savePreset.delegate, .save(name: "Evening"))
+    await store.receive(\.savePreset.add)
     await store.receive(\.savePreset.saved) {
       $0.savePreset?.didSave = true
     }
@@ -137,6 +138,7 @@ struct SavePresetTests {
       $0.savePreset?.isNaming = false
     }
     await store.receive(\.savePreset.delegate, .save(name: "Breeze"))
+    await store.receive(\.savePreset.add)
     await store.receive(\.savePreset.saved) {
       $0.savePreset?.didSave = true
     }
@@ -169,6 +171,7 @@ struct SavePresetTests {
       $0.savePreset?.isNaming = false
     }
     await store.receive(\.savePreset.delegate, .save(name: "Reading"))
+    await store.receive(\.savePreset.add)
     await store.receive(\.savePreset.saved) {
       $0.savePreset?.didSave = true
     }
@@ -191,6 +194,7 @@ struct SavePresetTests {
       $0.savePreset?.isNaming = false
     }
     await store.receive(\.savePreset.delegate, .save(name: "Bright"))
+    await store.receive(\.savePreset.add)
     await store.receive(\.savePreset.saved) {
       $0.savePreset?.didSave = true
     }
@@ -236,6 +240,7 @@ struct SavePresetTests {
       $0.savePreset?.isNaming = false
     }
     await store.receive(\.savePreset.delegate, .save(name: "Night Light"))
+    await store.receive(\.savePreset.add)
     await store.receive(\.savePreset.saved) {
       $0.savePreset?.didSave = true
     }
@@ -270,6 +275,18 @@ struct SavePresetTests {
 
     // A write, or the "Saved" that follows it, would fail the exhaustive store.
     await store.send(.savePreset(.delegate(.save(name: "Night"))))
+
+    #expect(try allPresets() == [])
+  }
+
+  @Test
+  func aConfigurationThatDoesNotFitCannotBeSaved() async throws {
+    // The garden has no climate accessory, so the sheet's Fans Only does not fit.
+    let store = try makeClimateStore(ZoneID.garden)
+    #expect(!store.state.canSavePreset)
+
+    // A write, or the "Saved" that follows it, would fail the exhaustive store.
+    await store.send(.savePreset(.delegate(.save(name: "Breeze"))))
 
     #expect(try allPresets() == [])
   }

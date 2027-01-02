@@ -114,6 +114,7 @@ struct PresetsMenuTests {
     )
     #expect(downstairs.symbol == "bookmark.fill")
     #expect(!downstairs.isApplying)
+    #expect(downstairs.accessibilityValue == "3 presets fit")
 
     // Upstairs has no heat pump, so Cool does not fit.
     #expect(menu(of: ZoneID.upstairs, in: store.state)?.presets.map(\.name) == ["Reading", "Warm Evening"])
@@ -204,6 +205,7 @@ struct PresetsMenuTests {
     #expect(downstairs.presets == [])
     #expect(downstairs.symbol == "bookmark")
     #expect(downstairs.noPresetsText == "No presets fit Downstairs")
+    #expect(downstairs.accessibilityValue == "No presets fit Downstairs")
 
     // A preset that fits no zone of the garden leaves it with none too.
     try seed(coolDown)
@@ -214,7 +216,7 @@ struct PresetsMenuTests {
 
   @Test
   func tappingAPresetAppliesIt() async throws {
-    try seed(night)
+    try seed(night, preset(-5, "Old Night", lightsMode: .off, deletedAt: created))
     let store = TestStore(initialState: RootFeature.State(databaseStatus: .open)) {
       RootFeature()
     } withDependencies: { [database, fake, keyValueStore] in
@@ -233,6 +235,10 @@ struct PresetsMenuTests {
       )
     }
     try await store.state.dashboard?.presets.load()
+    // The root's dashboard lists only the presets that are not deleted.
+    #expect(
+      store.state.dashboard.flatMap { menu(of: ZoneID.downstairs, in: $0) }?.presets.map(\.name) == ["Night"]
+    )
     var writes = fake.writes.makeAsyncIterator()
 
     await store.send(.dashboard(.view(.presetTapped(zoneID: ZoneID.downstairs, presetID: UUID(-4)))))
@@ -241,7 +247,9 @@ struct PresetsMenuTests {
       $0.dashboard?.setApplyingZoneIDs([ZoneID.downstairs])
     }
     // While it applies, the menu shows its progress and is off, and a second tap does nothing.
-    #expect(store.state.dashboard.flatMap { menu(of: ZoneID.downstairs, in: $0) }?.isApplying == true)
+    let applying = store.state.dashboard.flatMap { menu(of: ZoneID.downstairs, in: $0) }
+    #expect(applying?.isApplying == true)
+    #expect(applying?.accessibilityValue == "Applying")
     await store.send(.dashboard(.view(.presetTapped(zoneID: ZoneID.downstairs, presetID: UUID(-4)))))
 
     // Off writes the power of each light in the kitchen, in name order.

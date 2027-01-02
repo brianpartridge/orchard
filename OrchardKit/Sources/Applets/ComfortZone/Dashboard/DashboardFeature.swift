@@ -150,6 +150,28 @@ import os
           "Comfort Zone: in a zone's presets menu, when no preset fits the zone. The value is the zone."
       )
     }
+
+    /// What VoiceOver reads after "Presets": "Applying", the number of
+    /// presets that fit, or ``noPresetsText``.
+    var accessibilityValue: String {
+      if isApplying {
+        String(
+          localized: "Applying",
+          bundle: .module,
+          comment:
+            "Comfort Zone: what VoiceOver reads for a zone's presets menu while settings apply to the zone."
+        )
+      } else if presets.isEmpty {
+        noPresetsText
+      } else {
+        String(
+          localized: "\(presets.count) presets fit",
+          bundle: .module,
+          comment:
+            "Comfort Zone: what VoiceOver reads for a zone's presets menu. The value is the number of presets that fit the zone."
+        )
+      }
+    }
   }
 
   enum Action: ViewAction {
@@ -398,5 +420,16 @@ extension DashboardZone {
   /// The characteristics that the zone's cards watch, card by card.
   var watchedIDs: [UUID] {
     cards.flatMap(\.watchedIDs)
+  }
+}
+
+extension FetchAll {
+  /// A list that stays empty and reads no database, for a dashboard whose
+  /// database did not open.
+  ///
+  /// `FetchAll()` of a table reads every row of `\.defaultDatabase`. Here the
+  /// element is any type, so only the initializer that reads nothing applies.
+  static var readingNothing: FetchAll {
+    FetchAll(wrappedValue: [])
   }
 }

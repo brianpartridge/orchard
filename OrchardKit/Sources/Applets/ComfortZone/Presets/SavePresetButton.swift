@@ -26,7 +26,7 @@ struct SavePresetButton: View {
           )
         }
       } icon: {
-        Image(systemName: store.didSave ? "checkmark" : "bookmark")
+        Image(systemName: store.symbol)
       }
       .frame(maxWidth: .infinity)
     }
