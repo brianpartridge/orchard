@@ -171,6 +171,12 @@
     "all locked" : {
       "comment" : "Comfort Zone: on the locks card, under the number 0, when no lock of the zone is unlocked."
     },
+    "All Off" : {
+      "comment" : "Comfort Zone: the climate configuration that turns every accessory off."
+    },
+    "Auto" : {
+      "comment" : "Comfort Zone: the fan speed where the heat pump chooses the speed."
+    },
     "Climate" : {
       "comment" : "Comfort Zone: the name of the climate card."
     },
@@ -188,6 +194,9 @@
     },
     "Comfort Zone needs access to your Home data to show your zones. You can allow it in Settings." : {
       "comment" : "Comfort Zone: the message when Orchard may not read the Home data. Settings is the Settings app."
+    },
+    "Cool" : {
+      "comment" : "Comfort Zone: the climate configuration where heat pumps cool."
     },
     "Cooling" : {
       "comment" : "Comfort Zone: the climate of a zone, or of an accessory, that cools."
@@ -207,6 +216,18 @@
     "Fans" : {
       "comment" : "Comfort Zone: the climate of a zone where only fans run."
     },
+    "Fans Only" : {
+      "comment" : "Comfort Zone: the climate configuration that runs only the fans."
+    },
+    "Heat (Both)" : {
+      "comment" : "Comfort Zone: the climate configuration where radiators and heat pumps heat."
+    },
+    "Heat (Electric)" : {
+      "comment" : "Comfort Zone: the climate configuration where heat pumps heat."
+    },
+    "Heat (Oil)" : {
+      "comment" : "Comfort Zone: the climate configuration where radiators heat."
+    },
     "Heating" : {
       "comment" : "Comfort Zone: the climate of a zone, or of an accessory, that heats."
     },
@@ -215,6 +236,9 @@
     },
     "Heating and cooling at once" : {
       "comment" : "Comfort Zone: what VoiceOver reads for the warning of a zone where units heat and cool at once."
+    },
+    "High" : {
+      "comment" : "Comfort Zone: the highest fan speed."
     },
     "Home" : {
       "comment" : "Comfort Zone: the name of the home menu."
@@ -248,6 +272,12 @@
     },
     "Locks, all locked" : {
       "comment" : "Comfort Zone: what VoiceOver reads for the locks card of a zone when no lock is unlocked."
+    },
+    "Low" : {
+      "comment" : "Comfort Zone: the lowest fan speed."
+    },
+    "Medium" : {
+      "comment" : "Comfort Zone: the middle fan speed."
     },
     "Mixed" : {
       "comment" : "Comfort Zone: the climate of a zone when one unit heats while another cools."

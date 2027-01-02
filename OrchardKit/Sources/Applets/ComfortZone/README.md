@@ -52,6 +52,26 @@ No link changes the home.
 - A card lists at most 5 names, in `localizedStandardCompare` order, then "+<n> more". A sheet's sections hold every accessory of the card's kind, in name order, and a section with none is left out.
 - Tints are meanings, such as `heating` or `warning`. The dashboard gives each one a color from `DesignSystem`.
 
+## Climate
+
+`Climate/` decides what a climate configuration does to a zone, with pure functions and no state. The rules copy the old app's `ClimateControl.swift`, and `applyDefaults(for:)` and `TemperatureStepper` in `ClimateControlSheet.swift`. No screen uses them yet.
+
+- **The classifier.** `ClimateClassifier.accessories(in:)` gives the climate accessories of a zone, room by room. In each room: an accessory with a thermostat and a fan (or ventilation fan) is a heat pump. A thermostat alone pairs with the fan alone of the room whose name shares the longest start with it, of at least 3 characters, ignoring case, with spaces and punctuation trimmed. The pair is one heat pump, with the thermostat's id, named by the shared start. A thermostat with no pair is a radiator, and a fan with no pair is a fan alone. A heat pump takes a switch of its room as its fan mode switch: the one whose name shares the longest start of at least 3 characters with a name of the heat pump, else the first whose name has "fan mode", "fanmode" or "fan only". A room lists its heat pumps on one accessory first, then its thermostats alone, then its fans alone.
+- **Configurations.** All Off fits any climate accessory; Fans Only a fan alone or a heat pump; Cool and Heat (Electric) a heat pump; Heat (Oil) a radiator; Heat (Both) a radiator and a heat pump. A configuration that this build does not know fits nothing. Fans Only offers Low, Medium and High; Cool and both electric heats also offer Auto. Oscillation is offered when a fan of the zone has a swing mode. `FanSpeed` writes 33, 66 or 100 percent, and Auto writes no speed.
+- **Settings and defaults.** `ClimateSettings` holds the targets in °C, the fan speed and the oscillation. The sheet opens on Fans Only when it fits, else on the first configuration that fits, with 21 °C for both targets, Medium and no oscillation, and then the defaults of that configuration, as the old sheet set them when it appeared. Each choice sets the defaults: Cool sets the target to 72 °F or 22 °C, the fan speed becomes Auto where it is offered, else Low, and oscillation turns on when the configuration uses the fan and the zone has it. A step moves a target 1 degree in the device's unit, from the rounded value. The unit is °C when the measurement system of `\.locale` is metric, else °F, as in the old app.
+- **The writes.** `ClimatePlan.writes(for:settings:accessories:)` gives the writes of each room, in the classifier's order, as `RoomWrites`. A room with no write is left out, and a characteristic that an accessory lacks is skipped.
+
+  | Configuration | Radiator | Heat pump | Fan alone |
+  | --- | --- | --- | --- |
+  | All Off | Thermostat off | Thermostat off, then fan off. Never the fan mode switch. | Fan off |
+  | Fans Only | Thermostat off | With a fan mode switch: switch on, then the fan's speed and swing, and nothing to the thermostat. Without one: thermostat off, then fan on. | Fan on |
+  | Cool | Thermostat off | Cool with the target, then fan on | Nothing |
+  | Heat (Oil) | Heat with the target | Thermostat off, then fan off | Fan off |
+  | Heat (Electric) | Thermostat off | Heat with the target, then fan on | Nothing |
+  | Heat (Both) | Heat with the radiator target | Heat with the heat pump target, then fan on | Nothing |
+
+  Thermostat off writes only target heating cooling 0, because a write of the target temperature can start some units again. Heat or cool writes target heating cooling 1 or 2, then the target temperature. Fan on writes the target fan state first (1 for Auto, else 0), then, in the service's order, power state on, active 1, the rotation speed unless Auto, and the swing mode. Fan off writes power state off and active 0.
+
 | | |
 | --- | --- |
 | Id | `comfortzone` |

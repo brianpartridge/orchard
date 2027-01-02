@@ -100,6 +100,8 @@ extension ZoneTint {
     case .cooling: .cooling
     case .readyToCool: .readyToCool
     case .fans: .fansRunning
+    case .electricHeating: .electricHeating
+    case .combinedHeating: .combinedHeating
     case .warning: .attention
     case .inactive: .inactive
     case .lightOn: .lightOn
