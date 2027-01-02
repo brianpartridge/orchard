@@ -17,7 +17,7 @@ struct BrowserView<HomeMenu: View>: View {
 
   var body: some View {
     NavigationSplitView {
-      tree
+      treeColumn
         .navigationTitle(store.home.name)
         .toolbar {
           ToolbarItem(placement: .navigation) {
@@ -26,6 +26,36 @@ struct BrowserView<HomeMenu: View>: View {
         }
     } detail: {
       detail
+    }
+  }
+
+  /// The tree, or the search results while the query has more than spaces.
+  private var treeColumn: some View {
+    Group {
+      if store.isSearching {
+        searchResults
+      } else {
+        tree
+      }
+    }
+    .searchable(
+      text: $store.searchQuery.sending(\.view.searchQueryChanged),
+      prompt: Text(
+        "Search",
+        bundle: .module,
+        comment: "HomeKit Browser: the prompt of the field that searches the tree by name."
+      )
+    )
+  }
+
+  private var searchResults: some View {
+    List(store.searchResults, selection: $store.selection.sending(\.view.selectionChanged)) { result in
+      SearchResultRow(result: result)
+    }
+    .overlay {
+      if store.searchResults.isEmpty {
+        ContentUnavailableView.search(text: store.searchQuery)
+      }
     }
   }
 
@@ -104,5 +134,36 @@ private struct TreeRow: View {
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
     .accessibilityValue(item.kind.title)
+  }
+}
+
+/// A search result: the symbol of its kind, its name, and the names of its
+/// parents under it.
+private struct SearchResultRow: View {
+  let result: TreeSearchResult
+  /// The width of the symbol, which grows with the text size.
+  @ScaledMetric(relativeTo: .body) private var symbolWidth = 20.0
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Image(systemName: result.kind.symbol)
+        .foregroundStyle(.secondary)
+        .frame(width: symbolWidth)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(result.name)
+        if !result.path.isEmpty {
+          Text(result.path)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+        }
+      }
+      Spacer(minLength: 0)
+    }
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
+    .accessibilityValue(result.kind.title)
   }
 }
