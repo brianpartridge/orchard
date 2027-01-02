@@ -115,15 +115,13 @@ enum SnapshotConversion {
   /// at `date`: `HomeKitSnapshot-<name>-<yyyy-MM-dd-HHmm>.json`, with the
   /// local time. Each run of characters in the name that are not letters or
   /// digits becomes one `-`, and no `-` is at either end.
-  static func fileName(
-    homeName: String,
-    date: Date,
-    calendar: Calendar,
-    timeZone: TimeZone
-  ) -> String {
+  ///
+  /// The date is Gregorian whatever the device's calendar, as the old app's
+  /// `en_US_POSIX` formatter writes it, so only the time zone changes it.
+  static func fileName(homeName: String, date: Date, timeZone: TimeZone) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.calendar = calendar
+    formatter.calendar = Calendar(identifier: .gregorian)
     formatter.timeZone = timeZone
     formatter.dateFormat = "yyyy-MM-dd-HHmm"
     let name =
