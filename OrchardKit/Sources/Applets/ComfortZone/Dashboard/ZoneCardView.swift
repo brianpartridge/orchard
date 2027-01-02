@@ -105,6 +105,7 @@ extension ZoneTint {
     case .warning: .attention
     case .inactive: .inactive
     case .lightOn: .lightOn
+    case .lightDimmed: .lightDimmed
     case .valveOpen: .valveOpen
     case .unlocked: .unlocked
     case .locked: .locked

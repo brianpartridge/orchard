@@ -17,6 +17,8 @@ No link changes the home.
 
   **The chosen home** is the home in `selection.v1` when HomeKit has it, then the primary home, then the first home. An update keeps the home on screen while it exists; when it goes, the root chooses again by the same rule. **The home menu**, at the leading end of the toolbar, is a `Picker` of the homes in HomeKit's order, labeled with the chosen home's name and `house`. Each change of home saves `selection.v1`, so it opens again after a relaunch. The rules are a copy of HomeKit Browser's root, as plan 0003 says.
 
+  The root also runs each apply to a zone, and shows the alert when an accessory did not change (*Applying*).
+
 - **The dashboard** (`Dashboard/`, `DashboardFeature`), the design of the old app's `DashboardView.swift`, `DashboardZoneRow.swift` and `DashboardCard.swift`.
 
   - The zones that have a card, in `localizedStandardCompare` order of their names, then by id. With none, "Nothing to Show", "No zone in this home has climate, lights, valves, or locks."
@@ -29,9 +31,15 @@ No link changes the home.
 
 - **The sheet of a card** (`Sheets/`, `CardSheetFeature`), the design of the old app's `DashboardExpandedViews.swift`. It is titled "<card> · <zone>", such as "Lights · Downstairs", and Done closes it.
 
-  - At the top, the card's summary, as the old `DashboardSummaryHeader` showed it: the symbol, the large value, the climate's mode, the lines under the value, and the warning. Then each section of the card (*Zones*) that has an accessory, with its count, such as "On (2)", and each accessory with its symbol. A climate accessory also says what it does, such as "Heating · Fan on".
+  - At the top, the card's summary, as the old `DashboardSummaryHeader` showed it: the symbol, the large value, the climate's mode, the lines under the value, and the warning. The lights card's sheet then has Configure, with `slider.horizontal.3`, which opens the lights sheet over it. Then each section of the card (*Zones*) that has an accessory, with its count, such as "On (2)", and each accessory with its symbol. A climate accessory also says what it does, such as "Heating · Fan on".
   - **Live values.** The sheet starts with the dashboard's values, then watches its card's characteristics through `\.homeKit` while it is open, with its own cancel id, so closing it stops only its watch and the row keeps its own. The hub shares HomeKit's notifications between the two. An accessory moves between sections when its value changes. The dashboard gives the sheet the reads that it kept of each refresh, also one that started before the sheet opened, and the sheet keeps each value that its own watch changed while the refresh ran.
   - An update of the home gives the sheet its zone again, and its watch starts again when the characteristics changed. When the zone or its card is gone, the sheet closes.
+
+- **The lights sheet** (`Lights/`, `LightsSheetFeature`), the design of the old app's `LightsControlSheet.swift`. It is titled "Lights · <zone>", with the text "Choose a configuration to apply to all lights in <zone>.", a grid of the modes Off (`lightbulb.slash`), On (`lightbulb.fill`) and Dim (`lightbulb.max`), and Applies to, which lists every light of the zone, with "Dimmable" for each one that has a brightness.
+
+  - It opens on On, with 50 percent. The brightness slider, from 1 to 100 in steps of 1, shows only for Dim, and only when a light of the zone can dim.
+  - Cancel closes only the lights sheet, and writes nothing. Apply hands the writes to the root and closes the lights sheet and the card's sheet under it. Apply is off when the zone has no light, and while an apply to the zone runs.
+  - An update of the home gives it its zone again, through the card's sheet.
 
 ## Zones
 
@@ -51,6 +59,22 @@ No link changes the home.
 - Temperatures show in the measurement system of `\.locale`, with no decimals, as a weather report shows them.
 - A card lists at most 5 names, in `localizedStandardCompare` order, then "+<n> more". A sheet's sections hold every accessory of the card's kind, in name order, and a section with none is left out.
 - Tints are meanings, such as `heating` or `warning`. The dashboard gives each one a color from `DesignSystem`.
+
+## Lights
+
+`Lights/` decides what a lights mode does to a zone, with pure functions, as the old app's `LightsControl.swift`.
+
+- `LightsPlan.lights(in:)` gives the lights of a zone: every lightbulb service of its rooms, in `localizedStandardCompare` order of their display names, then by id. A light with a brightness can dim.
+- `LightsPlan.writes(for:lights:)` gives the writes of each room as `RoomWrites`, in the order of the rooms' first lights. Off writes power state `false`. On writes power state `true`, then brightness 100. Dim writes power state `true`, then the brightness. A characteristic that a light lacks is skipped, so Dim turns on a light that cannot dim. A mode that this build does not know writes nothing.
+- `LightsMode` has the old labels, symbols and tints: Off is `inactive`, On is `lightOn`, and Dim is `lightDimmed`.
+
+## Applying
+
+`Applying/` runs the writes of a plan, and knows nothing about climate or lights.
+
+- `ZoneWriteRunner.run(_:)` writes through `\.homeKitWriter`. Rooms run at the same time, in a task group, and the writes of a room run one after another, in order, so the accessories that share a unit do not race each other. A write that throws is counted for its accessory, and the next write runs, so the other accessories still change. `ApplyResult.failed` lists the display names of the accessories with a write that failed, once each, in `localizedStandardCompare` order. A failed write is logged with its characteristic's id and the error's code, never a name.
+- **The root runs it.** A sheet hands the root the zone's id and its writes, through the dashboard. The root runs them in its own effect, with the zone's id as the cancel id, and no action cancels it: not closing a sheet, not choosing another home, not an update of the home. Only closing the applet ends it, and then nothing more is written. While a zone applies, Apply is off for it, also in a sheet that opens again.
+- **When an accessory failed,** the root shows the alert "Some Accessories Did Not Change", with the message "These did not answer: <names>." and OK. The names are a list in the words of `\.locale`, such as "Kitchen - Kitchen Light and Kitchen - Pantry Light". A sheet over the root would hide the alert, so while a sheet or another alert is open, the names wait, and the alert shows when it closes, with the names of every apply that ended meanwhile. The alert lists a name once, also when two applies, or two accessories, have it. With no failure, nothing shows, and the cards show the new values from the watches.
 
 ## Climate
 

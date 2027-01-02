@@ -7,6 +7,8 @@ import HomeKitClient
 /// `DashboardExpandedViews.swift`.
 @Reducer struct CardSheetFeature {
   @ObservableState struct State: Equatable {
+    /// The sheet that Configure opened over this one.
+    @Presents var destination: CardSheetDestination.State?
     let kind: CardKind
     /// The card's zone. The dashboard gives it again after each update of the home.
     var zone: DashboardZone
@@ -18,6 +20,34 @@ import HomeKitClient
     /// The characteristics that the sheet's watch changed while a refresh ran.
     /// Their values are newer than the refresh's reads, so the sheet keeps them.
     var idsChangedDuringRefresh: Set<UUID> = []
+    /// Whether the root applies writes to the zone. Change it with ``setApplying(_:)``.
+    private(set) var isApplying = false
+
+    init(
+      kind: CardKind,
+      zone: DashboardZone,
+      values: CharacteristicValues,
+      isRefreshing: Bool = false,
+      isApplying: Bool = false
+    ) {
+      self.kind = kind
+      self.zone = zone
+      self.values = values
+      self.isRefreshing = isRefreshing
+      self.isApplying = isApplying
+    }
+
+    /// Whether the sheet has Configure. #262 adds it to the climate sheet.
+    var showsConfigure: Bool {
+      kind == .lights
+    }
+
+    /// Sets whether the root applies writes to the zone, here and in the
+    /// sheet that Configure opened.
+    mutating func setApplying(_ isApplying: Bool) {
+      self.isApplying = isApplying
+      destination?.modify(\.lights) { $0.isApplying = isApplying }
+    }
 
     /// "<card> · <zone>".
     var title: String {
@@ -46,6 +76,8 @@ import HomeKitClient
   }
 
   enum Action: ViewAction {
+    case delegate(Delegate)
+    case destination(PresentationAction<CardSheetDestination.Action>)
     /// A refresh of the dashboard ended, with each read that the dashboard kept.
     /// A value that the sheet's watch changed while the reads ran is newer, and stays.
     case refreshFinished(CharacteristicValues)
@@ -58,7 +90,15 @@ import HomeKitClient
     case view(View)
 
     @CasePathable
+    enum Delegate: Equatable {
+      /// The sheet that Configure opened applies writes to the zone. The
+      /// dashboard closes the sheets, and the root runs them.
+      case apply(zoneID: UUID, rooms: [RoomWrites])
+    }
+
+    @CasePathable
     enum View: Equatable {
+      case configureButtonTapped
       case doneButtonTapped
       /// The sheet is on screen. Its watch runs until the sheet closes.
       case task
@@ -76,6 +116,15 @@ import HomeKitClient
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
+      case .delegate:
+        return .none
+
+      case .destination(.presented(.lights(.delegate(.apply(let zoneID, let rooms))))):
+        return .send(.delegate(.apply(zoneID: zoneID, rooms: rooms)))
+
+      case .destination:
+        return .none
+
       case .refreshFinished(let values):
         let changed = state.idsChangedDuringRefresh
         state.values.merge(values.filter { !changed.contains($0.key) }) { _, new in new }
@@ -98,8 +147,14 @@ import HomeKitClient
       case .zoneUpdated(let zone):
         let before = state.watchedIDs
         state.zone = zone
+        state.destination?.modify(\.lights) { $0.zone = zone }
         guard state.watchedIDs != before else { return .none }
         return watch(state.watchedIDs)
+
+      case .view(.configureButtonTapped):
+        guard state.showsConfigure else { return .none }
+        state.destination = .lights(LightsSheetFeature.State(zone: state.zone, isApplying: state.isApplying))
+        return .none
 
       case .view(.doneButtonTapped):
         return .run { _ in await dismiss() }
@@ -107,6 +162,9 @@ import HomeKitClient
       case .view(.task):
         return watch(state.watchedIDs)
       }
+    }
+    .ifLet(\.$destination, action: \.destination) {
+      CardSheetDestination.body
     }
   }
 

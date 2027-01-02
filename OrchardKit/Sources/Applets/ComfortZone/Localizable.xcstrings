@@ -174,8 +174,23 @@
     "All Off" : {
       "comment" : "Comfort Zone: the climate configuration that turns every accessory off."
     },
+    "Applies to" : {
+      "comment" : "Comfort Zone: the header above the accessories that the chosen settings change."
+    },
+    "Apply" : {
+      "comment" : "Comfort Zone: in the sheet that Configure opened, applies the chosen settings to the zone."
+    },
     "Auto" : {
       "comment" : "Comfort Zone: the fan speed where the heat pump chooses the speed."
+    },
+    "Brightness" : {
+      "comment" : "Comfort Zone: the brightness that Dim sets, in percent."
+    },
+    "Cancel" : {
+      "comment" : "Comfort Zone: closes the sheet that Configure opened, and changes nothing."
+    },
+    "Choose a configuration to apply to all lights in %@." : {
+      "comment" : "Comfort Zone: the text at the top of the lights sheet. The value is the zone."
     },
     "Climate" : {
       "comment" : "Comfort Zone: the name of the climate card."
@@ -195,11 +210,20 @@
     "Comfort Zone needs access to your Home data to show your zones. You can allow it in Settings." : {
       "comment" : "Comfort Zone: the message when Orchard may not read the Home data. Settings is the Settings app."
     },
+    "Configure" : {
+      "comment" : "Comfort Zone: in a card's sheet, opens the sheet that sets every accessory of the card's kind."
+    },
     "Cool" : {
       "comment" : "Comfort Zone: the climate configuration where heat pumps cool."
     },
     "Cooling" : {
       "comment" : "Comfort Zone: the climate of a zone, or of an accessory, that cools."
+    },
+    "Dim" : {
+      "comment" : "Comfort Zone: the lights mode that turns every light on, at one brightness."
+    },
+    "Dimmable" : {
+      "comment" : "Comfort Zone: in Applies to, a light that has a brightness."
     },
     "Done" : {
       "comment" : "Comfort Zone: the button that closes a card's sheet."
@@ -364,16 +388,22 @@
       }
     },
     "Off" : {
-      "comment" : "Comfort Zone: the sheet section of lights that are off."
+      "comment" : "Comfort Zone: the sheet section of lights that are off.\nComfort Zone: the lights mode that turns every light off."
+    },
+    "OK" : {
+      "comment" : "Comfort Zone: closes the alert about accessories that did not change."
     },
     "On" : {
-      "comment" : "Comfort Zone: the sheet section of lights that are on."
+      "comment" : "Comfort Zone: the sheet section of lights that are on.\nComfort Zone: the lights mode that turns every light on, at full brightness."
     },
     "Open" : {
       "comment" : "Comfort Zone: the sheet section of valves that are open."
     },
     "Open Settings" : {
       "comment" : "Comfort Zone: the button that opens Orchard's page in the Settings app."
+    },
+    "Parameters" : {
+      "comment" : "Comfort Zone: the header above the settings of a lights mode."
     },
     "Ready to cool" : {
       "comment" : "Comfort Zone: the climate of a zone set to cool, with nothing cooling yet."
@@ -387,6 +417,9 @@
     "Shows every accessory of the card." : {
       "comment" : "Comfort Zone: what a tap on a card of an expanded zone does."
     },
+    "Some Accessories Did Not Change" : {
+      "comment" : "Comfort Zone: the title of the alert after an accessory did not take a new setting."
+    },
     "Standby" : {
       "comment" : "Comfort Zone: the climate of a zone set to heat and to cool, with nothing running."
     },
@@ -395,6 +428,9 @@
     },
     "target %@–%@" : {
       "comment" : "Comfort Zone: on the climate card, the lowest and highest target temperature of the thermostats that are on."
+    },
+    "These did not answer: %@." : {
+      "comment" : "Comfort Zone: the message of the alert after an accessory did not take a new setting. The value is the list of the accessories."
     },
     "Unlocked" : {
       "comment" : "Comfort Zone: the sheet section of locks that are unlocked, or whose state is not known."

@@ -18,6 +18,7 @@ public struct RootView: View {
         )
     }
     .task { await store.send(.view(.task)).finish() }
+    .alert($store.scope(\.alert, action: \.alert))
   }
 
   @ViewBuilder private var content: some View {
